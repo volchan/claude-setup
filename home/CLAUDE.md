@@ -16,7 +16,15 @@ Commit messages and PR titles follow Conventional Commits (`type(scope): summary
 
 ## Workflow
 
-Track progress in progress.md, bugs in bug.md, and architectural decisions in decision.md after every run. Before starting a new task, verify remaining context is sufficient; ask the user to compact if low. Write self-documenting code without comments; use temporary logs for debugging but remove them when done.
+Track progress in progress.md, bugs in bug.md, and architectural decisions in decision.md after every run. Write self-documenting code without comments; use temporary logs for debugging but remove them when done.
+
+## Quota and Context Check Before Each Task
+
+Before starting a task, read `statusline-input.json` in the Claude config dir (`$CLAUDE_CONFIG_DIR`, else `~/.claude`); the status line rewrites it on every refresh.
+
+- Quotas: `rate_limits.five_hour.used_percentage` and `rate_limits.seven_day.used_percentage`. If either is above 85%, tell the user both values and their reset times (`resets_at`), and start the task only once they confirm.
+- Context: `context_window.used_percentage`, only when the file's `session_id` matches `$CLAUDE_CODE_SESSION_ID` (another session may have written it). At 90% or more, stop before the task and ask the user to run `/compact`, with a suggested focus summarizing what must be kept; Claude cannot run it itself.
+- If the file is missing or stale, say so and go on.
 
 ## Review Loop After Each Task
 
