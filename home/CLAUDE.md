@@ -20,12 +20,12 @@ Track progress in progress.md, bugs in bug.md, and architectural decisions in de
 
 ## Quota and Context Check Before Each Task
 
-Before starting a task, read `statusline-input.json` in the Claude config dir (`$CLAUDE_CONFIG_DIR`, else `~/.claude`); the status line rewrites it on every refresh.
+Before starting a task, read this session's snapshot `statusline-sessions/$CLAUDE_CODE_SESSION_ID.json` in the Claude config dir (`$CLAUDE_CONFIG_DIR`, else `~/.claude`). The status line rewrites it on each assistant message; `statusline-input.json` next to it holds the latest snapshot of any session.
 
 - Quotas: `rate_limits.five_hour.used_percentage` and `rate_limits.seven_day.used_percentage`. If either is above 85%, tell the user both values and their reset times (`resets_at`), and start the task only once they confirm.
-- Context: `context_window.used_percentage`, only when the file's `session_id` matches `$CLAUDE_CODE_SESSION_ID` (another session may have written it). At 90% or more, stop before the task and ask the user to run `/compact`, with a suggested focus summarizing what must be kept; Claude cannot run it itself.
-- Freshness: `rate_limits_captured_at` is when the quotas were last received (epoch seconds), `captured_at` when the file was last written. Quotas only update with an API response, so if they are older than 10 minutes, wait a few seconds and read the file again: your own message triggers a refresh. If they are still older than 10 minutes, run `node <claude dir>/statusline/refresh-quotas.mjs`: one tiny Haiku request that rewrites the quotas in the file and prints them. If it fails, use the old quotas and tell the user how old they are. It refreshes quotas only: context is per session and comes from this session's status line.
-- If the file or its quotas are missing, say so and go on.
+- Context: `context_window.used_percentage`. At 90% or more, stop before the task and ask the user to run `/compact`, with a suggested focus summarizing what must be kept; Claude cannot run it itself.
+- Freshness: `rate_limits_captured_at` is when the quotas were last received (epoch seconds), `captured_at` when the snapshot was written. If the quotas are older than 10 minutes, run `node <claude dir>/statusline/refresh-usage.mjs`: one tiny Haiku request that refreshes the quotas and prints them with this session's context. If it fails, use the old values and tell the user how old they are.
+- If the snapshot is missing, use `statusline-input.json` for the quotas only; if that is missing too, say so and go on.
 
 ## Review Loop After Each Task
 

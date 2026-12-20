@@ -1,6 +1,10 @@
 // Self-check for the quota snapshot: node lib.test.mjs
 import assert from 'node:assert/strict';
-import { withQuotaStamp, quotasFromEvent } from './lib.mjs';
+import { withQuotaStamp, quotasFromEvent, sessionFile } from './lib.mjs';
+
+assert.equal(sessionFile('../../etc/passwd'), null, 'session ids cannot escape the sessions dir');
+assert.equal(sessionFile(undefined), null);
+assert.match(sessionFile('80283396-bb60-400f'), /statusline-sessions[\\/]80283396-bb60-400f\.json$/);
 
 const event = { type: 'rate_limit_event', rate_limit_info: { unifiedWindows: {
   five_hour: { utilization: 0.654, resetsAt: 1500 }, seven_day: { utilization: 0.85, resetsAt: 9000 } } } };

@@ -295,6 +295,20 @@ export const hasActivity = d => d.tools.length || d.agents.length || d.todos.len
 export const readJson = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 export const writeJsonAtomic = (f, data) => { fs.writeFileSync(f + '.tmp', JSON.stringify(data)); fs.renameSync(f + '.tmp', f); };
 export const stateFile = () => process.env.STATUSLINE_STATE || path.join(CLAUDE_DIR, 'statusline-input.json');
+// statusline-input.json is last-writer-wins across sessions; context is per session, so each session also gets its own copy.
+export const sessionDir = () => path.join(path.dirname(stateFile()), 'statusline-sessions');
+export const sessionFile = id => /^[\w-]+$/.test(id || '') ? path.join(sessionDir(), id + '.json') : null;
+const SESSION_TTL_MS = 7 * 86400 * 1000;
+function writeSession(snapshot) {
+  const file = sessionFile(snapshot.session_id);
+  if (!file) return;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  writeJsonAtomic(file, snapshot);
+  for (const f of fs.readdirSync(path.dirname(file))) {
+    const p = path.join(path.dirname(file), f);
+    try { if (Date.now() - fs.statSync(p).mtimeMs > SESSION_TTL_MS) fs.unlinkSync(p); } catch {}
+  }
+}
 
 // `claude -p --output-format stream-json` reports quotas in a rate_limit_event (utilization 0..1);
 // convert them to the status line's rate_limits shape (used_percentage 0..100).
@@ -323,6 +337,7 @@ export async function run(meta, render) {
   const state = stateFile();
   const snapshot = withQuotaStamp(input, readJson(state), Math.floor(Date.now() / 1000));
   try { writeJsonAtomic(state, snapshot); } catch {}
+  try { writeSession(snapshot); } catch {}
   const lines = render(await collect(snapshot));
   process.stdout.write(lines.filter(Boolean).map(l => l + '\x1b[0m').join('\n'));
 }
