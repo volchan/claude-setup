@@ -182,6 +182,14 @@ function readMode(file) {
   } catch { return ''; } finally { if (fd !== undefined) fs.closeSync(fd); }
 }
 
+// used_percentage is relative to the auto-compact window, which the status line input does not carry:
+// take it from its setting when set, else derive it from tokens ÷ percentage (integer %, and Claude Code counts tokens slightly differently: only from 20% on, rounded to 50k).
+const parseTokens = v => { const m = String(v ?? '').trim().match(/^(\d+(?:\.\d+)?)\s*([kKmM]?)$/); return m ? Math.round(+m[1] * ({ k: 1e3, m: 1e6 }[m[2].toLowerCase()] || 1)) : null; };
+export function contextLimit(used, pct, configured = parseTokens(process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW) ?? parseTokens(readJson(path.join(CLAUDE_DIR, 'settings.json'))?.autoCompactWindow)) {
+  if (configured) return configured;
+  return used && pct >= 20 ? Math.round(used / (pct / 100) / 5e4) * 5e4 : null;
+}
+
 export async function collect(input, { now = Date.now() / 1000, w = width() } = {}) {
   const cw = input.context_window || {}, cu = cw.current_usage || {}, cost = input.cost || {}, pc = input.prompt_cache || {};
   const cwd = input.workspace?.current_dir || input.cwd || process.cwd();
@@ -206,7 +214,7 @@ export async function collect(input, { now = Date.now() / 1000, w = width() } = 
     durSec: (cost.total_duration_ms || 0) / 1000,
     apiPct: cost.total_duration_ms ? Math.round(100 * (cost.total_api_duration_ms || 0) / cost.total_duration_ms) : null,
     add: cost.total_lines_added || 0, del: cost.total_lines_removed || 0,
-    ctx: { pct: cw.used_percentage ?? 0, used, size: cw.context_window_size || 0, over200k: !!input.exceeds_200k_tokens },
+    ctx: { pct: cw.used_percentage ?? 0, used, size: cw.context_window_size || 0, limit: contextLimit(used, cw.used_percentage) },
     q5: quota(input.rate_limits?.five_hour, 5 * 3600, now),
     q7: quota(input.rate_limits?.seven_day, 7 * 86400, now),
     cache: pc.caching_observed ? {
@@ -241,7 +249,7 @@ export const P = {
   dur: d => fg(T.muted, fmtDur(d.durSec)),
   api: d => d.apiPct == null ? '' : fg(T.dim, `API ${d.apiPct}%`),
   lines: d => d.add || d.del ? `${fg(T.ok, `+${d.add}`)} ${fg(T.err, `−${d.del}`)}` : '',
-  tokens: d => fg(T.muted, fmtTok(d.ctx.used)) + (d.ctx.over200k ? ' ' + fg(T.warn, '>200k') : ''),
+  tokens: d => fg(T.muted, fmtTok(d.ctx.used)) + (d.ctx.limit ? fg(T.dim, '/' + fmtTok(d.ctx.limit)) : ''),
   reset: (d, q) => q?.reset ? fg(T.muted, clock(q.reset, d.now)) : '',
   // 'warn' = only when the limit comes before the reset (quiet by default); 'all' = always.
   proj: (q, mode = 'warn', long = false, label = '') => !q ? '' : q.eta != null ? fg(heat(Math.max(q.pct, 70)), `▲ ${label && label + ' '}${L.fullIn} ${fmtDur(q.eta)}${long ? L.pace : ''}`)

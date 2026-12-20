@@ -23,7 +23,7 @@ Track progress in progress.md, bugs in bug.md, and architectural decisions in de
 Before starting a task, read this session's snapshot `statusline-sessions/$CLAUDE_CODE_SESSION_ID.json` in the Claude config dir (`$CLAUDE_CONFIG_DIR`, else `~/.claude`). The status line rewrites it on each assistant message; `statusline-input.json` next to it holds the latest snapshot of any session.
 
 - Quotas: `rate_limits.five_hour.used_percentage` and `rate_limits.seven_day.used_percentage`. If either is above 85%, tell the user both values and their reset times (`resets_at`), and start the task only once they confirm.
-- Context: `context_window.used_percentage`, relative to the auto-compact window. Claude Code compacts on its own at 90% (`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`). If it is above 80% before a long task, warn the user that a compaction may happen during the task.
+- Context: `context_window.used_percentage`, relative to the auto-compact window. Claude Code compacts on its own at 90% of a 400k-token window (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`). If it is above 80% before a long task, warn the user that a compaction may happen during the task.
 - Freshness: `rate_limits_captured_at` is when the quotas were last received (epoch seconds), `captured_at` when the snapshot was written. If the quotas are older than 10 minutes, run `node <claude dir>/statusline/refresh-usage.mjs`: one tiny Haiku request that refreshes the quotas and prints them with this session's context. If it fails, use the old values and tell the user how old they are.
 - If the snapshot is missing, use `statusline-input.json` for the quotas only; if that is missing too, say so and go on.
 

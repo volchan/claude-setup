@@ -30,7 +30,8 @@
     "env": {
       "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": "0",
       "PLANNOTATOR_PORT": "19432",
-      "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "90"
+      "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "90",
+      "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "400000"
     }
   },
   "marketplaces": {

@@ -1,6 +1,11 @@
 // Self-check for the quota snapshot: node lib.test.mjs
 import assert from 'node:assert/strict';
-import { withQuotaStamp, quotasFromEvent, sessionFile } from './lib.mjs';
+import { withQuotaStamp, quotasFromEvent, sessionFile, contextLimit } from './lib.mjs';
+
+assert.equal(contextLimit(355000, 87, null), 400000, 'derived from tokens and percentage, to 50k');
+assert.equal(contextLimit(335100, 84, null), 400000);
+assert.equal(contextLimit(45000, 11, null), null, 'too imprecise under 20%');
+assert.equal(contextLimit(45000, 11, 400000), 400000, 'configured window wins');
 
 assert.equal(sessionFile('../../etc/passwd'), null, 'session ids cannot escape the sessions dir');
 assert.equal(sessionFile(undefined), null);
