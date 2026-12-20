@@ -5,9 +5,9 @@ status line, settings and the list of plugins. Plugins are not shipped here: the
 and installs them from their own sources. The repo holds no personal data: every machine-specific path is resolved
 at install time.
 
-![Status line preview with sample data](docs/statusline.svg)
+![A Claude Code session with this setup, sample data](docs/claude-code.svg)
 
-*Status line rendered with sample data: account, model, permission mode and effort on top; context and quota gauges colored by value with a burn-rate warning; running and finished tools and agents; duration, API share, lines changed and prompt cache; mode badges and session name at the bottom.*
+*A Claude Code session with this setup (sample data). The framed status line under the prompt shows the account, model, permission mode and effort; context and quota gauges colored by value with a burn-rate warning; running and finished tools and agents; duration, API share, lines changed and prompt cache; mode badges and session name.*
 
 ## Install
 
