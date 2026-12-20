@@ -33,6 +33,9 @@ On Windows, run it in Git Bash. To have an agent do it, give it this repo and sa
 
 ## Per machine
 
+- **Status line language**: English or French labels. `./install.sh --lang en|fr` sets it; without the option the
+  installer asks on a terminal, otherwise keeps the previous choice, or uses English. It is stored in
+  `statusline/lang` in the Claude dir.
 - **Account badge**: a Claude dir whose path contains `claude-pro` shows `Pro`, any other `Perso`.
 - **herdr**: with the herdr desktop app, the installer also wires `herdr-open-url` (artifacts, plannotator) and
   the revive mod; with a `~/herdr-setup` clone, it installs `session-bar@herdr-setup`.

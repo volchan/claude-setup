@@ -16,9 +16,14 @@ through it (`git pull`, then install again).
 `./install.sh --doctor` prints JSON: OS, Claude dir, tools found (`git`, `claude`, `rtk`, `plannotator`, `jq`),
 whether the herdr desktop app and a `~/herdr-setup` clone are present, and which plugins are missing.
 
-## 3. Install
+## 3. Choose the status line language
 
-`./install.sh`
+Ask the person which language the status line labels should use: English (`en`) or French (`fr`). If they do not
+answer, keep the current one (`statusline_lang` from `--doctor`), or English on a new machine.
+
+## 4. Install
+
+`./install.sh --lang <en|fr>`
 
 - Exit 0: go on. Lines starting with `warn:` or `note:` are things to report, not failures.
 - Exit 2: relay the `ACTION:` line, then run it again.
@@ -29,14 +34,14 @@ dir (`$CLAUDE_CONFIG_DIR` or `~/.claude`), merges `setup/settings.json` into `se
 paths, adds the marketplaces and installs the plugins from their own sources, sets plugin options, installs the
 plannotator CLI if missing (macOS, Linux), and wires herdr's revive mod if the herdr app is installed.
 
-`./install.sh --skip-plugins` does everything but the marketplaces and plugins.
+`./install.sh --skip-plugins` (with `--lang`) does everything but the marketplaces and plugins.
 
-## 4. Verify
+## 5. Verify
 
-`./install.sh --doctor`: `statusline` true, `design_gate_hook` true, `rtk_hook` true when `rtk` is installed,
+`./install.sh --doctor`: `statusline` true, `statusline_lang` the chosen language, `design_gate_hook` true, `rtk_hook` true when `rtk` is installed,
 `missing_plugins` empty.
 
-## 5. Left to the person
+## 6. Left to the person
 
 - Restart running Claude Code sessions.
 - `rtk` missing: install it (https://github.com/rtk-ai/rtk), then run `./install.sh` again to add its hook.

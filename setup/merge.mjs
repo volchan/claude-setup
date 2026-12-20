@@ -44,6 +44,7 @@ if (mode === 'doctor') {
     herdr_app: fs.existsSync(herdr),
     herdr_setup_clone: fs.existsSync(herdrPlugins),
     statusline: (cur.statusLine?.command || '').includes('/statusline/statusline.sh'),
+    statusline_lang: fs.existsSync(path.join(claudeDir, 'statusline', 'lang')) ? fs.readFileSync(path.join(claudeDir, 'statusline', 'lang'), 'utf8').trim() : null,
     rtk_hook: hooks.includes('rtk hook claude'),
     design_gate_hook: hooks.includes('herdr-design-gate.sh'),
     plugins_enabled: plugins.filter(p => cur.enabledPlugins?.[p]).length + '/' + plugins.length,

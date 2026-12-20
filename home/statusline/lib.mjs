@@ -79,17 +79,26 @@ export function fineBar(p, n) {
 export const spark = p => fg(heat(p), '▁▂▃▄▅▆▇█'[Math.min(7, Math.floor(clampP(p) / 12.5))]);
 export const pct = p => bold(fg(heat(p), `${Math.round(p)}%`));
 
+// ── Labels: `lang` next to this file holds `en` or `fr` (the installer asks); English when absent. ──
+const LABELS = {
+  en: { thinking: 'thinking', fast: 'fast', dirs: 'dirs', fullIn: 'full in', pace: ' at this pace', atReset: 'at reset', warm: 'warm, expires in ',
+    cold: 'cold', reread: 'to re-read', rules: 'rules', bg: ' (bg)', tasks: 'tasks', day: 'd', week: '7d', days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] },
+  fr: { thinking: 'pensée', fast: 'rapide', dirs: 'dossiers', fullIn: 'plein dans', pace: ' à ce rythme', atReset: 'au reset', warm: 'chaud, expire dans ',
+    cold: 'froid', reread: 'à relire', rules: 'règles', bg: ' (fond)', tasks: 'tâches', day: 'j', week: '7j', days: ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'] },
+};
+const lang = (() => { try { return fs.readFileSync(new URL('./lang', import.meta.url), 'utf8').trim(); } catch { return 'en'; } })();
+export const L = LABELS[lang] || LABELS.en;
+
 // ── Formatting ──
 export const fmtDur = s => {
   s = Math.max(0, Math.round(s));
   const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
-  return d ? `${d}j${h}h` : h ? `${h}h${String(m).padStart(2, '0')}` : m ? `${m}m` : `${s}s`;
+  return d ? `${d}${L.day}${h}h` : h ? `${h}h${String(m).padStart(2, '0')}` : m ? `${m}m` : `${s}s`;
 };
 export const fmtTok = n => n >= 1e6 ? `${(n / 1e6).toFixed(n % 1e6 ? 1 : 0)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
-const DAYS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
 export const clock = (epoch, now) => {
   const t = new Date(epoch * 1000), hm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
-  return t.toDateString() === new Date(now * 1000).toDateString() ? hm : `${DAYS[t.getDay()]} ${hm}`;
+  return t.toDateString() === new Date(now * 1000).toDateString() ? hm : `${L.days[t.getDay()]} ${hm}`;
 };
 
 // ── Data sources ──
@@ -222,9 +231,9 @@ export const P = {
   account: d => d.badges.filter(b => b.plain).map(b => fg(b.color, b.name)).join(''),
   badges: (d, short) => d.badges.filter(b => !b.plain).map(b => fg(b.color, `[${short ? b.short : b.name}${b.mode}]`) + (b.suffix ? ' ' + fg(b.color, b.suffix) : '')).join(' '),
   model: d => bold(fg(T.accent, d.model)),
-  flags: d => [MODES[d.mode] && fg(MODES[d.mode][1], MODES[d.mode][0]), d.effort && fg(T.fg, d.effort), d.thinking && fg(T.done, 'pensée'), d.fast && fg(T.warn, 'rapide'),
+  flags: d => [MODES[d.mode] && fg(MODES[d.mode][1], MODES[d.mode][0]), d.effort && fg(T.fg, d.effort), d.thinking && fg(T.done, L.thinking), d.fast && fg(T.warn, L.fast),
     d.style && fg(T.cyan, `style ${d.style}`), d.vim && fg(T.muted, d.vim), d.agentName && fg(T.muted, `@${d.agentName}`)].filter(Boolean).join(` ${dot} `),
-  dir: (d, n = 28) => link('file:///' + d.cwd.replace(/\\/g, '/'), fg(T.fg, cut(d.dirName, n))) + (d.added ? fg(T.dim, ` +${d.added} dossiers`) : ''),
+  dir: (d, n = 28) => link('file:///' + d.cwd.replace(/\\/g, '/'), fg(T.fg, cut(d.dirName, n))) + (d.added ? fg(T.dim, ` +${d.added} ${L.dirs}`) : ''),
   repo: d => d.repo ? link(`https://${d.repo.host}/${d.repo.owner}/${d.repo.name}`, fg(T.muted, `${d.repo.owner}/${d.repo.name}`)) : '',
   git: (d, n = 24) => !d.git ? '' : [fg(T.cyan, cut(d.git.branch, n)) + (d.git.dirty ? fg(T.warn, `*${d.git.dirty}`) : ''),
     d.git.ahead && fg(T.ok, `↑${d.git.ahead}`), d.git.behind && fg(T.err, `↓${d.git.behind}`)].filter(Boolean).join(' '),
@@ -235,15 +244,15 @@ export const P = {
   tokens: d => fg(T.muted, fmtTok(d.ctx.used)) + (d.ctx.over200k ? ' ' + fg(T.warn, '>200k') : ''),
   reset: (d, q) => q?.reset ? fg(T.muted, clock(q.reset, d.now)) : '',
   // 'warn' = only when the limit comes before the reset (quiet by default); 'all' = always.
-  proj: (q, mode = 'warn', long = false, label = '') => !q ? '' : q.eta != null ? fg(heat(Math.max(q.pct, 70)), `▲ ${label && label + ' '}plein dans ${fmtDur(q.eta)}${long ? ' à ce rythme' : ''}`)
-    : mode === 'all' && q.proj != null ? fg(T.dim, `≈${Math.round(q.proj)}% au reset`) : '',
+  proj: (q, mode = 'warn', long = false, label = '') => !q ? '' : q.eta != null ? fg(heat(Math.max(q.pct, 70)), `▲ ${label && label + ' '}${L.fullIn} ${fmtDur(q.eta)}${long ? L.pace : ''}`)
+    : mode === 'all' && q.proj != null ? fg(T.dim, `≈${Math.round(q.proj)}% ${L.atReset}`) : '',
   cache: (d, long = false) => !d.cache ? '' : d.cache.warm
-    ? `${fg(T.ok, '●')} ${fg(T.muted, `${long ? 'chaud, expire dans ' : ''}${fmtDur(d.cache.left)}`)} ${fg(T.dim, `${d.cache.hit}%`)}`
-    : `${fg(T.done, '○')} ${fg(T.done, 'froid')}${d.cache.recache ? fg(T.dim, ` ${fmtTok(d.cache.recache)} à relire`) : ''}`,
-  counts: d => !d.cfg ? '' : fg(T.dim, [d.cfg.claudeMdCount && `${d.cfg.claudeMdCount} CLAUDE.md`, d.cfg.rulesCount && `${d.cfg.rulesCount} règles`,
+    ? `${fg(T.ok, '●')} ${fg(T.muted, `${long ? L.warm : ''}${fmtDur(d.cache.left)}`)} ${fg(T.dim, `${d.cache.hit}%`)}`
+    : `${fg(T.done, '○')} ${fg(T.done, L.cold)}${d.cache.recache ? fg(T.dim, ` ${fmtTok(d.cache.recache)} ${L.reread}`) : ''}`,
+  counts: d => !d.cfg ? '' : fg(T.dim, [d.cfg.claudeMdCount && `${d.cfg.claudeMdCount} CLAUDE.md`, d.cfg.rulesCount && `${d.cfg.rulesCount} ${L.rules}`,
     d.cfg.mcpCount && `${d.cfg.mcpCount} MCP`, d.cfg.hooksCount && `${d.cfg.hooksCount} hooks`].filter(Boolean).join(' · ')),
   version: d => d.version ? fg(T.dim, `v${d.version}`) : '',
-  // Static state marks (herdr: no spinner): ● en cours (amber), ✓ fini (green), ✗ erreur (red).
+  // Static state marks (herdr: no spinner): ● running (amber), ✓ done (green), ✗ error (red).
   tools: (d, max = 4) => {
     const short = n => /^mcp__.+__.+$/.test(n) ? n.split('__').pop() : n;
     const run = d.tools.filter(t => t.status === 'running').slice(-2)
@@ -258,7 +267,7 @@ export const P = {
   agentList: d => { const run = d.agents.filter(a => a.status === 'running'); return [...run, ...d.agents.filter(a => a.status !== 'running').slice(-2)].slice(0, 3); },
   agent: (d, a, n = 32) => {
     const end = a.endTime ? new Date(a.endTime).getTime() / 1000 : d.now;
-    return `${a.status === 'running' ? fg(T.warn, '●') : fg(T.ok, '✓')} ${fg(T.accent, a.type)}${a.background ? fg(T.dim, ' (fond)') : ''}` +
+    return `${a.status === 'running' ? fg(T.warn, '●') : fg(T.ok, '✓')} ${fg(T.accent, a.type)}${a.background ? fg(T.dim, L.bg) : ''}` +
       `${a.description ? fg(T.muted, ` ${cut(a.description, n)}`) : ''} ${fg(T.dim, fmtDur(end - new Date(a.startTime).getTime() / 1000))}`;
   },
   agents: (d, n) => P.agentList(d).map(a => P.agent(d, a, n)).join('  '),
@@ -266,7 +275,7 @@ export const P = {
     if (!d.todos.length) return '';
     const doneN = d.todos.filter(t => t.status === 'completed').length, cur = d.todos.find(t => t.status === 'in_progress');
     const b = barN ? fg(T.accent, '█'.repeat(Math.round(doneN / d.todos.length * barN))) + fg(T.dim, '░'.repeat(barN - Math.round(doneN / d.todos.length * barN))) + ' ' : '';
-    return `${fg(T.dim, 'tâches')} ${b}${fg(T.fg, `${doneN}/${d.todos.length}`)}${cur ? fg(T.muted, ` ${cut(cur.content, n)}`) : doneN === d.todos.length ? fg(T.ok, ' ✓') : ''}`;
+    return `${fg(T.dim, L.tasks)} ${b}${fg(T.fg, `${doneN}/${d.todos.length}`)}${cur ? fg(T.muted, ` ${cut(cur.content, n)}`) : doneN === d.todos.length ? fg(T.ok, ' ✓') : ''}`;
   },
   // Compact activity counters for one-line layouts.
   activityShort: d => {

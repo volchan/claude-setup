@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs this Claude Code setup on macOS, Linux or Windows (Git Bash). Non-interactive.
 # Exit codes: 0 done, 1 error, 2 the person must act (last line starts with "ACTION:").
-# Usage: ./install.sh [--doctor] [--skip-plugins]
+# Usage: ./install.sh [--doctor] [--skip-plugins] [--lang en|fr]
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -28,7 +28,27 @@ command -v claude >/dev/null || action "install Claude Code (https://code.claude
 winpath() { if [ "$os" = windows ]; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 merge() { "$node" "$(winpath "$repo/setup/merge.mjs")" "$(winpath "$claude_dir")" "$@"; }
 
-if [ "${1:-}" = "--doctor" ]; then merge doctor; exit 0; fi
+doctor=0 skip_plugins=0 lang=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --doctor) doctor=1 ;;
+    --skip-plugins) skip_plugins=1 ;;
+    --lang) lang="${2:-}"; shift ;;
+    --lang=*) lang="${1#--lang=}" ;;
+    *) echo "Unknown option: $1" >&2; exit 1 ;;
+  esac
+  shift
+done
+if [ "$doctor" = 1 ]; then merge doctor; exit 0; fi
+
+# Status line language: --lang, else ask on a terminal, else keep the previous choice, else English.
+lang_file="$claude_dir/statusline/lang"
+if [ -z "$lang" ] && [ ! -f "$lang_file" ] && [ -t 0 ]; then
+  read -r -p "Status line language [en/fr] (en): " lang || true
+fi
+if [ -z "$lang" ] && [ -f "$lang_file" ]; then lang=$(tr -d '[:space:]' < "$lang_file"); fi
+lang=${lang:-en}
+case "$lang" in en|fr) ;; *) echo "--lang must be en or fr" >&2; exit 1 ;; esac
 
 mkdir -p "$claude_dir"
 [ -f "$claude_dir/settings.json" ] && cp "$claude_dir/settings.json" "$claude_dir/settings.json.bak-claude-setup-$(date +%Y%m%d-%H%M%S)"
@@ -39,9 +59,10 @@ cp -R "$repo/home/." "$claude_dir/"
 [ "$os" = macos ] || rm -rf "$claude_dir/skills/herdr-showcase"
 chmod +x "$claude_dir/hooks/herdr-design-gate.sh" "$claude_dir/statusline/statusline.sh"
 
+printf '%s\n' "$lang" > "$lang_file"
 merge merge
 
-if [ "${1:-}" != "--skip-plugins" ]; then
+if [ "$skip_plugins" = 0 ]; then
   merge plugins | tr -d '\r' | while IFS=$'\t' read -r kind a b; do
     if [ "$kind" = marketplace ]; then
       claude plugin marketplace add "$b" >/dev/null 2>&1 || claude plugin marketplace update "$a" >/dev/null 2>&1 || echo "warn: marketplace $a ($b) not added"
