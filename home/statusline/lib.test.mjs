@@ -1,6 +1,12 @@
 // Self-check for the quota snapshot: node lib.test.mjs
 import assert from 'node:assert/strict';
-import { withQuotaStamp } from './lib.mjs';
+import { withQuotaStamp, quotasFromEvent } from './lib.mjs';
+
+const event = { type: 'rate_limit_event', rate_limit_info: { unifiedWindows: {
+  five_hour: { utilization: 0.654, resetsAt: 1500 }, seven_day: { utilization: 0.85, resetsAt: 9000 } } } };
+assert.deepEqual(quotasFromEvent(event), { five_hour: { used_percentage: 65, resets_at: 1500 }, seven_day: { used_percentage: 85, resets_at: 9000 } });
+assert.equal(quotasFromEvent({ type: 'rate_limit_event', rate_limit_info: {} }), null);
+assert.equal(quotasFromEvent(undefined), null);
 
 const now = 1000;
 const fresh = { session_id: 'a', rate_limits: { five_hour: { used_percentage: 40, resets_at: 2000 } } };

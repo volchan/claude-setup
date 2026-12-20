@@ -292,7 +292,19 @@ export const hasActivity = d => d.tools.length || d.agents.length || d.todos.len
 // ── Entry point shared by every variant file ──
 // Reads stdin, exposes it to agents (atomic write: tmp + rename), renders, prints.
 // STATUSLINE_STATE overrides the target file (tests only).
-const readJson = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+export const readJson = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+export const writeJsonAtomic = (f, data) => { fs.writeFileSync(f + '.tmp', JSON.stringify(data)); fs.renameSync(f + '.tmp', f); };
+export const stateFile = () => process.env.STATUSLINE_STATE || path.join(CLAUDE_DIR, 'statusline-input.json');
+
+// `claude -p --output-format stream-json` reports quotas in a rate_limit_event (utilization 0..1);
+// convert them to the status line's rate_limits shape (used_percentage 0..100).
+export function quotasFromEvent(event) {
+  const windows = event?.rate_limit_info?.unifiedWindows;
+  if (!windows) return null;
+  const out = Object.fromEntries(['five_hour', 'seven_day'].filter(k => windows[k])
+    .map(k => [k, { used_percentage: Math.round(windows[k].utilization * 100), resets_at: windows[k].resetsAt }]));
+  return Object.keys(out).length ? out : null;
+}
 
 // Quotas only arrive with an API response (none at session start), and are account-wide: when the input has none,
 // keep the previous snapshot's windows that have not reset yet. Timestamps let readers judge freshness.
@@ -308,9 +320,9 @@ export async function run(meta, render) {
   const raw = fs.readFileSync(0, 'utf8');
   let input;
   try { input = JSON.parse(raw); } catch { return; } // empty/broken stdin: print nothing and, above all, never wipe the quota file
-  const state = process.env.STATUSLINE_STATE || path.join(CLAUDE_DIR, 'statusline-input.json');
+  const state = stateFile();
   const snapshot = withQuotaStamp(input, readJson(state), Math.floor(Date.now() / 1000));
-  try { fs.writeFileSync(state + '.tmp', JSON.stringify(snapshot)); fs.renameSync(state + '.tmp', state); } catch {}
+  try { writeJsonAtomic(state, snapshot); } catch {}
   const lines = render(await collect(snapshot));
   process.stdout.write(lines.filter(Boolean).map(l => l + '\x1b[0m').join('\n'));
 }

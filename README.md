@@ -27,7 +27,7 @@ On Windows, run it in Git Bash. To have an agent do it, give it this repo and sa
 | `home/commands/` | `fix-code`, `improve-comments`, `tutor` |
 | `home/skills/` | `tech-debt-audit`, `herdr-showcase` (macOS only) |
 | `home/hooks/herdr-design-gate.sh` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` |
-| `home/statusline/` | Framed status line; also writes `statusline-input.json` so agents can read the quotas. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
+| `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents can read the quotas; `refresh-quotas.mjs` refreshes them with one tiny Haiku request. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
 | `setup/settings.json` | Settings, marketplaces, plugins and plugin options |
 | `setup/merge.mjs` | Merges them into `settings.json` with this machine's paths |
 
