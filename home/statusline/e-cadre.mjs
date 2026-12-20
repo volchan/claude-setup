@@ -1,0 +1,25 @@
+// E — Cadre : un îlot herdr dessiné en caractères de boîte, titre et pied dans la bordure, jauges à points.
+import { P, T, fg, fit, firstFit, vlen, SEP, run } from './lib.mjs';
+export const name = 'Cadre';
+export function render(d) {
+  const w = d.w, in_ = w - 4, b = s => fg(T.track, s), j = (...a) => a.filter(Boolean).join(' ');
+  const edge = (l, r, left, right) => {
+    left = fit(Math.floor(in_ * 0.6) - 2, left, fg(T.dim, ' · ')); right = fit(in_ - vlen(left) - 6, right, fg(T.dim, ' · '));
+    return b(l + '─ ') + left + b(' ' + '─'.repeat(Math.max(1, w - vlen(left) - vlen(right) - (right ? 8 : 5))) + (right ? ' ' : '')) + right + b((right ? ' ' : '') + '─' + r);
+  };
+  // Empty rows stay as blank framed rows: a constant height stops Claude Code's prompt area from jumping.
+  const body = (s = '') => b('│ ') + s + ' '.repeat(Math.max(0, in_ - vlen(s))) + b(' │');
+  const g = (n, extra) => () => [j(P.gauge('ctx', d.ctx.pct, n, 'dot'), extra && P.tokens(d)),
+    d.q5 && j(P.gauge('5h', d.q5.pct, n, 'dot'), P.reset(d, d.q5)),
+    d.q7 && j(P.gauge('7j', d.q7.pct, n, 'dot'), P.reset(d, d.q7))].filter(Boolean).join('   ');
+  return [
+    edge('╭', '╮', [[P.account(d), 0], [P.model(d), 0], [P.flags(d), 1]], [[P.dir(d), 0], [P.git(d), 0]]),
+    body(firstFit(in_, g(12, true), g(10, true), g(8, true), g(6, false), g(4, false), g(0, false))),
+    body(fit(in_, [[P.proj(d.q5, 'warn', true, '5h'), 0], [P.proj(d.q7, 'warn', true, '7j'), 0]], '   ')),
+    body(fit(in_, [[P.tools(d, w < 100 ? 2 : 4), 0]])),
+    body(fit(in_, [[P.agents(d, w < 100 ? 16 : 30), 0], [P.todos(d, w < 100 ? 14 : 28), 0]], SEP)),
+    body(fit(in_, [[P.dur(d), 0], [P.api(d), 4], [P.lines(d), 1], [d.cache ? j(fg(T.dim, 'cache'), P.cache(d)) : '', 2], [P.counts(d), 3]], fg(T.dim, ' · '))),
+    edge('╰', '╯', [[P.badges(d, w < 100), 0]], [[P.session(d, 28), 0], [P.version(d), 5]]),
+  ];
+}
+run(import.meta, render);

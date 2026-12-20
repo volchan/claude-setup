@@ -1,0 +1,295 @@
+// Status line v2 — shared data + drawing helpers for every variant. Node only (no pwsh spawn).
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+
+export const CLAUDE_DIR = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+
+// ── Herdr palette (settings.json → colors, text tokens from the « Herdr setup » design system), as truecolor ──
+export const T = {
+  fg: '#e7e9ef',      // t.foreground
+  muted: '#a9aebb',   // t.muted
+  dim: '#868c9b',     // t.dim
+  accent: '#a29bfe',  // t.accent
+  ok: '#00b894',      // ansi2
+  warn: '#fdcb6e',    // ansi3 / working
+  orange: '#fea172',  // midpoint ansi3 → ansi9
+  err: '#ff7675',     // ansi9 / blocked (ansi1 #d63031 is too dark as text on the background)
+  done: '#74b9ff',    // done (ansi12)
+  cyan: '#81ecec',    // ansi14
+  bg: '#161b29',      // background / chrome
+  track: '#404450',   // t.border (#ffffff2e) flattened on the background
+};
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+export const fg = (h, s) => s === '' ? '' : `\x1b[38;2;${rgb(h).join(';')}m${s}\x1b[39m`;
+export const bg = (h, s) => `\x1b[48;2;${rgb(h).join(';')}m${s}\x1b[49m`;
+export const bold = s => `\x1b[1m${s}\x1b[22m`;
+// Herdr tints (token + alpha) have no terminal equivalent: blend on the background instead.
+export const tint = (h, a = 0.2) => '#' + rgb(h).map((v, i) => Math.round(v * a + rgb(T.bg)[i] * (1 - a)).toString(16).padStart(2, '0')).join('');
+export const strip = s => s.replace(/\x1b\[[0-9;]*m|\x1b\]8;;[^\x1b]*\x1b\\/g, '');
+export const vlen = s => [...strip(s)].length; // shortcut: 1 code point = 1 cell; no emoji / CJK in our own parts
+export const link = (url, s) => `\x1b]8;;${url}\x1b\\${s}\x1b]8;;\x1b\\`;
+export const pad = (s, n) => s + ' '.repeat(Math.max(0, n - vlen(s)));
+export const lpad = (s, n) => ' '.repeat(Math.max(0, n - vlen(s))) + s;
+export const cut = (s, n) => [...s].length <= n ? s : [...s].slice(0, Math.max(1, n - 1)).join('') + '…';
+
+// Hard clip of an ANSI string to w visible cells (last resort, after fit()).
+export function clip(s, w) {
+  if (vlen(s) <= w) return s;
+  let out = '', n = 0;
+  for (const tok of s.match(/\x1b\[[0-9;]*m|\x1b\]8;;[^\x1b]*\x1b\\|[\s\S]/gu)) {
+    if (tok[0] === '\x1b') out += tok;
+    else if (n < w - 1) { out += tok; n++; }
+  }
+  return out + '…';
+}
+// Drop the least important parts (highest prio number) until the row fits in w cells.
+export function fitSplit(w, parts, sep = ' ') {
+  parts = parts.filter(p => p && p[0]);
+  const join = () => parts.map(p => p[0]).join(sep), dropped = [];
+  while (parts.length > 1 && vlen(join()) > w) {
+    let i = 0;
+    parts.forEach((p, k) => { if (p[1] >= parts[i][1]) i = k; });
+    dropped.unshift(parts.splice(i, 1)[0]);
+  }
+  return [clip(join(), w), dropped];
+}
+export const fit = (w, parts, sep) => fitSplit(w, parts, sep)[0];
+// First candidate (rich → poor) that fits.
+export const firstFit = (w, ...cands) => { let s = ''; for (const f of cands) { s = f(); if (vlen(s) <= w) return s; } return clip(s, w); };
+
+// ── Value colours: green → yellow → orange → red ──
+export const heat = p => p >= 85 ? T.err : p >= 70 ? T.orange : p >= 50 ? T.warn : T.ok;
+const clampP = p => Math.min(100, Math.max(0, p || 0));
+const BAR = { block: ['█', '░', T.dim], thin: ['━', '━', T.track], dot: ['●', '○', T.track] };
+export function bar(p, n, style = 'block') {
+  if (n <= 0) return '';
+  const [on, off, offCol] = BAR[style];
+  const f = p > 0 ? Math.max(1, Math.round(clampP(p) / 100 * n)) : 0;
+  return fg(heat(p), on.repeat(f)) + fg(offCol, off.repeat(n - f));
+}
+// Eighth-block bar on a solid track: n cells, 8 steps per cell.
+export function fineBar(p, n) {
+  const e = Math.round(clampP(p) / 100 * n * 8), full = Math.floor(e / 8), rem = e % 8;
+  return bg(T.track, fg(heat(p), '█'.repeat(full) + (rem ? ' ▏▎▍▌▋▊▉'[rem] : '')) + ' '.repeat(n - full - (rem ? 1 : 0)));
+}
+export const spark = p => fg(heat(p), '▁▂▃▄▅▆▇█'[Math.min(7, Math.floor(clampP(p) / 12.5))]);
+export const pct = p => bold(fg(heat(p), `${Math.round(p)}%`));
+
+// ── Formatting ──
+export const fmtDur = s => {
+  s = Math.max(0, Math.round(s));
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return d ? `${d}j${h}h` : h ? `${h}h${String(m).padStart(2, '0')}` : m ? `${m}m` : `${s}s`;
+};
+export const fmtTok = n => n >= 1e6 ? `${(n / 1e6).toFixed(n % 1e6 ? 1 : 0)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
+const DAYS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+export const clock = (epoch, now) => {
+  const t = new Date(epoch * 1000), hm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+  return t.toDateString() === new Date(now * 1000).toDateString() ? hm : `${DAYS[t.getDay()]} ${hm}`;
+};
+
+// ── Data sources ──
+// Same hardening as caveman-statusline.ps1: no symlink, ≤ 64 bytes, whitelist characters.
+function readFlag(p, raw = false) {
+  try {
+    const st = fs.lstatSync(p);
+    if (st.isSymbolicLink() || st.size > 64) return null;
+    const t = fs.readFileSync(p, 'utf8');
+    return raw ? t.replace(/[\x00-\x1f]/g, '').trim() : t.split(/\r?\n/)[0].trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+  } catch { return null; }
+}
+const CAVE_OK = ['off', 'lite', 'full', 'ultra', 'wenyan-lite', 'wenyan', 'wenyan-full', 'wenyan-ultra', 'commit', 'review', 'compress'];
+function readBadges(input) {
+  const out = [];
+  const cm = readFlag(path.join(CLAUDE_DIR, '.caveman-active'));
+  if (cm !== null && CAVE_OK.includes(cm)) {
+    const suffix = process.env.CAVEMAN_STATUSLINE_SAVINGS !== '0' ? readFlag(path.join(CLAUDE_DIR, '.caveman-statusline-suffix'), true) : null;
+    out.push({ name: 'CAVEMAN', short: 'CAVE', mode: !cm || cm === 'full' ? '' : ':' + cm.toUpperCase(), color: T.orange, suffix: suffix || '' });
+  }
+  const proj = input.workspace?.project_dir;
+  let pm = proj ? readFlag(path.join(CLAUDE_DIR, 'ponytail-modes', crypto.createHash('sha256').update(path.normalize(proj)).digest('hex'))) : null;
+  if (pm === null) pm = readFlag(path.join(CLAUDE_DIR, '.ponytail-active'));
+  if (pm && pm !== 'off') out.push({ name: 'PONYTAIL', short: 'PONY', mode: pm === 'full' ? '' : ':' + pm.toUpperCase(), color: T.ok, suffix: '' });
+  // Account: same rule as the Mac script — a config dir named *claude-pro* is the Pro account, anything else is Perso.
+  const pro = /claude-pro/.test(process.env.CLAUDE_CONFIG_DIR || '');
+  const account = pro ? 'Pro' : 'Perso';
+  out.unshift({ name: account, short: account, mode: '', color: pro ? T.done : '#fd79a8', suffix: '', plain: true });
+  // herdr session-bar mod reads <terminal>.account to label the tab; only write on change.
+  const term = process.env.HC_TERMINAL_ID;
+  if (term && /^[\w-]+$/.test(term)) {
+    const f = path.join(os.homedir(), '.local', 'state', 'herdr-session-bar', term + '.account');
+    try { if (fs.readFileSync(f, 'utf8') !== account) throw 0; } catch { try { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, account); } catch {} }
+  }
+  return out;
+}
+
+function readGit(cwd) {
+  try {
+    const r = spawnSync('git', ['--no-optional-locks', '-C', cwd, 'status', '--porcelain=v1', '-b'], { encoding: 'utf8', timeout: 300, windowsHide: true });
+    if (r.status !== 0) return null;
+    const [head, ...rest] = r.stdout.split('\n').filter(Boolean);
+    const m = head.match(/^## (?:No commits yet on )?(.+?)(?:\.\.\.\S+)?(?: \[(?:ahead (\d+))?(?:, )?(?:behind (\d+))?\])?$/);
+    return { branch: m?.[1] ?? '?', dirty: rest.length, ahead: +(m?.[2] || 0), behind: +(m?.[3] || 0) };
+  } catch { return null; }
+}
+
+// Tools / agents / todos / config counts: claude-hud 0.1.0's own parsers, vendored in ./hud (MIT) so every machine
+// works whatever hud version is installed (0.15+ bundles them into one file with another API).
+const hudModule = name => import(new URL('./hud/' + name, import.meta.url).href);
+const EMPTY_ACTIVITY = { tools: [], agents: [], todos: [] };
+
+// Burn rate: linear projection of a quota window from "used % so far" vs "time elapsed in the window".
+export function quota(q, windowSec, now) {
+  if (!q || q.used_percentage == null) return null;
+  const p = q.used_percentage, left = Math.max(0, (q.resets_at || 0) - now), elapsed = windowSec - left;
+  const out = { pct: p, reset: q.resets_at, left, proj: null, eta: null };
+  if (q.resets_at && elapsed > windowSec * 0.05 && p >= 1) {
+    out.proj = p * windowSec / elapsed;
+    const eta = (100 - p) * elapsed / p;
+    if (p < 100 && out.proj >= 110) out.eta = eta; // limit clearly reached before the reset at the current pace (10 % margin: early-window noise)
+  }
+  return out;
+}
+
+export function width() {
+  // stdout is a pipe under Claude Code: the wrapper passes COLUMNS (from stty) — see statusline-v2.sh.
+  return Math.max(40, process.stdout.columns || Number(process.env.COLUMNS) || 120);
+}
+
+// Permission mode is not in the status line stdin; each user entry of the transcript records it, so read the latest from the tail.
+// shortcut: a mode switched with no message since stays stale until the next prompt; drop this when stdin carries permission_mode.
+function readMode(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size, len = Math.min(size, 256 * 1024), buf = Buffer.alloc(len);
+    fs.readSync(fd, buf, 0, len, size - len);
+    const all = [...buf.toString('utf8').matchAll(/"permissionMode":"([A-Za-z]+)"/g)];
+    return all.length ? all[all.length - 1][1] : '';
+  } catch { return ''; } finally { if (fd !== undefined) fs.closeSync(fd); }
+}
+
+export async function collect(input, { now = Date.now() / 1000, w = width() } = {}) {
+  const cw = input.context_window || {}, cu = cw.current_usage || {}, cost = input.cost || {}, pc = input.prompt_cache || {};
+  const cwd = input.workspace?.current_dir || input.cwd || process.cwd();
+  const [tr, cfg] = await Promise.all([
+    hudModule('transcript.js').then(m => m.parseTranscript(input.transcript_path)).catch(() => EMPTY_ACTIVITY),
+    hudModule('config-reader.js').then(m => m.countConfigs(cwd)).catch(() => null),
+  ]);
+  const used = (cu.input_tokens || 0) + (cu.cache_creation_input_tokens || 0) + (cu.cache_read_input_tokens || 0);
+  const cacheLeft = (pc.expires_at || 0) - now;
+  return {
+    now, w,
+    model: input.model?.display_name || input.model?.id || '?',
+    effort: typeof input.effort === 'string' ? input.effort : input.effort?.level || '',
+    thinking: !!input.thinking?.enabled, fast: !!input.fast_mode,
+    style: input.output_style?.name && input.output_style.name !== 'default' ? input.output_style.name : '',
+    mode: input.permission_mode || readMode(input.transcript_path),
+    vim: input.vim?.mode || '', agentName: input.agent?.name || '',
+    version: input.version || '',
+    cwd, dirName: path.basename(cwd), repo: input.workspace?.repo || null, added: input.workspace?.added_dirs?.length || 0,
+    worktree: input.workspace?.git_worktree || '',
+    session: input.session_name || tr.sessionName || '',
+    durSec: (cost.total_duration_ms || 0) / 1000,
+    apiPct: cost.total_duration_ms ? Math.round(100 * (cost.total_api_duration_ms || 0) / cost.total_duration_ms) : null,
+    add: cost.total_lines_added || 0, del: cost.total_lines_removed || 0,
+    ctx: { pct: cw.used_percentage ?? 0, used, size: cw.context_window_size || 0, over200k: !!input.exceeds_200k_tokens },
+    q5: quota(input.rate_limits?.five_hour, 5 * 3600, now),
+    q7: quota(input.rate_limits?.seven_day, 7 * 86400, now),
+    cache: pc.caching_observed ? {
+      warm: !!pc.warm && cacheLeft > 0, left: cacheLeft, ttl: pc.ttl || '', hit: Math.round((pc.hit_ratio ?? 0) * 100),
+      misses: pc.misses || 0, recache: pc.recache_tokens_if_cold || 0,
+    } : null,
+    git: readGit(cwd),
+    badges: readBadges(input),
+    cfg,
+    tools: tr.tools || [], agents: tr.agents || [], todos: tr.todos || [],
+    outTokens: tr.sessionTokens?.outputTokens || 0,
+    compactedAt: tr.lastCompactBoundaryAt ? new Date(tr.lastCompactBoundaryAt).getTime() / 1000 : null,
+  };
+}
+
+// ── Reusable parts (French labels, herdr tokens). Each returns '' when it has nothing to say. ──
+const dot = fg(T.dim, '·');
+export const SEP = ` ${fg(T.track, '│')} `;
+// default mode shows nothing; others are labelled like the native footer.
+const MODES = { auto: ['auto', T.warn], plan: ['plan', T.done], acceptEdits: ['accept edits', T.orange], bypassPermissions: ['bypass', T.err], dontAsk: ['dont ask', T.err] };
+export const P = {
+  account: d => d.badges.filter(b => b.plain).map(b => fg(b.color, b.name)).join(''),
+  badges: (d, short) => d.badges.filter(b => !b.plain).map(b => fg(b.color, `[${short ? b.short : b.name}${b.mode}]`) + (b.suffix ? ' ' + fg(b.color, b.suffix) : '')).join(' '),
+  model: d => bold(fg(T.accent, d.model)),
+  flags: d => [MODES[d.mode] && fg(MODES[d.mode][1], MODES[d.mode][0]), d.effort && fg(T.fg, d.effort), d.thinking && fg(T.done, 'pensée'), d.fast && fg(T.warn, 'rapide'),
+    d.style && fg(T.cyan, `style ${d.style}`), d.vim && fg(T.muted, d.vim), d.agentName && fg(T.muted, `@${d.agentName}`)].filter(Boolean).join(` ${dot} `),
+  dir: (d, n = 28) => link('file:///' + d.cwd.replace(/\\/g, '/'), fg(T.fg, cut(d.dirName, n))) + (d.added ? fg(T.dim, ` +${d.added} dossiers`) : ''),
+  repo: d => d.repo ? link(`https://${d.repo.host}/${d.repo.owner}/${d.repo.name}`, fg(T.muted, `${d.repo.owner}/${d.repo.name}`)) : '',
+  git: (d, n = 24) => !d.git ? '' : [fg(T.cyan, cut(d.git.branch, n)) + (d.git.dirty ? fg(T.warn, `*${d.git.dirty}`) : ''),
+    d.git.ahead && fg(T.ok, `↑${d.git.ahead}`), d.git.behind && fg(T.err, `↓${d.git.behind}`)].filter(Boolean).join(' '),
+  session: (d, n = 36) => d.session ? fg(T.muted, cut(d.session, n)) : '',
+  dur: d => fg(T.muted, fmtDur(d.durSec)),
+  api: d => d.apiPct == null ? '' : fg(T.dim, `API ${d.apiPct}%`),
+  lines: d => d.add || d.del ? `${fg(T.ok, `+${d.add}`)} ${fg(T.err, `−${d.del}`)}` : '',
+  tokens: d => fg(T.muted, fmtTok(d.ctx.used)) + (d.ctx.over200k ? ' ' + fg(T.warn, '>200k') : ''),
+  reset: (d, q) => q?.reset ? fg(T.muted, clock(q.reset, d.now)) : '',
+  // 'warn' = only when the limit comes before the reset (quiet by default); 'all' = always.
+  proj: (q, mode = 'warn', long = false, label = '') => !q ? '' : q.eta != null ? fg(heat(Math.max(q.pct, 70)), `▲ ${label && label + ' '}plein dans ${fmtDur(q.eta)}${long ? ' à ce rythme' : ''}`)
+    : mode === 'all' && q.proj != null ? fg(T.dim, `≈${Math.round(q.proj)}% au reset`) : '',
+  cache: (d, long = false) => !d.cache ? '' : d.cache.warm
+    ? `${fg(T.ok, '●')} ${fg(T.muted, `${long ? 'chaud, expire dans ' : ''}${fmtDur(d.cache.left)}`)} ${fg(T.dim, `${d.cache.hit}%`)}`
+    : `${fg(T.done, '○')} ${fg(T.done, 'froid')}${d.cache.recache ? fg(T.dim, ` ${fmtTok(d.cache.recache)} à relire`) : ''}`,
+  counts: d => !d.cfg ? '' : fg(T.dim, [d.cfg.claudeMdCount && `${d.cfg.claudeMdCount} CLAUDE.md`, d.cfg.rulesCount && `${d.cfg.rulesCount} règles`,
+    d.cfg.mcpCount && `${d.cfg.mcpCount} MCP`, d.cfg.hooksCount && `${d.cfg.hooksCount} hooks`].filter(Boolean).join(' · ')),
+  version: d => d.version ? fg(T.dim, `v${d.version}`) : '',
+  // Static state marks (herdr: no spinner): ● en cours (amber), ✓ fini (green), ✗ erreur (red).
+  tools: (d, max = 4) => {
+    const short = n => /^mcp__.+__.+$/.test(n) ? n.split('__').pop() : n;
+    const run = d.tools.filter(t => t.status === 'running').slice(-2)
+      .map(t => `${fg(T.warn, '●')} ${fg(T.fg, short(t.name))}${t.target ? fg(T.dim, ` ${cut(String(t.target).replace(/\\/g, '/').split('/').pop(), 20)}`) : ''}`);
+    const counts = new Map();
+    for (const t of d.tools) if (t.status !== 'running') counts.set(t.name, (counts.get(t.name) || 0) + 1);
+    const done = [...counts].sort((a, b) => b[1] - a[1]);
+    const errs = d.tools.filter(t => t.status === 'error').length;
+    return [...run, ...done.slice(0, max).map(([n, c]) => `${fg(T.ok, '✓')} ${fg(T.muted, short(n))} ${fg(T.dim, `×${c}`)}`),
+      done.length > max && fg(T.dim, `+${done.length - max}`), errs && fg(T.err, `✗${errs}`)].filter(Boolean).join('  ');
+  },
+  agentList: d => { const run = d.agents.filter(a => a.status === 'running'); return [...run, ...d.agents.filter(a => a.status !== 'running').slice(-2)].slice(0, 3); },
+  agent: (d, a, n = 32) => {
+    const end = a.endTime ? new Date(a.endTime).getTime() / 1000 : d.now;
+    return `${a.status === 'running' ? fg(T.warn, '●') : fg(T.ok, '✓')} ${fg(T.accent, a.type)}${a.background ? fg(T.dim, ' (fond)') : ''}` +
+      `${a.description ? fg(T.muted, ` ${cut(a.description, n)}`) : ''} ${fg(T.dim, fmtDur(end - new Date(a.startTime).getTime() / 1000))}`;
+  },
+  agents: (d, n) => P.agentList(d).map(a => P.agent(d, a, n)).join('  '),
+  todos: (d, n = 30, barN = 5) => {
+    if (!d.todos.length) return '';
+    const doneN = d.todos.filter(t => t.status === 'completed').length, cur = d.todos.find(t => t.status === 'in_progress');
+    const b = barN ? fg(T.accent, '█'.repeat(Math.round(doneN / d.todos.length * barN))) + fg(T.dim, '░'.repeat(barN - Math.round(doneN / d.todos.length * barN))) + ' ' : '';
+    return `${fg(T.dim, 'tâches')} ${b}${fg(T.fg, `${doneN}/${d.todos.length}`)}${cur ? fg(T.muted, ` ${cut(cur.content, n)}`) : doneN === d.todos.length ? fg(T.ok, ' ✓') : ''}`;
+  },
+  // Compact activity counters for one-line layouts.
+  activityShort: d => {
+    const r = d.tools.filter(t => t.status === 'running').length + d.agents.filter(a => a.status === 'running').length;
+    const doneN = d.todos.filter(t => t.status === 'completed').length;
+    return [r && fg(T.warn, `●${r}`), d.tools.length && fg(T.ok, `✓${d.tools.filter(t => t.status !== 'running').length}`),
+      d.todos.length && fg(T.accent, `${doneN}/${d.todos.length}`)].filter(Boolean).join(' ');
+  },
+  // Gauge: label + bar + % (+ extras). n = bar cells (0 = none).
+  gauge: (label, p, n, style = 'block') => [fg(T.dim, label), bar(p, n, style), pct(p)].filter(Boolean).join(' '),
+};
+export const hasActivity = d => d.tools.length || d.agents.length || d.todos.length;
+
+// ── Entry point shared by every variant file ──
+// Reads stdin, exposes it to agents (atomic write: tmp + rename), renders, prints.
+// STATUSLINE_STATE overrides the target file (tests only).
+export async function run(meta, render) {
+  if (!process.argv[1] || pathToFileURL(fs.realpathSync(process.argv[1])).href !== meta.url) return; // imported, not executed
+  const raw = fs.readFileSync(0, 'utf8');
+  let input;
+  try { input = JSON.parse(raw); } catch { return; } // empty/broken stdin: print nothing and, above all, never wipe the quota file
+  const state = process.env.STATUSLINE_STATE || path.join(CLAUDE_DIR, 'statusline-input.json');
+  try { fs.writeFileSync(state + '.tmp', raw); fs.renameSync(state + '.tmp', state); } catch {}
+  const lines = render(await collect(input));
+  process.stdout.write(lines.filter(Boolean).map(l => l + '\x1b[0m').join('\n'));
+}

@@ -1,0 +1,40 @@
+# Claude Code setup
+
+A portable Claude Code setup for macOS, Linux and Windows: global instructions, commands, skills, hooks, a framed
+status line, settings and the list of plugins. Plugins are not shipped here: the installer adds their marketplaces
+and installs them from their own sources. The repo holds no personal data: every machine-specific path is resolved
+at install time.
+
+## Install
+
+```sh
+git clone <url> ~/claude-setup
+~/claude-setup/install.sh
+```
+
+On Windows, run it in Git Bash. To have an agent do it, give it this repo and say "install this setup": it follows
+`INSTALL.md`.
+
+## Contents
+
+| Path | What |
+|------|------|
+| `home/CLAUDE.md`, `home/RTK.md` | Global instructions (English, Conventional Commits, DRY/SRP) and the rtk guide |
+| `home/commands/` | `fix-code`, `improve-comments`, `tutor` |
+| `home/skills/` | `tech-debt-audit`, `herdr-showcase` (macOS only) |
+| `home/hooks/herdr-design-gate.sh` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` |
+| `home/statusline/` | Framed status line; also writes `statusline-input.json` so agents can read the quotas. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
+| `setup/settings.json` | Settings, marketplaces, plugins and plugin options |
+| `setup/merge.mjs` | Merges them into `settings.json` with this machine's paths |
+
+## Per machine
+
+- **Account badge**: a Claude dir whose path contains `claude-pro` shows `Pro`, any other `Perso`.
+- **herdr**: with the herdr desktop app, the installer also wires `herdr-open-url` (artifacts, plannotator) and
+  the revive mod; with a `~/herdr-setup` clone, it installs `session-bar@herdr-setup`.
+- **rtk**: its Bash hook is added only when `rtk` is installed.
+
+## Update
+
+`git pull && ./install.sh`. The installer only overwrites the files it ships and merges settings: other files and
+settings of the machine are kept.

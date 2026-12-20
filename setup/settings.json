@@ -1,0 +1,80 @@
+{
+  "settings": {
+    "model": "opus",
+    "effortLevel": "medium",
+    "modelSettings": { "claude-opus-5-5": { "effortLevel": "high" } },
+    "enableWorkflows": true,
+    "skipWorkflowUsageWarning": true,
+    "switchModelsOnFlag": false,
+    "agentPushNotifEnabled": false,
+    "tui": "fullscreen",
+    "theme": "auto",
+    "permissions": {
+      "allow": [
+        "Bash(task format *)",
+        "Bash(task test:coverage)",
+        "Bash(task lint:frontend)",
+        "Bash(task test:frontend)",
+        "Bash(rtk find *)",
+        "Bash(rtk read *)",
+        "Bash(node -e ' *)",
+        "WebFetch(domain:v2.tauri.app)",
+        "WebFetch(domain:github.com)",
+        "WebFetch(domain:raw.githubusercontent.com)"
+      ]
+    },
+    "env": {
+      "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": "0",
+      "PLANNOTATOR_PORT": "19432"
+    }
+  },
+  "marketplaces": {
+    "caveman": "JuliusBrussee/caveman",
+    "ponytail": "DietrichGebert/ponytail",
+    "claude-hud": "jarrodwatts/claude-hud",
+    "plannotator": "backnotprop/plannotator",
+    "claude-code-workflows": "wshobson/agents",
+    "i-have-adhd": "ayghri/i-have-adhd",
+    "understand-anything": "Lum1104/Understand-Anything"
+  },
+  "plugins": [
+    "caveman@caveman",
+    "ponytail@ponytail",
+    "claude-hud@claude-hud",
+    "plannotator@plannotator",
+    "i-have-adhd@i-have-adhd",
+    "understand-anything@understand-anything",
+    "coderabbit@claude-plugins-official",
+    "frontend-design@claude-plugins-official",
+    "ruby-lsp@claude-plugins-official",
+    "rust-analyzer-lsp@claude-plugins-official",
+    "accessibility-compliance@claude-code-workflows",
+    "application-performance@claude-code-workflows",
+    "backend-api-security@claude-code-workflows",
+    "backend-development@claude-code-workflows",
+    "code-documentation@claude-code-workflows",
+    "code-refactoring@claude-code-workflows",
+    "codebase-cleanup@claude-code-workflows",
+    "conductor@claude-code-workflows",
+    "database-design@claude-code-workflows",
+    "database-migrations@claude-code-workflows",
+    "debugging-toolkit@claude-code-workflows",
+    "dependency-management@claude-code-workflows",
+    "documentation-generation@claude-code-workflows",
+    "error-debugging@claude-code-workflows",
+    "frontend-mobile-development@claude-code-workflows",
+    "frontend-mobile-security@claude-code-workflows",
+    "full-stack-orchestration@claude-code-workflows",
+    "git-pr-workflows@claude-code-workflows",
+    "javascript-typescript@claude-code-workflows",
+    "security-compliance@claude-code-workflows",
+    "security-scanning@claude-code-workflows",
+    "systems-programming@claude-code-workflows",
+    "tdd-workflows@claude-code-workflows",
+    "unit-testing@claude-code-workflows",
+    "web-scripting@claude-code-workflows"
+  ],
+  "pluginOptions": {
+    "ponytail@ponytail": { "ledger": "true", "sendNames": "false" }
+  }
+}

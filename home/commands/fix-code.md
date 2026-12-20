@@ -1,0 +1,1 @@
+Run `bunx biome check --write .` to auto-fix lint and format issues. Then check for any remaining errors that biome could not fix automatically. For each remaining error, read the file, understand the issue, and fix it directly. Repeat until `bunx biome check .` passes cleanly.
