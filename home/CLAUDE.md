@@ -18,6 +18,20 @@ Commit messages and PR titles follow Conventional Commits (`type(scope): summary
 
 Track progress in progress.md, bugs in bug.md, and architectural decisions in decision.md after every run. Before starting a new task, verify remaining context is sufficient; ask the user to compact if low. Write self-documenting code without comments; use temporary logs for debugging but remove them when done.
 
+## Review Loop After Each Task
+
+After each task, launch an agent specialized for the side of the task: a back-end agent for back-end work, a front-end agent for front-end work (both for full-stack work). It reviews the changed code and what it touches for:
+
+- DRY: duplicated logic, values or structures that should be shared.
+- SRP: functions, classes or modules with more than one reason to change.
+- Caveman: wordy comments, docs, logs or messages; keep them terse and exact.
+- Ponytail: code, abstractions, options or dependencies that are not needed; the smallest complete change wins.
+- Security: input validation at trust boundaries, injection, authentication and authorization, secrets, data exposure.
+
+It applies the needed fixes, runs the relevant tests, then starts a new review round on the result, until a round finds nothing to fix, with 5 rounds at most.
+
+A fix that needs human intervention (product or behavior change, breaking API or data change, migration, credentials or infrastructure, a trade-off between findings) is not applied: the agent writes a report (file and line, problem, proposed fix, impact) that is presented to the user, and the fix is made only after the user answers.
+
 ## Auto-Reflection & Continuous Improvement
 
 When you finish a task, self-reflect on what caused trouble, errors, or confusion. Record a short note in MEMORY.md so you do not repeat the same mistakes in future sessions.
