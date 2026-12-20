@@ -292,13 +292,25 @@ export const hasActivity = d => d.tools.length || d.agents.length || d.todos.len
 // ── Entry point shared by every variant file ──
 // Reads stdin, exposes it to agents (atomic write: tmp + rename), renders, prints.
 // STATUSLINE_STATE overrides the target file (tests only).
+const readJson = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+
+// Quotas only arrive with an API response (none at session start), and are account-wide: when the input has none,
+// keep the previous snapshot's windows that have not reset yet. Timestamps let readers judge freshness.
+export function withQuotaStamp(input, prev, now) {
+  const out = { ...input, captured_at: now };
+  if (input.rate_limits) return { ...out, rate_limits_captured_at: now };
+  const kept = Object.fromEntries(Object.entries(prev?.rate_limits || {}).filter(([, w]) => w?.resets_at > now));
+  return Object.keys(kept).length ? { ...out, rate_limits: kept, rate_limits_captured_at: prev.rate_limits_captured_at ?? null } : out;
+}
+
 export async function run(meta, render) {
   if (!process.argv[1] || pathToFileURL(fs.realpathSync(process.argv[1])).href !== meta.url) return; // imported, not executed
   const raw = fs.readFileSync(0, 'utf8');
   let input;
   try { input = JSON.parse(raw); } catch { return; } // empty/broken stdin: print nothing and, above all, never wipe the quota file
   const state = process.env.STATUSLINE_STATE || path.join(CLAUDE_DIR, 'statusline-input.json');
-  try { fs.writeFileSync(state + '.tmp', raw); fs.renameSync(state + '.tmp', state); } catch {}
-  const lines = render(await collect(input));
+  const snapshot = withQuotaStamp(input, readJson(state), Math.floor(Date.now() / 1000));
+  try { fs.writeFileSync(state + '.tmp', JSON.stringify(snapshot)); fs.renameSync(state + '.tmp', state); } catch {}
+  const lines = render(await collect(snapshot));
   process.stdout.write(lines.filter(Boolean).map(l => l + '\x1b[0m').join('\n'));
 }

@@ -24,7 +24,8 @@ Before starting a task, read `statusline-input.json` in the Claude config dir (`
 
 - Quotas: `rate_limits.five_hour.used_percentage` and `rate_limits.seven_day.used_percentage`. If either is above 85%, tell the user both values and their reset times (`resets_at`), and start the task only once they confirm.
 - Context: `context_window.used_percentage`, only when the file's `session_id` matches `$CLAUDE_CODE_SESSION_ID` (another session may have written it). At 90% or more, stop before the task and ask the user to run `/compact`, with a suggested focus summarizing what must be kept; Claude cannot run it itself.
-- If the file is missing or stale, say so and go on.
+- Freshness: `rate_limits_captured_at` is when the quotas were last received (epoch seconds), `captured_at` when the file was last written. Quotas only update with an API response, so if they are older than 10 minutes, wait a few seconds and read the file again: your own message triggers a refresh. If they are still older than 10 minutes, use them and tell the user how old they are.
+- If the file or its quotas are missing, say so and go on.
 
 ## Review Loop After Each Task
 
