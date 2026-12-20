@@ -2,7 +2,11 @@
   "settings": {
     "model": "opus",
     "effortLevel": "medium",
-    "modelSettings": { "claude-opus-5-5": { "effortLevel": "high" } },
+    "modelSettings": {
+      "claude-opus-5-5": {
+        "effortLevel": "high"
+      }
+    },
     "enableWorkflows": true,
     "skipWorkflowUsageWarning": true,
     "switchModelsOnFlag": false,
@@ -25,7 +29,8 @@
     },
     "env": {
       "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": "0",
-      "PLANNOTATOR_PORT": "19432"
+      "PLANNOTATOR_PORT": "19432",
+      "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "90"
     }
   },
   "marketplaces": {
@@ -75,6 +80,9 @@
     "web-scripting@claude-code-workflows"
   ],
   "pluginOptions": {
-    "ponytail@ponytail": { "ledger": "true", "sendNames": "false" }
+    "ponytail@ponytail": {
+      "ledger": "true",
+      "sendNames": "false"
+    }
   }
 }
