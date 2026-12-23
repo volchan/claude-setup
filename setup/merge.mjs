@@ -13,11 +13,12 @@ const setup = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(im
 const win = process.platform === 'win32';
 const slash = p => p.replace(/\\/g, '/');
 const home = slash(os.homedir()), dir = slash(path.resolve(claudeDir));
-const has = cmd => spawnSync(win ? 'where' : 'sh', win ? [cmd] : ['-c', `command -v ${cmd}`], { stdio: 'ignore' }).status === 0;
+const onPath = cmd => spawnSync(win ? 'where' : 'sh', win ? [cmd] : ['-c', `command -v ${cmd}`], { encoding: 'utf8' }).stdout?.split(/\r?\n/)[0].trim() || null;
+const has = cmd => !!onPath(cmd);
 
 // Optional pieces that only exist on some machines (herdr desktop app, herdr-setup clone).
 const herdr = home + '/.config/herdr-app';
-const openUrl = herdr + '/bin/herdr-open-url';
+const openUrl = fs.existsSync(herdr + '/bin/herdr-open-url') ? herdr + '/bin/herdr-open-url' : slash(onPath('herdr-open-url') ?? herdr + '/bin/herdr-open-url');
 const herdrPlugins = home + '/herdr-setup/claude-plugins';
 const marketplaces = { ...setup.marketplaces, ...(fs.existsSync(herdrPlugins) ? { 'herdr-setup': herdrPlugins } : {}) };
 const plugins = [...setup.plugins, ...(fs.existsSync(herdrPlugins) ? ['session-bar@herdr-setup'] : [])];

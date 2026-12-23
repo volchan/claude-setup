@@ -18,6 +18,23 @@ Commit messages and PR titles follow Conventional Commits (`type(scope): summary
 
 Track progress in progress.md, bugs in bug.md, and architectural decisions in decision.md after every run. Write self-documenting code without comments; use temporary logs for debugging but remove them when done.
 
+## Plannotator Workflow
+
+Plannotator is the review surface for plans and diffs: run its CLI, never invent the review.
+
+- Large feature or unclear scope: `plannotator-setup-goal` (interview, facts, `goals/<slug>/plan.md`, gate), then implement the plan one step at a time without editing it, check the result against the facts, and run `plannotator-review` on the diff.
+- Medium feature or small fix: write the plan, gate it with `plannotator annotate <plan> --gate`, implement once approved, then `plannotator-review` (optional for a small fix).
+- Review the last answer with `plannotator last`; reopen an interrupted gate with `plannotator sessions --open 1`.
+- Keep `goals/` out of git and delete `goals/<slug>` once the PR is merged or abandoned.
+
+## Ports for Background Agents
+
+Before launching background agents that may start servers (dev server, API, Storybook, E2E), give each one its own ports so they never collide:
+
+- The main session keeps the project's default ports. Background agent N (1, 2, 3…) uses each default port + 100 × N (3000 → 3100, 3200…).
+- Write the assigned ports in the agent's prompt. The agent passes them through env vars or CLI flags (`PORT=3100`), never by editing committed config, checks a port is free before using it, and stops its servers when done.
+- Never assign Plannotator's port (`PLANNOTATOR_PORT`, 19432).
+
 ## Quota and Context Check Before Each Task
 
 Before starting a task, read this session's snapshot `statusline-sessions/$CLAUDE_CODE_SESSION_ID.json` in the Claude config dir (`$CLAUDE_CONFIG_DIR`, else `~/.claude`). The status line rewrites it on each assistant message; `statusline-input.json` next to it holds the latest snapshot of any session.
