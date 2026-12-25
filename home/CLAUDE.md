@@ -33,7 +33,7 @@ Before launching background agents that may start servers (dev server, API, Stor
 
 - The main session keeps the project's default ports. Background agent N (1, 2, 3…) uses each default port + 100 × N (3000 → 3100, 3200…).
 - Write the assigned ports in the agent's prompt. The agent passes them through env vars or CLI flags (`PORT=3100`), never by editing committed config, checks a port is free before using it, and stops its servers when done.
-- Never assign Plannotator's port (`PLANNOTATOR_PORT`, 19432).
+- Never pick or assume a Plannotator port: read the review's URL (`url`) in `~/.plannotator/sessions/<pid>.json`.
 
 ## Quota and Context Check Before Each Task
 
