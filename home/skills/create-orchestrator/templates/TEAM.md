@@ -1,0 +1,68 @@
+# {{PROJECT}} dev team: shared rules
+
+Every agent reads this file first, then follows it. The orchestrator puts its path in every brief.
+
+## Context
+
+- {{What it is, for whom, in two lines}}
+- Source of truth: {{repository, main branch, what users actually receive from it}}
+- Tracker: {{GitHub issues + project <url> | Jira ABC | local backlog | undecided}}
+- Read when your task touches them: {{DESIGN.md, CONTRIBUTING.md, ADRs…}}
+
+## Who owns what
+
+The owner is the default author of a path. A brief may lend a file to another agent when no running item touches it.
+Paths do not overlap.
+
+| Agent | Owns |
+|-------|------|
+| `orchestrator` | `.claude/` |
+| `{{role}}` | `{{path/}}`, `{{file}}` |
+| `reviewer` | - |
+
+## Never
+
+- {{Production, live config, keys, paid services: what no agent touches, and the safe way to test instead}}
+- Print, commit or send a secret. Stop a process you did not start.
+
+## Git
+
+- One item = one branch `<type>/<id>-<slug>` in its own worktree, made by the orchestrator. Work only there.
+- Commit your own paths: `git add <files> && git commit -m "…" -- <files>`. Never `git add -A`, `git add .`, `commit -a`,
+  `--amend` on a pushed commit, or a force push.
+- {{Commit convention, language, attribution rule}}
+- {{Merge policy}}
+
+## Checks
+
+Run the targeted check while working, all of them once before the commit:
+
+```sh
+{{commands that were run and work}}
+```
+
+A behaviour change comes with the smallest test that fails without it.
+
+## Code
+
+- Smallest change that works, in the existing helper. No speculative option, abstraction or dependency.
+- {{Project conventions that a linter does not enforce}}
+
+## Docs
+
+A change that makes the docs wrong updates them in the same branch.
+
+## Open source
+
+{{Public repo only: 5 to 10 rules that apply to every change. Otherwise delete this section}}
+
+## Token economy
+
+- Search first, then read only the lines needed. Read a file once. Independent calls go in one message.
+- Trim command output. Never read raw logs or agent transcripts.
+- Reports, plans, review findings, briefs: caveman style. Facts, `file:line`, no preamble, no filler. Under 250 words; put anything longer in a scratch file and give its path.
+
+## Report back
+
+What changed (files, commit) · what was checked, with the output that proves it · what was not checked · what is left ·
+decisions for the user. Never claim a check you did not run.
