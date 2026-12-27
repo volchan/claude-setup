@@ -531,6 +531,14 @@ async function main() {
   mustBeWritable(manifestFile);
   mustBeWritable(theirsFile);
   const manifest = readManifest(manifestFile), past = history(), id = newId(past);
+  // An uninstall that stopped at its very end left its record: only the plugins that are still there count.
+  const [goal, byUninstall] = marked();
+  if (byUninstall && !past.original && past.ended.some(e => e.slice(9) >= goal)) {
+    const { installed } = claudePlugins(claudeDir);
+    manifest.files.clear();
+    manifest.settings.clear();
+    for (const p of [...manifest.plugins.keys()]) if (!installed(p)) manifest.plugins.delete(p);
+  }
   // The first install saves the state before this setup, which stays until an uninstall. That one can leave plugins in the manifest.
   const first = !past.original && !manifest.broken && !manifest.files.size && !manifest.settings.size;
   const backup = first ? original : `${backups}/${id}`;

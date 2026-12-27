@@ -8,7 +8,7 @@ n=0 slots=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || slots=${NUMBER_OF_PROCESSO
 # One check per processor at a time, each with its own temp folder and process group. The lines come in the order they end.
 check() {
   while [ "$(jobs -rp | wc -l)" -ge "$slots" ]; do sleep 0.1; done
-  n=$((n + 1)); set -m; one_check "$all/$n" "$@" </dev/null & set +m
+  n=$((n + 1)); names[n]=$1; set -m; one_check "$all/$n" "$@" </dev/null & set +m
 }
 # Ctrl-C only reaches this shell.
 stop() { local p; for p in $(jobs -rp); do kill -9 -- "-$p"; done; wait; } 2>/dev/null
@@ -907,6 +907,12 @@ goes_back_after_errors() {
   # Nor is one that is empty: it is a first install again, which leaves a folder of theirs alone.
   mkdir -p "$c/claude-setup/backups/original" "$c/claude-setup/backups/own"; touch "$c/claude-setup/backups/own/claude-setup-moved"
   run --lang en --skip-plugins --replace && [ -e "$c/claude-setup/backups/original/settings.json" ] && rm "$c/claude-setup/backups/own/claude-setup-moved" && run --uninstall && same_tree start || return 1
+  # An uninstall that stopped once `original` had its other name: the next install is a first one.
+  local at; for at in 'rmSync .*backups.original[-0-9]*$' 'rmSync .*claude-setup.manifest.json$'; do
+    run --lang en --skip-plugins --replace && stops_at --uninstall "$at" && run --skip-plugins --replace && run --uninstall && same_tree start || { echo "install after --uninstall $at"; return 1; }
+  done
+  new_home replugged claude git; plugin_claude; echo '{"theme":"dark"}' > "$c/settings.json"; run --lang en && stops_at --uninstall 'rmSync .*claude-setup.manifest.json$' && run > "$tmp/out" && says "plugin ponytail@ponytail" || return 1
+  full_home errors2
   run --lang en --skip-plugins --replace && finishes_after_errors --uninstall && run --lang en --skip-plugins --replace && finishes_after_errors --restore
 }
 refuses_mixed_options() {
@@ -997,5 +1003,7 @@ check "quota rule" quota_rule
 check "documented address" documented_address
 if command -v shellcheck >/dev/null; then check "shellcheck" shellcheck -S warning install.sh .claude/check.sh home/statusline/statusline.sh home/hooks/*.sh; else echo "skip  shellcheck (not installed)"; fi
 wait
-[ "$(find "$all" -name '*.passed' | wc -l)" -eq "$n" ] || exit 1
+# A check that was killed says nothing itself.
+failed=""; for n in "${!names[@]}"; do [ -e "$all/$n.passed" ] || failed="$failed, ${names[n]}"; done
+[ -z "$failed" ] || { echo "not passed: ${failed#, }"; exit 1; }
 echo "all checks passed"
