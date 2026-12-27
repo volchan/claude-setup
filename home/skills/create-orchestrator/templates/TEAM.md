@@ -6,7 +6,8 @@ Every agent reads this file first, then follows it. The orchestrator puts its pa
 
 - {{What it is, for whom, in two lines}}
 - Source of truth: {{repository, main branch, what users actually receive from it}}
-- Tracker: {{GitHub issues + project <url> | Jira ABC | local backlog | undecided}}
+- Role: {{lead | developer}}
+- Tracker: {{GitHub issues + project <url> | Jira ABC | local backlog | undecided}}{{developer: , board, how to recognise the user's tickets}}
 - Read when your task touches them: {{DESIGN.md, CONTRIBUTING.md, ADRs…}}
 
 ## Who owns what
@@ -16,7 +17,7 @@ Paths do not overlap.
 
 | Agent | Owns |
 |-------|------|
-| `orchestrator` | `.claude/` |
+| `orchestrator` | `{{TEAM_DIR}}/` |
 | `{{role}}` | `{{path/}}`, `{{file}}` |
 | `reviewer` | - |
 
@@ -27,11 +28,13 @@ Paths do not overlap.
 
 ## Git
 
-- One item = one branch `<type>/<id>-<slug>` in its own worktree, made by the orchestrator. Work only there.
+- One item = one branch `{{<type>/<id>-<slug>, or the project's own pattern}}` in its own worktree, made by the orchestrator. Work only there.
 - Commit your own paths: `git add <files> && git commit -m "…" -- <files>`. Never `git add -A`, `git add .`, `commit -a`,
   `--amend` on a pushed commit, or a force push.
 - {{Commit convention, language, attribution rule}}
 - {{Merge policy}}
+
+{{Developer only: the "TEAM.md" section of role-developer.md}}
 
 ## Checks
 

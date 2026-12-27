@@ -16,6 +16,8 @@ already checked out.
 
 - MIT licence, and credits for third-party code in `THIRD_PARTY.md`.
 - `create-orchestrator` skill: sets up a team of agents for a project.
+- `create-orchestrator` asks your role, lead or developer, and where its files go, in the repository or in a folder that is not
+  committed. For a developer, the team works on their tickets up to the pull request and creates none by itself.
 - Global instructions: a Plannotator workflow for plans and diffs, and port rules for background agents.
 - `./install.sh --dry-run` shows what would change and writes nothing. `--help` lists the options.
 - `./install.sh --take model,theme` takes this setup's value for these settings, after a backup. `--take all` takes them all.
