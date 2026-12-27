@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import { promisify, stripVTControlCharacters } from 'node:util';
 import { createInterface } from 'node:readline';
 import { Action, doctor, has, hasHerdr, herdr, marketplaces, plan, plugins, slash } from './merge.mjs';
 
@@ -33,7 +33,8 @@ function mustBeWritable(file) {
   if (fs.existsSync(p) && !(fs.statSync(p).isFile() && can(p, R_OK | W_OK))) {
     throw new Action(`${p} must be a file you can read and write: fix it or move it away, ${again}`);
   }
-  do p = path.dirname(p); while (!fs.existsSync(p) && !isLink(p));
+  // A missing Windows drive is its own parent.
+  do p = path.dirname(p); while (!fs.existsSync(p) && !isLink(p) && p !== path.dirname(p));
   if (!(fs.existsSync(p) && fs.statSync(p).isDirectory() && can(p, W_OK))) {
     throw new Action(`${p} must be a folder you can write in: fix it or move it away, ${again}`);
   }
@@ -81,10 +82,12 @@ async function claudePlugin(...args) {
   try {
     await run('bash', ['-c', 'exec "$0" "$@"', claude, 'plugin', ...args]);
   } catch (e) {
-    const lines = `${e.stderr ?? ''}\n${e.stdout ?? ''}`.replace(/\x1b\[[\d;]*m/g, '').split(/\r?\n/).filter(l => l.trim());
+    const lines = stripVTControlCharacters(`${e.stderr ?? ''}\n${e.stdout ?? ''}`).split(/[\r\n]+/).filter(l => l.trim());
     const line = lines.find(l => /✘|fail|error|fatal|denied|not found/i.test(l)) ?? lines[0] ?? `no reason given (exit code ${e.code})`;
-    // An address in git's configuration may hold a token.
-    return line.replace(/^.*✘/, '').replace(/\/\/[^/@\s]*@/g, '//').trim().slice(0, 500);
+    // git's configuration and the proxy address may hold a password or a token.
+    return line.replace(/^.*✘/, '').replace(/\/\/[^/\s]*@/g, '//').replace(/[^\s/'"]+:[^\s/'"]+@/g, '')
+      .replace(/authorization: *(\w+ +)?\S+|\b(gh[a-z]_|github_pat_|glpat-|sk-)[\w-]+|(?<=[?&][^=\s]*=)[^&\s'"]+/gi, '***')
+      .replace(/[\x00-\x1f\x7f-\x9f]/g, '').trim().slice(0, 500);
   }
 }
 
@@ -108,13 +111,13 @@ async function installPlugins() {
   };
   const line = ([name, { reason }]) => `  ${name}: ${reason}`;
 
-  for (const [name, source] of Object.entries(marketplaces)) {
+  for (const [name, source] of [...Object.entries(marketplaces), ...plugins.map(p => [p])]) {
     await attempt(name, source);
-    if (!worked && (failed.size === 3 || failed.get(name).slow)) {
-      return ['not installed: no marketplace could be reached, so the others and the plugins were not tried. Is the network down?', ...[...failed].map(line)];
+    const slow = [...failed.values()].filter(f => f.slow).length;
+    if (worked ? slow === 2 : slow || failed.size === 3) {
+      return ['not installed: the network looks down, so the marketplaces and plugins after these were not tried.', ...[...failed].map(line)];
     }
   }
-  for (const name of plugins) await attempt(name);
 
   const noMarketplace = name => failed.has(name.split('@')[1]);
   const deadline = Date.now() + MINUTE;
@@ -236,6 +239,8 @@ async function main() {
 try {
   process.exitCode = await main();
 } catch (e) {
+  // Ctrl-C during the search for a program looks like a missing program: let the signal be handled first.
+  await breathe(); await breathe();
   cleanUp();
   if (e instanceof Action) console.log(`ACTION: ${e.message}`);
   else console.error(e.code ? e.message : e);

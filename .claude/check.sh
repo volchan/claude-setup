@@ -204,7 +204,9 @@ stops_on_ctrl_c() {
   new_home interrupt claude git; echo mine > "$c/CLAUDE.md"; echo '{"model":"x"}' > "$c/settings.json"
   run_with_fault "const fs = require('fs'), write = fs.writeFileSync; fs.writeFileSync = (...a) => { write(...a); process.kill(process.pid, 'SIGINT'); }" --lang en --skip-plugins > "$tmp/out" 2>&1
   [ $? = 130 ] && grep -q '^error: .*your files are unchanged' "$tmp/out" && [ "$(cat "$c/CLAUDE.md" "$c/settings.json")" = "$(printf 'mine\n{"model":"x"}')" ] &&
-    [ ! -e "$c/RTK.md" ] && [ -z "$(find "$h" -name '*claude-setup-tmp')" ]
+    [ ! -e "$c/RTK.md" ] && [ -z "$(find "$h" -name '*claude-setup-tmp')" ] || return 1
+  # Ctrl-C also stops the search for git: git is not what is missing.
+  run_with_fault "require('child_process').spawnSync = (sh, args) => { if (args[1].includes('git')) process.kill(process.pid, 'SIGINT'); return {}; }" --lang en > "$tmp/out" 2>&1; [ $? = 130 ] && ! grep ACTION "$tmp/out"
 }
 # The hook for a session started in the folder $1, with the prompt $2.
 gate() { CWD=$1 PROMPT=$2 node -e 'console.log(JSON.stringify({ cwd: process.env.CWD, tool_input: { prompt: process.env.PROMPT } }))' | sh home/hooks/herdr-design-gate.sh 2>/dev/null; }
@@ -212,7 +214,8 @@ design_gate() {
   gate /srv/game 'Fix the button in src/mods/player.ts' && gate /srv/.config/herdr-app 'Fix a typo in mods/revive' &&
     gate /srv/game 'Read ~/.config/herdr-app/DESIGN.md, then fix the button' || return 1
   gate /srv/game 'Fix the button of the herdr modal'; [ $? = 2 ] || return 1
-  gate /srv/.config/herdr-app 'Fix the button in mods/revive'; [ $? = 2 ]
+  gate /srv/.config/herdr-app 'Fix the button in mods/revive'; [ $? = 2 ] || return 1
+  gate /srv/herdr-setup 'Fix the button in mods/revive'; [ $? = 2 ]
 }
 # The hook in every spelling an older install or a person gave it, next to one that only looks like it.
 gate_only_with_herdr() {
@@ -242,10 +245,10 @@ retries_plugins() {
   run --lang en > "$tmp/out" && ! grep '^not installed' "$tmp/out" && [ "$(calls 'marketplace add ayghri') $(calls 'install ponytail') $(calls 'install caveman')" = "2 2 1" ] || return 1
   # These fail each time.
   rm "$h/calls"
-  failing_claude 'case "$*" in *" i-have-adhd"|*ayghri*|*i-have-adhd@*) echo "Adding marketplace…✘ Failed to add: no route to https://me:secret@github.com/x"; echo more; exit 1 ;; *ponytail@ponytail*) echo Installing >&2; echo "fatal: broken" >&2; exit 1 ;; esac'
+  failing_claude 'case "$*" in *" i-have-adhd"|*ayghri*|*i-have-adhd@*) echo "Adding marketplace…✘ Failed to add: no route to https://me:s@cret@github.com/x?token=s3cret via me:s@cret@proxy:80, Authorization: Basic s3cret, ghp_s3cret"; echo more; exit 1 ;; *ponytail@ponytail*) echo Installing >&2; echo "fatal: broken" >&2; exit 1 ;; esac'
   run > "$tmp/out"; [ $? = 1 ] && [ "$(calls 'marketplace add ayghri') $(calls 'install ponytail') $(calls 'install i-have-adhd')" = "2 2 1" ] && same home/CLAUDE.md "$c/CLAUDE.md" || return 1
   [ "$(sed -n '/^not installed:/,$p' "$tmp/out")" = "not installed:
-  i-have-adhd: Failed to add: no route to https://github.com/x
+  i-have-adhd: Failed to add: no route to https://github.com/x?token=*** via proxy:80, *** ***
     and its plugins: i-have-adhd@i-have-adhd
   ponytail@ponytail: fatal: broken
 Everything else is installed. Run ./install.sh again to try these once more.
@@ -254,7 +257,10 @@ done: restart running Claude Code sessions" ]
 # Without network, nothing is tried again.
 stops_plugins_offline() {
   new_home offline claude git; failing_claude 'echo "fatal: could not resolve host"; exit 1'
-  run --lang en > "$tmp/out"; [ $? = 1 ] && [ "$(calls 'marketplace add') $(calls install)" = "3 0" ] && grep -q '^not installed: .*network' "$tmp/out" && grep -q '^Everything else is installed' "$tmp/out" && same home/CLAUDE.md "$c/CLAUDE.md"
+  run --lang en > "$tmp/out"; [ $? = 1 ] && [ "$(calls 'marketplace add') $(calls install)" = "3 0" ] && grep -q '^not installed: .*network' "$tmp/out" && grep -q '^Everything else is installed' "$tmp/out" && same home/CLAUDE.md "$c/CLAUDE.md" || return 1
+  # The network goes after two marketplaces, and each try then takes minutes.
+  new_home halfway claude git; failing_claude '[ "$(grep -c "marketplace add" "$HOME/calls")" -le 2 ] || exit 1'
+  run_with_fault 'let now = 0; Date.now = () => now += 61000;' --lang en > "$tmp/out"; [ $? = 1 ] && [ "$(calls 'marketplace add') $(calls install)" = "4 0" ] && grep -q '^not installed: .*network' "$tmp/out"
 }
 # The plugin is enabled by this very install: the old copies of its hooks go at once.
 removes_caveman_copies() {
@@ -274,6 +280,7 @@ lang_errors() {
   rmdir "$c/statusline/lang"
   [ "$(id -u)" = 0 ] || no_rights || { echo fr > "$c/statusline/lang"; chmod 000 "$c/statusline/lang"; run > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"/statusline/lang must be a file"* ]]; }
 }
+missing_drive() { new_home drive claude git; account=Q:/none run --lang en > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: Q:/ must be a folder"* ]]; }
 no_rights() { case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; *) return 1 ;; esac; }
 # Nothing but these tools on PATH, so that the package manager is the stub $1. All Windows programs, as WSL sees them,
 # when there must be no node: this machine has one in a place the installer knows.
@@ -392,7 +399,7 @@ check "install refuses a bad settings.json" refuses_bad_settings
 check "install saves what it replaces" saves_replaced_files
 check "install keeps a skill it does not ship here" keeps_other_showcase
 check "install finds claude" finds_claude
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, install in WSL, Ctrl-C, no Node.js (Windows)" ;; *) check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights ;; esac
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, install in WSL, Ctrl-C, no Node.js (Windows)"; check "install explains a missing drive" missing_drive ;; *) check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights ;; esac
 check "quota rule" quota_rule
 check "documented address" documented_address
 if command -v shellcheck >/dev/null; then check "shellcheck" shellcheck -S warning install.sh .claude/check.sh home/statusline/statusline.sh home/hooks/*.sh; else echo "skip  shellcheck (not installed)"; fi

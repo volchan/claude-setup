@@ -34,7 +34,7 @@ already checked out.
 - Files the installer replaces are saved first in `claude-setup/backups/<date>/` in your Claude dir. This takes the place of
   the `settings.json.bak-claude-setup-*` copies: the ones you have are left there.
 - A marketplace or plugin that fails is tried once more. The end of the install lists what is still missing and why, and the
-  exit code is then 1 instead of 0; the rest is installed. Without network, it stops after the first marketplaces.
+  exit code is then 1 instead of 0; the rest is installed. When the network is down, it stops early.
 - When Node.js is missing or older than 18, the installer gives the command that installs it on your system.
 - The installer now runs on Node.js, started by the same `./install.sh` with the same options.
 - An install that stops while it saves or prepares files (full disk, Ctrl-C) leaves your files as they were, and says so.
