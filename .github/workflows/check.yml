@@ -39,3 +39,14 @@ jobs:
         run: shellcheck --version
       - run: .claude/check.sh
         shell: bash
+      # The oldest Node this setup accepts. A step of the linux job, so the required check covers it.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: runner.os == 'Linux'
+        with:
+          node-version: 18
+          package-manager-cache: false
+      - name: checks on the oldest Node
+        if: runner.os == 'Linux'
+        run: |
+          node -v
+          .claude/check.sh

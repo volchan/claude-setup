@@ -131,7 +131,7 @@ function readBadges(input) {
   const term = process.env.HC_TERMINAL_ID;
   if (term && /^[\w-]+$/.test(term)) {
     const f = path.join(os.homedir(), '.local', 'state', 'herdr-session-bar', term + '.account');
-    try { if (fs.readFileSync(f, 'utf8') !== account) throw 0; } catch { try { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, account); } catch {} }
+    try { if (fs.readFileSync(f, 'utf8') !== account) throw 0; } catch { try { fs.mkdirSync(path.dirname(f), { recursive: true }); writePrivate(f, account); } catch {} }
   }
   return out;
 }
@@ -301,7 +301,11 @@ export const hasActivity = d => d.tools.length || d.agents.length || d.todos.len
 // Reads stdin, exposes it to agents (atomic write: tmp + rename), renders, prints.
 // STATUSLINE_STATE overrides the target file (tests only).
 export const readJson = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
-export const writeJsonAtomic = (f, data) => { fs.writeFileSync(f + '.tmp', JSON.stringify(data)); fs.renameSync(f + '.tmp', f); };
+// Best effort: some file systems refuse chmod. Windows ignores these modes.
+const chmod = (p, mode) => { try { fs.chmodSync(p, mode); } catch {} };
+// chmod too: `mode` only applies to a new file.
+const writePrivate = (f, s) => { fs.writeFileSync(f, s, { mode: 0o600 }); chmod(f, 0o600); };
+export const writeJsonAtomic = (f, data) => { writePrivate(f + '.tmp', JSON.stringify(data)); fs.renameSync(f + '.tmp', f); };
 export const stateFile = () => process.env.STATUSLINE_STATE || path.join(CLAUDE_DIR, 'statusline-input.json');
 // statusline-input.json is last-writer-wins across sessions; context is per session, so each session also gets its own copy.
 export const sessionDir = () => path.join(path.dirname(stateFile()), 'statusline-sessions');
@@ -346,6 +350,9 @@ export async function run(meta, render) {
   const snapshot = withQuotaStamp(input, readJson(state), Math.floor(Date.now() / 1000));
   try { writeJsonAtomic(state, snapshot); } catch {}
   try { writeSession(snapshot); } catch {}
-  const lines = render(await collect(snapshot));
+  const data = await collect(snapshot);
+  // Only the folders this status line fills, never their parents. No umask: git and shared parents would inherit it.
+  for (const dir of [sessionDir(), ...['transcript-cache', 'config-cache'].map(c => path.join(CLAUDE_DIR, 'plugins', 'claude-hud', c))]) chmod(dir, 0o700);
+  const lines = render(data);
   process.stdout.write(lines.filter(Boolean).map(l => l + '\x1b[0m').join('\n'));
 }

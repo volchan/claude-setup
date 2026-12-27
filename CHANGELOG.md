@@ -21,3 +21,9 @@ already checked out.
 
 - Plannotator picks a free port instead of `19432`, so two reviews no longer collide.
 - Scripts and text files are checked out with LF line endings, also on Windows.
+
+### Fixed
+
+- On Node 18 and the first Node 20 releases, running tools and background agents show again in the status line.
+- The status line's snapshots, sessions and caches can be read by their owner only.
+- The status line's bottom border no longer sticks out by one character when it has nothing on its right.
