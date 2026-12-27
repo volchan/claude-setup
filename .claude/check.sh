@@ -801,8 +801,11 @@ restores() {
 }
 # A backup from before an uninstall brings back the `original` of its own install, also when the end of the restore runs twice.
 restores_another_install() {
-  local id; full_home across; run --lang en --skip-plugins --replace && run --lang fr --skip-plugins && run --uninstall && put commands/tutor.md newer && run --lang en --skip-plugins --replace || return 1
-  id=$(cd "$c/claude-setup/backups" && ls -d 2* | head -n 1); run --restore "$id" && echo "$id" > "$c/claude-setup/restoring" && run --restore && run --uninstall && same_tree start
+  local id; full_home across; run --lang en --skip-plugins --replace && run --lang fr --skip-plugins && run --uninstall && put commands/tutor.md newer && run --lang fr --skip-plugins --replace || return 1
+  id=$(cd "$c/claude-setup/backups" && ls -d 2* | head -n 1); run --restore "$id" > "$tmp/out" && says "restore: statusline/lang" && echo "$id" > "$c/claude-setup/restoring" && run --restore && run --uninstall && same_tree start || return 1
+  # An uninstall that left plugins, gone back to, is still one: the next install saves what is there then.
+  full_home left; put plugins/installed_plugins.json '{"plugins":{"ponytail@ponytail":[{"scope":"user"}]}}'; run --lang en --skip-plugins --replace && manifest 'm.plugins["ponytail@ponytail"] = { added: true }' && run --uninstall --skip-plugins && run --restore && run --restore || return 1
+  put commands/tutor.md newer; tree start; run --lang en --skip-plugins --replace && run --uninstall --skip-plugins && same_tree start
 }
 # Backups of the version before theirs.json, which only hold what their run changed.
 restores_older_backups() {

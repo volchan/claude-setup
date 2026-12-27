@@ -293,8 +293,8 @@ async function goBack({ restore, dryRun, skipPlugins }) {
     to = { dir, files: record.files, settings: record.settings, find, leaves: was };
     fromSettings = find('settings.json') ?? (was('settings.json') ? undefined : null);
     to.theirs = full ? readTheirs(`${dir}/claude-setup/theirs.json`) : null;
-    // Before an install, or after an uninstall.
-    to.clean = !tracked && !Object.keys(to.theirs?.wrote ?? {}).length;
+    // Before an install, or after an uninstall, whose manifest can still name plugins.
+    to.clean = !record.files.size && !record.settings.size && !Object.keys(to.theirs?.wrote ?? {}).length;
   }
 
   const loose = past.all.filter(d => DATED.test(d) && !past.dated.includes(d));
@@ -389,7 +389,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   // Each install has its own `original`.
   const move = (a, b) => { if (fs.existsSync(`${backups}/${a}`) && !fs.existsSync(`${backups}/${b}`)) fs.renameSync(`${backups}/${a}`, `${backups}/${b}`); };
   if (uninstall) move('original', `original-${id}`);
-  const nextTheirs = to ? (to.clean ? null : to.theirs) : keeps ? { settings: theirs.settings, wrote: {}, folders: [] } : null;
+  const nextTheirs = to ? (to.clean && !keeps ? null : to.theirs) : keeps ? { settings: theirs.settings, wrote: {}, folders: [] } : null;
   // Without a manifest the uninstall is done: a theirs.json that an error leaves here is not read again.
   for (const [file, text] of [[manifestFile, keeps ? manifestText(record) : null], [theirsFile, nextTheirs && theirsText(nextTheirs)]]) {
     if (text) { const s = stageText(file, text); if (s) put(s); } else fs.rmSync(file, { force: true });
