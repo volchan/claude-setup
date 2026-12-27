@@ -1,22 +1,11 @@
 import * as path from 'node:path';
-function expandHomeDirPrefix(inputPath, homeDir) {
-    if (inputPath === '~') {
-        return homeDir;
-    }
-    if (inputPath.startsWith('~/') || inputPath.startsWith('~\\')) {
-        return path.join(homeDir, inputPath.slice(2));
-    }
-    return inputPath;
-}
+// claude-setup: the variable is taken as is, like in ../lib.mjs. .claude.json is inside the folder it names, else next to ~/.claude.
 export function getClaudeConfigDir(homeDir) {
-    const envConfigDir = process.env.CLAUDE_CONFIG_DIR?.trim();
-    if (!envConfigDir) {
-        return path.join(homeDir, '.claude');
-    }
-    return path.resolve(expandHomeDirPrefix(envConfigDir, homeDir));
+    return path.resolve(process.env.CLAUDE_CONFIG_DIR || path.join(homeDir, '.claude'));
 }
 export function getClaudeConfigJsonPath(homeDir) {
-    return `${getClaudeConfigDir(homeDir)}.json`;
+    const dir = getClaudeConfigDir(homeDir);
+    return process.env.CLAUDE_CONFIG_DIR ? path.join(dir, '.claude.json') : `${dir}.json`;
 }
 export function getHudPluginDir(homeDir) {
     return path.join(getClaudeConfigDir(homeDir), 'plugins', 'claude-hud');

@@ -27,7 +27,7 @@ The installer needs git, Claude Code and Node.js 18 or newer. If one is missing,
 |------|------|
 | `home/rules/` | Global instructions (English, Conventional Commits, DRY/SRP) and the rtk guide (only with rtk). Claude Code loads them next to your own `CLAUDE.md` |
 | `home/commands/` | `fix-code`, `improve-comments`, `tutor` |
-| `home/skills/` | `create-orchestrator` (a team of agents for a project, new or under way), `tech-debt-audit`, `herdr-showcase` (macOS only) |
+| `home/skills/` | `create-orchestrator` (a team of agents for a project, new or under way, for its lead or for one developer of a team), `tech-debt-audit`, `herdr-showcase` (macOS only) |
 | `home/hooks/herdr-design-gate.sh` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` (only with herdr) |
 | `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line runs it in the background, at most every 5 minutes and never with Haiku, for the weekly quota of one model (for example Fable), which Claude Code does not send it. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
 | `setup/settings.json` | Settings, marketplaces and plugins, and the permission rules of older versions to remove |
@@ -56,7 +56,8 @@ If you delete the whole `settings.json`, the next install starts again with ever
 - **Status line language**: English or French labels. `./install.sh --lang en|fr` sets it. Without the option
   the installer keeps the previous choice; when there is none, it asks on a terminal and uses English elsewhere. It is
   stored in `statusline/lang` in the Claude dir.
-- **Account badge**: a Claude dir whose path contains `claude-pro` shows `Pro`, any other `Perso`.
+- **Account badge**: `~/.claude` shows `Personal` (`Perso` in French). Another Claude dir shows the name of its folder,
+  without the leading dot and `claude-`: `~/.claude-work` shows `Work`.
 - **herdr**: with the herdr desktop app, the installer also adds the design hook, `herdr-open-url` (artifacts,
   plannotator) and the revive mod; with a `~/herdr-setup` clone, it installs `session-bar@herdr-setup`.
 - **rtk**: its Bash hook and its guide are added only when `rtk` is installed, and go when it is gone.

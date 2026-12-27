@@ -16,6 +16,8 @@ already checked out.
 
 - MIT licence, and credits for third-party code in `THIRD_PARTY.md`.
 - `create-orchestrator` skill: sets up a team of agents for a project.
+- `create-orchestrator` asks your role, lead or developer, and where its files go, in the repository or in a folder that is not
+  committed. For a developer, the team works on their tickets up to the pull request and creates none by itself.
 - Global instructions: a Plannotator workflow for plans and diffs, and port rules for background agents.
 - `./install.sh --dry-run` shows what would change and writes nothing. `--help` lists the options.
 - `./install.sh --take model,theme` takes this setup's value for these settings, after a backup. `--take all` takes them all.
@@ -30,10 +32,13 @@ already checked out.
 - The status line shows the weekly quota of one model, for example Fable, when your plan has one. Claude Code does not send it
   to the status line, so it is asked for in the background, at most every 5 minutes, without calling a model. The quota check
   of the global instructions reads it too, when the session or an agent about to start runs on that model.
+- The global instructions ask to remove a worktree and its local branch once its PR is merged, never with `--force`.
 - Contributing guide, security policy, code of conduct and issue forms.
 
 ### Changed
 
+- The account badge of the status line follows the name of the Claude dir (`~/.claude-work` shows `Work`), shows `Personal`
+  for `~/.claude` with English labels, and a second account keeps its snapshots and MCP count in its own folder.
 - **The global instructions move from `CLAUDE.md` to `rules/claude-setup.md`**, which Claude Code loads the same way. Your
   `CLAUDE.md` is no longer written. If yours is still the one this setup installed, it is saved, then removed. If you wrote
   or changed it, it stays as it is, and a `note:` tells you when it repeats the new file. If an install replaced your own
@@ -98,6 +103,7 @@ already checked out.
 - The status line's snapshots, sessions and caches can be read by their owner only.
 - The note about your own status line is no longer printed twice.
 - The status line's bottom border no longer sticks out by one character when it has nothing on its right.
+- The status line keeps a quota answer that it sometimes threw away, mostly on a busy Linux machine.
 
 ### Removed
 

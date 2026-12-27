@@ -1,20 +1,35 @@
 // Checks a project's agent team: frontmatter, leftovers from the templates, and the ownership table of TEAM.md.
-// Usage: node check-team.mjs [project root]. Exit 1 on an error; warnings alone exit 0.
+// Usage: node check-team.mjs [project root] [folder that holds the team's .claude, when it is not the root].
+// Exit 1 on an error; warnings alone exit 0.
 import fs from 'node:fs';
 import path from 'node:path';
 
-const root = path.resolve(process.argv[2] ?? '.');
-const claude = path.join(root, '.claude'), agentsDir = path.join(claude, 'agents');
-const errors = [], warns = [];
-const read = f => { try { return fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n'); } catch { errors.push(`${path.relative(root, f)}: missing`); return ''; } };
+const root = path.resolve(process.argv[2] || '.');
+const home = path.resolve(process.argv[3] || root), apart = home !== root;
+const claude = path.join(home, '.claude'), agentsDir = path.join(claude, 'agents');
+const errors = fs.existsSync(root) ? [] : [`${root}: no such project`], warns = [];
+const read = f => { try { return fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n'); } catch { errors.push(`${path.relative(home, f)}: missing`); return ''; } };
 
 const MODELS = /^(inherit|haiku|sonnet|opus|fable|claude-[\w.-]+)$/, EFFORTS = /^(low|medium|high|xhigh|max)$/;
 const team = read(path.join(claude, 'TEAM.md'));
-read(path.join(agentsDir, 'orchestrator.md'));
 if (team && !/^- Tracker: \S/m.test(team)) warns.push('TEAM.md: no "- Tracker:" line, the orchestrator will ask');
+const role = team.match(/^- Role:[ \t]*(.*)$/m)?.[1].trim();
+if (role !== undefined && !/^(lead|developer)$/.test(role)) errors.push(`TEAM.md: role "${role}" is not lead or developer`);
 if (/\{\{/.test(team)) errors.push('TEAM.md: {{placeholder}} left');
 
-const agents = fs.existsSync(agentsDir) ? fs.readdirSync(agentsDir).filter(f => f.endsWith('.md')).map(f => f.slice(0, -3)) : [];
+const list = dir => fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith('.md')).map(f => f.slice(0, -3)) : [];
+const agents = list(agentsDir), projectDir = path.join(root, '.claude', 'agents');
+const theirs = apart ? list(projectDir).map(f => read(path.join(projectDir, f + '.md')).match(/^name:[ \t]*["']?([\w-]+)/m)?.[1] ?? f) : [];
+if (!agents.some(a => /^(.+-)?orchestrator$/.test(a))) errors.push('agents/orchestrator.md: missing');
+
+// A team apart from the project: neither the root nor a worktree holds its files, only their absolute path works.
+const slash = s => s.replace(/\\/g, '/'), here = slash(claude) + '/';
+const checkPaths = (text, err) => {
+  const stray = apart && slash(text).split(here).join('').match(/[^\s`"']*\.claude\/(TEAM|backlog)\.md/)?.[0];
+  if (stray) err(`${stray} is not in ${claude}, write the absolute path`);
+};
+checkPaths(team, m => errors.push(`TEAM.md: ${m}`));
+
 for (const a of agents) {
   const text = read(path.join(agentsDir, a + '.md')), front = text.match(/^---\n([\s\S]*?)\n---\n/)?.[1];
   const err = m => errors.push(`agents/${a}.md: ${m}`);
@@ -27,7 +42,9 @@ for (const a of agents) {
   if (model && !MODELS.test(model)) err(`unknown model "${model}"`);
   if (effort && !EFFORTS.test(effort)) err(`unknown effort "${effort}"`);
   if (/\{\{/.test(text)) err('{{placeholder}} left');
-  if (!text.includes('TEAM.md')) err('does not read TEAM.md');
+  if (!slash(text).includes(apart ? here + 'TEAM.md' : 'TEAM.md')) err(`does not read ${apart ? path.join(claude, 'TEAM.md') : 'TEAM.md'}`);
+  else checkPaths(text, err);
+  if (theirs.includes(a)) err('the project has an agent of this name, rename yours');
 }
 
 // Ownership table: | `agent` | `path`, `path/` |
@@ -38,10 +55,10 @@ for (const [, a, cell] of section.matchAll(/^\|\s*`([\w-]+)`\s*\|(.*)\|\s*$/gm))
   for (const [, p] of cell.matchAll(/`([^`]+)`/g)) owned.push([a, p.replace(/\/$/, '')]);
 }
 if (team && !listed.size) errors.push('TEAM.md: no "Who owns what" table');
-for (const a of listed) if (!agents.includes(a)) errors.push(`TEAM.md: ${a} has no agent file`);
+for (const a of listed) if (!agents.includes(a) && !theirs.includes(a)) errors.push(`TEAM.md: ${a} has no agent file`);
 for (const a of agents) if (listed.size && !listed.has(a)) warns.push(`agents/${a}.md: not in the ownership table`);
 owned.forEach(([a, p], i) => {
-  if (!fs.existsSync(path.join(root, p))) warns.push(`TEAM.md: ${p} (${a}) does not exist yet`);
+  if (!fs.existsSync(path.resolve(root, p))) warns.push(`TEAM.md: ${p} (${a}) does not exist yet`);
   for (const [b, q] of owned.slice(i + 1)) if (p === q || p.startsWith(q + '/') || q.startsWith(p + '/')) errors.push(`TEAM.md: ${a} (${p}) and ${b} (${q}) overlap`);
 });
 

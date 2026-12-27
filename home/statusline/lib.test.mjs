@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { withQuotaStamp, quotasFromEvent, quotasFromUsage, sessionFile, contextLimit, strip, vlen } from './lib.mjs';
+import { withQuotaStamp, quotasFromEvent, quotasFromUsage, sessionFile, contextLimit, strip, vlen, accountName } from './lib.mjs';
 
 assert.equal(contextLimit(355000, 87, null), 400000, 'derived from tokens and percentage, to 50k');
 assert.equal(contextLimit(335100, 84, null), 400000);
@@ -63,6 +63,12 @@ for (const model_scoped of [undefined, 'Fable', {}, 7]) assert.ok(!('model_scope
 // The real entry point in a scratch config dir: the vendored parsers load (lib.mjs hides it when they do not)
 // and everything written is private.
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'statusline-'));
+const at = s => Math.floor(Date.now() / 1000) + s;
+const until = async (what, test) => { for (let i = 0; !test(); i++) { assert.ok(i < 200, what); await new Promise(r => setTimeout(r, 50)); } };
+const say = value => `echo '${JSON.stringify(value)}'`;
+const limits = { five_hour: { used_percentage: 78, resets_at: at(3600) }, seven_day: { used_percentage: 70, resets_at: at(86400) } };
+const usage = model_scoped => answer({ five_hour: { utilization: 60, resets_at: iso(at(3600)) }, seven_day: { utilization: 70, resets_at: iso(limits.seven_day.resets_at) }, model_scoped });
+const row = [{ display_name: 'Fable', utilization: 90, resets_at: iso(limits.seven_day.resets_at) }];
 const transcript = path.join(dir, 'transcript.jsonl');
 const use = (id, name, input) => ({ type: 'tool_use', id, name, input });
 const turn = (...content) => JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { content } }) + '\n';
@@ -110,15 +116,17 @@ try {
   // A stand-in for claude where it is looked for first, so that the real one never runs. Windows only starts real programs:
   // there it always fails.
   const windows = process.platform === 'win32', bin = path.join(dir, '.local', 'bin'), stub = path.join(bin, windows ? 'claude.exe' : 'claude');
-  const sessions = path.join(dir, 'statusline-sessions'), calls = path.join(dir, 'calls'), at = s => Math.floor(Date.now() / 1000) + s;
-  const claude = body => fs.writeFileSync(stub, `#!/bin/sh\ncase "$*" in *haiku*) kind=haiku ;; *) kind="usage $STATUSLINE_REFRESH $CLAUDE_CONFIG_DIR $(pwd -P) $(cat)" ;; esac\necho "$kind" >> "${calls}"\n${body}\n`, { mode: 0o755 });
+  const sessions = path.join(dir, 'statusline-sessions'), calls = path.join(dir, 'calls');
+  // Windows: a refresh started earlier may still hold the file.
+  const rewrite = (file, data) => {
+    for (let i = 0; ; i++) try { return fs.writeFileSync(file, data, { mode: 0o755 }); } catch (e) {
+      if (i === 100 || !['EBUSY', 'EPERM'].includes(e.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+  };
+  const claude = body => rewrite(stub, `#!/bin/sh\ncase "$*" in *haiku*) kind=haiku ;; *) kind="usage $STATUSLINE_REFRESH $CLAUDE_CONFIG_DIR $(pwd -P) $(cat)" ;; esac\necho "$kind" >> "${calls}"\n${body}\n`);
   const json = f => { try { return JSON.parse(fs.readFileSync(path.join(sessions, f), 'utf8')); } catch { return null; } };
   const lines = () => { try { return fs.readFileSync(calls, 'utf8').trim().split('\n'); } catch { return []; } };
-  const until = async (what, test) => { for (let i = 0; !test(); i++) { assert.ok(i < 200, what); await new Promise(r => setTimeout(r, 50)); } };
-  const say = value => `echo '${JSON.stringify(value)}'`;
-  const limits = { five_hour: { used_percentage: 78, resets_at: at(3600) }, seven_day: { used_percentage: 70, resets_at: at(86400) } };
-  const usage = model_scoped => answer({ five_hour: { utilization: 60, resets_at: iso(at(3600)) }, seven_day: { utilization: 70, resets_at: iso(limits.seven_day.resets_at) }, model_scoped });
-  const row = [{ display_name: 'Fable', utilization: 90, resets_at: iso(limits.seven_day.resets_at) }];
   fs.mkdirSync(bin, { recursive: true });
   claude(say(usage(row)));
   render();
@@ -205,9 +213,98 @@ try {
     start('./refresh-usage.mjs', 80, undefined, '--background');
     environment.CLAUDE_CONFIG_DIR = dir;
     assert.equal(lines()[0].split(' ')[2], dir);
+
+    // A request too large for the pipe: EPIPE every time from a claude that does not read it. The answer is kept, and only
+    // a claude that had to be killed (here: too much output) takes the group with it.
+    const preload = path.join(dir, 'preload.cjs'), quotas = path.join(sessions, 'quotas.json');
+    fs.writeFileSync(preload, `const cp = require('node:child_process'), real = cp.spawnSync;
+cp.spawnSync = (file, args, options) => real(file, args, { ...options, input: options.input + ' '.repeat(1 << 22), maxBuffer: Number(process.env.MAX_BUFFER ?? 1 << 20) });
+require('node:module').syncBuiltinESMExports();`);
+    const leader = extra => spawnSync(process.execPath, ['--require', preload, fileURLToPath(new URL('./refresh-usage.mjs', import.meta.url)), '--background'],
+      { env: { ...environment, ...extra }, detached: true });
+    fs.rmSync(quotas, { force: true });
+    rewrite(stub, `#!/bin/sh\n${say(usage(row))}\n`);
+    assert.deepEqual([leader().signal, fs.existsSync(quotas)], [null, true], 'a complete answer is kept');
+    fs.rmSync(quotas);
+    rewrite(stub, `#!/bin/sh\n${say(usage(row))}\nyes\n`);
+    assert.deepEqual([leader({ MAX_BUFFER: '4096' }).signal, fs.existsSync(quotas)], ['SIGKILL', true], 'what a killed claude started goes too, its answer is kept');
   }
   claude('exit 1');
   const failed = byHand();
   assert.deepEqual([failed.status, Object.keys(failed.out)], [1, ['context']]);
 } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+
+// The account badge and the Claude dir, with a copy of the status line in scratch homes.
+const win = path.win32;
+for (const [folder, name, only] of [['/h/a/.claude-work', 'Work'], ['/h/a/.claude-pro/', 'Pro'], ['/opt/x/claude-cfg', 'Cfg'], ['~/dotfiles/claude', 'Claude'],
+  ['/srv/claude-pro/team', 'Team'], ['C:\\Users\\a b\\.claude-work\\', 'Work', win], ['C:/a b/.claude-work', 'Work', win], ['D:\\', 'Claude', win],
+  ['/x/.claude-mon e\u0301quipe', 'Mon équipe'], ['/x/claude_' + 'a'.repeat(99), 'A' + 'a'.repeat(10) + '…'],
+  ['/x/.claude-\x1b\x07w\u202e\n漢', 'W'], ['/x/漢字', 'Claude'], ['/', 'Claude']]) {
+  for (const p of only ? [only] : [path.posix, win]) assert.equal(accountName(folder, p), name, JSON.stringify(folder));
+}
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'statusline-'));
+try {
+  const at = (...p) => path.join(home, ...p), put = (f, data = '') => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data); };
+  const install = (dir, lang) => { fs.cpSync(fileURLToPath(new URL('.', import.meta.url)), dir, { recursive: true }); put(path.join(dir, 'lang'), lang); };
+  const servers = n => JSON.stringify({ mcpServers: Object.fromEntries(Array.from({ length: n }, (_, i) => [i, {}])) });
+  const env = { ...environment, HOME: home, USERPROFILE: home, COLUMNS: '120', HC_TERMINAL_ID: 't1' };
+  delete env.CLAUDE_CONFIG_DIR;
+  // Runs the status line of `from`, and returns its first row and what herdr reads.
+  const badge = (from, config, input = {}) => {
+    const r = spawnSync(process.execPath, [path.join(from, 'e-cadre.mjs')], { cwd: home, encoding: 'utf8', input: JSON.stringify({ session_id: 's', cwd: home, ...input }),
+      env: { ...env, ...(config && { CLAUDE_CONFIG_DIR: config }) } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.split('\n').every(l => vlen(l) === 120), r.stdout);
+    return { out: r.stdout, name: strip(r.stdout).match(/^╭─ (.+?) /)[1], herdr: fs.readFileSync(at('.local', 'state', 'herdr-session-bar', 't1.account'), 'utf8') };
+  };
+  const pink = '38;2;253;121;168m', blue = '38;2;116;185;255m';
+  for (const [lang, personal] of [['en', 'Personal'], ['fr', 'Perso']]) {
+    const line = at(lang);
+    install(line, lang);
+    for (const [config, name, color] of [[undefined, personal, pink], [at('.claude') + '/', personal, pink], [at('.claude-work'), 'Work', blue],
+      [at('.claude-pro'), 'Pro', blue], [at('claude-cfg'), 'Cfg', blue], [at('dotfiles', 'claude'), 'Claude', blue]]) {
+      const got = badge(line, config);
+      assert.deepEqual([got.name, got.herdr, got.out.includes(color + name)], [name, name, true], `${lang} ${config}`);
+    }
+  }
+
+  // MCP servers: inside the folder CLAUDE_CONFIG_DIR names, else next to ~/.claude.
+  // CLAUDE_CONFIG_DIR is read as is, like the rest of the status line does.
+  put(at('.claude.json'), servers(1)); put(at('.claude-work', '.claude.json'), servers(2)); put(at('.claude-work.json'), servers(3));
+  put(at('.claude', '.claude.json'), servers(4)); put(at('~', '.claude-raw', '.claude.json'), servers(5));
+  put(at('.claude-work', 'settings.json'), '{}');
+  assert.match(strip(badge(at('en')).out), /1 MCP/);
+  for (const [config, n] of [[at('.claude-work'), 2], [at('.claude'), 4], ['~/.claude-raw', 5]]) assert.match(strip(badge(at('en'), config).out), new RegExp(`${n} MCP`), config);
+
+  // Without the variable: the folder the script was called from, through a link too, else ~/.claude. Another path to ~/.claude
+  // (link, letter case) is still the default account.
+  const dotfiles = at('dotfiles', 'statusline'), wrote = dir => fs.existsSync(at(dir, 'statusline-input.json'));
+  const forget = () => ['.claude', '.claude-work', 'dotfiles'].forEach(d => fs.rmSync(at(d, 'statusline-input.json'), { force: true }));
+  install(dotfiles, 'en');
+  fs.symlinkSync(dotfiles, at('.claude', 'statusline'), 'junction');
+  fs.symlinkSync(dotfiles, at('.claude-work', 'statusline'), 'junction');
+  put(at('.claude', 'settings.json'), '{}');
+  fs.symlinkSync(at('.claude'), at('linked'), 'junction');
+  for (const [from, dir, name] of [[at('.claude-work', 'statusline'), '.claude-work', 'Work'], [dotfiles, '.claude', 'Personal'],
+    ...['.claude', 'linked', '.CLAUDE'].map(d => [at(d, 'statusline'), '.claude', 'Personal'])].filter(([from]) => fs.existsSync(from))) {
+    forget();
+    assert.equal(badge(from).name, name, from);
+    assert.deepEqual(['.claude', '.claude-work', 'dotfiles'].filter(wrote), [dir], from);
+  }
+
+  // The refresh asks the same account, and never names the default one, even when the dotfiles folder looks like an account.
+  put(at('dotfiles', '.claude.json'), '{}'); put(at('dotfiles', 'settings.json'), '{}');
+  if (process.platform !== 'win32') {
+    const asked = at('asked');
+    put(at('.local', 'bin', 'claude'), `#!/bin/sh\necho "\${CLAUDE_CONFIG_DIR-unset}" >> "${asked}"\n${say(usage(row))}\n`);
+    fs.chmodSync(at('.local', 'bin', 'claude'), 0o755);
+    for (const [dir, expected] of [['.claude-work', at('.claude-work')], ['.claude', 'unset']]) {
+      fs.rmSync(asked, { force: true });
+      badge(at(dir, 'statusline'), undefined, { rate_limits: limits });
+      await until('the refresh ends', () => fs.existsSync(at(dir, 'statusline-sessions', 'quotas.json')));
+      assert.equal(fs.readFileSync(asked, 'utf8'), expected + '\n', dir);
+    }
+  }
+} finally { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 console.log('ok');

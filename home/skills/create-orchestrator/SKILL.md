@@ -1,14 +1,14 @@
 ---
 name: create-orchestrator
-description: Create or update a project's dev team for Claude Code - an orchestrator agent that plans, delegates, runs the review loop and commits, the specialist agents the project needs, shared rules and a backlog. Works on a new project or one already under way. Use when asked to create an orchestrator, a project manager agent, a team of agents, or to add a role to an existing team ("crée un agent orchestrateur", "set up agents for this repo").
-argument-hint: "[what the project is or needs, optional]"
+description: Create or update a project's dev team for Claude Code - an orchestrator agent that plans, delegates, runs the review loop and commits, the specialist agents the project needs, shared rules and a backlog. Works on a new project or one already under way, for its lead or for one developer of a team that has its own board. Use when asked to create an orchestrator, a project manager agent, a team of agents, or to add a role to an existing team ("crée un agent orchestrateur", "set up agents for this repo").
+argument-hint: "[what the project is or needs, or the folder of its team; optional]"
 ---
 
 # Create an orchestrator
 
 Request: $ARGUMENTS
 
-Output, in the project's `.claude/`:
+Output, in `.claude/` of the project, or of a folder of the person's choice:
 
 | File | Holds | Read by |
 |------|-------|---------|
@@ -25,8 +25,11 @@ DESIGN…), link to it.
 Read the manifests, README, CLAUDE.md, CONTRIBUTING, CI workflows, `git log --oneline -30`, open issues and PRs
 (`gh`), and `.claude/`. Then pick the mode:
 
-- **Update**: `.claude/agents/orchestrator.md` exists. Change only what the request or the drift calls for (moved paths, new
-  area, dead command). Never regenerate files: they hold decisions and lessons. Go to step 5 after the edit.
+- **Update**: the project, the folder given in the request or a folder added to this session holds a team, with
+  `.claude/TEAM.md` and an orchestrator. Change only what the request or the drift calls for (moved paths, new area, dead
+  command). Never regenerate files: they hold decisions and lessons. Ask nothing that `TEAM.md` answers; no `Role:` line means
+  lead, and the files stay where they are. Go to step 5 after the edit. A team shared by colleagues, when the person wants their
+  own: ongoing project instead.
 - **Ongoing project**: code and history exist. Conventions come from what the repo does, not from the templates: commit
   style, branches, test commands, languages. Keep existing agents and include them in the team when they fit.
 - **New project**: little or no code. Take the stack and goal from the request, start with the smallest team, and put the
@@ -34,16 +37,28 @@ Read the manifests, README, CLAUDE.md, CONTRIBUTING, CI workflows, `git log --on
 
 ## 2. Ask only what the repo cannot answer
 
-One round, 4 questions at most, each with a recommendation. The first one is always asked, unless `TEAM.md` answers it:
+One round, 4 questions at most, each with a recommendation. Skip one that the request answers. No question tool: ask them as a
+numbered list in one message, and wait.
 
-- Where do the work items live: GitHub issues with a GitHub Project (existing, or to create), a tool already in use (Jira,
-  Linear…), or a local backlog? Look first, as the template's "Tracker" section says, and offer what you found.
-- Who merges and publishes, and what may be pushed without asking? (recommended: branches and PRs of an approved batch;
-  merge, tag and release only on request)
-- Public or private, open to contributors? (skip if `gh repo view` says it)
-- What must an agent never touch? (production, live config, paid services, keys)
+1. **Your role on this project?** *Lead*: the team fills the board, creates tickets and publishes as agreed. *Developer*: someone
+   else runs the board; the team works on your tickets up to the pull request. Recommend from the owner, `git shortlog -sn HEAD`,
+   CODEOWNERS and the protected branch.
+2. **Where do the team's files go?** In the repository, committed (recommended to a lead), or in a folder of your choice, not
+   committed: outside the repository (recommended to a developer, propose a path) or inside it. The folder they name already
+   holds a team: switch to **Update**.
+3. **Where are the tickets?** Look first: ticket keys (`ABC-123`) in branches and commits, links in the README and PR template,
+   connectors and CLIs of this session (Jira, Linear, GitLab, GitHub Projects, Notion…). Offer what you found.
+   - Lead: that tool, GitHub issues with a GitHub Project (existing, or to create), or a local backlog.
+   - Developer: confirm the tool, the board and how to recognise their tickets (recommended: assigned to them). Never offer to
+     create a board. Then read one ticket to prove the access. No access: name the connector or CLI to set up, never ask for a
+     token; they paste tickets meanwhile.
+4. Lead: **Who merges and publishes, and what may be pushed without asking?** (recommended: branches and PRs of an approved
+   batch; merge, tag and release only on request). Developer: **What must an agent never touch?** (production, live config, paid
+   services, keys)
 
-Do not ask about stack, tests or style: read them.
+Write 3 and 4 for the role you recommend. Another role chosen: ask again only what no longer fits.
+A lead's "never touch", and public or private when `gh repo view` does not say it, take the place of a skipped question.
+Otherwise assume the strictest and say so in the report. Do not ask about stack, tests or style: read them.
 
 ## 3. Pick the team
 
@@ -53,26 +68,30 @@ when checking takes more than one command. No two authors own the same path.
 
 ## 4. Write the files
 
-Start from `${CLAUDE_SKILL_DIR}/templates/`: `TEAM.md`, `orchestrator.md`, and `specialist.md` once per role.
+Start from `${CLAUDE_SKILL_DIR}/templates/`: `TEAM.md`, `orchestrator.md` completed by `role-lead.md` or `role-developer.md` (read
+only the one chosen), and `specialist.md` once per agent.
 
+- `{{TEAM_DIR}}` is `.claude` for a team in the repository, and the start command is `claude --agent orchestrator`. Files not
+  committed: follow `${CLAUDE_SKILL_DIR}/references/custom-folder.md` before writing anything.
 - Replace every `{{…}}`, and delete the lines that do not apply. A generic line that fits any project is noise.
 - Run each check command before writing it down. One that fails today is written with its failure, not as passing.
 - The orchestrator's body replaces Claude Code's default system prompt when it runs as the main session: what it needs
   must be in it or in a file it reads. CLAUDE.md is still loaded.
 - Frontmatter is YAML: quote a `description` that contains `: `.
-- Public repo: follow `${CLAUDE_SKILL_DIR}/references/open-source.md`. Keep its section in `TEAM.md`, turn each missing
-  piece into a backlog item, and write nothing personal in committed files.
-- Tracker: write the answer on the `Tracker:` line of `TEAM.md`; no answer, write `undecided` and the orchestrator asks. In a public
-  repo, a private tool is named without its URL. Create no project or ticket now: the orchestrator does it.
-- Backlog: real items only, from the request, failing checks, issues and TODOs. Decisions are `blocked (user: …)`.
-- Add `.claude/backlog.md`, `.claude/settings.local.json` and `.claude/worktrees/` to `.gitignore`.
+- Public repo: write nothing personal in committed files. Lead: follow `${CLAUDE_SKILL_DIR}/references/open-source.md`, keep its
+  section in `TEAM.md`, and turn each missing piece into a backlog item.
+- Tracker: write the answer on the `Tracker:` line of `TEAM.md`; no answer, write `undecided` and the orchestrator asks. In a file
+  committed to a public repo, a private tool is named without its URL. Create no project or ticket now.
+- Backlog: real items only. Lead: from the request, failing checks, issues and TODOs, decisions as `blocked (user: …)`. Developer:
+  the ticket they named, or empty.
+- Files committed: add `.claude/backlog.md`, `.claude/settings.local.json` and `.claude/worktrees/` to `.gitignore`.
 
 Do not commit, push or start the backlog: the person reads the team first.
 
 ## 5. Verify
 
 ```sh
-node "${CLAUDE_SKILL_DIR}/scripts/check-team.mjs" <project root>
+node "${CLAUDE_SKILL_DIR}/scripts/check-team.mjs" <project root> [<folder>, when the team is not in the project]
 ```
 
 Fix every `error`; explain or fix every `warn`. Then read `TEAM.md` once as a new agent would: could it start work with
@@ -80,9 +99,10 @@ that alone?
 
 ## 6. Report
 
-The team in one table (agent, owns), the decisions taken by default, the decisions left to the person, and how to start:
-`claude --agent orchestrator` from the project root (or `"agent": "orchestrator"` in `.claude/settings.local.json` to make it
-their default there).
+The team in one table (agent, owns), the decisions taken by default, the decisions left to the person, and the exact
+start command to copy, from the project root. Files committed: `claude --agent orchestrator` (or `"agent": "orchestrator"` in
+`.claude/settings.local.json` to make it their default there). Custom folder: the end of `custom-folder.md`.
 
-Say it when it applies: the team files must be committed on the main branch before the first item, since a new worktree
-holds only committed files. If writes to `.claude/` were refused, give the draft's location and the command to install it.
+Say it when it applies: team files that go in the repository must be on the main branch before the first item (a developer:
+through their own pull request), since a new worktree holds only committed files. If writes to `.claude/` were refused, give the
+draft's location and the command to install it.
