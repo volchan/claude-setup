@@ -24,7 +24,9 @@ already checked out.
 - `./install.sh --replace` does the same for all settings and for the files you also have, changed or deleted. It does not
   replace your `CLAUDE.md` or your permissions.
 - `./install.sh --uninstall` removes what this setup added, plugins included, and puts back what it replaced. What you changed
-  stays. If you installed before, the settings and plugins added then stay too, and the output lists them.
+  stays. If you installed before, the settings, plugins and marketplaces added then stay too, and the output lists them, with
+  what this setup no longer ships and what plannotator's own installer added. If an earlier version replaced your status
+  line, it names the copy of `settings.json` that still has it.
 - `./install.sh --restore` goes back to the files and settings from before the last change, `--restore original` to before the
   first install. A second `--restore` undoes the first.
 - The status line shows the weekly quota of one model, for example Fable, when your plan has one. Claude Code does not send it
@@ -39,8 +41,9 @@ already checked out.
   for `~/.claude` with English labels, and a second account keeps its snapshots and MCP count in its own folder.
 - **The global instructions move from `CLAUDE.md` to `rules/claude-setup.md`**, which Claude Code loads the same way. Your
   `CLAUDE.md` is no longer written. If yours is still the one this setup installed, it is saved, then removed. If you wrote
-  or changed it, it stays as it is, and a `note:` tells you when it repeats the new file. If an earlier install replaced
-  your own `CLAUDE.md`, it is in `claude-setup/backups/<date>/`: you can now copy it back.
+  or changed it, it stays as it is, and a `note:` tells you when it repeats the new file. If an install replaced your own
+  `CLAUDE.md`, a copy is in `claude-setup/backups/<date>/` only if that version made such backups, from
+  [#36](https://github.com/volchan/claude-setup/pull/36) on. Older versions saved `settings.json` alone: they kept no copy.
 - The rtk guide moves from `RTK.md` to `rules/claude-setup-rtk.md`, only when `rtk` is installed. If your own `CLAUDE.md`
   imports `RTK.md`, that file stays and the new one is not added.
 - Files that are yours or that you changed are kept, with a `kept:` line; until now an update replaced them. When you
@@ -68,6 +71,10 @@ already checked out.
 - A marketplace or plugin that fails is tried once more. The end of the install lists what is still missing and why, and the
   exit code is then 1 instead of 0; the rest is installed. When the network is down, it stops early.
 - When Node.js is missing or older than 18, the installer gives the command that installs it on your system.
+- `sudo ./install.sh` now stops before it writes anything: run it without sudo. Root without sudo, as in a container, still
+  works. If you used sudo before and your files belong to root, the installer gives the `chown` command that takes them back.
+- When `rtk` is no longer on your machine, an update also removes the hook this setup added for it. One that was yours, or
+  that a version before the record added, stays, and a `note:` says so.
 - The installer now runs on Node.js, started by the same `./install.sh` with the same options.
 - An install that stops while it saves or prepares files (full disk, Ctrl-C) leaves your files as they were, and says so.
 - The installer no longer installs the Plannotator CLI: when its plugin needs it, a `note:` gives the command.
@@ -88,7 +95,10 @@ already checked out.
   `settings.json`, and the file `hooks/herdr-design-gate.sh` if you did not change it. With herdr, an
   update leaves one entry, and a prompt about a `mods/` folder of another project is no longer blocked.
 - caveman's old hook copies are removed by the install that adds its plugin, not by the next one.
-- `--lang` without a value, or a language file that cannot be read, gives a clear message.
+- `--lang` without a value, or a language file that cannot be read, gives a clear message, and a typo at the language question
+  asks again.
+- Ctrl-C while the plugins install says that your files are in place and that a new run finishes.
+- `--uninstall` and `--restore original` finish in a container whose image holds this setup.
 - On Node 18 and the first Node 20 releases, running tools and background agents show again in the status line.
 - The status line's snapshots, sessions and caches can be read by their owner only.
 - The note about your own status line is no longer printed twice.

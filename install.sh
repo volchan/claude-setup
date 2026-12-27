@@ -13,6 +13,13 @@ case "$(uname -s)" in
   *) echo "Unsupported OS: $(uname -s)" >&2; exit 1 ;;
 esac
 
+# With sudo, everything would go in root's home, or belong to root in the person's own.
+if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] && [ "$(id -u)" = 0 ]; then
+  writes=1
+  for option; do case "$option" in --doctor|--dry-run|--help) writes="" ;; esac; done
+  if [ -n "$writes" ]; then echo "ACTION: run the same command again without sudo, as $SUDO_USER: this setup only writes in your own Claude dir"; exit 2; fi
+fi
+
 # In WSL, PATH also lists the Windows programs: they would write in the Windows profile, not in this one.
 windows_program() {
   local p

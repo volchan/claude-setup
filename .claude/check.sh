@@ -3,9 +3,20 @@
 # Usage: .claude/check.sh
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
-tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-fail=0
-check() { local name=$1 out; shift; if out=$("$@" 2>&1); then echo "ok    $name"; else echo "FAIL  $name"; printf '%s\n' "$out" | tail -n 15; fail=1; fi; }
+all=$(mktemp -d); trap 'stop; rm -rf "$all"' EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
+n=0 slots=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || slots=${NUMBER_OF_PROCESSORS:-4}
+# One check per processor at a time, each with its own temp folder and process group. The lines come in the order they end.
+check() {
+  while [ "$(jobs -rp | wc -l)" -ge "$slots" ]; do sleep 0.1; done
+  n=$((n + 1)); names[n]=$1; set -m; one_check "$all/$n" "$@" </dev/null & set +m
+}
+# Ctrl-C only reaches this shell.
+stop() { local p; for p in $(jobs -rp); do kill -9 -- "-$p"; done; wait; } 2>/dev/null
+one_check() {
+  local tmp=$1 name=$2 out; shift 2; mkdir "$tmp"; export TMPDIR="$tmp"
+  if out=$("$@" 2>&1); then echo "ok    $name"; touch "$tmp.passed"; else printf 'FAIL  %s\n%s\n' "$name" "$(tail -n 15 <<<"$out")"; fi
+  rm -rf "$tmp"
+}
 
 shell_syntax() { local f rc=0; for f in install.sh .claude/check.sh home/statusline/statusline.sh; do bash -n "$f" || rc=1; done
   for f in home/hooks/*.sh home/skills/*/scripts/*.sh; do sh -n "$f" || rc=1; done; return $rc; }
@@ -220,7 +231,7 @@ stops_on_ctrl_c() {
   run_with_fault "require('child_process').spawnSync = (sh, args) => { if (args[1].includes('git')) process.kill(process.pid, 'SIGINT'); return {}; }" --lang en > "$tmp/out" 2>&1; [ $? = 130 ] && ! grep ACTION "$tmp/out" || return 1
   # During the plugins: those already installed are in the record.
   new_home interruptplugins claude git; plugin_claude 'case "$*" in *install*ponytail*) kill -INT "$PPID"; sleep 1; exit 1 ;; esac'
-  run --lang en > "$tmp/out" 2>&1; [ $? = 130 ] && manifest 'require("assert").deepEqual([m.plugins, m.marketplaces.length], [{ "caveman@caveman": { added: true } }, 7])'
+  run --lang en > "$tmp/out" 2>&1; [ $? = 130 ] && grep -q '^error: .*your files and settings are in place.*run ./install.sh again to finish$' "$tmp/out" && manifest 'require("assert").deepEqual([m.plugins, m.marketplaces.length], [{ "caveman@caveman": { added: true } }, 7])'
 }
 # The hook for a session started in the folder $1, with the prompt $2.
 gate() { CWD=$1 PROMPT=$2 node -e 'console.log(JSON.stringify({ cwd: process.env.CWD, tool_input: { prompt: process.env.PROMPT } }))' | sh home/hooks/herdr-design-gate.sh 2>/dev/null; }
@@ -287,12 +298,36 @@ JS
   failing_claude 'case "$*" in *caveman@caveman*) node "$HOME/enable.js" ;; esac'
   run --lang en > "$tmp/out" && [ "$(grep -c '^kept: your own statusLine\.' "$tmp/out")" = 1 ] && settings 'assert(s.enabledPlugins["caveman@caveman"] && !("SessionStart" in s.hooks))' && [ "$(backups)" = 1 ]
 }
+# What a shell gives to the chown of the ACTION line.
+taken_back() { eval "echo $(sed -n 's/^ACTION: .* belongs to another user.* sudo chown \(.*\), then run .* again$/\1/p' "$tmp/out")"; }
 lang_errors() {
-  new_home lang claude git; local args
+  new_home "it's \$HOME" claude git; local args
   for args in --lang --lang=; do run "$args" > "$tmp/out" 2>&1; [ $? = 1 ] && [ "$(cat "$tmp/out")" = "--lang needs a value: en or fr" ] || return 1; done
   mkdir -p "$c/statusline/lang"; run > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"/statusline/lang must be a file"* ]] || return 1
   rmdir "$c/statusline/lang"
-  [ "$(id -u)" = 0 ] || no_rights || { echo fr > "$c/statusline/lang"; chmod 000 "$c/statusline/lang"; run > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"/statusline/lang must be a file"* ]]; }
+  [ "$(id -u)" = 0 ] || no_rights || { echo fr > "$c/statusline/lang"; chmod 000 "$c/statusline/lang"; run > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"/statusline/lang must be a file"* ]] || return 1
+    # Files that a run with sudo left to root. A folder outside the Claude dir is not one to take.
+    echo '{}' > "$c/settings.json"; chmod 000 "$c/settings.json"
+    local option others="{ const fs = require('fs'), stat = fs.statSync; fs.statSync = (p, ...a) => { const s = stat(p, ...a); if (s && /closed|settings.json$|.lang$/.test(p)) s.uid = 1; return s; }; }"
+    for option in "--lang fr" --uninstall; do run_with_fault "$others" $option > "$tmp/out"; [ $? = 2 ] && [ "$(taken_back)" = "-R $(id -un) $(cd "$c" && pwd -P)" ] || { cat "$tmp/out"; return 1; }; done
+    # Nor with the HOME of someone else.
+    run_with_fault "$others process.getuid = () => 2;" > "$tmp/out"; [ $? = 2 ] && ! grep chown "$tmp/out" || return 1
+    mkdir "$h/closed" "$tmp/closed"; chmod 500 "$h/closed" "$tmp/closed"; for option in "$h/closed/dir" "$tmp/closed"; do account=$option run_with_fault "$others" > "$tmp/out"; [ $? = 2 ] && ! grep chown "$tmp/out" || return 1; done; }
+}
+# On a terminal, a typo asks again.
+asks_language_again() {
+  new_home ask claude git
+  printf 'francais\nfr\n' | env -u CLAUDE_CONFIG_DIR HOME="$h" USERPROFILE="$(cygpath -m "$h" 2>/dev/null || echo "$h")" PATH="$h/bin:/usr/bin:/bin" node setup/install.mjs "$c" "$h/bin/claude" "" 1 --skip-plugins 2> "$tmp/asked" &&
+    [ "$(cat "$c/statusline/lang") $(grep -o 'en/fr' "$tmp/asked" | wc -l | tr -d ' ')" = "fr 2" ]
+}
+# A run that writes stops before it looks for anything. One that only reads goes on, and so does root without sudo.
+refuses_sudo() {
+  new_home sudo claude git; printf '#!/bin/sh\necho 0\n' > "$h/bin/id"; chmod +x "$h/bin/id"; files > "$tmp/before"; local o
+  export SUDO_USER=someone; for o in "--lang en" "--uninstall" "--restore original" "--replace --skip-plugins"; do
+    run $o > "$tmp/out" 2>&1; [ $? = 2 ] && unchanged before && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"without sudo, as someone"* ]] || { echo "$o"; cat "$tmp/out"; return 1; }
+  done
+  run --doctor && run --dry-run && unchanged before || return 1
+  for SUDO_USER in root ""; do run --restore > "$tmp/out" 2>&1; [ $? = 1 ] && grep -q '^There is no backup' "$tmp/out" || return 1; done
 }
 missing_drive() { new_home drive claude git; account=Q:/none run --lang en > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: Q:/ must be a folder"* ]]; }
 no_rights() { case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; *) return 1 ;; esac; }
@@ -401,7 +436,9 @@ manifest() { node -e 'const fs = require("fs"), dir = process.argv[1], file = di
 # Installs a past version of this setup in a new home, $1 its commit.
 old_install() {
   rm -rf "$tmp/old $1 home"; new_home "old $1" claude git rtk plannotator; mkdir -p "$tmp/$1"
-  git -c core.autocrlf=false archive "$1" install.sh setup home | tar -x -C "$tmp/$1" && (cd "$tmp/$1" && run --lang fr --skip-plugins)
+  # On Windows the oldest ones look for programs with where.exe, which wants an extension.
+  local system; system=$(cygpath -S 2>/dev/null); cp "$h/bin/rtk" "$h/bin/rtk.cmd"
+  git -c core.autocrlf=false archive "$1" install.sh setup home | tar -x -C "$tmp/$1" && (cd "$tmp/$1" && run_with_path "$h/bin:/usr/bin:/bin${system:+:$system}" --lang fr --skip-plugins)
 }
 updates_older_installs() {
   local v
@@ -416,6 +453,8 @@ updates_older_installs() {
     files > "$tmp/first"; run --skip-plugins && unchanged first || return 1
     # Without rtk, its rules go.
     rm "$h/bin/rtk"; run --skip-plugins > "$tmp/out" && says "remove: rules/claude-setup-rtk.md" && [ ! -e "$c/rules/claude-setup-rtk.md" ] || return 1
+    # Its hook is not known to be of this setup: it stays, and the output says so.
+    grep -q 'rtk hook claude' "$c/settings.json" && grep -q '^note: rtk not found, its rules were skipped\. Its hook .* stays' "$tmp/out" || return 1
   done
 }
 # An error on the $n-th rename, or on the removal of CLAUDE.md, leaves the instructions in one place. The next install moves them.
@@ -618,11 +657,11 @@ CASES
   echo '{"hooks":{"PreToolUse":[{"matcher":"X","hooks":[]},{"matcher":"Bash","hooks":[{"type":"command","command":"rtk hook claude"},{"type":"command","command":"rtk hook claude"},{"type":"command","command":"mine"}]}]}}' > "$c/settings.json"
   run --skip-plugins && settings 'assert.deepEqual(s.hooks.PreToolUse.slice(0, 2).map(m => [m.matcher, m.hooks.map(h => h.command)]), [["X", []], ["Bash", ["rtk hook claude", "mine"]]])'
 }
-# herdr that goes and comes back is not the person's choice: its hook follows.
-gate_follows_herdr() {
-  new_home follows claude git; mkdir -p "$h/.config/herdr-app"; run --lang en --skip-plugins && rm -r "$h/.config" && run --skip-plugins && settings 'assert(!s.hooks?.PreToolUse)' || return 1
-  mkdir -p "$h/.config/herdr-app"; run --skip-plugins && settings 'assert.equal(s.hooks.PreToolUse.length, 1); delete s.hooks; fs.writeFileSync(dir + "/settings.json", JSON.stringify(s))' && run --skip-plugins || return 1
-  rm -r "$h/.config"; run --skip-plugins; mkdir -p "$h/.config/herdr-app"; run --skip-plugins && settings 'assert(!s.hooks)'
+# herdr or rtk that goes and comes back is not the person's choice: its hook follows.
+hooks_follow_programs() {
+  new_home follows claude git rtk; mkdir -p "$h/.config/herdr-app"; run --lang en --skip-plugins && rm -r "$h/.config" && mv "$h/bin/rtk" "$h/rtk" && run --skip-plugins > "$tmp/out" && settings 'assert(!s.hooks?.PreToolUse)' && grep -q '^note: rtk is gone, so its hook goes' "$tmp/out" || return 1
+  mkdir -p "$h/.config/herdr-app"; mv "$h/rtk" "$h/bin/rtk"; run --skip-plugins && settings 'assert.equal(s.hooks.PreToolUse.length, 2); delete s.hooks; fs.writeFileSync(dir + "/settings.json", JSON.stringify(s))' && run --skip-plugins || return 1
+  rm -r "$h/.config"; mv "$h/bin/rtk" "$h/rtk"; run --skip-plugins; mkdir -p "$h/.config/herdr-app"; mv "$h/rtk" "$h/bin/rtk"; run --skip-plugins && settings 'assert(!s.hooks)'
 }
 # What a manifest claims about something this setup does not write, or that is not there, changes nothing.
 ignores_false_claims() {
@@ -718,7 +757,7 @@ full_home() {
   chmod 600 "$c/commands/tutor.md"; chmod 775 "$c/statusline/statusline.sh"; chmod 640 "$c/settings.json"; tree start
 }
 uninstall_gives_back() {
-  full_home back; run --lang en --skip-plugins && run --skip-plugins --take all && run --lang fr --skip-plugins --replace && as_announced --uninstall && same_tree start || return 1
+  full_home back; run --lang en --skip-plugins && run --skip-plugins --take all && run --lang fr --skip-plugins --replace && as_announced --uninstall && same_tree start && ! grep 'earlier version' "$tmp/out" || return 1
   says "restore: commands/tutor.md" && [[ $(tail -n 1 "$tmp/out") == "backups: "*"/claude-setup/backups. You can delete that folder."* ]] && [ ! -e "$c/claude-setup/manifest.json" ] && [ ! -e "$c/claude-setup/theirs.json" ] || return 1
   # theirs.json may hold tokens: one that an error left behind goes.
   files > "$tmp/first"; echo '{}' > "$c/claude-setup/theirs.json"; run --uninstall > "$tmp/out" && unchanged first && [[ $(cat "$tmp/out") == "nothing to remove: "* ]] || return 1
@@ -738,14 +777,14 @@ same_but_caveman() {
 }
 # What the person did since the install stays, whatever the record says of it.
 uninstall_keeps_changes() {
-  new_home since claude git rtk; put plugins/installed_plugins.json '{"plugins":{"x@y":[{"scope":"user"}]}}'; put plugins/known_marketplaces.json '{"y":{}}'
+  new_home since claude git rtk; put plugins/installed_plugins.json '{"plugins":{"x@y":[{"scope":"user"}],"caveman@caveman":[{"scope":"user"}]}}'; put plugins/known_marketplaces.json '{"y":{}}'
   run --lang en --skip-plugins || return 1
   echo mine >> "$c/commands/tutor.md"; put commands/own.md mine; put skills/tech-debt-audit/own.md mine; put notes.md mine; echo mine > "$h/out.md"
   edit_settings 's.theme = "dark"; delete s.model; s.zeta = 1; s.env.MINE = "x"; s.hooks.Stop = [{ hooks: [{ type: "command", command: "mine" }] }]; s.hooks.PreToolUse[0].hooks.push({ type: "command", command: "mine" }); s.enabledPlugins = { "x@y": true }'
   put statusline-input.json '{"captured_at":1}'; put statusline-sessions/a.json '{"captured_at":1}'; put statusline-sessions/b.json '{"mine":1}'; put statusline-sessions/a.json.12.tmp ''; put statusline-sessions/refresh.lock ''; mkdir -p "$c/plugins/claude-hud" "$c/statusline-sessions/own.json.1.tmp"
   manifest 'for (const f of ["commands/own.md", "notes.md", "../out.md", "commands/../notes.md"]) m.files[f] = hash("mine\n"); m.settings.zeta = { wrote: 1 }; m.settings["env.MINE"] = { wrote: "x" }; m.settings["hooks.Stop"] = { wrote: "mine" }; m.plugins = { "x@y": { added: true } }; m.marketplaces = ["y"];
     const t = dir + "/claude-setup/theirs.json", o = JSON.parse(fs.readFileSync(t, "utf8")); o.settings = { hooks: {} }; o.hooks = JSON.parse(fs.readFileSync(dir + "/settings.json", "utf8")).hooks; o.wrote.zeta = 1; o.folders.push("..", "plugins/claude-hud", "commands/own"); fs.writeFileSync(t, JSON.stringify(o))'
-  as_announced --uninstall && says "kept: commands/tutor.md, which you changed" && says "kept: commands/own.md, which this version of the setup does not know" && says "remove: 3 status line snapshots in statusline-sessions/" && grep -q '^kept: plugins/claude-hud/' "$tmp/out" || return 1
+  as_announced --uninstall && says "kept: commands/tutor.md, which you changed" && says "kept: commands/own.md, which this version of the setup does not know" && says "remove: 3 status line snapshots in statusline-sessions/" && grep -q '^kept: plugins/claude-hud/' "$tmp/out" && ! grep 'earlier version' "$tmp/out" || return 1
   settings 'const hook = { type: "command", command: "mine" }; assert.deepEqual(s, { theme: "dark", zeta: 1, env: { MINE: "x" }, hooks: { PreToolUse: [{ matcher: "Bash", hooks: [hook] }], Stop: [{ hooks: [hook] }] }, enabledPlugins: { "x@y": true } })' &&
     [ "$(cd "$c" && find . -type f ! -path './claude-setup/*' | sort | paste -sd' ' -)" = "./commands/own.md ./commands/tutor.md ./notes.md ./plugins/installed_plugins.json ./plugins/known_marketplaces.json ./settings.json ./skills/tech-debt-audit/own.md ./statusline-sessions/b.json" ] && [ -d "$c/plugins/claude-hud" ] && [ -e "$h/out.md" ] && [ ! -e "$h/calls" ] || return 1
   # A refresh that ends while the files go.
@@ -762,6 +801,19 @@ uninstalls_older_installs() {
     as_announced --uninstall && grep -q '^kept: settings that an earlier version of this setup may have added: model, .*env.PLANNOTATOR_PORT\. ' "$tmp/out" && grep -q '^kept: plugins that an earlier version of this setup may have added: caveman@caveman\. ' "$tmp/out" && settings 'assert(!s.statusLine && !s.hooks && s.model === "opus"); assert.deepEqual(s.permissions, { allow: ["Bash(mine *)"] })' &&
       [ "$(cd "$c" && cat CLAUDE.md commands/tutor.md && find . -type f ! -path './claude-setup/*' ! -path './plugins/*' | wc -l | tr -d ' ')" = "$(printf 'mine\nmine\n3')" ] || return 1
   done
+  # The last version without backups: what it added that this one does not know any more, and the copy that has their status line.
+  new_home before claude git rtk plannotator; echo '{"statusLine":{"type":"command","command":"mine"}}' > "$c/settings.json"
+  past 1dd6ac1 --lang fr --skip-plugins || return 1
+  local copy; copy=$(cd "$c" && ls -d settings.json.bak-claude-setup-*); cp "$c/settings.json" "$c/settings.json.bak-claude-setup-20000101-000000"; echo '{"statusLine":{"command":"later"}}' > "$c/settings.json.bak-claude-setup-29991231-000000"
+  edit_settings 's.pluginConfigs = { "ponytail@ponytail": { options: {} } }'; put skills/plannotator-last/SKILL.md x; put skills/diagram/SKILL.md mine; mkdir -p "$h/.local/bin"; touch "$h/.local/bin/plannotator"
+  put plugins/installed_plugins.json '{"plugins":{"understand-anything@understand-anything":[{"scope":"user"}],"plannotator-run@plannotator":[{"scope":"user"}]}}'; put plugins/known_marketplaces.json '{"understand-anything":{},"mine":{}}'
+  as_announced --uninstall && grep -q "^note: your own status line, .* is in $copy\. " "$tmp/out" && grep -q '^kept: settings .* added: model, .*skipWorkflowUsageWarning, env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, pluginConfigs.ponytail@ponytail\. ' "$tmp/out" &&
+    grep -q '^kept: plugins .* added: understand-anything@understand-anything\. ' "$tmp/out" && grep -q '^kept: marketplaces .* added: understand-anything\. ' "$tmp/out" && grep -q '^kept: what plannotator.* run: skills/plannotator-last, plannotator-run@plannotator, ~/.local/bin/plannotator$' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  # Their own status line kept by a version whose record has no settings. What they had before it is not listed.
+  new_home kept claude git rtk; echo '{"theme":"auto","statusLine":{"type":"command","command":"mine"},"enabledPlugins":{"ponytail@ponytail":true}}' > "$c/settings.json"
+  past ea3b65e --lang en --skip-plugins || return 1
+  put plugins/installed_plugins.json '{"plugins":{"caveman@caveman":[{"scope":"user"}],"ponytail@ponytail":[{"scope":"user"}]}}'; put plugins/known_marketplaces.json '{"caveman":{}}'
+  run --skip-plugins && as_announced --uninstall && grep -q '^kept: settings .* added: model, .*tui, env.*, hooks.rtk\. ' "$tmp/out" && ! grep '^kept.*theme' "$tmp/out" && grep -q '^kept: plugins .* added: caveman@caveman\. ' "$tmp/out" && grep -q '^kept: marketplaces .* added: caveman\. ' "$tmp/out" && settings 'assert.equal(s.statusLine.command, "mine")' || { cat "$tmp/out"; return 1; }
 }
 uninstalls_plugins() {
   new_home unplug claude git; plugin_claude 'case "$*" in *uninstall*ponytail*) [ -e "$HOME/works" ] || { echo "✘ Failed: token=s3cret broken"; exit 1; } ;; esac'
@@ -790,6 +842,8 @@ same_state() { state now; same "$tmp/$1" "$tmp/now" || { diff "$tmp/$1" "$tmp/no
 undoes() { state undo0; run --skip-plugins "$@" > "$tmp/out" && state undo1 && ! same "$tmp/undo0" "$tmp/undo1" && as_announced --restore && same_state undo0 && run --restore && same_state undo1 || { echo "after: $*"; return 1; }; }
 restores() {
   full_home restore; state start; undoes --lang en && undoes --lang fr --replace || return 1
+  # The oldest state comes last.
+  run --restore nope > "$tmp/out" 2>&1; [ $? = 1 ] && [ "$(sed -n 's/^  //p' "$tmp/out")" = "$(cd "$c/claude-setup/backups" && ls -d 2* | sort -r; echo original)" ] || return 1
   # The person's changes: an added file stays, a changed one goes back and is in the new backup.
   echo changed > "$c/commands/tutor.md"; echo changed > "$c/commands/own.md"; run --restore > "$tmp/out" && says "replaced: commands/tutor.md, which you changed since. Your version is in the backup made now" && [ "$(cat "$c/commands/tutor.md" "$c/commands/own.md")" = "$(printf 'mine\nchanged')" ] &&
     [ "$(cat "$(sed -n 's/^backup: the state before this restore is in \(.*\)\. .*/\1/p' "$tmp/out")/commands/tutor.md")" = changed ] || return 1
@@ -823,17 +877,22 @@ restores_older_backups() {
 }
 # $1: the action. An error at one of these changes: nothing is lost, the last line is true, and the same command finishes.
 # Then the command that an uninstall prints gives back what was there before the first attempt.
+# "moves": the same command stops at each step of the copy that takes the place of a rename, which a container refuses for the
+# folders of its image.
+refuses_rename="{ const fs = require('fs'), rename = fs.renameSync; fs.renameSync = (...a) => { if (/backups.original[-0-9]*$/.test(a[0])) throw Object.assign(new Error('EXDEV'), { code: 'EXDEV' }); return rename(...a); }; }"
+stops_at() { run_with_fault "$refuses_rename const fs = require('fs'); for (const f of ['renameSync', 'rmSync', 'copyFileSync', 'writeFileSync']) { const real = fs[f]; fs[f] = (...a) => { if (new RegExp('$2').test([f, ...a.filter(x => typeof x === 'string')].join(' '))) throw Object.assign(new Error('EIO'), { code: 'EIO' }); return real(...a); }; }" "$1" > "$tmp/out" 2>&1; [ $? = 1 ] || { echo "$1 $2: no error"; return 1; }; }
 finishes_after_errors() {
-  local at id n edit="$c/commands/fix-code.md"; tree before; cp -Rp "$h" "$tmp/base$1"; run "$1" && tree want || return 1
-  for at in 'copyFileSync .*commands.tutor.md' 'renameSync .*settings.json' 'rmSync .*e-cadre.mjs$' '(renameSync|rmSync) .*claude-setup.manifest.json$'; do
+  local at id n step edit="$c/commands/fix-code.md"; tree before; cp -Rp "$h" "$tmp/base$1"; run "$1" && tree want || return 1
+  for at in 'copyFileSync .*commands.tutor.md' 'renameSync .*settings.json' 'rmSync .*e-cadre.mjs$' '(renameSync|rmSync) .*claude-setup.manifest.json$' moves; do
     rm -rf "$h"; cp -Rp "$tmp/base$1" "$h"
-    run_with_fault "const fs = require('fs'); for (const f of ['renameSync', 'rmSync', 'copyFileSync']) { const real = fs[f]; fs[f] = (...a) => { if (new RegExp('$at').test([f, ...a.filter(x => typeof x === 'string')].join(' '))) throw Object.assign(new Error('EIO'), { code: 'EIO' }); return real(...a); }; }" "$1" > "$tmp/out" 2>&1
-    [ $? = 1 ] || { echo "$1 $at: no error"; return 1; }
+    if [ "$at" != moves ]; then stops_at "$1" "$at" || return 1; else
+      for step in 'copyFileSync .*backups.original.*tutor.md .*unfinished' 'renameSync .*unfinished .*backups.original' 'writeFileSync .*claude-setup-moved' 'rmSync .*backups.original[-0-9]*$'; do stops_at "$1" "$step" || return 1; done
+    fi
     if [[ $at == copy* ]]; then grep -q '^error: .*your files are unchanged' "$tmp/out" && same_tree before; else grep -q "^error: .*run ./install.sh $1 again to finish" "$tmp/out"; fi || { echo "$1 $at"; cat "$tmp/out"; return 1; }
     [ -e "$c/statusline/e-cadre.mjs" ] || ! grep -q 'bash.*statusline/statusline.sh' "$c/settings.json" || { echo "$1 $at: settings.json runs a script that is gone"; return 1; }
     # Between the two, the person changes a file, and other attempts made newer backups than the first one.
     if [[ "$1 $at" == --uninstall*settings* ]]; then id=$(cd "$c/claude-setup/backups" && ls -d 2* | tail -n 1); echo edited > "$edit"; for n in 1 2 3 4 5; do cp -Rp "$c/claude-setup/backups/$id" "$c/claude-setup/backups/$id$n"; done; fi
-    run "$1" > "$tmp/out" && { [[ "$1 $at" != --uninstall*settings* ]] || { [ "$(cat "$edit")" = edited ] && rm "$edit"; }; } && same_tree want && [ -z "$(find "$h" -name '*claude-setup-tmp' -o -name unfinished)" ] || { echo "$1 $at: not finished"; return 1; }
+    run_with_fault "$refuses_rename" "$1" > "$tmp/out" && { [[ "$1 $at" != --uninstall*settings* ]] || { [ "$(cat "$edit")" = edited ] && rm "$edit"; }; } && same_tree want && [ -z "$(find "$h" -name '*claude-setup-tmp' -o -name unfinished -o -name claude-setup-moved)" ] || { echo "$1 $at: not finished"; return 1; }
     [ "$1" = --uninstall ] || { [ ! -e "$c/claude-setup/backups/restoring" ] || { echo "$1 $at: not finished"; return 1; }; continue; }
     run $(sed -n 's/^backups: .* \.\/install\.sh \(--restore.*\) brings .*/\1/p' "$tmp/out") > "$tmp/out" && same_tree before || { echo "$1 $at: not given back"; cat "$tmp/out"; return 1; }
     [[ $at != *settings* ]] || grep -rqx edited "$c/claude-setup/backups" || { echo "$1 $at: the change of the person is lost"; return 1; }
@@ -843,6 +902,24 @@ goes_back_after_errors() {
   # An install that stopped after it wrote settings.json, then finished, still knows what was there.
   full_home errors; run_with_fault "const fs = require('fs'), rename = fs.renameSync; fs.renameSync = (...a) => { if (/e-cadre.mjs$/.test(a[1])) throw Object.assign(new Error('EIO'), { code: 'EIO' }); rename(...a); }" --lang en --skip-plugins --replace > "$tmp/out" 2>&1
   [ $? = 1 ] && grep -q '"model": "opus"' "$c/settings.json" && run --skip-plugins --replace && run --uninstall && same_tree start || return 1
+  # A first state that is copied, but not all removed yet, is not one to go back to.
+  run --lang en --skip-plugins --replace && stops_at --restore 'rmSync .*backups.original[-0-9]*$' && run --restore && same_tree start || return 1
+  # Nor is one that is empty: it is a first install again, which leaves a folder of theirs alone.
+  mkdir -p "$c/claude-setup/backups/original" "$c/claude-setup/backups/own"; touch "$c/claude-setup/backups/own/claude-setup-moved"
+  run --lang en --skip-plugins --replace && [ -e "$c/claude-setup/backups/original/settings.json" ] && rm "$c/claude-setup/backups/own/claude-setup-moved" && run --uninstall && same_tree start || return 1
+  # An uninstall that stopped once `original` had its other name: the next install is a first one.
+  local at o; for at in 'rmSync .*backups.original[-0-9]*$' 'rmSync .*claude-setup.manifest.json$'; do
+    run --lang en --skip-plugins --replace && stops_at --uninstall "$at" && run --skip-plugins --replace && run --uninstall && same_tree start || { echo "install after --uninstall $at"; return 1; }
+    # Gone back to, that state is one without this setup: the install after it adds the files.
+    for o in "--skip-plugins --replace" --restore; do
+      run --lang en --skip-plugins --replace && stops_at --uninstall "$at" && run $o && run --restore && same_tree start && run --skip-plugins && [ -e "$c/commands/fix-code.md" ] && run --uninstall && same_tree start || { echo "$o, then --restore, after --uninstall $at"; return 1; }
+    done
+  done
+  new_home replugged claude git; plugin_claude; echo '{"theme":"dark"}' > "$c/settings.json"; run --lang en && stops_at --uninstall 'rmSync .*claude-setup.manifest.json$' && cp -Rp "$h" "$tmp/stopped" && run > "$tmp/out" && says "plugin ponytail@ponytail" || return 1
+  rm -rf "$h"; cp -Rp "$tmp/stopped" "$h"; run --restore && run > "$tmp/out" && says "plugin ponytail@ponytail" || return 1
+  # One that ended and left the plugins: the one uninstalled since stays so.
+  run --uninstall --skip-plugins && (export HOME="$h"; PATH="$h/bin:$PATH"; claude plugin uninstall ponytail@ponytail) && run > "$tmp/out" && ! grep '^plugin ponytail' "$tmp/out" || return 1
+  full_home errors2
   run --lang en --skip-plugins --replace && finishes_after_errors --uninstall && run --lang en --skip-plugins --replace && finishes_after_errors --restore
 }
 refuses_mixed_options() {
@@ -891,12 +968,13 @@ check "install tries a failed plugin again and lists it" retries_plugins
 check "install without network does not insist" stops_plugins_offline
 check "install removes caveman's old hooks at once" removes_caveman_copies
 check "install explains a missing or unreadable language" lang_errors
+check "install asks for the language again after a typo" asks_language_again
 check "install runs no third-party script" no_third_party_script
 check "install refuses a bad settings.json" refuses_bad_settings
 check "install saves what it replaces" saves_replaced_files
 check "install keeps a skill it does not ship here" keeps_other_showcase
 check "install finds claude" finds_claude
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, install in WSL, Ctrl-C, no Node.js (Windows)"; check "install explains a missing drive" missing_drive ;; *) check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights; check "uninstall with links and a second account" uninstalls_with_links ;; esac
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, with sudo, install in WSL, Ctrl-C, no Node.js (Windows)"; check "install explains a missing drive" missing_drive ;; *) check "sudo is refused before any write" refuses_sudo; check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights; check "uninstall with links and a second account" uninstalls_with_links ;; esac
 check "every version before the manifest is known" known_files
 check "update recognises older installs" updates_older_installs
 check "update moves the instructions at once" moves_rules_at_once
@@ -914,7 +992,7 @@ check "install does not bring back deleted settings" keeps_deleted_settings
 check "update brings new values where nobody changed them" updates_settings
 check "install takes the settings asked for" takes_settings
 check "install has one hook per job" one_hook_per_job
-check "design gate follows herdr" gate_follows_herdr
+check "hooks follow herdr and rtk" hooks_follow_programs
 check "install ignores false claims of the manifest" ignores_false_claims
 check "update keeps the settings of older installs" updates_older_settings
 check "install removes old rules from copied settings" retires_copied_rules
@@ -931,5 +1009,8 @@ check "uninstall and restore refuse other options" refuses_mixed_options
 check "quota rule" quota_rule
 check "documented address" documented_address
 if command -v shellcheck >/dev/null; then check "shellcheck" shellcheck -S warning install.sh .claude/check.sh home/statusline/statusline.sh home/hooks/*.sh; else echo "skip  shellcheck (not installed)"; fi
-[ $fail = 0 ] && echo "all checks passed"
-exit $fail
+wait
+# A check that was killed says nothing itself.
+failed=""; for n in "${!names[@]}"; do [ -e "$all/$n.passed" ] || failed="$failed, ${names[n]}"; done
+[ -z "$failed" ] || { echo "not passed: ${failed#, }"; exit 1; }
+echo "all checks passed"
