@@ -14,8 +14,9 @@ const [claudeDir, claude, inside, terminal, ...options] = process.argv.slice(2);
 const again = 'then run ./install.sh again';
 const state = `${claudeDir}/claude-setup`, manifestFile = `${state}/manifest.json`, theirsFile = `${state}/theirs.json`;
 const backups = `${state}/backups`, original = `${backups}/original`;
-// Names the backup that a restore goes to, until it is done: started again after an error, it goes on to the same one.
-const restoring = `${state}/restoring`;
+// Names the backup that the next --restore goes to, when it is not the newest one: that of a restore that stopped, or,
+// followed by " uninstall", the state before an uninstall, also when that one ran several times.
+const restoring = `${backups}/restoring`;
 const { R_OK, W_OK } = fs.constants;
 const MINUTE = 60_000;
 const usage = `Usage: ./install.sh [options]
@@ -178,6 +179,13 @@ const DATED = /^\d{8}-\d{6}-\d+$/;
 const holds = (id, f) => fs.existsSync(`${backups}/${id}/${f}`);
 // The name that the `original` of the same install would have as a dated backup. Older versions did not write it.
 const madeOf = id => { try { return JSON.parse(fs.readFileSync(`${backups}/${id}/claude-setup/theirs.json`, 'utf8')).made ?? ''; } catch { return ''; } };
+// Only a plain file is ours: a link is not followed, and a folder of the person stays.
+const marked = () => { try { return fs.lstatSync(restoring).isFile() ? fs.readFileSync(restoring, 'utf8').trim().split(' ') : []; } catch { return []; } };
+function mark(text) {
+  if (fs.lstatSync(restoring, { throwIfNoEntry: false })?.isDirectory()) return;
+  fs.rmSync(restoring, { force: true });
+  if (text) fs.writeFileSync(restoring, text);
+}
 // The backups to go back to, oldest first. `original` is the state before the first install and `original-<id>` the one of an
 // install that ended with this backup. Dated ones from before the manifest only hold a part of what was there.
 function history() {
@@ -238,10 +246,11 @@ function readRecord(fresh, manifest) {
 const olderFiles = id => ownFiles(`${backups}/${id}`, new Map()).length > 0;
 
 // Keeps the 5 newest dated backups, the one of this run included. Those without a record are older than it and may hold
-// the only copy of a file of the person: they stay, like `original` and anything else.
+// the only copy of a file of the person: they stay, like `original`, the one that --restore goes to and anything else.
 function pruneBackups(current) {
   if (!fs.existsSync(`${backups}/${current}`)) return;
-  for (const id of history().dated.filter(id => id !== current).slice(0, -4)) {
+  const [goal] = marked();
+  for (const id of history().dated.filter(id => id !== current && id !== goal).slice(0, -4)) {
     try { fs.rmSync(`${backups}/${id}`, { recursive: true }); } catch {}
   }
 }
@@ -272,12 +281,11 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   const uninstall = restore === undefined, say = sayer();
   const past = history(), manifest = readManifest(manifestFile), id = newId(past), backup = `${backups}/${id}`;
   const { theirs, how } = readRecord(false, manifest);
-  let from = restore, to, fromSettings;
+  const [goal, byUninstall] = marked();
+  let from = restore, to, fromSettings, own;
   if (!uninstall) {
     const last = past.dated[past.dated.length - 1], ids = [...past.dated, ...past.ended, ...(past.original ? ['original'] : [])].reverse();
-    let unfinished = '';
-    try { unfinished = fs.readFileSync(restoring, 'utf8').trim(); } catch {}
-    if (!from && ['original', ...ids].includes(unfinished)) from = unfinished;
+    if (!from && ['original', ...ids].includes(goal)) from = goal;
     from ||= past.original && (!last || past.made > last) ? 'original' : last;
     // An uninstall, or a restore that stopped at its very end, gave it another name.
     if (from === 'original' && !past.original) from = past.ended[past.ended.length - 1] ?? from;
@@ -295,6 +303,8 @@ async function goBack({ restore, dryRun, skipPlugins }) {
     to.theirs = full ? readTheirs(`${dir}/claude-setup/theirs.json`) : null;
     // Before an install, or after an uninstall, whose manifest can still name plugins.
     to.clean = !record.files.size && !record.settings.size && !Object.keys(to.theirs?.wrote ?? {}).length;
+    // Each install has its own `original`.
+    if (!to.clean && !(past.original && past.made === madeOf(from))) own = past.ended.find(id => madeOf(id) === madeOf(from));
   }
 
   const loose = past.all.filter(d => DATED.test(d) && !past.dated.includes(d));
@@ -307,7 +317,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   const leaving = pluginsToRemove(claudePlugins(claudeDir), manifest), hasPlugins = leaving.plugins.length + leaving.marketplaces.length > 0;
   const removesPlugins = uninstall && !skipPlugins && hasPlugins, byHand = removesPlugins && !claude;
   const installed = manifest.files.size + manifest.settings.size > 0;
-  if (!actions.length && !settings.changed && !written.length && !removesPlugins && !(uninstall ? installed || manifest.broken : fs.existsSync(restoring))) {
+  if (!actions.length && !settings.changed && !written.length && !removesPlugins && !(uninstall ? installed || manifest.broken : own || (goal && (!byUninstall || goal === from)))) {
     say(uninstall ? `nothing to remove: this setup is not installed in ${claudeDir}` : `nothing to restore: your files and settings are as they were before ${from}`);
     if (uninstall && hasPlugins) say(`note: its plugins and marketplaces are still there: ${[...leaving.plugins, ...leaving.marketplaces].join(', ')}. Run ./install.sh --uninstall without --skip-plugins to remove them`);
     // The person removed the last plugins, or an uninstall stopped at its very end.
@@ -355,11 +365,9 @@ async function goBack({ restore, dryRun, skipPlugins }) {
     await breathe();
     if (next) stage(target(`${claudeDir}/${f}`), next, mode, exact);
   }
-  if (!uninstall) {
-    // Never through a link.
-    fs.rmSync(restoring, { force: true });
-    fs.writeFileSync(restoring, from);
-  }
+  // Started again, an uninstall keeps the name of the backup its first attempt made.
+  if (!uninstall) mark(from);
+  else if (!byUninstall || !past.dated.includes(goal)) mark(`${id} uninstall`);
   await breathe();
   fs.renameSync(unfinishedBackup, backup);
   unfinishedBackup = '';
@@ -386,7 +394,6 @@ async function goBack({ restore, dryRun, skipPlugins }) {
     : { files: new Map(), settings: new Map(), plugins: new Map(leaving.plugins.filter(now.installed).map(p => [p, { added: true }])),
       marketplaces: [...leaving.marketplaces, ...leaving.needed].filter(now.knows) };
   const keeps = record.files.size + record.settings.size + record.plugins.size + record.marketplaces.length > 0;
-  // Each install has its own `original`.
   const move = (a, b) => { if (fs.existsSync(`${backups}/${a}`) && !fs.existsSync(`${backups}/${b}`)) fs.renameSync(`${backups}/${a}`, `${backups}/${b}`); };
   if (uninstall) move('original', `original-${id}`);
   const nextTheirs = to ? (to.clean && !keeps ? null : to.theirs) : keeps ? { settings: theirs.settings, wrote: {}, folders: [] } : null;
@@ -395,10 +402,9 @@ async function goBack({ restore, dryRun, skipPlugins }) {
     if (text) { const s = stageText(file, text); if (s) put(s); } else fs.rmSync(file, { force: true });
   }
   // After the record: started again, a restore still finds `original` under its name.
-  const own = to && !to.clean && past.ended.find(id => madeOf(id) === madeOf(from));
   if (to?.clean || own) move('original', `original-${id}`);
   if (own) move(own, 'original');
-  fs.rmSync(restoring, { force: true });
+  if (!uninstall) mark();
   stopped = '';
   pruneBackups(id);
 
@@ -532,6 +538,7 @@ async function main() {
   if (changing) fs.renameSync(unfinishedBackup, backup);
   unfinishedBackup = '';
   stopped = 'some files may be installed: run ./install.sh again to finish';
+  mark();
   // Before settings.json, so that a run that stops here still knows what was there.
   if (ahead) put(ahead);
   settings.write();
@@ -549,7 +556,6 @@ async function main() {
   for (const f of removed) fs.rmSync(`${claudeDir}/${f}`, { force: true });
   // The manifest is the last one.
   for (const s of staged) if (s !== ahead && !moved.includes(s)) put(s);
-  fs.rmSync(restoring, { force: true });
   stopped = '';
 
   // Recorded one by one, so that Ctrl-C loses none. What was there before is not this setup's to remove one day.

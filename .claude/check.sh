@@ -792,17 +792,18 @@ restores() {
     [ "$(cat "$(sed -n 's/^backup: the state before this restore is in \(.*\)\. .*/\1/p' "$tmp/out")/commands/tutor.md")" = changed ] || return 1
   echo mine > "$c/commands/own.md"; run --skip-plugins --replace && undoes --uninstall && run --restore && undoes --restore original && same_state start || return 1
   # Stopped at its very end, it has nothing left to do.
-  echo original > "$c/claude-setup/restoring"; run --restore && same_state start && [ ! -e "$c/claude-setup/restoring" ] || return 1
+  echo original > "$c/claude-setup/backups/restoring"; run --restore && same_state start && [ ! -e "$c/claude-setup/backups/restoring" ] || return 1
   # The next install knows what is there.
   run --lang en --skip-plugins && state first && run --lang fr --skip-plugins && run --restore && run --skip-plugins && same_state first && run --uninstall && same_state start || return 1
   # Plugins are not touched, and an unknown name changes nothing.
   run --skip-plugins && edit_settings 's.enabledPlugins["x@y"] = true' && run --restore && settings 'assert(s.enabledPlugins["x@y"] && s.theme === "dark" && s.tui === undefined)' || return 1
   files > "$tmp/first"; run --restore ../original > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged first && grep -qE '^  [0-9]{8}-[0-9]{6}-[0-9]+$' "$tmp/out"
 }
-# A backup from before an uninstall brings back the `original` of its own install, also when the end of the restore runs twice.
+# A backup from before an uninstall brings back the `original` of its own install, also when the files are the same already or
+# the end of the restore runs twice.
 restores_another_install() {
-  local id; full_home across; run --lang en --skip-plugins --replace && run --lang fr --skip-plugins && run --uninstall && put commands/tutor.md newer && run --lang fr --skip-plugins --replace || return 1
-  id=$(cd "$c/claude-setup/backups" && ls -d 2* | head -n 1); run --restore "$id" > "$tmp/out" && says "restore: statusline/lang" && echo "$id" > "$c/claude-setup/restoring" && run --restore && run --uninstall && same_tree start || return 1
+  local id; full_home across; run --lang en --skip-plugins --replace && run --lang fr --skip-plugins && run --uninstall && put commands/tutor.md newer && run --lang en --skip-plugins --replace || return 1
+  id=$(cd "$c/claude-setup/backups" && ls -d 2* | head -n 1); run --restore "$id" && grep -q mine "$c/claude-setup/backups/original/commands/tutor.md" && run --restore "$id" > "$tmp/out" && grep -q '^nothing to restore' "$tmp/out" && echo "$id" > "$c/claude-setup/backups/restoring" && run --restore && run --uninstall && same_tree start || return 1
   # An uninstall that left plugins, gone back to, is still one: the next install saves what is there then.
   full_home left; put plugins/installed_plugins.json '{"plugins":{"ponytail@ponytail":[{"scope":"user"}]}}'; run --lang en --skip-plugins --replace && manifest 'm.plugins["ponytail@ponytail"] = { added: true }' && run --uninstall --skip-plugins && run --restore && run --restore || return 1
   put commands/tutor.md newer; tree start; run --lang en --skip-plugins --replace && run --uninstall --skip-plugins && same_tree start
@@ -816,15 +817,21 @@ restores_older_backups() {
   old_install b9fef33 && before_theirs --skip-plugins && run --restore original && [ -e "$c/CLAUDE.md" ] && [ -e "$c/statusline/lib.mjs" ] && settings 'assert(s.statusLine)'
 }
 # $1: the action. An error at one of these changes: nothing is lost, the last line is true, and the same command finishes.
+# Then the command that an uninstall prints gives back what was there before the first attempt.
 finishes_after_errors() {
-  local at; tree before; cp -Rp "$h" "$tmp/base$1"; run "$1" && tree want || return 1
+  local at id n edit="$c/commands/fix-code.md"; tree before; cp -Rp "$h" "$tmp/base$1"; run "$1" && tree want || return 1
   for at in 'copyFileSync .*commands.tutor.md' 'renameSync .*settings.json' 'rmSync .*e-cadre.mjs$' '(renameSync|rmSync) .*claude-setup.manifest.json$'; do
     rm -rf "$h"; cp -Rp "$tmp/base$1" "$h"
     run_with_fault "const fs = require('fs'); for (const f of ['renameSync', 'rmSync', 'copyFileSync']) { const real = fs[f]; fs[f] = (...a) => { if (new RegExp('$at').test([f, ...a.filter(x => typeof x === 'string')].join(' '))) throw Object.assign(new Error('EIO'), { code: 'EIO' }); return real(...a); }; }" "$1" > "$tmp/out" 2>&1
     [ $? = 1 ] || { echo "$1 $at: no error"; return 1; }
     if [[ $at == copy* ]]; then grep -q '^error: .*your files are unchanged' "$tmp/out" && same_tree before; else grep -q "^error: .*run ./install.sh $1 again to finish" "$tmp/out"; fi || { echo "$1 $at"; cat "$tmp/out"; return 1; }
     [ -e "$c/statusline/e-cadre.mjs" ] || ! grep -q 'bash.*statusline/statusline.sh' "$c/settings.json" || { echo "$1 $at: settings.json runs a script that is gone"; return 1; }
-    run "$1" && same_tree want && [ -z "$(find "$h" -name '*claude-setup-tmp' -o -name unfinished -o -name restoring)" ] || { echo "$1 $at: not finished"; return 1; }
+    # Between the two, the person changes a file, and other attempts made newer backups than the first one.
+    if [[ "$1 $at" == --uninstall*settings* ]]; then id=$(cd "$c/claude-setup/backups" && ls -d 2* | tail -n 1); echo edited > "$edit"; for n in 1 2 3 4 5; do cp -Rp "$c/claude-setup/backups/$id" "$c/claude-setup/backups/$id$n"; done; fi
+    run "$1" > "$tmp/out" && { [[ "$1 $at" != --uninstall*settings* ]] || { [ "$(cat "$edit")" = edited ] && rm "$edit"; }; } && same_tree want && [ -z "$(find "$h" -name '*claude-setup-tmp' -o -name unfinished)" ] || { echo "$1 $at: not finished"; return 1; }
+    [ "$1" = --uninstall ] || { [ ! -e "$c/claude-setup/backups/restoring" ] || { echo "$1 $at: not finished"; return 1; }; continue; }
+    run $(sed -n 's/^backups: .* \.\/install\.sh \(--restore.*\) brings .*/\1/p' "$tmp/out") > "$tmp/out" && same_tree before || { echo "$1 $at: not given back"; cat "$tmp/out"; return 1; }
+    [[ $at != *settings* ]] || grep -rqx edited "$c/claude-setup/backups" || { echo "$1 $at: the change of the person is lost"; return 1; }
   done
 }
 goes_back_after_errors() {
@@ -846,7 +853,9 @@ uninstalls_with_links() {
   account="$h/work" run --lang en --skip-plugins && (cd "$h/work" && find . -type f -exec cksum {} + | sort) > "$tmp/work" && run --lang en --skip-plugins --replace && as_announced --uninstall || return 1
   grep -q '^kept: commands/fix-code.md, reached through a link' "$tmp/out" && [ "$(cat "$h/dotfiles/settings.json" "$h/dotfiles/tutor.md")" = "$(printf '{"model":"x"}\nmine')" ] && rm "$h/dotfiles/commands/fix-code.md" "$h/dotfiles/commands/improve-comments.md" && same_tree start || return 1
   (cd "$h/work" && find . -type f -exec cksum {} + | sort) > "$tmp/after"; same "$tmp/work" "$tmp/after" || return 1
-  echo mine > "$h/out.md"; ln -s "$h/out.md" "$c/claude-setup/restoring"; run --restore && [ "$(cat "$h/out.md")" = mine ]
+  # Neither read nor written through a link, and a folder of theirs stays.
+  local note="$c/claude-setup/backups/restoring"; echo original > "$h/out.md"; ln -sf "$h/out.md" "$note"; run --restore > "$tmp/out" && grep -q '^restore: the state saved in .*/backups/2[0-9-]*$' "$tmp/out" && [ "$(cat "$h/out.md")" = original ] && [ ! -e "$note" ] || return 1
+  mkdir "$note" && echo mine > "$note/own" && run --restore && run --lang en --skip-plugins && run --uninstall && [ "$(cat "$note/own")" = mine ]
 }
 quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/claude-setup.md); grep -q 'Only when the snapshot holds `rate_limits`' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
 documented_address() { grep -q 'git clone https://github.com/volchan/claude-setup.git' README.md && grep -q 'git clone https://github.com/volchan/claude-setup.git' INSTALL.md && ! grep -n '<url>' README.md INSTALL.md; }
