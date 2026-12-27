@@ -1,5 +1,10 @@
 // Self-check for the quota snapshot: node lib.test.mjs
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { withQuotaStamp, quotasFromEvent, sessionFile, contextLimit } from './lib.mjs';
 
 assert.equal(contextLimit(355000, 87, null), 400000, 'derived from tokens and percentage, to 50k');
@@ -29,4 +34,26 @@ assert.equal(kept.captured_at, now);
 
 assert.equal(withQuotaStamp({ session_id: 'c' }, { rate_limits: { five_hour: { resets_at: 10 } } }, now).rate_limits, undefined, 'all windows reset: nothing carried');
 assert.equal(withQuotaStamp({ session_id: 'd' }, null, now).rate_limits, undefined);
+
+// The real entry point in a scratch config dir: the vendored parsers load (lib.mjs hides it when they do not).
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'statusline-'));
+const transcript = path.join(dir, 'transcript.jsonl');
+const use = (id, name, input) => ({ type: 'tool_use', id, name, input });
+const turn = (...content) => JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { content } }) + '\n';
+const render = () => {
+  const env = { ...process.env, CLAUDE_CONFIG_DIR: dir, HOME: dir, USERPROFILE: dir, COLUMNS: '160' };
+  delete env.HC_TERMINAL_ID; delete env.STATUSLINE_STATE;
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./e-cadre.mjs', import.meta.url))],
+    { env, encoding: 'utf8', input: JSON.stringify({ session_id: 'abc', transcript_path: transcript, cwd: dir }) });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout;
+};
+try {
+  fs.writeFileSync(path.join(dir, 'CLAUDE.md'), 'a');
+  fs.writeFileSync(transcript, turn(use('1', 'Bash', {}), use('2', 'Agent', { subagent_type: 'explorer', description: 'scan the repo' })));
+  const out = render();
+  assert.match(out, /Bash/, 'running tools are shown');
+  assert.match(out, /explorer.*scan the repo/, 'background agents are shown');
+  assert.match(out, /CLAUDE\.md/, 'config counts are shown');
+} finally { fs.rmSync(dir, { recursive: true, force: true }); }
 console.log('ok');
