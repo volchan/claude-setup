@@ -6,8 +6,8 @@ never an issue. Taking part means following the [code of conduct](CODE_OF_CONDUC
 
 ## Protect your own setup
 
-Do not run `install.sh` against your own Claude directory to test a change: it overwrites files there.
-`.claude/check.sh` installs into a temporary HOME. `bash install.sh --doctor` only reads.
+Do not run `install.sh` against your own Claude directory to test a change: it changes files there.
+`.claude/check.sh` installs into a temporary HOME. `./install.sh --doctor` and `./install.sh --dry-run` only read.
 
 ## Checks
 
@@ -17,6 +17,9 @@ Do not run `install.sh` against your own Claude directory to test a change: it o
 
 It needs bash, git and Node 18+; it also runs [shellcheck](https://www.shellcheck.net) when installed. CI runs the same
 script on Linux, macOS and Windows (Git Bash). It stubs `claude`, so real plugin installs are not covered.
+
+After a change in `home/`, run `node setup/known-files.mjs` and commit `setup/known-files.json`: it is how the installer
+tells an old version of a file from one that a person wrote. This and the checks need the full git history.
 
 No dependencies and no build step. Scripts must work with macOS bash 3.2 and BSD tools; hooks are POSIX `sh`. Code
 copied or adapted from elsewhere keeps its licence and gets an entry in [THIRD_PARTY.md](THIRD_PARTY.md).
