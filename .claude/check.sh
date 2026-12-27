@@ -645,7 +645,7 @@ updates_older_settings() {
     case $v in 1dd6ac1|b9fef33) echo mine >> "$c/CLAUDE.md" ;; *) rm -f "$c/CLAUDE.md" ;; esac
     run --skip-plugins > "$tmp/out" && grep -q '^note: settings of this setup added where you had none: .*theme=auto' "$tmp/out" && says "kept: your own model. To take the value of this setup, run ./install.sh --take model" && ! grep secret-value "$tmp/out" "$c/claude-setup/manifest.json" || { cat "$tmp/out"; return 1; }
     settings 'assert(s.model === "secret-value" && s.env.MINE === "x" && s.effortLevel === "medium"); assert.equal(s.hooks.PreToolUse.length, 1)' && manifest 'const { deepEqual } = require("assert"); deepEqual([m.settings.model, m.settings.effortLevel, m.settings.statusLine, m.settings["hooks.rtk"], m.settings.theme], [{}, {}, {}, {}, { wrote: "auto" }])' || return 1
-    if [ $v = ea3b65e ]; then same "$tmp/mine.json" "$c/claude-setup/backups/2"*/settings.json && (cd "$tmp/$v" && refuses 'newer version of this setup') && OLD="$tmp/old-manifest.json" manifest 'require("assert").deepEqual(m.files, JSON.parse(fs.readFileSync(process.env.OLD, "utf8")).files)'; else same "$tmp/mine.json" "$c/claude-setup/backups/original/settings.json"; fi || return 1
+    if [ $v = ea3b65e ]; then same "$tmp/mine.json" "$c/claude-setup/backups/2"*/settings.json && (cd "$tmp/$v" && refuses 'newer version of this setup') && OLD="$tmp/old-manifest.json" manifest 'for (const f in JSON.parse(fs.readFileSync(process.env.OLD, "utf8")).files) require("assert").equal(m.files[f], hash(fs.readFileSync(dir + "/" + f)), f)'; else same "$tmp/mine.json" "$c/claude-setup/backups/original/settings.json"; fi || return 1
     # The rules of the older versions go once. ea3b65e had removed them: there, and later on, they are the person's.
     if [ $v = ea3b65e ]; then ! grep permission "$tmp/out"; else grep -q "^removed the permission rules .*$rule" "$tmp/out" && settings 'assert.deepEqual(s.permissions.allow, ["Bash(mine *)"])'; fi || return 1
     edit_settings "delete s.theme; delete s.effortLevel; delete s.statusLine; delete s.hooks; s.permissions.allow = ['$rule']" && stays_after_updates || return 1
@@ -742,12 +742,15 @@ uninstall_keeps_changes() {
   run --lang en --skip-plugins || return 1
   echo mine >> "$c/commands/tutor.md"; put commands/own.md mine; put skills/tech-debt-audit/own.md mine; put notes.md mine; echo mine > "$h/out.md"
   edit_settings 's.theme = "dark"; delete s.model; s.zeta = 1; s.env.MINE = "x"; s.hooks.Stop = [{ hooks: [{ type: "command", command: "mine" }] }]; s.hooks.PreToolUse[0].hooks.push({ type: "command", command: "mine" }); s.enabledPlugins = { "x@y": true }'
-  put statusline-input.json '{"captured_at":1}'; put statusline-sessions/a.json '{"captured_at":1}'; put statusline-sessions/b.json '{"mine":1}'; mkdir -p "$c/plugins/claude-hud"
+  put statusline-input.json '{"captured_at":1}'; put statusline-sessions/a.json '{"captured_at":1}'; put statusline-sessions/b.json '{"mine":1}'; put statusline-sessions/a.json.12.tmp ''; put statusline-sessions/refresh.lock ''; mkdir -p "$c/plugins/claude-hud" "$c/statusline-sessions/own.json.1.tmp"
   manifest 'for (const f of ["commands/own.md", "notes.md", "../out.md", "commands/../notes.md"]) m.files[f] = hash("mine\n"); m.settings.zeta = { wrote: 1 }; m.settings["env.MINE"] = { wrote: "x" }; m.settings["hooks.Stop"] = { wrote: "mine" }; m.plugins = { "x@y": { added: true } }; m.marketplaces = ["y"];
     const t = dir + "/claude-setup/theirs.json", o = JSON.parse(fs.readFileSync(t, "utf8")); o.settings = { hooks: {} }; o.hooks = JSON.parse(fs.readFileSync(dir + "/settings.json", "utf8")).hooks; o.wrote.zeta = 1; o.folders.push("..", "plugins/claude-hud", "commands/own"); fs.writeFileSync(t, JSON.stringify(o))'
-  as_announced --uninstall && says "kept: commands/tutor.md, which you changed" && says "kept: commands/own.md, which this version of the setup does not know" && says "remove: 1 status line snapshot in statusline-sessions/" && grep -q '^kept: plugins/claude-hud/' "$tmp/out" || return 1
+  as_announced --uninstall && says "kept: commands/tutor.md, which you changed" && says "kept: commands/own.md, which this version of the setup does not know" && says "remove: 3 status line snapshots in statusline-sessions/" && grep -q '^kept: plugins/claude-hud/' "$tmp/out" || return 1
   settings 'const hook = { type: "command", command: "mine" }; assert.deepEqual(s, { theme: "dark", zeta: 1, env: { MINE: "x" }, hooks: { PreToolUse: [{ matcher: "Bash", hooks: [hook] }], Stop: [{ hooks: [hook] }] }, enabledPlugins: { "x@y": true } })' &&
-    [ "$(cd "$c" && find . -type f ! -path './claude-setup/*' | sort | paste -sd' ' -)" = "./commands/own.md ./commands/tutor.md ./notes.md ./plugins/installed_plugins.json ./plugins/known_marketplaces.json ./settings.json ./skills/tech-debt-audit/own.md ./statusline-sessions/b.json" ] && [ -d "$c/plugins/claude-hud" ] && [ -e "$h/out.md" ] && [ ! -e "$h/calls" ]
+    [ "$(cd "$c" && find . -type f ! -path './claude-setup/*' | sort | paste -sd' ' -)" = "./commands/own.md ./commands/tutor.md ./notes.md ./plugins/installed_plugins.json ./plugins/known_marketplaces.json ./settings.json ./skills/tech-debt-audit/own.md ./statusline-sessions/b.json" ] && [ -d "$c/plugins/claude-hud" ] && [ -e "$h/out.md" ] && [ ! -e "$h/calls" ] || return 1
+  # A refresh that ends while the files go.
+  new_home refreshing claude git; run --lang en --skip-plugins &&
+    run_with_fault "const fs = require('fs'), rm = fs.rmSync; fs.rmSync = (p, o) => { if (/refresh-usage.mjs$/.test(p)) { const dir = p.replace('statusline/refresh-usage.mjs', 'statusline-sessions'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(dir + '/quotas.json', '{\"captured_at\":1}'); } rm(p, o); }" --uninstall > "$tmp/out" && [ ! -e "$c/statusline-sessions" ]
 }
 # An install from before the manifest: its status line and hooks go, its settings are listed, and what it replaced is back.
 uninstalls_older_installs() {
@@ -859,7 +862,7 @@ uninstalls_with_links() {
   local note="$c/claude-setup/backups/restoring"; echo original > "$h/out.md"; ln -sf "$h/out.md" "$note"; run --restore > "$tmp/out" && grep -q '^restore: the state saved in .*/backups/2[0-9-]*$' "$tmp/out" && [ "$(cat "$h/out.md")" = original ] && [ ! -e "$note" ] || return 1
   mkdir "$note" && echo mine > "$note/own" && run --restore && run --lang en --skip-plugins && run --uninstall && [ "$(cat "$note/own")" = mine ]
 }
-quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/claude-setup.md); grep -q 'Only when the snapshot holds `rate_limits`' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
+quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/claude-setup.md); grep -q 'Only when the snapshot holds `rate_limits`' <<<"$s" && grep -q '`rate_limits.model_scoped`.*`model` override' <<<"$s" && grep -q '`model_scoped_captured_at`' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
 documented_address() { grep -q 'git clone https://github.com/volchan/claude-setup.git' README.md && grep -q 'git clone https://github.com/volchan/claude-setup.git' INSTALL.md && ! grep -n '<url>' README.md INSTALL.md; }
 
 check "shell syntax" shell_syntax

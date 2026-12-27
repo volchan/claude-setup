@@ -206,11 +206,11 @@ export function removeFolders(claudeDir, folders) {
   return lines;
 }
 
-// What the status line wrote: each snapshot of it has this field.
+// What the status line wrote: each snapshot of it has this field. A killed one can leave a temp file or its lock.
 export function snapshots(claudeDir) {
   const { read, inside } = disk(claudeDir), sessions = 'statusline-sessions';
   let all = [];
-  try { all = fs.readdirSync(`${claudeDir}/${sessions}`).filter(f => /^[\w-]+\.json$/.test(f)).map(f => `${sessions}/${f}`); } catch {}
-  const written = f => { try { return JSON.parse(String(read(f))).captured_at !== undefined; } catch { return false; } };
+  try { all = fs.readdirSync(`${claudeDir}/${sessions}`).filter(f => /^([\w-]+\.json(\.(\d+\.)?tmp)?|refresh\.lock)$/.test(f)).map(f => `${sessions}/${f}`); } catch {}
+  const written = f => { const data = read(f); try { return data && (/\.(tmp|lock)$/.test(f) || JSON.parse(String(data)).captured_at !== undefined); } catch { return false; } };
   return ['statusline-input.json', ...all].filter(f => inside(f) && written(f));
 }

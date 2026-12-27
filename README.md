@@ -7,7 +7,7 @@ at install time.
 
 ![A Claude Code session with this setup, sample data](docs/claude-code.svg)
 
-*A Claude Code session with this setup (sample data). The framed status line under the prompt shows the account, model, permission mode and effort; the repo, branch, uncommitted files and unpushed commits; context and quota gauges colored by value with a burn-rate warning; running and finished tools, background agents still running; duration, API share, lines changed and prompt cache; mode badges and session name.*
+*A Claude Code session with this setup (sample data). The framed status line under the prompt shows the account, model, permission mode and effort; the repo, branch, uncommitted files and unpushed commits; context and quota gauges colored by value with a burn-rate warning, and one more gauge for a model with its own weekly quota (not on this image); running and finished tools, background agents still running; duration, API share, lines changed and prompt cache; mode badges and session name.*
 
 ## Install
 
@@ -29,7 +29,7 @@ The installer needs git, Claude Code and Node.js 18 or newer. If one is missing,
 | `home/commands/` | `fix-code`, `improve-comments`, `tutor` |
 | `home/skills/` | `create-orchestrator` (a team of agents for a project, new or under way), `tech-debt-audit`, `herdr-showcase` (macOS only) |
 | `home/hooks/herdr-design-gate.sh` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` (only with herdr) |
-| `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas with one tiny Haiku request and reports the session context. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
+| `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line runs it in the background, at most every 5 minutes and never with Haiku, for the weekly quota of one model (for example Fable), which Claude Code does not send it. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
 | `setup/settings.json` | Settings, marketplaces and plugins, and the permission rules of older versions to remove |
 | `install.sh`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
 | `setup/files.mjs`, `setup/known-files.json` | Decides which files are added, updated, kept or removed; the list recognises installs older than `manifest.json` and does not change |

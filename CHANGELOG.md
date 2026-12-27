@@ -25,6 +25,9 @@ already checked out.
   stays. If you installed before, the settings and plugins added then stay too, and the output lists them.
 - `./install.sh --restore` goes back to the files and settings from before the last change, `--restore original` to before the
   first install. A second `--restore` undoes the first.
+- The status line shows the weekly quota of one model, for example Fable, when your plan has one. Claude Code does not send it
+  to the status line, so it is asked for in the background, at most every 5 minutes, without calling a model. The quota check
+  of the global instructions reads it too, when the session or an agent about to start runs on that model.
 - Contributing guide, security policy, code of conduct and issue forms.
 
 ### Changed
@@ -68,7 +71,8 @@ already checked out.
   setup.
 - The `claude-plugins-official` marketplace is added by the installer: older Claude Code versions do not have it, and 4
   plugins were not installed there.
-- The quota check of the global instructions no longer sends a request on accounts without quotas.
+- The quota check of the global instructions no longer sends a request on accounts without quotas, and elsewhere it sends the
+  small Haiku request only when Claude Code does not give the quotas itself.
 - Plannotator picks a free port instead of `19432`, so two reviews no longer collide. If `settings.json` already has
   `PLANNOTATOR_PORT`, it is kept: set it to `"0"` to get this.
 - Scripts and text files are checked out with LF line endings, also on Windows.

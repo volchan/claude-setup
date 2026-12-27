@@ -376,8 +376,11 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   staged.forEach(put);
   settings.write();
   for (const { verb, f } of actions) if (verb === 'remove') fs.rmSync(`${claudeDir}/${f}`, { force: true });
-  for (const f of written) fs.rmSync(`${claudeDir}/${f}`, { force: true });
-  if (written.length) try { fs.rmdirSync(`${claudeDir}/statusline-sessions`); } catch {}
+  if (uninstall) {
+    // Listed again: a refresh may have ended since, and none writes once its script is gone.
+    for (const f of snapshots(claudeDir)) fs.rmSync(`${claudeDir}/${f}`, { force: true });
+    try { fs.rmdirSync(`${claudeDir}/statusline-sessions`); } catch {}
+  }
   removeFolders(claudeDir, theirs.folders).forEach(say);
 
   let missing = [];
