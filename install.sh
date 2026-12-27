@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Installs this Claude Code setup on macOS, Linux or Windows (Git Bash). Non-interactive.
+# Installs, restores or removes this Claude Code setup on macOS, Linux or Windows (Git Bash). Non-interactive.
 # Exit codes: 0 done, 1 error, 2 the person must act (last line starts with "ACTION:").
-# Usage: ./install.sh [--dry-run] [--take names] [--replace] [--lang en|fr] [--skip-plugins] [--doctor] [--help]
+# Usage: ./install.sh [--uninstall | --restore [id]] [--dry-run] [--take names] [--replace] [--lang en|fr] [--skip-plugins] [--doctor] [--help]
 # Finds Node.js and claude, then setup/install.mjs does the work.
 set -euo pipefail
 

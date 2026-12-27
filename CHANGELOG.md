@@ -21,6 +21,10 @@ already checked out.
 - `./install.sh --take model,theme` takes this setup's value for these settings, after a backup. `--take all` takes them all.
 - `./install.sh --replace` does the same for all settings and for the files you also have, changed or deleted. It does not
   replace your `CLAUDE.md` or your permissions.
+- `./install.sh --uninstall` removes what this setup added, plugins included, and puts back what it replaced. What you changed
+  stays. If you installed before, the settings and plugins added then stay too, and the output lists them.
+- `./install.sh --restore` goes back to the files and settings from before the last change, `--restore original` to before the
+  first install. A second `--restore` undoes the first.
 - Contributing guide, security policy, code of conduct and issue forms.
 
 ### Changed
