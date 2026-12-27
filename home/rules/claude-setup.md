@@ -61,5 +61,3 @@ A fix that needs human intervention (product or behavior change, breaking API or
 ## Auto-Reflection & Continuous Improvement
 
 When you finish a task, self-reflect on what caused trouble, errors, or confusion. Record a short note in MEMORY.md so you do not repeat the same mistakes in future sessions.
-
-@RTK.md

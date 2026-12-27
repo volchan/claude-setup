@@ -146,11 +146,11 @@ no_third_party_script() {
   settings 's.enabledPlugins = { "plannotator@plannotator": true }; fs.writeFileSync(dir + "/settings.json", JSON.stringify(s))'
   run --skip-plugins > "$tmp/out" && [ "$(grep -c '^note: the plannotator plugin.*install' "$tmp/out")" = 1 ] && ! grep -q '^curl' "$h/calls" 2>/dev/null
 }
-# $1: what the last line must hold. Nothing is written, exit code 2.
+# $1: what the last line must hold, then options. Nothing is written, exit code 2.
 refuses() {
-  local rc=0 last; files > "$tmp/before"; run --lang en --skip-plugins > "$tmp/out" 2>&1 || rc=$?
+  local rc=0 last want=$1; shift; files > "$tmp/before"; run --lang en --skip-plugins "$@" > "$tmp/out" 2>&1 || rc=$?
   last=$(tail -n 1 "$tmp/out")
-  [ $rc = 2 ] && unchanged before && [[ $last == "ACTION: "*"$1"* ]] || { echo "expected: $1 (exit $rc)"; cat "$tmp/out"; return 1; }
+  [ $rc = 2 ] && unchanged before && [[ $last == "ACTION: "*"$want"* ]] || { echo "expected: $want (exit $rc)"; cat "$tmp/out"; return 1; }
 }
 refuses_bad_settings() {
   local text where
@@ -176,11 +176,11 @@ CASES
 }
 saves_replaced_files() {
   new_home backup claude git; mkdir "$c/commands"
-  echo mine > "$c/CLAUDE.md"; echo mine > "$c/commands/tutor.md"; echo '{"model":"x"}' > "$c/settings.json"
-  run --lang en --skip-plugins > "$tmp/out" || return 1
+  echo mine > "$c/commands/fix-code.md"; echo mine > "$c/commands/tutor.md"; echo '{"model":"x"}' > "$c/settings.json"
+  run --lang en --skip-plugins --replace > "$tmp/out" || return 1
   local b; b=$(sed -n 's/^backup: .* are in //p' "$tmp/out")
-  [ "$(cat "$b/CLAUDE.md" "$b/commands/tutor.md")" = "$(printf 'mine\nmine')" ] && grep -q '"x"}' "$b/settings.json" &&
-    [ "$(find "$b" -type f | wc -l | tr -d ' ')" = 3 ] && same home/CLAUDE.md "$c/CLAUDE.md" || return 1
+  [ "$(cat "$b/commands/fix-code.md" "$b/commands/tutor.md")" = "$(printf 'mine\nmine')" ] && grep -q '"x"}' "$b/settings.json" &&
+    [ "$(find "$b" -type f | wc -l | tr -d ' ')" = 3 ] && same home/commands/tutor.md "$c/commands/tutor.md" || return 1
   run > "$tmp/out" && ! grep '^backup:' "$tmp/out" && [ "$(backups)" = 1 ]
 }
 # $1: code that runs first in the installer's node, to fake a fault.
@@ -195,16 +195,17 @@ stops_without_change() {
     new_home "full $broken" claude git
     echo mine > "$c/CLAUDE.md"; echo '{"model":"x"}' > "$c/settings.json"
     run_with_fault "require('fs').$broken = () => { throw Object.assign(new Error('ENOSPC: no space left'), { code: 'ENOSPC' }); }" --lang en --skip-plugins > "$tmp/out" 2>&1; [ $? = 1 ] && grep -q '^error: .*your files are unchanged' "$tmp/out" || return 1
-    [ "$(cat "$c/CLAUDE.md" "$c/settings.json")" = "$(printf 'mine\n{"model":"x"}')" ] && [ ! -e "$c/RTK.md" ] && [ -z "$(find "$h" -name '*claude-setup-tmp')" ] || return 1
+    [ "$(cat "$c/CLAUDE.md" "$c/settings.json")" = "$(printf 'mine\n{"model":"x"}')" ] && [ ! -e "$c/rules/claude-setup.md" ] && [ -z "$(find "$h" -name '*claude-setup-tmp')" ] || return 1
   done
-  grep -q '^backup: ' "$tmp/out" && run && same home/CLAUDE.md "$c/CLAUDE.md"
+  # The failed install leaves no backup: the next one saves the original state.
+  grep -q '^backup: ' "$tmp/out" && [ "$(backups)" = 0 ] && run && same home/rules/claude-setup.md "$c/rules/claude-setup.md" && grep -q '"x"' "$c/claude-setup/backups/original/settings.json"
 }
 # Ctrl-C while the new files are made.
 stops_on_ctrl_c() {
   new_home interrupt claude git; echo mine > "$c/CLAUDE.md"; echo '{"model":"x"}' > "$c/settings.json"
   run_with_fault "const fs = require('fs'), write = fs.writeFileSync; fs.writeFileSync = (...a) => { write(...a); process.kill(process.pid, 'SIGINT'); }" --lang en --skip-plugins > "$tmp/out" 2>&1
   [ $? = 130 ] && grep -q '^error: .*your files are unchanged' "$tmp/out" && [ "$(cat "$c/CLAUDE.md" "$c/settings.json")" = "$(printf 'mine\n{"model":"x"}')" ] &&
-    [ ! -e "$c/RTK.md" ] && [ -z "$(find "$h" -name '*claude-setup-tmp')" ] || return 1
+    [ ! -e "$c/rules/claude-setup.md" ] && [ -z "$(find "$h" -name '*claude-setup-tmp')" ] || return 1
   # Ctrl-C also stops the search for git: git is not what is missing.
   run_with_fault "require('child_process').spawnSync = (sh, args) => { if (args[1].includes('git')) process.kill(process.pid, 'SIGINT'); return {}; }" --lang en > "$tmp/out" 2>&1; [ $? = 130 ] && ! grep ACTION "$tmp/out"
 }
@@ -246,7 +247,7 @@ retries_plugins() {
   # These fail each time.
   rm "$h/calls"
   failing_claude 'case "$*" in *" i-have-adhd"|*ayghri*|*i-have-adhd@*) echo "Adding marketplace…✘ Failed to add: no route to https://me:s@cret@github.com/x?token=s3cret via me:s@cret@proxy:80, Authorization: Basic s3cret, ghp_s3cret"; echo more; exit 1 ;; *ponytail@ponytail*) echo Installing >&2; echo "fatal: broken" >&2; exit 1 ;; esac'
-  run > "$tmp/out"; [ $? = 1 ] && [ "$(calls 'marketplace add ayghri') $(calls 'install ponytail') $(calls 'install i-have-adhd')" = "2 2 1" ] && same home/CLAUDE.md "$c/CLAUDE.md" || return 1
+  run > "$tmp/out"; [ $? = 1 ] && [ "$(calls 'marketplace add ayghri') $(calls 'install ponytail') $(calls 'install i-have-adhd')" = "2 2 1" ] && same home/rules/claude-setup.md "$c/rules/claude-setup.md" || return 1
   [ "$(sed -n '/^not installed:/,$p' "$tmp/out")" = "not installed:
   i-have-adhd: Failed to add: no route to https://github.com/x?token=*** via proxy:80, *** ***
     and its plugins: i-have-adhd@i-have-adhd
@@ -257,7 +258,7 @@ done: restart running Claude Code sessions" ]
 # Without network, nothing is tried again.
 stops_plugins_offline() {
   new_home offline claude git; failing_claude 'echo "fatal: could not resolve host"; exit 1'
-  run --lang en > "$tmp/out"; [ $? = 1 ] && [ "$(calls 'marketplace add') $(calls install)" = "3 0" ] && grep -q '^not installed: .*network' "$tmp/out" && grep -q '^Everything else is installed' "$tmp/out" && same home/CLAUDE.md "$c/CLAUDE.md" || return 1
+  run --lang en > "$tmp/out"; [ $? = 1 ] && [ "$(calls 'marketplace add') $(calls install)" = "3 0" ] && grep -q '^not installed: .*network' "$tmp/out" && grep -q '^Everything else is installed' "$tmp/out" && same home/rules/claude-setup.md "$c/rules/claude-setup.md" || return 1
   # The network goes after two marketplaces, and each try then takes minutes.
   new_home halfway claude git; failing_claude '[ "$(grep -c "marketplace add" "$HOME/calls")" -le 2 ] || exit 1'
   run_with_fault 'let now = 0; Date.now = () => now += 61000;' --lang en > "$tmp/out"; [ $? = 1 ] && [ "$(calls 'marketplace add') $(calls install)" = "4 0" ] && grep -q '^not installed: .*network' "$tmp/out"
@@ -265,13 +266,13 @@ stops_plugins_offline() {
 # The plugin is enabled by this very install: the old copies of its hooks go at once.
 removes_caveman_copies() {
   new_home copies claude git
-  printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"node ~/.claude/hooks/caveman-activate.js"}]}]}}' > "$c/settings.json"
+  printf '{"statusLine":{"type":"command","command":"mine"},"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"node ~/.claude/hooks/caveman-activate.js"}]}]}}' > "$c/settings.json"
   cat > "$h/enable.js" <<'JS'
 const fs = require("fs"), file = process.env.HOME + "/.claude/settings.json", s = JSON.parse(fs.readFileSync(file, "utf8"));
 s.enabledPlugins = { ...s.enabledPlugins, "caveman@caveman": true }; fs.writeFileSync(file, JSON.stringify(s));
 JS
   failing_claude 'case "$*" in *caveman@caveman*) node "$HOME/enable.js" ;; esac'
-  run --lang en && settings 'assert(s.enabledPlugins["caveman@caveman"] && !("SessionStart" in s.hooks))' && [ "$(backups)" = 1 ]
+  run --lang en > "$tmp/out" && [ "$(grep -c '^note: your own status line' "$tmp/out")" = 1 ] && settings 'assert(s.enabledPlugins["caveman@caveman"] && !("SessionStart" in s.hooks))' && [ "$(backups)" = 1 ]
 }
 lang_errors() {
   new_home lang claude git; local args
@@ -349,23 +350,145 @@ refuses_windows_claude() {
 rights() { node -p '(require("fs").statSync(process.argv[1]).mode & 0o777).toString(8)' "$1"; }
 links_and_rights() {
   local d
-  new_home links claude git; d="$h/dotfiles"; mkdir -p "$d/skills/tech-debt-audit"
-  echo '{"env":{"T":"x"}}' > "$d/settings.json"; echo mine > "$d/CLAUDE.md"; echo mine > "$d/skills/tech-debt-audit/SKILL.md"
-  chmod 600 "$d/settings.json" "$d/CLAUDE.md"
-  ln -s "$d/settings.json" "$c/settings.json"; ln -s ../dotfiles/CLAUDE.md "$c/CLAUDE.md"; ln -s "$d/skills" "$c/skills"
-  run --lang en --skip-plugins || return 1
-  [ -L "$c/settings.json" ] && [ -L "$c/CLAUDE.md" ] && [ -L "$c/skills" ] && grep -q statusLine "$d/settings.json" && same home/CLAUDE.md "$d/CLAUDE.md" &&
-    same home/skills/tech-debt-audit/SKILL.md "$d/skills/tech-debt-audit/SKILL.md" && [ "$(rights "$d/settings.json") $(rights "$d/CLAUDE.md")" = "600 600" ] &&
-    [ "$(grep -rl mine "$c/claude-setup" | wc -l | tr -d ' ')" = 2 ] || return 1
+  new_home links claude git; d="$h/dotfiles"; mkdir -p "$d/skills/tech-debt-audit" "$c/commands"
+  echo '{"env":{"T":"x"}}' > "$d/settings.json"; echo mine > "$d/tutor.md"; echo mine > "$d/skills/tech-debt-audit/SKILL.md"
+  chmod 600 "$d/settings.json" "$d/tutor.md"
+  ln -s "$d/settings.json" "$c/settings.json"; ln -s ../../dotfiles/tutor.md "$c/commands/tutor.md"; ln -s "$d/skills" "$c/skills"
+  # A link to a file of theirs is theirs.
+  run --lang en --skip-plugins && [ "$(cat "$d/tutor.md" "$d/skills/tech-debt-audit/SKILL.md")" = "$(printf 'mine\nmine')" ] || return 1
+  echo '{"env":{"T":"x"}}' > "$d/settings.json"
+  run --skip-plugins --replace || return 1
+  [ -L "$c/settings.json" ] && [ -L "$c/commands/tutor.md" ] && [ -L "$c/skills" ] && grep -q statusLine "$d/settings.json" && same home/commands/tutor.md "$d/tutor.md" &&
+    same home/skills/tech-debt-audit/SKILL.md "$d/skills/tech-debt-audit/SKILL.md" && [ "$(rights "$d/settings.json") $(rights "$d/tutor.md")" = "600 600" ] &&
+    [ "$(grep -rl mine "$c/claude-setup/backups/original" | wc -l | tr -d ' ') $(grep -rl mine "$c/claude-setup/backups/2"* | wc -l | tr -d ' ')" = "2 2" ] || return 1
   new_home new claude git; run --lang en --skip-plugins && [ "$(rights "$c/settings.json")" = 600 ] || return 1
   new_home dangling claude git; echo mine > "$c/CLAUDE.md"; ln -s "$h/gone" "$c/skills"; refuses "$c/skills must be a folder" || return 1
-  new_home danglingfile claude git; ln -s "$h/gone" "$c/RTK.md"; refuses "$c/RTK.md is a link to a missing file" || return 1
+  new_home danglingfile claude git; mkdir "$c/commands"; ln -s "$h/gone" "$c/commands/tutor.md"; refuses "$c/commands/tutor.md is a link to a missing file" || return 1
   new_home danglingdir claude git; rmdir "$c"; ln -s "$h/gone" "$c"; refuses "$c must be a folder" || return 1
   new_home danglingset claude git; ln -s "$h/gone" "$c/settings.json"; refuses "settings.json: it cannot be read" || return 1
-  [ "$(id -u)" = 0 ] || { new_home readonly claude git; echo mine > "$c/CLAUDE.md"; chmod 400 "$c/CLAUDE.md"; refuses "$c/CLAUDE.md must be a file" || return 1
+  [ "$(id -u)" = 0 ] || { new_home readonly claude git; mkdir "$c/commands"; echo mine > "$c/commands/tutor.md"; chmod 400 "$c/commands/tutor.md"; refuses "$c/commands/tutor.md must be a file" --replace || return 1
     new_home readonlyset claude git; echo '{}' > "$c/settings.json"; chmod 400 "$c/settings.json"; refuses "settings.json: it is read-only"; }
 }
-quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/CLAUDE.md); grep -q 'Only when the snapshot holds `rate_limits`' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
+known_files() { node setup/known-files.mjs --check; }
+# $1: file of the Claude dir, $2: its lines. The status line of this Claude dir shows the model.
+put() { mkdir -p "$(dirname "$c/$1")" && printf '%s\n' "$2" > "$c/$1"; }
+renders() { local out; out=$(echo '{"model":{"display_name":"Opus"}}' | env -u HC_TERMINAL_ID CLAUDE_CONFIG_DIR="$c" HOME="$h" COLUMNS=100 bash "$c/statusline/statusline.sh" 2>&1) && grep -q Opus <<<"$out"; }
+says() { grep -qxF "$1" "$tmp/out" || { echo "expected: $1"; cat "$tmp/out"; return 1; }; }
+# Edits the manifest, as `m`, of the Claude dir, as `dir`.
+manifest() { node -e 'const fs = require("fs"), dir = process.argv[1], file = dir + "/claude-setup/manifest.json", m = JSON.parse(fs.readFileSync(file, "utf8"));
+  const hash = text => require("crypto").createHash("sha256").update(text).digest("hex"); eval(process.argv[2]); fs.writeFileSync(file, JSON.stringify(m))' "$(cygpath -m "$c" 2>/dev/null || echo "$c")" "$1"; }
+# Installs a past version of this setup in a new home, $1 its commit.
+old_install() {
+  rm -rf "$tmp/old $1 home"; new_home "old $1" claude git rtk plannotator; mkdir -p "$tmp/$1"
+  git -c core.autocrlf=false archive "$1" install.sh setup home | tar -x -C "$tmp/$1" && (cd "$tmp/$1" && run --lang fr --skip-plugins)
+}
+updates_older_installs() {
+  local v
+  for v in 23fd41e b289531 b9fef33; do
+    old_install $v && [ -e "$c/CLAUDE.md" ] && cp "$c/CLAUDE.md" "$tmp/old.md" || return 1
+    # A copy an older Git left with Windows line endings is the same file.
+    (cd "$tmp/$v" && sed "s/\$/$(printf '\r')/" home/statusline/lib.mjs) > "$c/statusline/lib.mjs"
+    run --skip-plugins > "$tmp/out" && ! grep '^kept' "$tmp/out" && says "remove: CLAUDE.md" && says "remove: RTK.md" && renders || return 1
+    [ ! -e "$c/CLAUDE.md" ] && [ ! -e "$c/RTK.md" ] && [ ! -e "$c/hooks/herdr-design-gate.sh" ] && [ "$(cat "$c/statusline/lang")" = fr ] || return 1
+    same "$tmp/old.md" "$c/claude-setup/backups/original/CLAUDE.md" && same home/statusline/lib.mjs "$c/statusline/lib.mjs" &&
+      same home/rules/claude-setup.md "$c/rules/claude-setup.md" && same home/rules/claude-setup-rtk.md "$c/rules/claude-setup-rtk.md" || return 1
+    files > "$tmp/first"; run --skip-plugins && unchanged first || return 1
+    # Without rtk, its rules go.
+    rm "$h/bin/rtk"; run --skip-plugins > "$tmp/out" && says "remove: rules/claude-setup-rtk.md" && [ ! -e "$c/rules/claude-setup-rtk.md" ] || return 1
+  done
+}
+# One changed file of the status line keeps all of its old files: old and new ones do not work together.
+keeps_changed_status_line() {
+  old_install 23fd41e && echo '// mine' >> "$c/statusline/lib.mjs" && (cd "$c/statusline" && find . -type f -exec cksum {} + | sort) > "$tmp/mine" || return 1
+  run --skip-plugins > "$tmp/out" && says "kept: statusline/lib.mjs, yours or changed by you" && (cd "$c/statusline" && find . -type f -exec cksum {} + | sort) > "$tmp/after" && same "$tmp/mine" "$tmp/after" && renders || return 1
+  run --skip-plugins --replace && same home/statusline/lib.mjs "$c/statusline/lib.mjs" && renders || return 1
+  # Their RTK.md was loaded by our CLAUDE.md, which goes.
+  old_install b9fef33 && echo mine >> "$c/RTK.md" && run --skip-plugins > "$tmp/out" && grep -q '^note: your RTK.md is kept' "$tmp/out" && [ "$(tail -n 1 "$c/RTK.md")" = mine ] || return 1
+  # A missing file would break it: it comes back.
+  rm "$c/statusline/lib.mjs"; run --skip-plugins && renders
+}
+keeps_their_files() {
+  new_home theirs claude git rtk
+  put CLAUDE.md '@RTK.md'; put RTK.md mine; put commands/tutor.md mine; put commands/own.md mine; put skills/create-orchestrator/SKILL.md mine; put rules/own.md mine
+  (cd "$c" && find . -type f -exec cksum {} +) > "$tmp/theirs"
+  local i; for i in 1 2; do
+    run --lang en --skip-plugins > "$tmp/out" && says "kept: commands/tutor.md, yours or changed by you" && says "kept: skills/create-orchestrator/SKILL.md, yours or changed by you" || return 1
+    (cd "$c" && while read -r sum size f; do [ "$(cksum < "$f")" = "$sum $size" ] || exit 1; done) < "$tmp/theirs" || return 1
+    # Nothing of ours in their skill, and rtk's own instructions are not loaded twice.
+    [ "$(find "$c/skills/create-orchestrator" -type f | wc -l | tr -d ' ')" = 1 ] && [ ! -e "$c/rules/claude-setup-rtk.md" ] && [ -e "$c/rules/claude-setup.md" ] || return 1
+  done
+  # Replaced later, their file stays in the original backup, and their CLAUDE.md is still theirs.
+  run --skip-plugins --replace && same home/commands/tutor.md "$c/commands/tutor.md" && [ "$(cat "$c/claude-setup/backups/original/commands/tutor.md" "$c/CLAUDE.md")" = "$(printf 'mine\n@RTK.md')" ]
+}
+# Changed, deleted and no longer shipped files, then --replace, then the backup copied back by hand.
+tracks_files() {
+  new_home tracks claude git; run --lang en --skip-plugins || return 1
+  echo mine >> "$c/commands/tutor.md"; rm -r "$c/commands/fix-code.md" "$c/skills/tech-debt-audit"
+  put commands/gone.md ours; put commands/edited.md mine; put commands/old.md theirs
+  manifest 'm.files["commands/gone.md"] = hash("ours\n"); m.files["commands/edited.md"] = hash("ours\n")' && cp "$c/commands/tutor.md" "$tmp/mine.md"
+  run --skip-plugins > "$tmp/out" && says "kept: commands/tutor.md, which you changed" && says "kept: commands/edited.md, which you changed" && says "remove: commands/gone.md" &&
+    says "note: commands/fix-code.md stays deleted" && says "note: skills/tech-debt-audit/ stays deleted" || return 1
+  same "$tmp/mine.md" "$c/commands/tutor.md" && [ "$(cat "$c/commands/edited.md" "$c/commands/old.md" "$c/claude-setup/backups/2"*/commands/gone.md)" = "$(printf 'mine\ntheirs\nours')" ] &&
+    [ ! -e "$c/commands/gone.md" ] && [ ! -e "$c/commands/fix-code.md" ] && [ ! -e "$c/skills/tech-debt-audit/SKILL.md" ] || return 1
+  files > "$tmp/first"; run --skip-plugins && unchanged first || return 1
+  run --skip-plugins --replace > "$tmp/out" && same home/commands/tutor.md "$c/commands/tutor.md" && [ -e "$c/commands/fix-code.md" ] && [ "$(cat "$c/commands/edited.md")" = mine ] || return 1
+  # By hand: copy the backup back, remove what was added.
+  local b; b=$(sed -n 's/^backup: .* are in //p' "$tmp/out"); cp -R "$b/." "$c/"
+  rm -r "$b" "$c/commands/fix-code.md" "$c/skills/tech-debt-audit"; unchanged first
+}
+# A path of the manifest never leads out of the Claude dir, whatever is written there.
+stays_in_claude_dir() {
+  new_home paths claude git; run --lang en --skip-plugins || return 1
+  echo ours > "$h/out.md"; mkdir -p "$h/linked" "$c/dir"; echo ours > "$h/linked/x.md"
+  local links=1; ln -s "$h/linked" "$c/links" 2>/dev/null && [ -L "$c/links" ] || links=0
+  manifest 'for (const f of ["../out.md", "dir/../../out.md", "/etc/hosts", dir + "/../out.md", "links/x.md", "constructor", "__proto__", "."]) Object.defineProperty(m.files, f, { value: hash("ours\n"), enumerable: true })' &&
+    run --skip-plugins > "$tmp/out" && ! grep -E '^(remove|kept)' "$tmp/out" && [ "$(cat "$h/out.md" "$h/linked/x.md")" = "$(printf 'ours\nours')" ] && [ $links = 0 -o -L "$c/links" ] && ! grep -q 'out.md' "$c/claude-setup/manifest.json"
+}
+survives_bad_manifest() {
+  new_home manifest claude git; run --lang en --skip-plugins || return 1
+  echo mine >> "$c/commands/tutor.md"; cp "$c/commands/tutor.md" "$tmp/mine.md"
+  local text; for text in 'not json' '' '[]' '{"format":1,"files":null}' '{"files":{}}'; do
+    printf '%s' "$text" > "$c/claude-setup/manifest.json"
+    run --skip-plugins > "$tmp/out" && grep -q '^note: .*manifest.json is damaged' "$tmp/out" && ! grep '^remove' "$tmp/out" && same "$tmp/mine.md" "$c/commands/tutor.md" || return 1
+    manifest 'if (m.format !== 1 || !m.files["commands/fix-code.md"] || m.files["commands/tutor.md"]) process.exit(1)' || return 1
+  done
+  grep -rqx 'not json' "$c/claude-setup/backups" || return 1
+  echo '{"format":2}' > "$c/claude-setup/manifest.json"; refuses "newer version of this setup"
+}
+# The dry run says what would happen and leaves every file alone, on a new machine and on an old install.
+dry_run() {
+  new_home dry claude git; rmdir "$c"
+  files > "$tmp/before"; run --dry-run > "$tmp/out" && unchanged before && says "add: rules/claude-setup.md" && says "add: statusline/lang" && grep -q '^settings: model, ' "$tmp/out" &&
+    grep -q '^plugins: .*caveman@caveman' "$tmp/out" && [ ! -e "$h/calls" ] || return 1
+  old_install 23fd41e && echo mine >> "$c/commands/tutor.md" || return 1
+  local option; for option in "" --replace; do
+    files > "$tmp/before"; run --dry-run --skip-plugins $option > "$tmp/out" && unchanged before && says "update: statusline/lib.mjs" && says "remove: CLAUDE.md" && grep -q '^backup: ' "$tmp/out" || return 1
+    if [ -z "$option" ]; then says "kept: commands/tutor.md, yours or changed by you"; else says "replace: commands/tutor.md"; fi || return 1
+  done
+}
+# The original backup and the folders this installer did not make stay, whatever the number of installs.
+limits_backups() {
+  new_home limits claude git; put commands/tutor.md mine; echo '{"model":"x"}' > "$c/settings.json"
+  run --lang en --skip-plugins --replace || return 1
+  local b="$c/claude-setup/backups" i lang
+  mkdir -p "$b/20200101-000000-1/commands" "$b/20200101-000000-2/claude-setup" "$b/mine" "$b/20200101"; touch "$b/20200101-000000-2/claude-setup/manifest.json" "$c/settings.json.bak-claude-setup-1"
+  for i in 1 2 3 4 5 6; do lang=en; [ $((i % 2)) = 0 ] || lang=fr; run --lang $lang --skip-plugins || return 1; done
+  [ "$(ls -d "$b"/*/claude-setup/manifest.json | wc -l | tr -d ' ')" = 5 ] && [ ! -e "$b/20200101-000000-2" ] && [ -d "$b/20200101-000000-1" ] && [ -d "$b/mine" ] && [ -d "$b/20200101" ] &&
+    [ -e "$c/settings.json.bak-claude-setup-1" ] && [ "$(cat "$b/original/commands/tutor.md")" = mine ] && grep -q '"x"' "$b/original/settings.json" && [ "$(find "$b" -name unfinished)" = "" ]
+}
+notes_rules_twice() {
+  new_home rules claude git; { echo mine; cat home/rules/claude-setup.md; } > "$c/CLAUDE.md"; cp "$c/CLAUDE.md" "$tmp/mine.md"
+  run --lang en --skip-plugins > "$tmp/out" && [ "$(grep -c '^note: your CLAUDE.md holds [0-9]* paragraphs' "$tmp/out")" = 1 ] && same "$tmp/mine.md" "$c/CLAUDE.md" || return 1
+  echo mine > "$c/CLAUDE.md"; run --skip-plugins > "$tmp/out" && ! grep 'your CLAUDE.md' "$tmp/out"
+}
+# A disk that fails between two files: the next install finishes, and the backup of the first one is still there.
+finishes_next_time() {
+  new_home finish claude git; put commands/tutor.md mine
+  run_with_fault "const fs = require('fs'), rename = fs.renameSync; let n = 0; fs.renameSync = (...a) => { if (++n > 6) throw Object.assign(new Error('EIO'), { code: 'EIO' }); rename(...a); }" --lang en --skip-plugins --replace > "$tmp/out" 2>&1
+  [ $? = 1 ] && grep -q '^error: .*run ./install.sh again to finish' "$tmp/out" && [ ! -e "$c/claude-setup/manifest.json" ] && [ -z "$(find "$h" -name '*claude-setup-tmp')" ] || return 1
+  run --skip-plugins --replace && same home/commands/tutor.md "$c/commands/tutor.md" && same home/statusline/lib.mjs "$c/statusline/lib.mjs" && [ "$(cat "$c/claude-setup/backups/original/commands/tutor.md")" = mine ]
+}
+quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/claude-setup.md); grep -q 'Only when the snapshot holds `rate_limits`' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
 documented_address() { grep -q 'git clone https://github.com/volchan/claude-setup.git' README.md && grep -q 'git clone https://github.com/volchan/claude-setup.git' INSTALL.md && ! grep -n '<url>' README.md INSTALL.md; }
 
 check "shell syntax" shell_syntax
@@ -400,6 +523,17 @@ check "install saves what it replaces" saves_replaced_files
 check "install keeps a skill it does not ship here" keeps_other_showcase
 check "install finds claude" finds_claude
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, install in WSL, Ctrl-C, no Node.js (Windows)"; check "install explains a missing drive" missing_drive ;; *) check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights ;; esac
+check "every shipped version is known" known_files
+check "update recognises older installs" updates_older_installs
+check "update keeps a changed status line whole" keeps_changed_status_line
+check "install keeps the person's files" keeps_their_files
+check "install tracks changed, deleted and removed files" tracks_files
+check "install stays in the Claude dir" stays_in_claude_dir
+check "install survives a bad manifest" survives_bad_manifest
+check "dry run writes nothing" dry_run
+check "install limits its backups" limits_backups
+check "install says when rules load twice" notes_rules_twice
+check "install stopped while writing finishes next time" finishes_next_time
 check "quota rule" quota_rule
 check "documented address" documented_address
 if command -v shellcheck >/dev/null; then check "shellcheck" shellcheck -S warning install.sh .claude/check.sh home/statusline/statusline.sh home/hooks/*.sh; else echo "skip  shellcheck (not installed)"; fi
