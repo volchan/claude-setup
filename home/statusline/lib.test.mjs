@@ -225,8 +225,9 @@ require('node:module').syncBuiltinESMExports();`);
     fs.rmSync(quotas, { force: true });
     rewrite(stub, `#!/bin/sh\n${say(usage(row))}\n`);
     assert.deepEqual([leader().signal, fs.existsSync(quotas)], [null, true], 'a complete answer is kept');
-    rewrite(stub, `#!/bin/sh\n${say(usage(row))}\nsleep 30\n`);
-    assert.equal(leader({ MAX_BUFFER: '1' }).signal, 'SIGKILL', 'what a killed claude started goes too');
+    fs.rmSync(quotas);
+    rewrite(stub, `#!/bin/sh\n${say(usage(row))}\nyes\n`);
+    assert.deepEqual([leader({ MAX_BUFFER: '4096' }).signal, fs.existsSync(quotas)], ['SIGKILL', true], 'what a killed claude started goes too, its answer is kept');
   }
   claude('exit 1');
   const failed = byHand();
