@@ -286,6 +286,22 @@ function readRecord(fresh, manifest) {
   }
   return { theirs: { ...theirs, settings: theirSettings(claudeDir, theirs, manifest.settings, how) }, how };
 }
+// The manifest. An uninstall that stopped at its very end left the record from before it: that one is finished first, so that no
+// backup holds it, and only names the plugins of this setup that are still there.
+function manifestNow(past, dryRun) {
+  const manifest = readManifest(manifestFile), { files, settings, plugins } = manifest, [goal, byUninstall] = marked();
+  if (!byUninstall || past.original || !(files.size + settings.size) || !past.ended.some(e => e.slice(9) >= goal)) return manifest;
+  const { installed, knows } = claudePlugins(claudeDir), theirs = readTheirs(theirsFile);
+  files.clear();
+  settings.clear();
+  for (const [p, was] of [...plugins]) if (!was?.added || !installed(p)) plugins.delete(p);
+  manifest.marketplaces = manifest.marketplaces.filter(knows);
+  if (dryRun) return manifest;
+  // The manifest is the last one: until then this starts again.
+  if (theirs) fs.writeFileSync(theirsFile, theirsText({ settings: theirs.settings, wrote: {}, folders: [] }));
+  fs.writeFileSync(manifestFile, manifestText(manifest));
+  return manifest;
+}
 // Whether this backup was made over an install from before the manifest: it then holds files of this setup.
 const olderFiles = id => ownFiles(`${backups}/${id}`, new Map()).length > 0;
 
@@ -323,7 +339,7 @@ async function removePlugins({ plugins, marketplaces }) {
 // Uninstall, or restore when `restore` is a backup's name or "" for the newest one.
 async function goBack({ restore, dryRun, skipPlugins }) {
   const uninstall = restore === undefined, say = sayer();
-  const past = history(), manifest = readManifest(manifestFile), id = newId(past), backup = `${backups}/${id}`;
+  const past = history(), manifest = uninstall ? readManifest(manifestFile) : manifestNow(past, dryRun), id = newId(past), backup = `${backups}/${id}`;
   const { theirs, how } = readRecord(false, manifest);
   const [goal, byUninstall] = marked();
   let from = restore, to, fromSettings, own;
@@ -530,15 +546,7 @@ async function main() {
   // Everything that could stop the install midway is checked before the first write.
   mustBeWritable(manifestFile);
   mustBeWritable(theirsFile);
-  const manifest = readManifest(manifestFile), past = history(), id = newId(past);
-  // An uninstall that stopped at its very end left its record: only the plugins that are still there count.
-  const [goal, byUninstall] = marked();
-  if (byUninstall && !past.original && past.ended.some(e => e.slice(9) >= goal)) {
-    const { installed } = claudePlugins(claudeDir);
-    manifest.files.clear();
-    manifest.settings.clear();
-    for (const p of [...manifest.plugins.keys()]) if (!installed(p)) manifest.plugins.delete(p);
-  }
+  const past = history(), manifest = manifestNow(past, dryRun), id = newId(past);
   // The first install saves the state before this setup, which stays until an uninstall. That one can leave plugins in the manifest.
   const first = !past.original && !manifest.broken && !manifest.files.size && !manifest.settings.size;
   const backup = first ? original : `${backups}/${id}`;

@@ -908,10 +908,17 @@ goes_back_after_errors() {
   mkdir -p "$c/claude-setup/backups/original" "$c/claude-setup/backups/own"; touch "$c/claude-setup/backups/own/claude-setup-moved"
   run --lang en --skip-plugins --replace && [ -e "$c/claude-setup/backups/original/settings.json" ] && rm "$c/claude-setup/backups/own/claude-setup-moved" && run --uninstall && same_tree start || return 1
   # An uninstall that stopped once `original` had its other name: the next install is a first one.
-  local at; for at in 'rmSync .*backups.original[-0-9]*$' 'rmSync .*claude-setup.manifest.json$'; do
+  local at o; for at in 'rmSync .*backups.original[-0-9]*$' 'rmSync .*claude-setup.manifest.json$'; do
     run --lang en --skip-plugins --replace && stops_at --uninstall "$at" && run --skip-plugins --replace && run --uninstall && same_tree start || { echo "install after --uninstall $at"; return 1; }
+    # Gone back to, that state is one without this setup: the install after it adds the files.
+    for o in "--skip-plugins --replace" --restore; do
+      run --lang en --skip-plugins --replace && stops_at --uninstall "$at" && run $o && run --restore && same_tree start && run --skip-plugins && [ -e "$c/commands/fix-code.md" ] && run --uninstall && same_tree start || { echo "$o, then --restore, after --uninstall $at"; return 1; }
+    done
   done
-  new_home replugged claude git; plugin_claude; echo '{"theme":"dark"}' > "$c/settings.json"; run --lang en && stops_at --uninstall 'rmSync .*claude-setup.manifest.json$' && run > "$tmp/out" && says "plugin ponytail@ponytail" || return 1
+  new_home replugged claude git; plugin_claude; echo '{"theme":"dark"}' > "$c/settings.json"; run --lang en && stops_at --uninstall 'rmSync .*claude-setup.manifest.json$' && cp -Rp "$h" "$tmp/stopped" && run > "$tmp/out" && says "plugin ponytail@ponytail" || return 1
+  rm -rf "$h"; cp -Rp "$tmp/stopped" "$h"; run --restore && run > "$tmp/out" && says "plugin ponytail@ponytail" || return 1
+  # One that ended and left the plugins: the one uninstalled since stays so.
+  run --uninstall --skip-plugins && (export HOME="$h"; PATH="$h/bin:$PATH"; claude plugin uninstall ponytail@ponytail) && run > "$tmp/out" && ! grep '^plugin ponytail' "$tmp/out" || return 1
   full_home errors2
   run --lang en --skip-plugins --replace && finishes_after_errors --uninstall && run --lang en --skip-plugins --replace && finishes_after_errors --restore
 }
