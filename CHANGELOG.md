@@ -90,6 +90,7 @@ already checked out.
 - The status line's snapshots, sessions and caches can be read by their owner only.
 - The note about your own status line is no longer printed twice.
 - The status line's bottom border no longer sticks out by one character when it has nothing on its right.
+- The status line keeps a quota answer that it sometimes threw away, mostly on a busy Linux machine.
 
 ### Removed
 

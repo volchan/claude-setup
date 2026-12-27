@@ -117,7 +117,14 @@ try {
   // there it always fails.
   const windows = process.platform === 'win32', bin = path.join(dir, '.local', 'bin'), stub = path.join(bin, windows ? 'claude.exe' : 'claude');
   const sessions = path.join(dir, 'statusline-sessions'), calls = path.join(dir, 'calls');
-  const claude = body => fs.writeFileSync(stub, `#!/bin/sh\ncase "$*" in *haiku*) kind=haiku ;; *) kind="usage $STATUSLINE_REFRESH $CLAUDE_CONFIG_DIR $(pwd -P) $(cat)" ;; esac\necho "$kind" >> "${calls}"\n${body}\n`, { mode: 0o755 });
+  // Windows: a refresh started earlier may still hold the file.
+  const rewrite = (file, data) => {
+    for (let i = 0; ; i++) try { return fs.writeFileSync(file, data, { mode: 0o755 }); } catch (e) {
+      if (i === 100 || !['EBUSY', 'EPERM'].includes(e.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+  };
+  const claude = body => rewrite(stub, `#!/bin/sh\ncase "$*" in *haiku*) kind=haiku ;; *) kind="usage $STATUSLINE_REFRESH $CLAUDE_CONFIG_DIR $(pwd -P) $(cat)" ;; esac\necho "$kind" >> "${calls}"\n${body}\n`);
   const json = f => { try { return JSON.parse(fs.readFileSync(path.join(sessions, f), 'utf8')); } catch { return null; } };
   const lines = () => { try { return fs.readFileSync(calls, 'utf8').trim().split('\n'); } catch { return []; } };
   fs.mkdirSync(bin, { recursive: true });
@@ -206,6 +213,20 @@ try {
     start('./refresh-usage.mjs', 80, undefined, '--background');
     environment.CLAUDE_CONFIG_DIR = dir;
     assert.equal(lines()[0].split(' ')[2], dir);
+
+    // A request too large for the pipe: EPIPE every time from a claude that does not read it. The answer is kept, and only
+    // a claude that had to be killed (here: too much output) takes the group with it.
+    const preload = path.join(dir, 'preload.cjs'), quotas = path.join(sessions, 'quotas.json');
+    fs.writeFileSync(preload, `const cp = require('node:child_process'), real = cp.spawnSync;
+cp.spawnSync = (file, args, options) => real(file, args, { ...options, input: options.input + ' '.repeat(1 << 22), maxBuffer: Number(process.env.MAX_BUFFER ?? 1 << 20) });
+require('node:module').syncBuiltinESMExports();`);
+    const leader = extra => spawnSync(process.execPath, ['--require', preload, fileURLToPath(new URL('./refresh-usage.mjs', import.meta.url)), '--background'],
+      { env: { ...environment, ...extra }, detached: true });
+    fs.rmSync(quotas, { force: true });
+    rewrite(stub, `#!/bin/sh\n${say(usage(row))}\n`);
+    assert.deepEqual([leader().signal, fs.existsSync(quotas)], [null, true], 'a complete answer is kept');
+    rewrite(stub, `#!/bin/sh\n${say(usage(row))}\nsleep 30\n`);
+    assert.equal(leader({ MAX_BUFFER: '1' }).signal, 'SIGKILL', 'what a killed claude started goes too');
   }
   claude('exit 1');
   const failed = byHand();
