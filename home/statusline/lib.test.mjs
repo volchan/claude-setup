@@ -190,11 +190,21 @@ try {
 
     // Uninstalled during a refresh: nothing comes back.
     const copy = path.join(dir, 'statusline');
-    fs.mkdirSync(copy);
-    for (const f of ['lib.mjs', 'refresh-usage.mjs']) fs.copyFileSync(new URL(f, import.meta.url), path.join(copy, f));
     claude(`rm -rf "${copy}" "${sessions}"; ${say(usage(row))}`);
-    start(pathToFileURL(path.join(copy, 'refresh-usage.mjs')), 80, undefined, '--background');
-    assert.ok(!fs.existsSync(copy) && !fs.existsSync(sessions), 'nothing is written after an uninstall');
+    for (const args of [['--background'], []]) {
+      fs.mkdirSync(copy);
+      for (const f of ['lib.mjs', 'refresh-usage.mjs']) fs.copyFileSync(new URL(f, import.meta.url), path.join(copy, f));
+      start(pathToFileURL(path.join(copy, 'refresh-usage.mjs')), 80, undefined, ...args);
+      assert.ok(!fs.existsSync(copy) && !fs.existsSync(sessions), `nothing is written after an uninstall ${args}`);
+    }
+
+    // A relative Claude dir: claude, which runs in it, gets the same one.
+    fs.rmSync(calls);
+    claude(say(usage(row)));
+    environment.CLAUDE_CONFIG_DIR = path.relative(process.cwd(), dir);
+    start('./refresh-usage.mjs', 80, undefined, '--background');
+    environment.CLAUDE_CONFIG_DIR = dir;
+    assert.equal(lines()[0].split(' ')[2], dir);
   }
   claude('exit 1');
   const failed = byHand();

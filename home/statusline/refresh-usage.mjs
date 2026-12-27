@@ -22,6 +22,8 @@ const claude = [path.join(os.homedir(), '.local', 'bin'), ...PATH, nodeDir, '/op
 // A claude installed as a script needs node.
 process.env.PATH = [...PATH, nodeDir].join(path.delimiter);
 process.env.STATUSLINE_REFRESH = '1';
+// claude runs in that folder: a relative one would be searched, and made, inside itself.
+if (!path.isAbsolute(CLAUDE_DIR)) process.env.CLAUDE_CONFIG_DIR = path.resolve(CLAUDE_DIR);
 
 let failure = 'claude was not found';
 // Not in the current folder: -p trusts it without asking, and its settings can run commands.
@@ -36,9 +38,10 @@ function ask(args, timeout, wanted, input) {
 }
 const request = { type: 'control_request', request_id: 'usage', request: { subtype: 'get_usage', skip_behaviors: true } };
 let quotas = quotasFromUsage(ask(['--input-format', 'stream-json'], 20000, 'control_response', JSON.stringify(request) + '\n'));
-// Uninstalled meanwhile: leave nothing behind.
-if (background && !(quotas && fs.existsSync(process.argv[1]))) process.exit(1);
+if (!quotas && background) process.exit(1);
 quotas ??= quotasFromEvent(ask(['Reply with: ok', '--model', 'haiku', '--max-turns', '1'], 120000, 'rate_limit_event'));
+// Leave nothing behind.
+if (!fs.existsSync(process.argv[1])) [quotas, failure] = [null, 'uninstalled meanwhile'];
 
 const session = readJson(sessionFile(process.env.CLAUDE_CODE_SESSION_ID) ?? '');
 const context = session?.context_window
