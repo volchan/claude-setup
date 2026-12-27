@@ -71,7 +71,8 @@ are not changed.
 - **Every option works with it**: `./install.sh --account work --dry-run`, `--take`, `--restore`, `--uninstall`… Without
   `--account`, a command is about `~/.claude`, or the folder in `CLAUDE_CONFIG_DIR` when it is set; `--account` wins over it.
 - **The name** is made of `a-z`, `0-9`, `-` and `_`. A `~/.claude-<name>` that you already use as an account is taken as it is:
-  what is yours is kept. A link, or a folder that Claude Code never used, is refused.
+  what is yours is kept. A link, or a folder that Claude Code never used, is refused, and so is a file that a link shares with
+  another account.
 - **The command** is the file `~/.local/bin/claude-work`, and `claude-work.cmd` on Windows for cmd and PowerShell. If something
   else already has that name, nothing is installed. If you change the file, it is kept. Your shell files are never changed: when
   `~/.local/bin` is not on your `PATH`, the installer prints the alias to add.

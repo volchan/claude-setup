@@ -63,7 +63,25 @@ function target(p) {
   try { return slash(fs.realpathSync(p)); } catch { throw new Action(`${p} is a link to a missing file: repair or remove it, ${again}`); }
 }
 
+// Where a file is, or would be, once every link is followed.
+function realPath(p) {
+  const dir = path.dirname(p);
+  try { return slash(fs.realpathSync.native(p)); } catch { return dir === p ? p : `${realPath(dir)}/${path.basename(p)}`; }
+}
+// The Claude dirs of the other accounts, with this setup or not.
+function otherDirs(...more) {
+  const names = fs.readdirSync(home, { withFileTypes: true }).filter(e => e.isDirectory() && e.name.startsWith('.claude-')).map(e => e.name).sort();
+  return [...more, ...['.claude', ...names].map(n => `${home}/${n}`)].filter(dir => realPath(dir) !== realPath(claudeDir));
+}
+// Accounts made by hand can share files through links: a write in one would change the other.
+function refuseShared(file) {
+  if (!account || !file.startsWith(`${claudeDir}/`)) return;
+  const real = realPath(file), other = otherDirs(firstDir).find(dir => real.startsWith(`${realPath(dir)}/`) || real === realPath(dir + file.slice(claudeDir.length)));
+  if (other) throw new Action(`${file} is shared with ${other} through a link, so both accounts would change: replace the link with a copy, then run the same command again`);
+}
+
 function mustBeWritable(file) {
+  refuseShared(file);
   let p = target(file);
   if (fs.existsSync(p) && !(fs.statSync(p).isFile() && can(p, R_OK | W_OK))) {
     refuseOthers(claudeDir, p);
@@ -149,11 +167,9 @@ function checkAccountDir() {
 
 // The lines that name the other accounts with this setup, each with the command that updates it.
 function otherAccounts() {
-  const real = p => { try { return fs.realpathSync.native(p); } catch { return p; } };
   const installed = dir => { let files = new Map(); try { ({ files } = readManifest(`${dir}/claude-setup/manifest.json`)); } catch {} return ownFiles(dir, files).length > 0; };
-  const names = fs.readdirSync(home, { withFileTypes: true }).filter(e => e.isDirectory() && e.name.startsWith('.claude-')).map(e => e.name.slice('.claude-'.length));
-  const all = [[`${home}/.claude`, `${envDir ? 'env -u CLAUDE_CONFIG_DIR ' : ''}./install.sh`], ...names.filter(n => NAME.test(n)).sort().map(n => [`${home}/.claude-${n}`, `./install.sh --account ${n}`])];
-  const lines = all.filter(([dir]) => real(dir) !== real(claudeDir) && installed(dir)).map(([dir, update]) => `  ${dir}: ${update}`);
+  const update = name => (name ? `./install.sh --account ${name}` : `${envDir ? 'env -u CLAUDE_CONFIG_DIR ' : ''}./install.sh`);
+  const lines = otherDirs().map(dir => [dir, dir.slice(`${home}/.claude-`.length)]).filter(([dir, name]) => (!name || NAME.test(name)) && installed(dir)).map(([dir, name]) => `  ${dir}: ${update(name)}`);
   return lines.length ? ['note: this setup is also in other accounts, which this run does not change. To update them:', ...lines] : [];
 }
 
@@ -574,6 +590,8 @@ async function main() {
     checkAccountDir();
   }
   if (onlyDoctor) { console.log(JSON.stringify(doctor(claudeDir, claude), null, 2)); return 0; }
+  // Claude Code writes in these two when it adds or removes plugins.
+  for (const f of ['settings.json', ...(skipPlugins || restore !== undefined ? [] : ['plugins/installed_plugins.json'])]) refuseShared(`${claudeDir}/${f}`);
   if (account && envDir && path.resolve(envDir) !== path.resolve(claudeDir)) console.log(`note: CLAUDE_CONFIG_DIR is set, but --account wins: this is about ${claudeDir}`);
   const chosen = [uninstall && '--uninstall', restore !== undefined && '--restore'].filter(Boolean);
   const others = [take.length && '--take', replace && '--replace', lang && '--lang'].filter(Boolean);

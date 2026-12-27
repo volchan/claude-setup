@@ -430,7 +430,7 @@ known_files() { node -e '
   const assert = require("assert"); assert(found["CLAUDE.md"].length > 10); assert.deepEqual(JSON.parse(require("fs").readFileSync("setup/known-files.json", "utf8")), found)'; }
 # $1: file of the Claude dir, $2: its lines. The status line of this Claude dir shows the model.
 put() { mkdir -p "$(dirname "$c/$1")" && printf '%s\n' "$2" > "$c/$1"; }
-renders() { local out; out=$(echo '{"model":{"display_name":"Opus"}}' | env -u HC_TERMINAL_ID CLAUDE_CONFIG_DIR="$c" HOME="$h" COLUMNS=100 bash "$c/statusline/statusline.sh" 2>&1) && grep -q Opus <<<"$out"; }
+renders() { local out; out=$(echo '{"model":{"display_name":"Opus"}}' | env -u HC_TERMINAL_ID CLAUDE_CONFIG_DIR="$c" HOME="$h" COLUMNS=100 bash "$(cygpath -m "$c" 2>/dev/null || echo "$c")/statusline/statusline.sh" 2>&1) && grep -q Opus <<<"$out"; }
 says() { grep -qxF "$1" "$tmp/out" || { echo "expected: $1"; cat "$tmp/out"; return 1; }; }
 # Edits the manifest, as `m`, of the Claude dir, as `dir`.
 manifest() { node -e 'const fs = require("fs"), dir = process.argv[1], file = dir + "/claude-setup/manifest.json", m = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -694,10 +694,10 @@ updates_older_settings() {
   # The original state is saved whole, even when only files change.
   old_install b9fef33 && cp "$c/settings.json" "$tmp/mine.json" && run --skip-plugins && same "$tmp/mine.json" "$c/settings.json" && same "$tmp/mine.json" "$c/claude-setup/backups/original/settings.json"
 }
-# A claude that keeps the state of its plugins in the same files as the real one.
+# A claude that keeps the state of its plugins in the same files as the real one. Git Bash does not convert a path with a quote for node.
 plugin_claude() {
   cat > "$h/claude.js" <<JS
-const fs = require("fs"), dir = process.env.CLAUDE_CONFIG_DIR || process.env.HOME + "/.claude", sources = $(node -p 'JSON.stringify(JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8")).marketplaces)');
+const fs = require("fs"), dir = process.env.CLAUDE_CONFIG_DIR || require("os").homedir() + "/.claude", sources = $(node -p 'JSON.stringify(JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8")).marketplaces)');
 const [, verb, name, source] = process.argv.slice(2), load = (f, v) => { try { return JSON.parse(fs.readFileSync(dir + f, "utf8")); } catch { return v; } }, save = (f, v) => fs.writeFileSync(dir + f, JSON.stringify(v));
 fs.mkdirSync(dir + "/plugins", { recursive: true });
 const s = load("/settings.json", {}), i = load("/plugins/installed_plugins.json", { version: 2, plugins: {} }), k = load("/plugins/known_marketplaces.json", {});
@@ -709,7 +709,7 @@ if (verb === "uninstall") { delete s.enabledPlugins[name]; delete i.plugins[name
 save("/settings.json", s); save("/plugins/installed_plugins.json", i); save("/plugins/known_marketplaces.json", k);
 JS
   failing_claude "${1:-}"'
-node "$HOME/claude.js" "$@"'
+node "$(cygpath -m "$HOME/claude.js" 2>/dev/null || echo "$HOME/claude.js")" "$@"'
 }
 keeps_plugin_choices() {
   new_home choice claude git; plugin_claude 'case "$*" in *coderabbit@*) echo "fatal: broken"; exit 1 ;; esac'
@@ -1003,6 +1003,18 @@ refuses_other_owners() {
   mkdir -p "$h/.config/herdr-app/mods/revive"; echo 'import fs from "node:fs"; fs.appendFileSync(process.env.HOME + "/revived", process.env.CLAUDE_CONFIG_DIR + "\n");' > "$h/.config/herdr-app/mods/revive/revive.mjs"
   run --account work --skip-plugins && grep -q '/.claude-work$' "$h/revived" && printf '#!/bin/sh\n' > "$h/bin/grok" && chmod +x "$h/bin/grok" && run --account work --skip-plugins > "$tmp/out" && grep -q '^note: the hooks of herdr.*with Grok' "$tmp/out" && [ "$(grep -c . "$h/revived")" = 1 ]
 }
+# An account made by hand can share files with another one through links: nothing is written there.
+refuses_shared_files() {
+  new_home shared claude git; plugin_claude; run --lang en || return 1; local pro="$h/.claude-pro" f; mkdir -p "$pro" "$h/dotfiles"; echo '{}' > "$pro/.claude.json"
+  for f in settings.json statusline commands; do ln -s "../.claude/$f" "$pro/$f"; [ $f != commands ] || rm "$c/commands/tutor.md"
+    refuses "is shared with $c through a link" --account pro && refuses "is shared with $c" --account pro --dry-run || return 1; rm "$pro/$f"; done
+  ln -s ../.claude/plugins "$pro/plugins"; files > "$tmp/first"; run --account pro > "$tmp/out"; [ $? = 2 ] && unchanged first && grep -q '^ACTION: .*/plugins/installed_plugins.json is shared with' "$tmp/out" || return 1; rm "$pro/plugins"
+  # Both lead to the same dotfiles.
+  mv "$c/settings.json" "$h/dotfiles/"; ln -s "$h/dotfiles/settings.json" "$c/settings.json"; ln -s "$h/dotfiles/settings.json" "$pro/settings.json"; refuses "/settings.json is shared with $c" --account pro || return 1; rm "$pro/settings.json"
+  # Their own dotfiles are fine, and so are shared plugins that stay as they are.
+  echo '{"model":"mine"}' > "$h/dotfiles/pro.json"; ln -s "$h/dotfiles/pro.json" "$pro/settings.json"; ln -s ../.claude/plugins "$pro/plugins"; cp "$h/dotfiles/settings.json" "$tmp/first.json"
+  run --account pro --skip-plugins && [ -L "$pro/settings.json" ] && grep -q '"model": "mine"' "$h/dotfiles/pro.json" && same "$tmp/first.json" "$c/settings.json" && run --account pro --uninstall --skip-plugins && same "$tmp/first.json" "$c/settings.json"
+}
 # In cmd, whatever the code page: the program, then the script that npm installs, then neither. Never one of the current folder.
 account_in_cmd() {
   new_home "it's é" claude git; run --lang en --skip-plugins --account work > "$tmp/out" && grep -q '^  function claude-work { & ' "$tmp/out" || return 1
@@ -1055,7 +1067,7 @@ check "install refuses a bad settings.json" refuses_bad_settings
 check "install saves what it replaces" saves_replaced_files
 check "install keeps a skill it does not ship here" keeps_other_showcase
 check "install finds claude" finds_claude
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, with sudo, install in WSL, Ctrl-C, no Node.js (Windows)"; check "install explains a missing drive" missing_drive; check "the command of an account works in cmd" account_in_cmd ;; *) check "sudo is refused before any write" refuses_sudo; check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights; check "uninstall with links and a second account" uninstalls_with_links ;; esac
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, with sudo, install in WSL, Ctrl-C, no Node.js (Windows)"; check "install explains a missing drive" missing_drive; check "the command of an account works in cmd" account_in_cmd ;; *) check "sudo is refused before any write" refuses_sudo; check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights; check "uninstall with links and a second account" uninstalls_with_links; check "a second account refuses files shared through links" refuses_shared_files ;; esac
 check "every version before the manifest is known" known_files
 check "update recognises older installs" updates_older_installs
 check "update moves the instructions at once" moves_rules_at_once
