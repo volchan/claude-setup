@@ -72,6 +72,7 @@ A behaviour change comes with the smallest test that fails without it.
 - Their files and choices win. Back up before overwriting; add to lists, do not replace them; a setting already there is kept
   unless this setup cannot work without it, and then the README says it.
 - Installing twice changes nothing the second time. What the installer adds can be removed.
+- A setting, file or plugin we stop shipping stays in the installer's known names: without that, uninstall can only list it.
 - The real `claude` runs in a container only: a scratch HOME still uses the machine's SSH keys. A scratch `CLAUDE_CONFIG_DIR` with
   no plugin command is fine.
 - A hook that fails or lacks its tool lets the action through, and it is installed only where it means something.
