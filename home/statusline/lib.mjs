@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const CLAUDE_DIR = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 
@@ -217,6 +217,7 @@ export async function collect(input, { now = Date.now() / 1000, w = width() } = 
     ctx: { pct: cw.used_percentage ?? 0, used, size: cw.context_window_size || 0, limit: contextLimit(used, cw.used_percentage) },
     q5: quota(input.rate_limits?.five_hour, 5 * 3600, now),
     q7: quota(input.rate_limits?.seven_day, 7 * 86400, now),
+    models: (input.rate_limits?.model_scoped ?? []).map(m => ({ name: m.display_name, ...quota(m, 7 * 86400, now) })),
     cache: pc.caching_observed ? {
       warm: !!pc.warm && cacheLeft > 0, left: cacheLeft, ttl: pc.ttl || '', hit: Math.round((pc.hit_ratio ?? 0) * 100),
       misses: pc.misses || 0, recache: pc.recache_tokens_if_cold || 0,
@@ -305,16 +306,24 @@ export const readJson = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8'
 const chmod = (p, mode) => { try { fs.chmodSync(p, mode); } catch {} };
 // chmod too: `mode` only applies to a new file.
 const writePrivate = (f, s) => { fs.writeFileSync(f, s, { mode: 0o600 }); chmod(f, 0o600); };
-export const writeJsonAtomic = (f, data) => { writePrivate(f + '.tmp', JSON.stringify(data)); fs.renameSync(f + '.tmp', f); };
+// One temp file per process: two of them may write the same file at once. In the sessions folder, where writeSession removes
+// what a killed process left.
+export const writeJsonAtomic = (f, data) => {
+  const tmp = path.join(sessionDir(), `${path.basename(f)}.${process.pid}.tmp`);
+  fs.mkdirSync(sessionDir(), { recursive: true, mode: 0o700 });
+  try { writePrivate(tmp, JSON.stringify(data)); fs.renameSync(tmp, f); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
+};
 export const stateFile = () => process.env.STATUSLINE_STATE || path.join(CLAUDE_DIR, 'statusline-input.json');
 // statusline-input.json is last-writer-wins across sessions; context is per session, so each session also gets its own copy.
 export const sessionDir = () => path.join(path.dirname(stateFile()), 'statusline-sessions');
 export const sessionFile = id => /^[\w-]+$/.test(id || '') ? path.join(sessionDir(), id + '.json') : null;
+// The last quotas refresh-usage.mjs received. Only it writes them here, and each render adds them to the snapshots: neither
+// can lose what the other wrote. In this folder and with captured_at, so that uninstall removes it too.
+export const fetchedFile = () => path.join(sessionDir(), 'quotas.json');
 const SESSION_TTL_MS = 7 * 86400 * 1000;
 function writeSession(snapshot) {
   const file = sessionFile(snapshot.session_id);
   if (!file) return;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
   writeJsonAtomic(file, snapshot);
   for (const f of fs.readdirSync(path.dirname(file))) {
     const p = path.join(path.dirname(file), f);
@@ -332,13 +341,66 @@ export function quotasFromEvent(event) {
   return Object.keys(out).length ? out : null;
 }
 
+// The same from the answer to get_usage (utilization 0..100, ISO dates), which also has the quotas of one model.
+// `model_scoped` is absent when nothing is known about them, empty when the account has none.
+export function quotasFromUsage(answer) {
+  const limits = answer?.response?.response?.rate_limits;
+  const quotaOf = w => ({ used_percentage: Math.round(clampP(w.utilization)), resets_at: Math.round(Date.parse(w.resets_at) / 1000) || null });
+  const out = Object.fromEntries(['five_hour', 'seven_day'].filter(k => Number.isFinite(limits?.[k]?.utilization)).map(k => [k, quotaOf(limits[k])]));
+  if (!Object.keys(out).length) return null;
+  if (Array.isArray(limits.model_scoped)) {
+    out.model_scoped = limits.model_scoped.filter(m => Number.isFinite(m?.utilization)).map(m => ({ display_name: m.display_name, ...quotaOf(m) }));
+  }
+  return out;
+}
+
+// The rows that can be shown: a name in Latin letters (one cell each, no escape code) and a window that has not reset.
+// A window without a reset time ends 7 days after it was received.
+function modelQuotas(source, now) {
+  const rows = source?.rate_limits?.model_scoped;
+  return (Array.isArray(rows) ? rows : []).flatMap(m => {
+    const display_name = typeof m?.display_name === 'string' ? strip(m.display_name).replace(/[^\x20-\x7e\u00c0-\u024f]/g, '').trim().slice(0, 20) : '';
+    const resets_at = Number.isFinite(m?.resets_at) ? m.resets_at : null;
+    if (!display_name || !Number.isFinite(m.used_percentage) || !((resets_at ?? source.model_scoped_captured_at + 7 * 86400) > now)) return [];
+    return [{ display_name, used_percentage: clampP(m.used_percentage), resets_at }];
+  }).slice(0, 5);
+}
+
 // Quotas only arrive with an API response (none at session start), and are account-wide: when the input has none,
-// keep the previous snapshot's windows that have not reset yet. Timestamps let readers judge freshness.
-export function withQuotaStamp(input, prev, now) {
-  const out = { ...input, captured_at: now };
-  if (input.rate_limits) return { ...out, rate_limits_captured_at: now };
-  const kept = Object.fromEntries(Object.entries(prev?.rate_limits || {}).filter(([, w]) => w?.resets_at > now));
-  return Object.keys(kept).length ? { ...out, rate_limits: kept, rate_limits_captured_at: prev.rate_limits_captured_at ?? null } : out;
+// keep the windows that have not reset yet, from the previous snapshot or the last refresh. Those of one model never are in
+// the input. Timestamps let readers judge freshness.
+export function withQuotaStamp(input, prev, now, fetched = null) {
+  const newest = key => (fetched?.[key] ?? 0) >= (prev?.[key] ?? 1) ? fetched : prev;
+  const out = { ...input, captured_at: now }, last = newest('rate_limits_captured_at'), scoped = newest('model_scoped_captured_at');
+  const { model_scoped: _, ...limits } = input.rate_limits || Object.fromEntries(Object.entries(last?.rate_limits || {}).filter(([, w]) => w?.resets_at > now));
+  const models = modelQuotas(scoped, now);
+  if (models.length) { limits.model_scoped = models; out.model_scoped_captured_at = scoped.model_scoped_captured_at; }
+  if (!input.rate_limits && !Object.keys(limits).length) return out;
+  return { ...out, rate_limits: limits, rate_limits_captured_at: input.rate_limits ? now : last?.rate_limits_captured_at ?? null };
+}
+
+// True for one render every 5 minutes, all sessions together, whether its refresh works or not. The lock only covers this
+// function: one that a killed process left is removed after a minute.
+function claimRefresh(now) {
+  const tried = path.join(sessionDir(), 'refresh.json'), lock = path.join(sessionDir(), 'refresh.lock');
+  const due = () => !(Math.abs(now - readJson(tried)?.captured_at) < 300);
+  if (!due()) return false;
+  try { fs.closeSync(fs.openSync(lock, 'wx', 0o600)); } catch {
+    try { if (Date.now() - fs.statSync(lock).mtimeMs > 60000) fs.unlinkSync(lock); } catch {}
+    return false;
+  }
+  try {
+    if (!due()) return false;
+    writeJsonAtomic(tried, { captured_at: now });
+    return true;
+  } catch { return false; } finally { try { fs.unlinkSync(lock); } catch {} }
+}
+
+// Detached: the render ends without waiting. refresh-usage.mjs sets STATUSLINE_REFRESH for the claude it runs.
+function refreshInBackground(now) {
+  if (process.env.STATUSLINE_REFRESH || !claimRefresh(now)) return;
+  const script = fileURLToPath(new URL('./refresh-usage.mjs', import.meta.url));
+  spawn(process.execPath, [script, '--background'], { detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref();
 }
 
 export async function run(meta, render) {
@@ -346,8 +408,8 @@ export async function run(meta, render) {
   const raw = fs.readFileSync(0, 'utf8');
   let input;
   try { input = JSON.parse(raw); } catch { return; } // empty/broken stdin: print nothing and, above all, never wipe the quota file
-  const state = stateFile();
-  const snapshot = withQuotaStamp(input, readJson(state), Math.floor(Date.now() / 1000));
+  const state = stateFile(), now = Math.floor(Date.now() / 1000);
+  const snapshot = withQuotaStamp(input, readJson(state), now, readJson(fetchedFile()));
   try { writeJsonAtomic(state, snapshot); } catch {}
   try { writeSession(snapshot); } catch {}
   const data = await collect(snapshot);
@@ -355,4 +417,5 @@ export async function run(meta, render) {
   for (const dir of [sessionDir(), ...['transcript-cache', 'config-cache'].map(c => path.join(CLAUDE_DIR, 'plugins', 'claude-hud', c))]) chmod(dir, 0o700);
   const lines = render(data);
   process.stdout.write(lines.filter(Boolean).map(l => l + '\x1b[0m').join('\n'));
+  if (input.rate_limits) refreshInBackground(now);
 }

@@ -645,7 +645,7 @@ updates_older_settings() {
     case $v in 1dd6ac1|b9fef33) echo mine >> "$c/CLAUDE.md" ;; *) rm -f "$c/CLAUDE.md" ;; esac
     run --skip-plugins > "$tmp/out" && grep -q '^note: settings of this setup added where you had none: .*theme=auto' "$tmp/out" && says "kept: your own model. To take the value of this setup, run ./install.sh --take model" && ! grep secret-value "$tmp/out" "$c/claude-setup/manifest.json" || { cat "$tmp/out"; return 1; }
     settings 'assert(s.model === "secret-value" && s.env.MINE === "x" && s.effortLevel === "medium"); assert.equal(s.hooks.PreToolUse.length, 1)' && manifest 'const { deepEqual } = require("assert"); deepEqual([m.settings.model, m.settings.effortLevel, m.settings.statusLine, m.settings["hooks.rtk"], m.settings.theme], [{}, {}, {}, {}, { wrote: "auto" }])' || return 1
-    if [ $v = ea3b65e ]; then same "$tmp/mine.json" "$c/claude-setup/backups/2"*/settings.json && (cd "$tmp/$v" && refuses 'newer version of this setup') && OLD="$tmp/old-manifest.json" manifest 'require("assert").deepEqual(m.files, JSON.parse(fs.readFileSync(process.env.OLD, "utf8")).files)'; else same "$tmp/mine.json" "$c/claude-setup/backups/original/settings.json"; fi || return 1
+    if [ $v = ea3b65e ]; then same "$tmp/mine.json" "$c/claude-setup/backups/2"*/settings.json && (cd "$tmp/$v" && refuses 'newer version of this setup') && OLD="$tmp/old-manifest.json" manifest 'require("assert").deepEqual(Object.keys(JSON.parse(fs.readFileSync(process.env.OLD, "utf8")).files).filter(f => !m.files[f]), [])'; else same "$tmp/mine.json" "$c/claude-setup/backups/original/settings.json"; fi || return 1
     # The rules of the older versions go once. ea3b65e had removed them: there, and later on, they are the person's.
     if [ $v = ea3b65e ]; then ! grep permission "$tmp/out"; else grep -q "^removed the permission rules .*$rule" "$tmp/out" && settings 'assert.deepEqual(s.permissions.allow, ["Bash(mine *)"])'; fi || return 1
     edit_settings "delete s.theme; delete s.effortLevel; delete s.statusLine; delete s.hooks; s.permissions.allow = ['$rule']" && stays_after_updates || return 1
@@ -859,7 +859,7 @@ uninstalls_with_links() {
   local note="$c/claude-setup/backups/restoring"; echo original > "$h/out.md"; ln -sf "$h/out.md" "$note"; run --restore > "$tmp/out" && grep -q '^restore: the state saved in .*/backups/2[0-9-]*$' "$tmp/out" && [ "$(cat "$h/out.md")" = original ] && [ ! -e "$note" ] || return 1
   mkdir "$note" && echo mine > "$note/own" && run --restore && run --lang en --skip-plugins && run --uninstall && [ "$(cat "$note/own")" = mine ]
 }
-quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/claude-setup.md); grep -q 'Only when the snapshot holds `rate_limits`' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
+quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/claude-setup.md); grep -q 'Only when the snapshot holds `rate_limits`' <<<"$s" && grep -q '`rate_limits.model_scoped`.*`model` override' <<<"$s" && grep -q '`model_scoped_captured_at`' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
 documented_address() { grep -q 'git clone https://github.com/volchan/claude-setup.git' README.md && grep -q 'git clone https://github.com/volchan/claude-setup.git' INSTALL.md && ! grep -n '<url>' README.md INSTALL.md; }
 
 check "shell syntax" shell_syntax

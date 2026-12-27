@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { withQuotaStamp, quotasFromEvent, sessionFile, contextLimit, vlen } from './lib.mjs';
+import { withQuotaStamp, quotasFromEvent, quotasFromUsage, sessionFile, contextLimit, strip, vlen } from './lib.mjs';
 
 assert.equal(contextLimit(355000, 87, null), 400000, 'derived from tokens and percentage, to 50k');
 assert.equal(contextLimit(335100, 84, null), 400000);
@@ -35,17 +35,42 @@ assert.equal(kept.captured_at, now);
 assert.equal(withQuotaStamp({ session_id: 'c' }, { rate_limits: { five_hour: { resets_at: 10 } } }, now).rate_limits, undefined, 'all windows reset: nothing carried');
 assert.equal(withQuotaStamp({ session_id: 'd' }, null, now).rate_limits, undefined);
 
+// The quotas of one model.
+const iso = s => new Date(s * 1000).toISOString();
+const answer = rate_limits => ({ type: 'control_response', response: { subtype: 'success', response: { rate_limits_available: !!rate_limits, rate_limits } } });
+const week = { utilization: 70, resets_at: iso(9000) };
+assert.deepEqual(quotasFromUsage(answer({ five_hour: { utilization: 78.4, resets_at: '1970-01-01T00:33:19.9+00:00' }, seven_day: week, model_scoped: [{ display_name: 'Fable', utilization: 90, resets_at: iso(9000) }] })),
+  { five_hour: { used_percentage: 78, resets_at: 2000 }, seven_day: { used_percentage: 70, resets_at: 9000 }, model_scoped: [{ display_name: 'Fable', used_percentage: 90, resets_at: 9000 }] }, 'percentages and ISO dates');
+assert.ok(!('model_scoped' in quotasFromUsage(answer({ seven_day: week }))), 'absent: nothing known');
+assert.deepEqual(quotasFromUsage(answer({ seven_day: week, model_scoped: [] })).model_scoped, [], 'empty: the account has none');
+for (const bad of [null, {}, 'x', { five_hour: 3, seven_day: { utilization: '70' } }]) assert.equal(quotasFromUsage(answer(bad)), null);
+assert.equal(quotasFromUsage(undefined), null);
+
+const fable = { display_name: 'Fable', used_percentage: 90, resets_at: 9000 };
+const fetched = (model_scoped, at = 950) => ({ rate_limits: { ...prev.rate_limits, model_scoped }, rate_limits_captured_at: at, model_scoped_captured_at: at });
+const both = withQuotaStamp(fresh, prev, now, fetched([fable]));
+assert.deepEqual(both, { ...fresh, captured_at: now, rate_limits: { ...fresh.rate_limits, model_scoped: [fable] }, rate_limits_captured_at: now, model_scoped_captured_at: 950 }, 'added to new quotas, with its own time');
+assert.deepEqual(withQuotaStamp(fresh, both, now + 1).rate_limits, both.rate_limits, 'new quotas do not erase it');
+assert.equal(withQuotaStamp({}, prev, now, fetched([fable])).rate_limits_captured_at, 950, 'the last refresh wins over an older snapshot');
+assert.deepEqual(withQuotaStamp(fresh, both, now, fetched([])), { ...fresh, captured_at: now, rate_limits_captured_at: now }, 'the account has none any more');
+assert.equal(withQuotaStamp(fresh, both, 9001).rate_limits.model_scoped, undefined, 'dropped after its reset');
+const odd = [null, 3, { display_name: 5, used_percentage: 1 }, { ...fable, used_percentage: '9' }, { ...fable, display_name: '\u200b\x07' }, { display_name: ' \x1b[31mFa\nb\u202ele漢' + 'x'.repeat(99), used_percentage: 900, resets_at: null }, ...Array(50).fill(fable)];
+const cleaned = withQuotaStamp(fresh, null, now, fetched(odd)).rate_limits.model_scoped;
+assert.deepEqual([cleaned[0], cleaned.length], [{ display_name: 'Fable' + 'x'.repeat(15), used_percentage: 100, resets_at: null }, 5], 'odd rows are dropped or cleaned');
+for (const model_scoped of [undefined, 'Fable', {}, 7]) assert.ok(!('model_scoped' in withQuotaStamp(fresh, null, now, fetched(model_scoped)).rate_limits));
+
 // The real entry point in a scratch config dir: the vendored parsers load (lib.mjs hides it when they do not)
 // and everything written is private.
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'statusline-'));
 const transcript = path.join(dir, 'transcript.jsonl');
 const use = (id, name, input) => ({ type: 'tool_use', id, name, input });
 const turn = (...content) => JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { content } }) + '\n';
-const render = () => {
-  const env = { ...process.env, CLAUDE_CONFIG_DIR: dir, HOME: dir, USERPROFILE: dir, COLUMNS: '160' };
-  delete env.HC_TERMINAL_ID; delete env.STATUSLINE_STATE;
-  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./e-cadre.mjs', import.meta.url))],
-    { env, encoding: 'utf8', input: JSON.stringify({ session_id: 'abc', transcript_path: transcript, cwd: dir }) });
+const environment = { ...process.env, CLAUDE_CONFIG_DIR: dir, HOME: dir, USERPROFILE: dir, CLAUDE_CODE_SESSION_ID: 'abc' };
+delete environment.HC_TERMINAL_ID; delete environment.STATUSLINE_STATE; delete environment.STATUSLINE_REFRESH;
+const start = (script, columns, input, ...args) => spawnSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args],
+  { env: { ...environment, COLUMNS: String(columns) }, encoding: 'utf8', input: JSON.stringify(input) });
+const render = (extra = {}, columns = 160) => {
+  const r = start('./e-cadre.mjs', columns, { session_id: 'abc', transcript_path: transcript, cwd: dir, ...extra });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout;
 };
@@ -75,11 +100,88 @@ try {
 
   // Files left readable by an earlier version: fixed when rewritten.
   for (const p of written()) fs.chmodSync(p, fs.statSync(p).isDirectory() ? 0o755 : 0o644);
-  fs.writeFileSync(path.join(dir, 'statusline-input.json.tmp'), '', { mode: 0o644 });
   fs.appendFileSync(transcript, turn(use('3', 'Read', {})));
   fs.appendFileSync(path.join(dir, 'CLAUDE.md'), 'b'.repeat(10));
   fs.writeFileSync(path.join(dir, 'settings.json'), '{}'); // the config cache is only rewritten when a config file changes
   render();
   assertPrivate('rewritten');
-} finally { fs.rmSync(dir, { recursive: true, force: true }); }
+
+  // A stand-in for claude where it is looked for first, so that the real one never runs. Windows only starts real programs:
+  // there it always fails.
+  const windows = process.platform === 'win32', bin = path.join(dir, '.local', 'bin'), stub = path.join(bin, windows ? 'claude.exe' : 'claude');
+  const sessions = path.join(dir, 'statusline-sessions'), calls = path.join(dir, 'calls'), at = s => Math.floor(Date.now() / 1000) + s;
+  const claude = body => fs.writeFileSync(stub, `#!/bin/sh\ncase "$*" in *haiku*) kind=haiku ;; *) kind="usage $STATUSLINE_REFRESH $CLAUDE_CONFIG_DIR $(cat)" ;; esac\necho "$kind" >> "${calls}"\n${body}\n`, { mode: 0o755 });
+  const json = f => { try { return JSON.parse(fs.readFileSync(path.join(sessions, f), 'utf8')); } catch { return null; } };
+  const lines = () => { try { return fs.readFileSync(calls, 'utf8').trim().split('\n'); } catch { return []; } };
+  const until = async (what, test) => { for (let i = 0; !test(); i++) { assert.ok(i < 200, what); await new Promise(r => setTimeout(r, 50)); } };
+  const say = value => `echo '${JSON.stringify(value)}'`;
+  const limits = { five_hour: { used_percentage: 78, resets_at: at(3600) }, seven_day: { used_percentage: 70, resets_at: at(86400) } };
+  const usage = model_scoped => answer({ five_hour: { utilization: 60, resets_at: iso(at(3600)) }, seven_day: { utilization: 70, resets_at: iso(limits.seven_day.resets_at) }, model_scoped });
+  const row = [{ display_name: 'Fable', utilization: 90, resets_at: iso(limits.seven_day.resets_at) }];
+  fs.mkdirSync(bin, { recursive: true });
+  claude(say(usage(row)));
+  render();
+  assert.equal(json('refresh.json'), null, 'no quotas in the input: no refresh');
+  environment.STATUSLINE_REFRESH = '1';
+  render({ rate_limits: limits });
+  delete environment.STATUSLINE_REFRESH;
+  assert.equal(json('refresh.json'), null, 'a refresh does not start another');
+  const plain = render({ rate_limits: limits });
+  assert.ok(json('refresh.json').captured_at, 'the refresh is claimed');
+  if (!windows) {
+    await until('the refresh ends', () => json('quotas.json'));
+    assert.deepEqual(lines(), [`usage 1 ${dir} {"type":"control_request","request_id":"usage","request":{"subtype":"get_usage","skip_behaviors":true}}`], 'the same Claude dir, and marked as a refresh');
+  } else fs.writeFileSync(path.join(sessions, 'quotas.json'), JSON.stringify({ rate_limits: { model_scoped: quotasFromUsage(usage(row)).model_scoped }, model_scoped_captured_at: at(0) }));
+
+  const shown = render({ rate_limits: limits });
+  assert.match(strip(shown), /7d ●+○* 70% \S+ \d\d:\d\d   Fable ●+○* 90% +│/, 'after the weekly quota, whose reset it shares');
+  assert.equal(json('abc.json').rate_limits.model_scoped[0].display_name, 'Fable');
+  assert.ok(json('abc.json').model_scoped_captured_at, 'the snapshot has its time');
+  assert.equal(shown.split('\n').length, plain.split('\n').length, 'the height does not change');
+  for (const columns of [40, 76, 96]) {
+    const out = strip(render({ rate_limits: limits, context_window: { used_percentage: 40 } }, columns)).split('\n');
+    assert.ok(out.length === 7 && out.every(l => vlen(l) === columns) && /Fable .*90%/.test(out[1]), `${columns} columns:\n${out.join('\n')}`);
+  }
+
+  // Six sessions at once, 5 minutes later: one refresh, even though it fails. Then none for 5 minutes.
+  claude('exit 1');
+  if (!windows) fs.rmSync(calls);
+  fs.writeFileSync(path.join(sessions, 'refresh.json'), JSON.stringify({ captured_at: at(-301) }));
+  await Promise.all(Array.from({ length: 6 }, () => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [fileURLToPath(new URL('./e-cadre.mjs', import.meta.url))], { env: environment, stdio: ['pipe', 'ignore', 'ignore'] }).on('error', reject).on('exit', resolve);
+    child.stdin.end(JSON.stringify({ session_id: 'abc', rate_limits: limits }));
+  })));
+  // Windows can refuse to replace a file that another process reads: the next render claims it.
+  await until('the refresh is claimed', () => json('refresh.json').captured_at > at(-60) || !render({ rate_limits: limits }));
+  assert.ok(!fs.existsSync(path.join(sessions, 'refresh.lock')), 'no lock left');
+  if (!windows) {
+    await until('the failed refresh ends', () => lines().length);
+    render({ rate_limits: limits });
+    await new Promise(r => setTimeout(r, 300));
+    assert.equal(lines().length, 1, 'one refresh');
+  }
+  assert.ok(json('abc.json').rate_limits.model_scoped, 'a failure keeps the last value');
+  assert.deepEqual(fs.readdirSync(sessions).filter(f => f.endsWith('.tmp')), [], 'no temp file left');
+  assertPrivate('refreshed');
+
+  // By hand: get_usage, else Haiku, which leaves the quota of the model with its own time.
+  const byHand = () => { const r = start('./refresh-usage.mjs', 80); return { status: r.status, out: JSON.parse(r.stdout) }; };
+  if (!windows) {
+    claude(say(usage([{ ...row[0], utilization: 95 }])));
+    const { status, out } = byHand();
+    assert.deepEqual([status, out.rate_limits.five_hour.used_percentage, out.rate_limits.model_scoped[0].used_percentage], [0, 60, 95]);
+    assert.ok(out.rate_limits_captured_at && out.model_scoped_captured_at && 'context' in out);
+    const old = { ...json('quotas.json'), model_scoped_captured_at: at(-600) };
+    fs.writeFileSync(path.join(sessions, 'quotas.json'), JSON.stringify(old));
+    fs.rmSync(path.join(dir, 'statusline-input.json')); fs.rmSync(calls);
+    const haiku = { type: 'rate_limit_event', rate_limit_info: { unifiedWindows: { five_hour: { utilization: 0.5, resetsAt: at(3600) } } } };
+    claude(`[ "$kind" = haiku ] && ${say(haiku)}`);
+    const second = byHand();
+    assert.deepEqual([second.status, second.out.rate_limits.five_hour.used_percentage, second.out.rate_limits.model_scoped[0].used_percentage, second.out.model_scoped_captured_at], [0, 50, 95, old.model_scoped_captured_at]);
+    assert.equal(lines().length, 2, 'Haiku only after get_usage');
+  }
+  claude('exit 1');
+  const failed = byHand();
+  assert.deepEqual([failed.status, Object.keys(failed.out)], [1, ['context']]);
+} finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 console.log('ok');

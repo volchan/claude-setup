@@ -1,16 +1,41 @@
-// Refreshes the quotas in statusline-input.json with one tiny Haiku request (safe mode: no hooks, plugins,
-// MCP or CLAUDE.md; no tools; session not saved), and reports this session's context from its own snapshot
-// (statusline-sessions/<CLAUDE_CODE_SESSION_ID>.json, rewritten by the status line on each assistant message).
-// Prints JSON; exit 1 if no quota came back.
+// Refreshes the quotas, the ones of one model included, in statusline-input.json and in the file each render reads
+// (fetchedFile). Asks Claude Code for its usage (get_usage: experimental, no model call), else sends one tiny Haiku request.
+// Safe mode: no hooks, plugins, MCP or CLAUDE.md; no tools; session not saved.
+// Prints JSON with this session's context, from its own snapshot (statusline-sessions/<CLAUDE_CODE_SESSION_ID>.json, rewritten
+// by the status line on each assistant message); exit 1 if no quota came back.
+// --background, for the status line: get_usage only, prints nothing and leaves statusline-input.json to the next render.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { quotasFromEvent, readJson, writeJsonAtomic, stateFile, sessionFile } from './lib.mjs';
+import { fetchedFile, quotasFromEvent, quotasFromUsage, readJson, sessionFile, stateFile, withQuotaStamp, writeJsonAtomic } from './lib.mjs';
 
-const args = ['-p', 'Reply with: ok', '--model', 'haiku', '--safe-mode', '--tools', '', '--max-turns', '1',
-  '--no-session-persistence', '--output-format', 'stream-json', '--verbose'];
-const res = spawnSync('claude', args, { encoding: 'utf8', timeout: 120000, windowsHide: true });
-const event = (res.stdout || '').split('\n').map(l => { try { return JSON.parse(l); } catch { return null; } })
-  .find(e => e?.type === 'rate_limit_event');
-const quotas = quotasFromEvent(event);
+const background = process.argv[2] === '--background', win = process.platform === 'win32';
+const nodeDir = path.dirname(process.execPath), PATH = (process.env.PATH ?? '').split(path.delimiter);
+// The status line runs with a minimal PATH on macOS, so also try the usual install spots. No relative folder of PATH: that
+// would run a file of the project. npm on Windows only puts scripts on PATH, its program is further down.
+const names = win ? ['claude.exe', 'node_modules/@anthropic-ai/claude-code/bin/claude.exe'] : ['claude'];
+const claude = [path.join(os.homedir(), '.local', 'bin'), ...PATH.filter(path.isAbsolute), nodeDir, '/opt/homebrew/bin', '/usr/local/bin']
+  .flatMap(dir => names.map(name => path.join(dir, name)))
+  .find(f => { try { fs.accessSync(f, fs.constants.X_OK); return fs.statSync(f).isFile(); } catch { return false; } });
+// A claude installed as a script needs node.
+process.env.PATH = [...PATH, nodeDir].filter(Boolean).join(path.delimiter);
+process.env.STATUSLINE_REFRESH = '1';
+
+let failure = 'claude was not found';
+function ask(args, timeout, wanted, input) {
+  if (!claude) return null;
+  const res = spawnSync(claude, ['-p', ...args, '--safe-mode', '--tools', '', '--no-session-persistence', '--output-format', 'stream-json', '--verbose'],
+    { input, encoding: 'utf8', timeout, killSignal: 'SIGKILL', windowsHide: true });
+  failure = `exit ${res.status}${res.error ? `, ${res.error.message}` : ''}`;
+  // The status line started this process as the leader of its own group: what a stuck claude started goes with it.
+  if (background && !win && res.error?.code === 'ETIMEDOUT') try { process.kill(-process.pid, 'SIGKILL'); } catch {}
+  return (res.stdout || '').split('\n').map(l => { try { return JSON.parse(l); } catch { return null; } }).find(e => e?.type === wanted);
+}
+const request = { type: 'control_request', request_id: 'usage', request: { subtype: 'get_usage', skip_behaviors: true } };
+let quotas = quotasFromUsage(ask(['--input-format', 'stream-json'], 20000, 'control_response', JSON.stringify(request) + '\n'));
+if (!quotas && background) process.exit(1);
+quotas ??= quotasFromEvent(ask(['Reply with: ok', '--model', 'haiku', '--max-turns', '1'], 120000, 'rate_limit_event'));
 
 const session = readJson(sessionFile(process.env.CLAUDE_CODE_SESSION_ID) ?? '');
 const context = session?.context_window
@@ -18,10 +43,18 @@ const context = session?.context_window
   : null;
 
 if (!quotas) {
-  console.error(`no quota in the response (exit ${res.status}${res.error ? `, ${res.error.message}` : ''})`);
+  console.error(`no quota in the response (${failure})`);
   console.log(JSON.stringify({ context }));
   process.exit(1);
 }
-const now = Math.floor(Date.now() / 1000), file = stateFile();
-writeJsonAtomic(file, { ...(readJson(file) || {}), rate_limits: quotas, rate_limits_captured_at: now });
-console.log(JSON.stringify({ rate_limits: quotas, rate_limits_captured_at: now, context }));
+const now = Math.floor(Date.now() / 1000), last = readJson(fetchedFile());
+// An answer that says nothing about the quotas of one model leaves the last ones, with their own time.
+const scoped = quotas.model_scoped ? { quotas, at: now } : { quotas: last?.rate_limits, at: last?.model_scoped_captured_at };
+const fetched = { captured_at: now, rate_limits: { ...quotas, model_scoped: scoped.quotas?.model_scoped }, rate_limits_captured_at: now, model_scoped_captured_at: scoped.at };
+writeJsonAtomic(fetchedFile(), fetched);
+if (!background) {
+  const state = readJson(stateFile()), { rate_limits, model_scoped_captured_at } = withQuotaStamp({ rate_limits: quotas }, state, now, fetched);
+  const fresh = { rate_limits, rate_limits_captured_at: now, model_scoped_captured_at };
+  writeJsonAtomic(stateFile(), { ...state, ...fresh });
+  console.log(JSON.stringify({ ...fresh, context }));
+}
