@@ -60,7 +60,7 @@ A behaviour change comes with the smallest test that fails without it.
 
 ## Code
 
-- No dependency: bash and Node 20 standard library only. No build step.
+- No dependency: bash and Node standard library only, Node 18 minimum. No build step.
 - macOS ships bash 3.2 and BSD tools: no associative arrays, `mapfile`, `${x,,}`, `sed -i` without suffix, `grep -P`,
   `readlink -f`. Hooks are POSIX `sh`. Quote every path, HOME may hold spaces.
 - Windows is Git Bash: paths given to node go through `cygpath -m`, `jq` may be missing, output may carry `\r`.
