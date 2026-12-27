@@ -59,7 +59,7 @@ If you delete the whole `settings.json`, the next install starts again with ever
 - **Account badge**: a Claude dir whose path contains `claude-pro` shows `Pro`, any other `Perso`.
 - **herdr**: with the herdr desktop app, the installer also adds the design hook, `herdr-open-url` (artifacts,
   plannotator) and the revive mod; with a `~/herdr-setup` clone, it installs `session-bar@herdr-setup`.
-- **rtk**: its Bash hook and its guide are added only when `rtk` is installed.
+- **rtk**: its Bash hook and its guide are added only when `rtk` is installed, and go when it is gone.
 
 ## Update
 
@@ -91,8 +91,9 @@ Both commands ask nothing. Add `--dry-run` to look first.
   `claude-setup/backups/` stays: delete it when you no longer need it. Until then, `--restore` brings the files and settings
   of this setup back, then an install brings the plugins.
 
-If you first installed a version older than `--take`, nothing says whose its settings and plugins are: they stay, and the output
-lists them. If you kept your own status line then, its hooks stay too and nothing is listed. An empty folder of yours can go.
+If you first installed a version older than `--take`, nothing says whose its settings, plugins and marketplaces are: they stay,
+and the output lists them. If you kept your own status line then, its hooks stay too, and are listed. An empty folder of yours
+can go.
 
 ## Development
 

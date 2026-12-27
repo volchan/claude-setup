@@ -7,8 +7,8 @@ import { execFile } from 'node:child_process';
 import { isDeepStrictEqual, promisify, stripVTControlCharacters } from 'node:util';
 import { createInterface } from 'node:readline';
 import { manifestText, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, snapshots } from './files.mjs';
-import { Action, claudePlugins, covers, doctor, has, herdr, plan, planPlugins, pluginsToRemove, readTheirs, removeSettings, restoreSettings,
-  settingKeys, slash, theirSettings, theirsFromBackups } from './merge.mjs';
+import { Action, claudePlugins, covers, doctor, has, herdr, plan, plannotatorFiles, planPlugins, pluginsToRemove, readTheirs, refuseOthers,
+  removeSettings, restoreSettings, settingKeys, slash, theirSettings, theirsFromBackups } from './merge.mjs';
 
 const [claudeDir, claude, inside, terminal, ...options] = process.argv.slice(2);
 const again = 'then run ./install.sh again';
@@ -47,11 +47,13 @@ function target(p) {
 function mustBeWritable(file) {
   let p = target(file);
   if (fs.existsSync(p) && !(fs.statSync(p).isFile() && can(p, R_OK | W_OK))) {
+    refuseOthers(claudeDir, p);
     throw new Action(`${p} must be a file you can read and write: fix it or move it away, ${again}`);
   }
   // A missing Windows drive is its own parent.
   do p = path.dirname(p); while (!fs.existsSync(p) && !isLink(p) && p !== path.dirname(p));
   if (!(fs.existsSync(p) && fs.statSync(p).isDirectory() && can(p, W_OK))) {
+    refuseOthers(claudeDir, p);
     throw new Action(`${p} must be a folder you can write in: fix it or move it away, ${again}`);
   }
 }
@@ -65,12 +67,18 @@ function copy(from, to) {
   fs.utimesSync(to, s.atime, s.mtime);
 }
 
-function ask(question) {
+// Asks again until the answer is one of these, or nothing.
+function ask(question, answers) {
   // Without readline's own terminal mode, Ctrl-C stays a signal.
   const input = createInterface({ input: process.stdin, terminal: false });
   process.stderr.write(question);
   return new Promise(resolve => {
-    input.once('line', answer => { resolve(answer.trim()); input.close(); });
+    input.on('line', line => {
+      const answer = line.trim();
+      if (answer && !answers.includes(answer)) { process.stderr.write(question); return; }
+      resolve(answer);
+      input.close();
+    });
     input.once('close', () => resolve(''));
   });
 }
@@ -189,11 +197,41 @@ function mark(text) {
 // The backups to go back to, oldest first. `original` is the state before the first install and `original-<id>` the one of an
 // install that ended with this backup. Dated ones from before the manifest only hold a part of what was there.
 function history() {
-  const all = fs.existsSync(backups) ? fs.readdirSync(backups, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).sort() : [];
+  const all = fs.existsSync(backups) ? fs.readdirSync(backups, { withFileTypes: true }).filter(e => e.isDirectory() && !holds(e.name, MOVED)).map(e => e.name).sort() : [];
   const dated = all.filter(id => DATED.test(id) && (holds(id, 'claude-setup/manifest.json') || holds(id, 'claude-setup/theirs.json')));
   const ended = all.filter(id => /^original-/.test(id) && DATED.test(id.slice(9)));
   return { all, dated, ended, original: all.includes('original'), made: madeOf('original') };
 }
+// Gives a backup another name. A container refuses to rename a folder of its image: it is copied, then removed. This file in it
+// says that the copy is complete: from then on the folder counts for nothing, and only has to go.
+const MOVED = 'claude-setup-moved';
+function move(a, b) {
+  if (!fs.existsSync(`${backups}/${a}`) || fs.existsSync(`${backups}/${b}`)) return;
+  try { fs.renameSync(`${backups}/${a}`, `${backups}/${b}`); return; } catch (e) { if (e.code !== 'EXDEV') throw e; }
+  unfinishedBackup = `${backups}/unfinished`;
+  copyTree(`${backups}/${a}`, unfinishedBackup);
+  fs.renameSync(unfinishedBackup, `${backups}/${b}`);
+  unfinishedBackup = '';
+  fs.writeFileSync(`${backups}/${a}/${MOVED}`, '');
+  removeMoved();
+}
+function copyTree(from, to) {
+  const s = fs.lstatSync(from);
+  if (s.isSymbolicLink()) fs.symlinkSync(fs.readlinkSync(from), to);
+  else if (!s.isDirectory()) copy(from, to);
+  else {
+    fs.mkdirSync(to, { mode: 0o700 });
+    for (const f of fs.readdirSync(from)) copyTree(`${from}/${f}`, `${to}/${f}`);
+    fs.chmodSync(to, s.mode);
+  }
+}
+function removeMoved() {
+  for (const id of fs.existsSync(backups) ? fs.readdirSync(backups).filter(d => holds(d, MOVED)) : []) {
+    for (const f of fs.readdirSync(`${backups}/${id}`)) if (f !== MOVED) fs.rmSync(`${backups}/${id}/${f}`, { recursive: true });
+    fs.rmSync(`${backups}/${id}`, { recursive: true });
+  }
+}
+
 // Later than every backup there is, also in the same second or when the clock goes back.
 function newId({ all, made }) {
   const ids = [...all.filter(id => DATED.test(id)), ...(DATED.test(made) ? [made] : [])];
@@ -284,12 +322,15 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   const [goal, byUninstall] = marked();
   let from = restore, to, fromSettings, own;
   if (!uninstall) {
-    const last = past.dated[past.dated.length - 1], ids = [...past.dated, ...past.ended, ...(past.original ? ['original'] : [])].reverse();
+    const last = past.dated[past.dated.length - 1], ids = [...past.dated, ...past.ended, ...(past.original ? ['original'] : [])];
     if (!from && (ids.includes(goal) || (goal === 'original' && past.ended.length))) from = goal;
     from ||= past.original && (!last || past.made > last) ? 'original' : last;
     // An uninstall, or a restore that stopped at its very end, gave it another name.
     if (from === 'original' && !past.original) from = past.ended[past.ended.length - 1] ?? from;
     if (!ids.length) { console.error(`There is no backup to go back to in ${backups}`); return 1; }
+    // By the time of the state they hold.
+    const time = id => (DATED.test(id) ? id : madeOf(id));
+    ids.sort((a, b) => (time(a) < time(b) ? 1 : time(a) > time(b) ? -1 : 0));
     if (!ids.includes(from)) { console.error(`There is no backup named "${from}". Those there are, newest first:\n${ids.map(i => `  ${i}`).join('\n')}`); return 1; }
     const dir = `${backups}/${from}`, record = readManifest(`${dir}/claude-setup/manifest.json`);
     const tracked = fs.existsSync(`${dir}/claude-setup/manifest.json`), full = fs.existsSync(`${dir}/claude-setup/theirs.json`);
@@ -309,12 +350,13 @@ async function goBack({ restore, dryRun, skipPlugins }) {
 
   const loose = past.all.filter(d => DATED.test(d) && !past.dated.includes(d));
   const { actions, lines } = planBack({ claudeDir, before: manifest.files, originals: ['original', ...loose].map(d => `${backups}/${d}`), to });
+  const start = past.original ? 'original' : past.ended[past.ended.length - 1], older = !start || olderFiles(start), recorded = !older && madeOf(start) !== '';
   const planSettings = (plugins, marketplaces) => (uninstall
-    ? removeSettings(claudeDir, theirs, manifest.settings, { ...how, plugins, marketplaces }, `${backups}/${past.original ? 'original' : past.ended[past.ended.length - 1]}/settings.json`) : restoreSettings(claudeDir, fromSettings));
+    ? removeSettings(claudeDir, theirs, manifest.settings, { ...how, plugins, marketplaces }, `${backups}/${start}/settings.json`, { recorded, older }) : restoreSettings(claudeDir, fromSettings));
   let settings = planSettings([], []);
   for (const f of [...actions.map(a => a.f), 'claude-setup/manifest.json', 'claude-setup/theirs.json', 'claude-setup/backups/original/settings.json', ...(settings.changed ? ['settings.json'] : [])]) mustBeWritable(`${claudeDir}/${f}`);
   const written = uninstall ? snapshots(claudeDir) : [];
-  const leaving = pluginsToRemove(claudePlugins(claudeDir), manifest), hasPlugins = leaving.plugins.length + leaving.marketplaces.length > 0;
+  const present = claudePlugins(claudeDir), leaving = pluginsToRemove(present, manifest), hasPlugins = leaving.plugins.length + leaving.marketplaces.length > 0;
   const removesPlugins = uninstall && !skipPlugins && hasPlugins, byHand = removesPlugins && !claude;
   const installed = manifest.files.size + manifest.settings.size > 0;
   if (!actions.length && !settings.changed && !written.length && !removesPlugins && !(uninstall ? installed || manifest.broken : own || (goal && (!byUninstall || goal === from)))) {
@@ -348,7 +390,14 @@ async function goBack({ restore, dryRun, skipPlugins }) {
       if (leaving.marketplaces.length) say(`marketplaces: remove ${leaving.marketplaces.join(', ')}`);
     } else if (hasPlugins) say(`note: the plugins and marketplaces of this setup stay: ${[...leaving.plugins, ...leaving.marketplaces].join(', ')}`);
     if (!skipPlugins && leaving.needed.length) say(`kept: marketplaces that your other plugins need: ${leaving.needed.join(', ')}`);
-    if (settings.older && leaving.others.length) say(`kept: plugins that an earlier version of this setup may have added: ${leaving.others.join(', ')}. To remove one, run: claude plugin uninstall <name>`);
+    if (settings.oldLine) say(`note: your own status line, which an earlier version of this setup replaced, is in ${settings.oldLine}. To have it back, copy "statusLine" from there to settings.json`);
+    if (settings.had) {
+      const { enabledPlugins, extraKnownMarketplaces } = settings.had, unknown = (names, had) => names.filter(name => !Object.hasOwn(had ?? {}, name)).join(', ');
+      const others = unknown(leaving.others, enabledPlugins), sources = unknown(leaving.otherMarketplaces, extraKnownMarketplaces), files = older ? plannotatorFiles(claudeDir, present).join(', ') : '';
+      if (others) say(`kept: plugins that an earlier version of this setup may have added: ${others}. To remove one, run: claude plugin uninstall <name>`);
+      if (sources) say(`kept: marketplaces that an earlier version of this setup may have added: ${sources}. To remove one and its plugins, run: claude plugin marketplace remove <name>`);
+      if (files) say(`kept: what plannotator's own installer added, which an earlier version of this setup may have run: ${files}`);
+    }
     const revive = `${herdr}/mods/revive/revive.mjs`;
     if (fs.existsSync(revive)) say(`note: the hooks of herdr's revive mod stay. To remove them, run: node "${revive}" uninstall`);
   } else {
@@ -397,7 +446,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
     : { files: new Map(), settings: new Map(), plugins: new Map(leaving.plugins.filter(now.installed).map(p => [p, { added: true }])),
       marketplaces: [...leaving.marketplaces, ...leaving.needed].filter(now.knows) };
   const keeps = record.files.size + record.settings.size + record.plugins.size + record.marketplaces.length > 0;
-  const move = (a, b) => { if (fs.existsSync(`${backups}/${a}`) && !fs.existsSync(`${backups}/${b}`)) fs.renameSync(`${backups}/${a}`, `${backups}/${b}`); };
+  removeMoved();
   if (uninstall) move('original', `original-${id}`);
   const nextTheirs = to ? (to.clean && !keeps ? null : to.theirs) : keeps ? { settings: theirs.settings, wrote: {}, folders: [] } : null;
   // Without a manifest the uninstall is done: a theirs.json that an error leaves here is not read again.
@@ -461,14 +510,14 @@ async function main() {
   if (!claude) throw new Action(`install Claude Code${inside} (https://code.claude.com), ${again}`);
 
   // Status line language: --lang, else keep the previous choice, else ask on a terminal, else English.
-  const langFile = `${claudeDir}/statusline/lang`;
+  const langFile = `${claudeDir}/statusline/lang`, langs = ['en', 'fr'];
   mustBeWritable(langFile);
   if (!lang) {
     if (fs.existsSync(langFile)) lang = fs.readFileSync(langFile, 'utf8').replace(/\s/g, '');
-    else if (terminal && !dryRun) lang = await ask('Status line language [en/fr] (en): ');
+    else if (terminal && !dryRun) lang = await ask('Status line language [en/fr] (en): ', langs);
     lang ||= 'en';
   }
-  if (!['en', 'fr'].includes(lang)) { console.error('--lang must be en or fr'); return 1; }
+  if (!langs.includes(lang)) { console.error('--lang must be en or fr'); return 1; }
 
   const revive = `${herdr}/mods/revive/revive.mjs`;
 
@@ -538,6 +587,7 @@ async function main() {
   const ahead = stageText(theirsFile, theirsNow());
   stageText(manifestFile, manifestText(record));
   await breathe();
+  removeMoved();
   if (changing) fs.renameSync(unfinishedBackup, backup);
   unfinishedBackup = '';
   stopped = 'some files may be installed: run ./install.sh again to finish';
@@ -559,7 +609,7 @@ async function main() {
   for (const f of removed) fs.rmSync(`${claudeDir}/${f}`, { force: true });
   // The manifest is the last one.
   for (const s of staged) if (s !== ahead && !moved.includes(s)) put(s);
-  stopped = '';
+  stopped = 'but your files and settings are in place, only plugins are missing: run ./install.sh again to finish';
 
   // Recorded one by one, so that Ctrl-C loses none. What was there before is not this setup's to remove one day.
   const missing = await installPlugins(wanted.sources, wanted.todo, name => {
@@ -570,6 +620,7 @@ async function main() {
     if (!was.knows(name) && now.knows(name)) record.marketplaces = [...new Set([...record.marketplaces, name])];
     saveManifest();
   });
+  stopped = '';
   // The plugins just installed can make some old hooks useless.
   settings = plan(claudeDir, { ourScript: ownLine, take, before: record.settings });
   if (settings.changed) {
@@ -596,7 +647,10 @@ async function main() {
   if (fs.existsSync(revive)) {
     await run(process.execPath, [revive, 'install', '--no-shell']).catch(() => console.log('warn: revive hooks not installed'));
   }
-  if (!has('rtk')) console.log('note: rtk not found, its hook and rules were skipped (https://github.com/rtk-ai/rtk)');
+  if (!has('rtk')) {
+    console.log(settings.rtkHook ? 'note: rtk not found, its rules were skipped. Its hook in settings.json stays, since nothing says that this setup added it: delete it if you no longer use rtk'
+      : 'note: rtk not found, its hook and rules were skipped (https://github.com/rtk-ai/rtk)');
+  }
   console.log('note: ./install.sh --restore undoes the last change, ./install.sh --uninstall removes this setup');
   for (const l of missing) console.log(l);
   if (missing.length) console.log('Everything else is installed. Run ./install.sh again to try these once more.');
@@ -610,6 +664,7 @@ try {
   // Ctrl-C during the search for a program looks like a missing program: let the signal be handled first.
   await breathe(); await breathe();
   cleanUp();
+  if (['EACCES', 'EPERM'].includes(e.code) && e.path) try { refuseOthers(claudeDir, e.path); } catch (action) { e = action; }
   if (e instanceof Action) console.log(`ACTION: ${e.message.replace('./install.sh again', `${command} again`)}`);
   else console.error(e.code ? e.message : e);
   process.exitCode = e instanceof Action ? 2 : 1;

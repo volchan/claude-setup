@@ -16,7 +16,8 @@ the clone and keep it: updates go through it (`git pull`, then install again).
 ## 2. Starting state
 
 `./install.sh --doctor` prints JSON: OS, Claude dir, tools found (`git`, `claude`, `rtk`, `plannotator`, `jq`),
-whether the herdr desktop app and a `~/herdr-setup` clone are present, and which plugins are missing.
+whether the herdr desktop app and a `~/herdr-setup` clone are present, and which plugins are missing. Without Node.js 18 or
+newer it prints the `ACTION:` line instead, exit 2.
 
 ## 3. Choose the status line language
 
@@ -38,8 +39,8 @@ Then `./install.sh --lang <en|fr>`. Two options replace what is theirs, after a 
 Then, by exit code:
 
 - Exit 0: go on. Lines starting with `warn:`, `note:`, `kept:` or `remove:` are things to report, not failures.
-- Exit 2: relay the `ACTION:` line, then run it again. When Node.js is missing or older than 18, the line gives
-  the command for this system when there is one: the installer never runs it.
+- Exit 2: relay the `ACTION:` line, then run it again. Never use sudo: the installer refuses it. When Node.js
+  is missing or older than 18, the line gives the command for this system when there is one: the installer never runs it.
 - Exit 1: read the error; fix it if it is yours to fix (network, folder rights), otherwise report it as is.
   A line `error: the install stopped before the end, …` says whether the person's files were changed.
   A line starting with `not installed:` means that only marketplaces or plugins failed: everything else is installed. The
@@ -66,7 +67,8 @@ To undo or remove it, only when the person asks. Both commands ask nothing and g
 - `./install.sh --restore`: files and settings as before the last change. `--restore original`: before the first install.
   `--restore <id>`: a folder of `claude-setup/backups/`; an unknown one gives exit 1 and the list. It saves the current state
   first, then replaces also what the person edited since (`replaced:` lines). Plugins are not touched.
-- `./install.sh --uninstall`: removes what this setup added and puts back what it replaced. `kept:` lines say what stays.
+- `./install.sh --uninstall`: removes what this setup added and puts back what it replaced. `kept:` lines say what stays,
+  also what an earlier version may have added without a record: remove that only if the person agrees.
   Nothing to remove is exit 0. Exit 1 with `not removed` lists the plugins and marketplaces that are left: the rest is done.
   Solve the reason, or install `claude` when it was not found, then run it again. `--skip-plugins` leaves them on purpose.
 
