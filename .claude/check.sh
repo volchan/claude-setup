@@ -299,7 +299,7 @@ JS
   run --lang en > "$tmp/out" && [ "$(grep -c '^kept: your own statusLine\.' "$tmp/out")" = 1 ] && settings 'assert(s.enabledPlugins["caveman@caveman"] && !("SessionStart" in s.hooks))' && [ "$(backups)" = 1 ]
 }
 # What a shell gives to the chown of the ACTION line.
-taken_back() { eval "set -- $(sed -n 's/^ACTION: .* belongs to another user.* sudo chown \(.*\), then run .* again$/\1/p' "$tmp/out")"; echo "$*"; }
+taken_back() { eval "echo $(sed -n 's/^ACTION: .* belongs to another user.* sudo chown \(.*\), then run .* again$/\1/p' "$tmp/out")"; }
 lang_errors() {
   new_home "it's \$HOME" claude git; local args
   for args in --lang --lang=; do run "$args" > "$tmp/out" 2>&1; [ $? = 1 ] && [ "$(cat "$tmp/out")" = "--lang needs a value: en or fr" ] || return 1; done
