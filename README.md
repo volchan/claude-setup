@@ -40,10 +40,16 @@ The installer needs git, Claude Code and Node.js 18 or newer. If one is missing,
 This setup brings its maintainer's settings: Opus as the model, high effort on Opus 5.5 and medium on older models (newer
 ones keep Claude Code's default), full screen, automatic theme, dynamic workflows on, compaction at 400k tokens, a question
 before switching models on a flagged message (a `-p` run stops there), no push notifications, and artifacts that do not open
-by themselves. What you already set is kept, and the installer lists what it adds.
+by themselves. What you already set is kept, and the installer lists what it adds, updates and keeps.
 
-To refuse one, give it another value in `settings.json`, such as `"enableWorkflows": false`. An update adds back a setting
-you delete, and `/config` may delete one to go back to Claude Code's default.
+- **To refuse one**, change it or delete it in `settings.json`: updates leave it that way. The same goes for the hooks and
+  the status line this setup adds. A setting the installer added and you leave alone is updated when its value changes here.
+- **To take some**, name them: `./install.sh --take model,theme` replaces your value, or brings back what you deleted.
+  `env.PLANNOTATOR_PORT` and `statusLine` are names too, a group such as `env` or `hooks` (with rtk or herdr) takes all that
+  this setup sets in it, and `all` takes everything. Add `--dry-run` to look first.
+- **Plugins** you turn off or uninstall are not installed again. `claude plugin install <name>` brings one back.
+
+If you delete the whole `settings.json`, the next install starts again with everything.
 
 ## Per machine
 
@@ -63,14 +69,14 @@ you delete, and `/config` may delete one to go back to Claude Code's default.
   and in each skill, files work together: when one is kept, the others are not updated either.
 - **Files you deleted stay deleted**, except in `statusline/` and `hooks/`, which `settings.json` runs.
 - **Your `CLAUDE.md` is never written.** Only the one an earlier version of this setup installed, unchanged, is removed.
-- **`./install.sh --replace`** takes this setup's version of all these files. It does not replace your
-  `CLAUDE.md`, nor what you already set in `settings.json`, your own status line included.
+- **`./install.sh --replace`** takes this setup's version of all these files, and its settings as `--take all` does. Your
+  `CLAUDE.md`, your permissions and your other settings stay.
 - **Backups** are in `claude-setup/backups/` in the Claude dir: `original/` is the state before the first install with this
   version or a later one and always stays, then one folder per install that changed something. The 5 newest are kept. To go
   back, copy the content of a folder over the Claude dir; files that the install added stay there.
 
-`claude-setup/manifest.json` lists what the installer put there. Keep it: without it, files you deleted come back,
-and the next update keeps older files of this setup as if they were yours.
+`claude-setup/manifest.json` lists what the installer put there, and none of your own values. Keep it: without it, what you
+deleted comes back, and the next update keeps older files and settings of this setup as if they were yours.
 
 ## Development
 

@@ -18,8 +18,9 @@ already checked out.
 - `create-orchestrator` skill: sets up a team of agents for a project.
 - Global instructions: a Plannotator workflow for plans and diffs, and port rules for background agents.
 - `./install.sh --dry-run` shows what would change and writes nothing. `--help` lists the options.
-- `./install.sh --replace` takes this setup's version of the files you also have or changed, and puts back the ones you
-  deleted, after a backup. It does not replace your `CLAUDE.md` or your settings.
+- `./install.sh --take model,theme` takes this setup's value for these settings, after a backup. `--take all` takes them all.
+- `./install.sh --replace` does the same for all settings and for the files you also have, changed or deleted. It does not
+  replace your `CLAUDE.md` or your permissions.
 - Contributing guide, security policy, code of conduct and issue forms.
 
 ### Changed
@@ -41,6 +42,11 @@ already checked out.
 - The model, effort, theme, full screen, workflow, notification and artifact settings of this setup are added only where
   you have none, and the installer lists what it adds. If you installed before, yours stay as they are, and an update no
   longer puts back the ones you changed.
+- A setting, hook, status line or plugin of this setup that you delete does not come back. If you installed before, the next
+  update adds what you had deleted one last time, because nothing was recorded yet: delete it again, and it stays that way.
+- A setting that the installer adds from now on, and that you do not change, is updated when this setup changes its value.
+- A plugin you turned off is no longer turned on by an update, and a marketplace that no missing plugin needs is not added.
+- The hooks of this setup are recognised however they are written, also in a Claude dir you moved or copied: no more doubles.
 - On a new install, compaction at 400k tokens is set with `autoCompactWindow`, so `/autocompact` works. If you installed
   before, you keep `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, which blocks that command. To get the same, delete it and
   `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` from `env` in `settings.json`, then update.
@@ -77,9 +83,9 @@ already checked out.
 
 ### Removed
 
-- The permission rules earlier versions added are removed from your `settings.json`, and the installer lists them. Claude
-  Code may ask you again for those commands. To keep one, add it with `/permissions` to a project's settings: each update
-  removes it again from your user settings.
+- If you installed before, this update removes the permission rules earlier versions added to your `settings.json`, and
+  lists them. Claude Code may ask you again for those commands. To keep one, add it again with `/permissions`: later updates
+  leave it.
 - The installer no longer dismisses the workflow usage warning for you. If you installed before, delete
   `skipWorkflowUsageWarning` from `settings.json` to see it again.
 - The `understand-anything` plugin is no longer installed, and ponytail's options are no longer set. To remove the plugin

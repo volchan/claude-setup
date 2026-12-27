@@ -10,7 +10,9 @@ const home = slash(path.join(setup, '../home'));
 // Hashes of every version shipped before the manifest existed, to recognise those installs. The list is complete: what came
 // later is in the manifest.
 const known = new Map(Object.entries(JSON.parse(fs.readFileSync(path.join(setup, 'known-files.json'), 'utf8'))));
-const LANG = 'statusline/lang', RULES = 'rules/claude-setup.md', RTK_RULES = 'rules/claude-setup-rtk.md', FORMAT = 1;
+const LANG = 'statusline/lang', RULES = 'rules/claude-setup.md', RTK_RULES = 'rules/claude-setup-rtk.md';
+// Format 1 holds the files only: the installer that wrote it would drop the rest, so it must refuse this one.
+const FORMAT = 2;
 // The files of such a folder work together: they are all updated, or none is.
 const unit = f => /^(statusline|skills\/[^/]+)\//.exec(f)?.[0] ?? f;
 // Nothing else is ever removed, whatever the manifest says.
@@ -21,19 +23,28 @@ const hash = data => crypto.createHash('sha256').update(data.toString('latin1').
 const walk = (dir, at = '') => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? walk(`${dir}/${e.name}`, `${at}${e.name}/`) : e.isFile() && e.name !== '.DS_Store' ? [at + e.name] : []);
 
-// manifest.json: { format, files: { "<path in the Claude dir>": "<hash of what was put there>" } }
+// manifest.json: { format,
+//   files: { "<path in the Claude dir>": "<hash of what was put there>" },
+//   settings: { "<model, env.X, statusLine, hooks.X…>": { wrote: <value of this setup> }, or {} when offered but not written },
+//   plugins: { "<plugin>": { added: true }, or {} when it was there or the person removed it },
+//   marketplaces: [<those this setup added>] }
 export function readManifest(file) {
-  if (!fs.existsSync(file)) return { files: new Map() };
-  let m;
-  try { m = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
-  if (m?.format > FORMAT) throw new Action(`a newer version of this setup is installed here: run git pull, then run ./install.sh again`);
-  if (m?.format !== FORMAT || typeof m.files !== 'object' || !m.files) {
-    return { files: new Map(), broken: `note: ${file} is damaged and is made again. Files of this setup you deleted come back this time` };
+  const entries = v => new Map(Object.entries(v !== null && typeof v === 'object' && !Array.isArray(v) ? v : {}));
+  let m = {}, broken;
+  if (fs.existsSync(file)) {
+    try { m = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+    if (m?.format > FORMAT) throw new Action(`a newer version of this setup is installed here: run git pull, then run ./install.sh again`);
+    if (![1, FORMAT].includes(m?.format) || typeof m.files !== 'object' || !m.files) {
+      m = {};
+      broken = `note: ${file} is damaged and is made again. What you deleted of this setup comes back this time`;
+    }
   }
-  return { files: new Map(Object.entries(m.files)) };
+  return { files: entries(m.files), settings: entries(m.settings), plugins: entries(m.plugins), marketplaces: Array.isArray(m.marketplaces) ? m.marketplaces : [], broken };
 }
-export const manifestText = files =>
-  JSON.stringify({ format: FORMAT, files: Object.fromEntries([...files].sort(([a], [b]) => (a < b ? -1 : 1))) }, null, 2) + '\n';
+export function manifestText({ files, settings, plugins, marketplaces }) {
+  const sorted = map => Object.fromEntries([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
+  return JSON.stringify({ format: FORMAT, files: sorted(files), settings: sorted(settings), plugins: sorted(plugins), marketplaces }, null, 2) + '\n';
+}
 
 // before: the files of the manifest. Gives what to do, what to tell the person, and the files of the next manifest.
 export function planFiles({ claudeDir, lang, replace, before }) {
@@ -103,7 +114,7 @@ export function planFiles({ claudeDir, lang, replace, before }) {
     if (current.length > stays.length) lines.push(`note: the other files of ${name} are not updated either, they work together`);
     hint ||= current.length > 0;
   }
-  if (hint) lines.push("note: to take this setup's version of these files, run ./install.sh --replace: yours are saved first");
+  if (hint) lines.push("note: to take this setup's version of these files, and all its settings, run ./install.sh --replace: yours are saved first");
 
   const removes = f => actions.some(a => a.verb === 'remove' && a.f === f);
   if (removes('CLAUDE.md') && exists('RTK.md') && !removes('RTK.md')) {
