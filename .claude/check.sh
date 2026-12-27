@@ -797,7 +797,9 @@ restores() {
   run --lang en --skip-plugins && state first && run --lang fr --skip-plugins && run --restore && run --skip-plugins && same_state first && run --uninstall && same_state start || return 1
   # Plugins are not touched, and an unknown name changes nothing.
   run --skip-plugins && edit_settings 's.enabledPlugins["x@y"] = true' && run --restore && settings 'assert(s.enabledPlugins["x@y"] && s.theme === "dark" && s.tui === undefined)' || return 1
-  files > "$tmp/first"; run --restore ../original > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged first && grep -qE '^  [0-9]{8}-[0-9]{6}-[0-9]+$' "$tmp/out"
+  files > "$tmp/first"; run --restore ../original > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged first && grep -qE '^  [0-9]{8}-[0-9]{6}-[0-9]+$' "$tmp/out" || return 1
+  # The backup it was going to is gone: the newest one there is.
+  local b="$c/claude-setup/backups"; rm -rf "$b/original"*; echo original > "$b/restoring"; run --restore && [ ! -e "$b/restoring" ]
 }
 # A backup from before an uninstall brings back the `original` of its own install, also when the files are the same already or
 # the end of the restore runs twice.

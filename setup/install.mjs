@@ -285,7 +285,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   let from = restore, to, fromSettings, own;
   if (!uninstall) {
     const last = past.dated[past.dated.length - 1], ids = [...past.dated, ...past.ended, ...(past.original ? ['original'] : [])].reverse();
-    if (!from && ['original', ...ids].includes(goal)) from = goal;
+    if (!from && (ids.includes(goal) || (goal === 'original' && past.ended.length))) from = goal;
     from ||= past.original && (!last || past.made > last) ? 'original' : last;
     // An uninstall, or a restore that stopped at its very end, gave it another name.
     if (from === 'original' && !past.original) from = past.ended[past.ended.length - 1] ?? from;
