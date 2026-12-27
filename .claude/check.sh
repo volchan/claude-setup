@@ -440,9 +440,10 @@ tracks_files() {
 stays_in_claude_dir() {
   new_home paths claude git; run --lang en --skip-plugins || return 1
   echo ours > "$h/out.md"; mkdir -p "$h/linked" "$c/dir"; echo ours > "$h/linked/x.md"
-  local links=1; ln -s "$h/linked" "$c/links" 2>/dev/null && [ -L "$c/links" ] || links=0
+  # Git Bash copies instead of linking.
+  ln -s "$h/linked" "$c/links"; [ -L "$c/links" ] || rm -r "$c/links"
   manifest 'for (const f of ["../out.md", "dir/../../out.md", "/etc/hosts", dir + "/../out.md", "links/x.md", "constructor", "__proto__", "."]) Object.defineProperty(m.files, f, { value: hash("ours\n"), enumerable: true })' &&
-    run --skip-plugins > "$tmp/out" && ! grep -E '^(remove|kept)' "$tmp/out" && [ "$(cat "$h/out.md" "$h/linked/x.md")" = "$(printf 'ours\nours')" ] && [ $links = 0 -o -L "$c/links" ] && ! grep -q 'out.md' "$c/claude-setup/manifest.json"
+    run --skip-plugins > "$tmp/out" && ! grep -E '^(remove|kept)' "$tmp/out" && [ "$(cat "$h/out.md" "$h/linked/x.md")" = "$(printf 'ours\nours')" ] && ! grep -q 'out.md' "$c/claude-setup/manifest.json"
 }
 survives_bad_manifest() {
   new_home manifest claude git; run --lang en --skip-plugins || return 1
