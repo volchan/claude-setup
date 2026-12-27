@@ -1,0 +1,2 @@
+# LF on every system: a CRLF script breaks bash. Git detects binary files and leaves them alone.
+* text=auto eol=lf
