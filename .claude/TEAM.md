@@ -77,7 +77,7 @@ A behaviour change comes with the smallest test that fails without it.
 - A hook that fails or lacks its tool lets the action through, and it is installed only where it means something.
 - No shipped permission runs arbitrary code (`node -e`, `bash -c`, interpreters) or belongs to one project.
 - This setup shares the maintainer's way of working: his settings are the default, listed at install, and set only where the
-  person has no value. What depends on one tool or one language is optional. What is private to one of his projects stays out.
+  person has no value; one they deleted does not come back. What depends on one tool or one language is optional. What is private to one of his projects stays out.
 - A plugin is code from a third party that runs on their machine: each one earns its place, duplicates go.
 
 ## Docs
