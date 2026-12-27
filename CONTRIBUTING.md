@@ -6,8 +6,8 @@ never an issue. Taking part means following the [code of conduct](CODE_OF_CONDUC
 
 ## Protect your own setup
 
-Do not run `./install.sh` against your own Claude directory to test a change: it overwrites files there.
-`.claude/check.sh` installs into a temporary HOME. `./install.sh --doctor` only reads.
+Do not run `install.sh` against your own Claude directory to test a change: it overwrites files there.
+`.claude/check.sh` installs into a temporary HOME. `bash install.sh --doctor` only reads.
 
 ## Checks
 

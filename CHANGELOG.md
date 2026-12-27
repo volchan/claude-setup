@@ -3,11 +3,12 @@
 What changes for you when you update. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow
 [SemVer](https://semver.org/): `0.x` while the installer is being reworked, `1.0.0` once the one-command install is ready.
 
-No version is released yet: you follow `main`, so `git pull && ./install.sh` gives you everything below.
+No version is released yet: you follow `main`, so `git pull && bash install.sh` gives you everything below.
 
 ## [Unreleased]
 
-Nothing to do by hand.
+Nothing to do by hand, except on Windows if a script fails on `\r`: clone the repo again, Git does not convert files
+already checked out.
 
 ### Added
 

@@ -6,8 +6,7 @@ The [LICENSE](LICENSE) of this repository does not replace the licences below.
 
 - Files: `home/statusline/hud/` (`transcript.js`, `config-reader.js`, `claude-config-dir.js`, `debug.js`)
 - Origin: <https://github.com/jarrodwatts/claude-hud>
-- Version: compiled output of 0.1.0; `transcript.js` also has the advisor model support added upstream afterwards
-  (transcript cache version 7). The exact upstream commit is not known.
+- Version: `dist/` at commit `5d29a1f7a3` (after the 0.1.0 tag), unchanged except for line endings
 - Licence: MIT, `Copyright (c) 2026 Jarrod Watts`, full text in [`home/statusline/hud/LICENSE`](home/statusline/hud/LICENSE)
 
 ## tech-debt-audit

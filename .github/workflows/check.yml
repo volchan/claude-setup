@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   check:
-    # The job names are required by the branch ruleset: keep them.
+    # Keep these names stable: a branch ruleset can require them.
     name: check (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10

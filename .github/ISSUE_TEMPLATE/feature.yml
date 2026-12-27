@@ -39,7 +39,7 @@ body:
     id: doctor
     attributes:
       label: Doctor output
-      description: Output of `./install.sh --doctor`, run from your clone. Replace your home path with `~`.
+      description: Output of `bash install.sh --doctor`, run from your clone. Replace your home path with `~`.
       render: json
     validations:
       required: false
