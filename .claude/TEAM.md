@@ -9,7 +9,8 @@ Every agent reads this file first, then follows it. The orchestrator puts its pa
 - Source of truth: `volchan/claude-setup`, public, branch `main`. Users update with `git pull && ./install.sh`, so
   **every commit on `main` is a release**: it must install cleanly at any time.
 - `home/` is copied as is into the person's Claude dir. `.claude/` is this repo's own team and is never installed.
-- Tracker: undecided (the orchestrator asks the maintainer, then writes it here)
+- Tracker: GitHub issues of this repo, on the public Project https://github.com/users/volchan/projects/5. Unfixed
+  vulnerabilities stay out of it.
 - `INSTALL.md` is run by other people's agents: its commands, exit codes and `ACTION:` lines are an API.
 
 ## Who owns what
