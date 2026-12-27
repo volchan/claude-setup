@@ -3,9 +3,18 @@
 # Usage: .claude/check.sh
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
-tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-fail=0
-check() { local name=$1 out; shift; if out=$("$@" 2>&1); then echo "ok    $name"; else echo "FAIL  $name"; printf '%s\n' "$out" | tail -n 15; fail=1; fi; }
+all=$(mktemp -d); trap 'rm -rf "$all"' EXIT
+n=0 slots=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || slots=${NUMBER_OF_PROCESSORS:-4}
+# One check per processor at a time, each with its own temp folder. The lines come in the order they end.
+check() {
+  while [ "$(jobs -rp | wc -l)" -ge "$slots" ]; do sleep 0.1; done
+  n=$((n + 1)); one_check "$all/$n" "$@" &
+}
+one_check() {
+  local tmp=$1 name=$2 out; shift 2; mkdir "$tmp"
+  if out=$("$@" 2>&1); then echo "ok    $name"; else touch "$all/failed"; printf 'FAIL  %s\n%s\n' "$name" "$(tail -n 15 <<<"$out")"; fi
+  rm -rf "$tmp"
+}
 
 shell_syntax() { local f rc=0; for f in install.sh .claude/check.sh home/statusline/statusline.sh; do bash -n "$f" || rc=1; done
   for f in home/hooks/*.sh home/skills/*/scripts/*.sh; do sh -n "$f" || rc=1; done; return $rc; }
@@ -931,5 +940,6 @@ check "uninstall and restore refuse other options" refuses_mixed_options
 check "quota rule" quota_rule
 check "documented address" documented_address
 if command -v shellcheck >/dev/null; then check "shellcheck" shellcheck -S warning install.sh .claude/check.sh home/statusline/statusline.sh home/hooks/*.sh; else echo "skip  shellcheck (not installed)"; fi
-[ $fail = 0 ] && echo "all checks passed"
-exit $fail
+wait
+[ ! -e "$all/failed" ] || exit 1
+echo "all checks passed"
