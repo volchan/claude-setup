@@ -60,6 +60,18 @@ the person's `CLAUDE.md` holds the same paragraphs, show them, and remove them f
 
 `./install.sh --skip-plugins` (with `--lang`) does everything but the marketplaces and plugins.
 
+To undo or remove it, only when the person asks. Both commands ask nothing and go neither together nor with `--take`,
+`--replace` or `--lang` (exit 1). Run them with `--dry-run` first and show the person the result: it is what the run does.
+
+- `./install.sh --restore`: files and settings as before the last change. `--restore original`: before the first install.
+  `--restore <id>`: a folder of `claude-setup/backups/`; an unknown one gives exit 1 and the list. It saves the current state
+  first, then replaces also what the person edited since (`replaced:` lines). Plugins are not touched.
+- `./install.sh --uninstall`: removes what this setup added and puts back what it replaced. `kept:` lines say what stays.
+  Nothing to remove is exit 0. Exit 1 with `not removed` lists the plugins and marketplaces that are left: the rest is done.
+  Solve the reason, or install `claude` when it was not found, then run it again. `--skip-plugins` leaves them on purpose.
+
+Exit 2 is the same as above. After `error: … stopped before the end`, the same command finishes the job.
+
 ## 5. Verify
 
 `./install.sh --doctor`: `statusline` true (false when the person kept their own), `statusline_lang` the chosen

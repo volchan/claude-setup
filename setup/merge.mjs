@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 // Something only the person can fix: exit code 2, and its message is the "ACTION:" line.
 export class Action extends Error {}
@@ -29,16 +30,16 @@ function read(claudeDir) {
   const stop = why => { throw new Action(`fix ${slash(file)}: ${why}, then run ./install.sh again`); };
   const exists = !!fs.lstatSync(file, { throwIfNoEntry: false });
   // A link to a dotfiles folder stays a link: its target is what gets written.
-  let real = file, cur = {};
+  let real = file, cur = {}, raw = null;
   if (exists) {
     let text;
-    try { real = fs.realpathSync(file); text = fs.readFileSync(real, 'utf8').replace(/^\uFEFF/, ''); } catch (e) { stop(`it cannot be read (${e.code})`); }
+    try { real = fs.realpathSync(file); raw = fs.readFileSync(real, 'utf8'); text = raw.replace(/^\uFEFF/, ''); } catch (e) { stop(`it cannot be read (${e.code})`); }
     if (!text.trim()) stop('it is empty, put {} in it or delete it');
     // The parser's own message quotes the file, which may hold tokens: only the place is shown.
     try { cur = JSON.parse(text); } catch (e) { stop(`invalid JSON at ${place(text, e.message)} (comments and trailing commas are not allowed)`); }
     checkShape(cur, stop);
   }
-  return { file, real, exists, cur, stop };
+  return { file, real, exists, cur, stop, raw };
 }
 
 function place(text, message) {
@@ -53,6 +54,48 @@ function place(text, message) {
   const lines = text.slice(0, at).split('\n');
   return `line ${lines.length}, column ${lines[lines.length - 1].length + 1}`;
 }
+
+// What to do with settings.json: text is its new content, null to remove it.
+function change({ file, real, exists, stop, raw }, text) {
+  // Never through a link when removing.
+  if (text === null && exists && real !== file && fs.lstatSync(file).isSymbolicLink()) text = '{}\n';
+  const changed = text !== raw;
+  if (changed && exists) {
+    try {
+      fs.accessSync(real, fs.constants.W_OK);
+      fs.accessSync(path.dirname(real), fs.constants.W_OK);
+    } catch { stop('it is read-only, make it and its folder writable'); }
+  }
+  return {
+    changed,
+    exists,
+    goes: changed && text === null,
+    // Saves settings.json in this folder, once per run.
+    backup(folder) {
+      const copy = path.join(folder, 'settings.json');
+      if (!exists || fs.existsSync(copy)) return;
+      fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+      fs.copyFileSync(real, copy);
+    },
+    write() {
+      if (!changed) return;
+      if (text === null) { fs.rmSync(real); return; }
+      // It may hold tokens: the file keeps its rights, a new one is private.
+      const rights = exists ? fs.statSync(real).mode & 0o777 : 0o600;
+      const tmp = real + '.claude-setup-tmp';
+      fs.rmSync(tmp, { force: true });
+      try {
+        fs.writeFileSync(tmp, text, { mode: rights, flag: 'wx' });
+        fs.chmodSync(tmp, rights);
+        fs.renameSync(tmp, real);
+      } catch (e) {
+        fs.rmSync(tmp, { force: true });
+        throw e;
+      }
+    },
+  };
+}
+const json = o => JSON.stringify(o, null, 2) + '\n';
 
 function isObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
 
@@ -94,7 +137,7 @@ export function doctor(claudeDir, claude) {
   };
 }
 
-const GATE = 'hooks/herdr-design-gate.sh';
+const GATE = 'hooks/herdr-design-gate.sh', LINE = 'statusline/statusline.sh';
 // Whether a command only runs this script of this setup: the one of this Claude dir, or of another one that moved or was
 // copied here. A script of the person with the same name is still there, without this setup next to it.
 function runs(dir, command, script) {
@@ -111,17 +154,30 @@ const expand = (dir, command) => slash(String(command ?? '')).replace(/\$(CLAUDE
 // What this setup sets on this machine: [path in settings.json, value].
 const leaves = (o, at = []) => Object.entries(o).flatMap(([k, v]) => (isObject(v) ? leaves(v, [...at, k]) : [[[...at, k], v]]));
 const { permissions, ...values } = setup.settings;
-const ours = () => leaves({ ...values, env: { ...values.env, ...(fs.existsSync(openUrl) ? { PLANNOTATOR_BROWSER: win ? openUrl + '.vbs' : openUrl } : {}) } });
+// all: also what only other machines get.
+const ours = all => leaves({ ...values, env: { ...values.env, ...(all || fs.existsSync(openUrl) ? { PLANNOTATOR_BROWSER: win ? openUrl + '.vbs' : openUrl } : {}) } });
 // Its hooks. `is` recognises one that does the same job, however it is written.
-const ourHooks = dir => [
-  has('rtk') && { name: 'rtk', event: 'PreToolUse', matcher: 'Bash', hook: { type: 'command', command: 'rtk hook claude' },
+const ourHooks = (dir, all) => [
+  (all || has('rtk')) && { name: 'rtk', event: 'PreToolUse', matcher: 'Bash', hook: { type: 'command', command: 'rtk hook claude' },
     is: h => /^([^;&|]*\/)?rtk(\.exe)? hook claude$/.test(expand(dir, h.command)) },
-  hasHerdr && { name: 'herdr-design-gate', event: 'PreToolUse', matcher: 'Agent', hook: { type: 'command', command: `sh "${dir}/${GATE}"` },
+  (all || hasHerdr) && { name: 'herdr-design-gate', event: 'PreToolUse', matcher: 'Agent', hook: { type: 'command', command: `sh "${dir}/${GATE}"` },
     is: h => runs(dir, h.command, GATE) },
-  fs.existsSync(openUrl) && { name: 'herdr-open-url', event: 'PostToolUse', matcher: 'Artifact|mcp__.*artifacts.*__(publish_version|publish_files|edit_version|create_from_type)',
+  (all || fs.existsSync(openUrl)) && { name: 'herdr-open-url', event: 'PostToolUse', matcher: 'Artifact|mcp__.*artifacts.*__(publish_version|publish_files|edit_version|create_from_type)',
     hook: { type: 'command', command: `${win ? `"${slash(process.execPath)}" ` : ''}"${openUrl}" --hook`, timeout: 5 },
     is: h => /^([^;&|]*[/ ])?herdr-open-url --hook$/.test(expand(dir, h.command)) },
 ].filter(Boolean);
+
+// Takes hooks out of the lists of settings.json. Gives the events it changed, or nothing.
+function dropHooks(H, unwanted) {
+  const events = [];
+  for (const [ev, list] of Object.entries(H)) {
+    const left = list.map(m => ({ ...m, hooks: m.hooks.filter(h => !unwanted(h, m, ev)) }));
+    if (JSON.stringify(left) === JSON.stringify(list)) continue;
+    H[ev] = left.filter((m, i) => m.hooks.length || !list[i].hooks.length);
+    events.push(ev);
+  }
+  return events.length ? events : null;
+}
 
 // The names --take knows here. A name also stands for everything under it, such as `env`.
 export const settingKeys = () => [...ours().map(([at]) => at.join('.')), 'statusLine', ...ourHooks('').map(h => `hooks.${h.name}`)];
@@ -130,8 +186,9 @@ export const covers = (name, key) => name === 'all' || key === name || key.start
 // What the person set wins, except for the keys in `take`. Nothing is written before `backup` and `write`.
 // before: the settings of the manifest. ourScript: statusline/statusline.sh is this setup's, or will be.
 // first: no version that keeps a record or an original backup ran here.
-export function plan(claudeDir, { ourScript, take, before, first }) {
-  const { file, real, exists, cur, stop } = read(claudeDir);
+// wrote: the one of theirs.json.
+export function plan(claudeDir, { ourScript, take, before, first, wrote: pending = {} }) {
+  const source = read(claudeDir), { exists, cur } = source;
   // Without the file, it starts again: that is not a choice about each setting.
   if (!exists) before = new Map();
   const dir = slash(path.resolve(claudeDir));
@@ -141,7 +198,7 @@ export function plan(claudeDir, { ourScript, take, before, first }) {
   // One thing this setup sets. mine: what the person has, undefined for nothing. isOurs: it can be updated.
   // The record says that it was offered, and what this setup wrote as long as it is still there: never a value of the person.
   const settle = (key, mine, value, put, { isOurs, shown = key, quiet } = {}) => {
-    const last = before.get(key), wrote = mine != null && last?.wrote === mine;
+    const last = mine != null && pending[key] === mine ? { wrote: mine } : before.get(key), wrote = mine != null && last?.wrote === mine;
     record.set(key, wrote ? last : {});
     if (mine === value) return;
     if (taken(key) || (mine === undefined ? !last : isOurs ?? wrote)) {
@@ -179,12 +236,16 @@ export function plan(claudeDir, { ourScript, take, before, first }) {
   const retired = older ? had.filter(r => setup.retired.allow.includes(r)) : [];
   const allow = [...had.filter(r => !retired.includes(r)), ...permissions.allow.filter(r => ![had, cur.permissions?.deny, cur.permissions?.ask].flat().includes(r))];
   if (cur.permissions?.allow || allow.length) out.permissions = { ...cur.permissions, allow };
+  if (retired.length && !allow.length) {
+    delete out.permissions.allow;
+    if (isEmpty(out.permissions)) delete out.permissions;
+  }
   if (retired.length) said.push(`removed the permission rules an earlier version of this setup added: ${retired.join(', ')}`);
 
   if (ourScript) {
     const line = cur.statusLine === undefined ? undefined : cur.statusLine?.command ?? null;
-    settle('statusLine', line, `bash "${dir}/statusline/statusline.sh"`, command => { out.statusLine = { ...cur.statusLine, type: 'command', command }; },
-      { isOurs: runs(dir, line, 'statusline/statusline.sh') });
+    settle('statusLine', line, `bash "${dir}/${LINE}"`, command => { out.statusLine = { ...cur.statusLine, type: 'command', command }; },
+      { isOurs: runs(dir, line, LINE) });
   } else if (taken('statusLine')) {
     said.push('note: your own statusline/statusline.sh is kept, so statusLine is not changed. ./install.sh --replace takes both, with every file and setting of this setup');
   }
@@ -192,14 +253,9 @@ export function plan(claudeDir, { ourScript, take, before, first }) {
   const H = structuredClone(cur.hooks ?? {});
   // Says whether something went.
   const drop = unwanted => {
-    const all = JSON.stringify(H);
-    for (const [ev, list] of Object.entries(H)) {
-      const left = list.map(m => ({ ...m, hooks: m.hooks.filter(h => !unwanted(h, m, ev)) }));
-      if (JSON.stringify(left) === JSON.stringify(list)) continue;
-      H[ev] = left.filter((m, i) => m.hooks.length || !list[i].hooks.length);
-      if (!H[ev].length) delete H[ev];
-    }
-    return JSON.stringify(H) !== all;
+    const emptied = dropHooks(H, unwanted);
+    emptied?.filter(ev => !H[ev].length).forEach(ev => delete H[ev]);
+    return !!emptied;
   };
   // caveman's plugin brings its own hooks: the copies its older installer put in this Claude dir made them run twice.
   const cavemanCopy = h => /^(?:[^;&|]*\/)?node(?:\.exe)? (.*)$/.exec(expand(dir, h.command))?.[1].replace(/caveman-(activate|mode-tracker)\.js$/, '') === `${dir}/hooks/`;
@@ -227,47 +283,152 @@ export function plan(claudeDir, { ourScript, take, before, first }) {
   if (updated.length) said.push(`note: settings updated to the value of this setup: ${updated.join(', ')}`);
   if (kept.length) said.push(`kept: your own ${kept.join(', ')}. To take the value of this setup, run ./install.sh --take ${kept.join(',')}`);
 
-  const changed = JSON.stringify(out) !== JSON.stringify(cur);
-  if (changed && exists) {
-    try {
-      fs.accessSync(real, fs.constants.W_OK);
-      fs.accessSync(path.dirname(real), fs.constants.W_OK);
-    } catch { stop('it is read-only, make it and its folder writable'); }
-  }
-
-  if (changed) said.push(`settings merged into ${slash(file)}`);
+  const settings = change(source, JSON.stringify(out) === JSON.stringify(cur) ? source.raw : json(out));
+  if (settings.changed) said.push(`settings merged into ${slash(source.file)}`);
 
   return {
-    changed,
-    exists,
+    ...settings,
     said,
     record,
+    hooks: out.hooks ?? null,
     // The top level keys that `write` changes.
     keys: Object.keys({ ...cur, ...out }).filter(k => JSON.stringify(cur[k]) !== JSON.stringify(out[k])),
     enabled: plugin => !!cur.enabledPlugins?.[plugin],
-    // Saves settings.json in this folder once per install: when `write` will change it, and always in the original backup.
-    backup(folder, original) {
-      const copy = path.join(folder, 'settings.json');
-      if (!(changed || original) || !exists || fs.existsSync(copy)) return;
-      fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
-      fs.copyFileSync(real, copy);
-    },
-    write() {
-      if (!changed) return;
-      // It may hold tokens: the file keeps its rights, a new one is private.
-      const rights = exists ? fs.statSync(real).mode & 0o777 : 0o600;
-      const tmp = real + '.claude-setup-tmp';
-      fs.rmSync(tmp, { force: true });
-      try {
-        fs.writeFileSync(tmp, JSON.stringify(out, null, 2) + '\n', { mode: rights, flag: 'wx' });
-        fs.chmodSync(tmp, rights);
-        fs.renameSync(tmp, real);
-      } catch (e) {
-        fs.rmSync(tmp, { force: true });
-        throw e;
-      }
-    },
   };
+}
+
+const get = (o, at) => at.reduce((v, k) => (isObject(v) && Object.hasOwn(v, k) ? v[k] : undefined), o);
+function set(o, at, value) {
+  const parent = get(o, at.slice(0, -1)), last = at[at.length - 1];
+  if (!isObject(parent)) return;
+  if (value === undefined) delete parent[last];
+  else parent[last] = structuredClone(value);
+}
+const isEmpty = v => v !== null && typeof v === 'object' && !Object.keys(v).length;
+
+// theirs.json: { settings: settings.json as it would be without this setup, null for no file,
+//   hooks: its hooks as this setup left them,
+//   wrote: { "<name>": <value> }, the values in the manifest: saved before settings.json changes, for a run that stops midway,
+//   folders: [<those this setup made>] }
+// It holds values of the person: only they can read it.
+export function readTheirs(file) {
+  try {
+    const { settings, hooks, wrote, folders } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const stop = why => { throw new Error(why); };
+    if (settings === undefined) stop('no settings');
+    checkShape(settings ?? {}, stop);
+    checkShape({ hooks }, stop);
+    return { settings, hooks, wrote: isObject(wrote) ? wrote : {}, folders: Array.isArray(folders) ? folders : undefined };
+  } catch { return null; }
+}
+
+// settings.json without what this setup wrote in it: each value that is still the one it wrote goes, or is the person's again.
+// theirs: the last theirs.json. before: the settings of the manifest. ourScript: whether a script is this setup's.
+// untracked: no version that keeps a record ran here. plugins, marketplaces: those to take out as well.
+function without(dir, cur, { settings, hooks: left, wrote }, before, { ourScript, untracked, plugins = [], marketplaces = [] }) {
+  const out = structuredClone(cur), theirs = settings ?? {}, keys = [];
+  const written = (key, v) => v != null && (before.get(key)?.wrote === v || wrote?.[key] === v);
+  const runsHere = (command, script) => ourScript(script) && expand(dir, command).replace(/^(ba)?sh /, '') === `${dir}/${script}`;
+  const back = (key, at, value) => { set(out, at, value); keys.push(key); };
+
+  for (const [at] of ours(true)) if (written(at.join('.'), get(cur, at))) back(at.join('.'), at, get(theirs, at));
+
+  // Versions without a record wrote this line and these hooks too.
+  const line = cur.statusLine?.command, older = !written('statusLine', line) && runsHere(line, LINE);
+  if (older || written('statusLine', line)) {
+    const { type, command, ...rest } = cur.statusLine, had = theirs.statusLine;
+    back('statusLine', ['statusLine'], isObject(had) ? { ...had, ...rest } : had);
+  }
+
+  const all = ourHooks(dir, true);
+  const nameOf = h => all.find(({ name, hook, is }) => is(h) && (written(`hooks.${name}`, h.command) ||
+    (hook.command.includes(GATE) ? runsHere(h.command, GATE) : older && h.command === hook.command)))?.name;
+  const flat = H => Object.entries(H ?? {}).flatMap(([ev, list]) => list.flatMap(({ hooks, ...m }) => hooks.map(h => ({ ev, m, h, id: JSON.stringify([ev, m, h]) }))));
+  const now = flat(cur.hooks), had = flat(theirs.hooks), among = (list, { id }) => list.some(x => x.id === id);
+  if (left !== undefined && isDeepStrictEqual(cur.hooks ?? null, left) && now.every(x => nameOf(x.h) || among(had, x))) {
+    set(out, ['hooks'], theirs.hooks);
+  } else {
+    // The person changed the hooks since, or an older version did not record them: each command this setup replaced comes back,
+    // then the hooks it took away, when that is known.
+    const twins = flat(out.hooks).map(({ h }) => {
+      const name = nameOf(h), twin = name && had.find(x => all.find(o => o.name === name).is(x.h));
+      if (twin) h.command = twin.h.command;
+      return twin;
+    });
+    for (const x of left === undefined ? [] : had) {
+      if (twins.includes(x) || among(flat(left), x) || among(now, x)) continue;
+      out.hooks = { ...out.hooks, [x.ev]: [...(get(out, ['hooks', x.ev]) ?? []), { ...x.m, hooks: [x.h] }] };
+    }
+  }
+  keys.push(...new Set(now.map(x => nameOf(x.h)).filter(Boolean).map(name => `hooks.${name}`)));
+  // Not one of theirs that runs a script this setup put in place of their own.
+  dropHooks(out.hooks ?? {}, (h, { hooks, ...m }, ev) => nameOf(h) && !among(had, { id: JSON.stringify([ev, m, h]) }));
+
+  const rules = [...permissions.allow, ...(older && untracked ? setup.retired.allow : [])].filter(r => !get(theirs, ['permissions', 'allow'])?.includes(r));
+  if (Array.isArray(out.permissions?.allow)) out.permissions.allow = out.permissions.allow.filter(r => !rules.includes(r));
+
+  for (const p of plugins) delete out.enabledPlugins?.[p];
+  for (const m of marketplaces) delete out.extraKnownMarketplaces?.[m];
+
+  // What this empties goes too, unless the person had it. Claude Code leaves the last two empty.
+  const groups = [...ours(true).flatMap(([at]) => at.slice(1).map((_, i) => at.slice(0, i + 1))), ...Object.keys(out.hooks ?? {}).map(ev => ['hooks', ev]),
+    ['permissions', 'allow'], ['permissions'], ['hooks'], ['enabledPlugins'], ['extraKnownMarketplaces']].sort((a, b) => b.length - a.length);
+  for (const at of groups) {
+    const value = get(theirs, at);
+    if (isEmpty(get(out, at)) && (!isEmpty(get(cur, at)) || (settings !== undefined && /^(enabledP|extraK)/.test(at[0]))) && (value == null || typeof value !== 'object')) set(out, at, value);
+  }
+  const unsure = older ? ours().filter(([at, value]) => get(cur, at) === value && !written(at.join('.'), value)).map(([at]) => at.join('.')) : [];
+  return { out, keys, unsure, older };
+}
+
+// The settings of the next theirs.json. how: see `without`.
+export function theirSettings(claudeDir, theirs, before, how) {
+  const { exists, cur } = read(claudeDir);
+  if (!exists) return null;
+  const { out } = without(slash(path.resolve(claudeDir)), cur, theirs, before, how);
+  return theirs.settings === null && isEmpty(out) ? null : isDeepStrictEqual(out, theirs.settings) ? theirs.settings : out;
+}
+
+// The same for an install that has no theirs.json yet, from its backups, oldest first: [{ file, before, … }].
+export function theirsFromBackups(claudeDir, backups, how) {
+  const theirs = {};
+  for (const { file, before, ...more } of backups) {
+    try {
+      const cur = file && JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+      if (cur) checkShape(cur, why => { throw new Error(why); });
+      theirs.settings = cur && without(slash(path.resolve(claudeDir)), cur, theirs, before, { ...how, ...more }).out;
+    } catch {}
+  }
+  return theirs;
+}
+
+// Uninstall. original: the settings.json from before this setup, given back as it was when nothing else changed.
+export function removeSettings(claudeDir, theirs, before, how, original) {
+  const source = read(claudeDir), { cur, exists } = source;
+  const { out, ...more } = without(slash(path.resolve(claudeDir)), cur, theirs, before, how);
+  let text = isDeepStrictEqual(out, cur) ? source.raw : json(out);
+  if (exists && theirs.settings === null && isEmpty(out)) text = null;
+  else if (exists && fs.existsSync(original)) {
+    const old = fs.readFileSync(original, 'utf8');
+    try { if (isDeepStrictEqual(JSON.parse(old.replace(/^\uFEFF/, '')), out)) text = old; } catch {}
+  }
+  return { ...change(source, text), ...more };
+}
+
+// Restore. from: the settings.json to go back to, null for no file, undefined to leave it as it is. Plugins stay as they are.
+export function restoreSettings(claudeDir, from) {
+  const source = read(claudeDir), { cur, raw } = source;
+  if (from === undefined) return change(source, raw);
+  const old = from && fs.readFileSync(from, 'utf8');
+  let was = {};
+  // The parser's own message quotes the file.
+  try { if (old) was = JSON.parse(old.replace(/^\uFEFF/, '')); } catch { throw new Error(`${from} is not valid JSON`); }
+  const out = { ...was };
+  for (const k of ['enabledPlugins', 'extraKnownMarketplaces']) {
+    if (cur[k] === undefined) delete out[k];
+    else if (k in was || !isEmpty(cur[k])) out[k] = cur[k];
+  }
+  return change(source, isDeepStrictEqual(out, was) ? old : json(out));
 }
 
 // What Claude Code says of the plugins and marketplaces of this account.
@@ -281,7 +442,18 @@ export function claudePlugins(claudeDir) {
     enabled: p => (Object.hasOwn(enabledPlugins ?? {}, p) ? !!enabledPlugins[p] : undefined),
     installed: p => [installed[p] ?? []].flat().some(i => (i?.scope ?? 'user') === 'user'),
     knows: marketplace => Object.hasOwn(known, marketplace),
+    // Whether something else than these plugins, or than this account, needs the marketplace.
+    needs: (marketplace, leaving) => Object.keys({ ...installed, ...enabledPlugins }).some(p => p.endsWith(`@${marketplace}`) &&
+      !(leaving.includes(p) && [installed[p] ?? []].flat().every(i => (i?.scope ?? 'user') === 'user'))),
   };
+}
+
+// The plugins and marketplaces to uninstall: only names this setup knows, that it added and that are still there. others: the
+// plugins it knows and did not add, as far as the record says.
+export function pluginsToRemove({ installed, knows, needs }, { plugins: before, marketplaces: added }) {
+  const here = [...setup.plugins, 'session-bar@herdr-setup'].filter(installed), todo = here.filter(p => before.get(p)?.added);
+  const ours = [...Object.keys(setup.marketplaces), 'herdr-setup'].filter(m => added.includes(m) && knows(m));
+  return { plugins: todo, others: here.filter(p => !todo.includes(p)), marketplaces: ours.filter(m => !needs(m, todo)), needed: ours.filter(m => needs(m, todo)) };
 }
 
 // The plugins to install: neither those the person turned off, nor those they uninstalled since this setup offered them.

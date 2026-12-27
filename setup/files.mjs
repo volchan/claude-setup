@@ -11,8 +11,8 @@ const home = slash(path.join(setup, '../home'));
 // later is in the manifest.
 const known = new Map(Object.entries(JSON.parse(fs.readFileSync(path.join(setup, 'known-files.json'), 'utf8'))));
 const LANG = 'statusline/lang', RULES = 'rules/claude-setup.md', RTK_RULES = 'rules/claude-setup-rtk.md';
-// Format 1 holds the files only: the installer that wrote it would drop the rest, so it must refuse this one.
-const FORMAT = 2;
+// The installer that wrote format 1 or 2 would not keep theirs.json up to date, so it must refuse this one.
+const FORMAT = 3;
 // The files of such a folder work together: they are all updated, or none is.
 const unit = f => /^(statusline|skills\/[^/]+)\//.exec(f)?.[0] ?? f;
 // Nothing else is ever removed, whatever the manifest says.
@@ -22,6 +22,34 @@ const places = /^((CLAUDE|RTK)\.md$|(commands|hooks|rules|skills|statusline)\/)/
 const hash = data => crypto.createHash('sha256').update(data.toString('latin1').replace(/\r\n/g, '\n'), 'latin1').digest('hex');
 const walk = (dir, at = '') => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? walk(`${dir}/${e.name}`, `${at}${e.name}/`) : e.isFile() && e.name !== '.DS_Store' ? [at + e.name] : []);
+
+// Every name this setup ever shipped, on any system. Uninstall and restore remove nothing else, whatever the manifest says.
+const names = [...new Set([...walk(home), ...known.keys(), LANG])];
+const shippedHash = f => (fs.existsSync(`${home}/${f}`) ? hash(fs.readFileSync(`${home}/${f}`)) : undefined);
+const isOurs = (before, f, data) => (f === LANG ? /^(en|fr)\s*$/.test(String(data)) : [before.get(f), shippedHash(f), ...(known.get(f) ?? [])].includes(hash(data)));
+const parents = f => f.split('/').slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join('/'));
+const isFile = p => { try { return fs.statSync(p).isFile(); } catch { return false; } };
+
+const disk = claudeDir => {
+  const real = p => slash(fs.realpathSync.native(p));
+  return {
+    exists: f => { try { return !!fs.lstatSync(`${claudeDir}/${f}`, { throwIfNoEntry: false }); } catch { return false; } },
+    read: f => { const p = `${claudeDir}/${f}`; try { return isFile(p) ? fs.readFileSync(p) : null; } catch { return null; } },
+    // Only such a file is ever removed: not through a link, nor outside the Claude dir. The native call also gives the case on disk.
+    inside: f => { try { return real(`${claudeDir}/${f}`) === `${real(claudeDir)}/${f}`; } catch { return false; } },
+  };
+};
+// The files of this setup in the Claude dir, also those the person changed: every backup holds them all, so what it lacks was
+// not there.
+export function ownFiles(claudeDir, before) {
+  const { read } = disk(claudeDir);
+  return names.filter(f => { const data = read(f); return data && (before.has(f) || isOurs(before, f, data)); });
+}
+// Whether settings.json runs this setup when it runs this script, and not a file of the person with the same name.
+export const ourScript = (claudeDir, before) => {
+  const own = ownFiles(claudeDir, before);
+  return script => (script.startsWith('statusline/') ? own.some(f => f.startsWith('statusline/') && f !== LANG) : own.includes(script) || !disk(claudeDir).exists(script));
+};
 
 // manifest.json: { format,
 //   files: { "<path in the Claude dir>": "<hash of what was put there>" },
@@ -34,7 +62,7 @@ export function readManifest(file) {
   if (fs.existsSync(file)) {
     try { m = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
     if (m?.format > FORMAT) throw new Action(`a newer version of this setup is installed here: run git pull, then run ./install.sh again`);
-    if (![1, FORMAT].includes(m?.format) || typeof m.files !== 'object' || !m.files) {
+    if (![1, 2, FORMAT].includes(m?.format) || typeof m.files !== 'object' || !m.files) {
       m = {};
       broken = `note: ${file} is damaged and is made again. What you deleted of this setup comes back this time`;
     }
@@ -46,13 +74,10 @@ export function manifestText({ files, settings, plugins, marketplaces }) {
   return JSON.stringify({ format: FORMAT, files: sorted(files), settings: sorted(settings), plugins: sorted(plugins), marketplaces }, null, 2) + '\n';
 }
 
-// before: the files of the manifest. Gives what to do, what to tell the person, and the files of the next manifest.
-export function planFiles({ claudeDir, lang, replace, before }) {
-  const exists = f => { try { return !!fs.lstatSync(`${claudeDir}/${f}`, { throwIfNoEntry: false }); } catch { return false; } };
-  const read = f => { const p = `${claudeDir}/${f}`; try { return fs.statSync(p).isFile() ? fs.readFileSync(p) : null; } catch { return null; } };
-  // Only such a file is ever removed: not through a link, nor outside the Claude dir. The native call also gives the case on disk.
-  const real = p => slash(fs.realpathSync.native(p));
-  const inside = f => { try { return real(`${claudeDir}/${f}`) === `${real(claudeDir)}/${f}`; } catch { return false; } };
+// before: the files of the manifest. made: the folders of theirs.json. Gives what to do, what to tell the person, and the files
+// and folders of the next record.
+export function planFiles({ claudeDir, lang, replace, before, made }) {
+  const { exists, read, inside } = disk(claudeDir);
   const ours = (f, data) => [before.get(f), ...(known.get(f) ?? [])].includes(hash(data));
 
   const claudeMd = read('CLAUDE.md');
@@ -132,5 +157,60 @@ export function planFiles({ claudeDir, lang, replace, before }) {
   if (twice >= 3 && files.has(RULES) && (exists(RULES) || actions.some(a => a.f === RULES))) {
     lines.push(`note: your CLAUDE.md holds ${twice} paragraphs that are also in ${RULES}: Claude may load them twice. Remove them from CLAUDE.md`);
   }
-  return { actions, lines, files };
+  // An install from before theirs.json: the folders that hold its files are taken for its own, and only go when empty.
+  const folders = [...new Set([...(made ?? ownFiles(claudeDir, before).flatMap(parents)),
+    ...actions.filter(a => a.next).flatMap(a => parents(a.f)).filter(d => !exists(d))])].sort();
+  return { actions, lines, files, folders };
+}
+
+// Uninstall, or restore with `to`: { dir: the backup, files: those of its manifest, find(f): the copy to put back,
+// leaves(f): it says nothing of this file }. originals: the folders that hold what this setup replaced, best first.
+export function planBack({ claudeDir, before, originals, to }) {
+  const { exists, read, inside } = disk(claudeDir);
+  const actions = [], lines = [];
+  // Never an old text of this setup.
+  const theirs = f => originals.map(dir => `${dir}/${f}`).find(p => isFile(p) && !isOurs(before, f, fs.readFileSync(p)));
+  const put = (f, from) => actions.push({ verb: 'restore', f, next: fs.readFileSync(from), mode: fs.statSync(from).mode & 0o777, exact: true });
+  for (const f of new Set([...names, ...(to ? walk(to.dir) : []).filter(f => places.test(f))])) {
+    const data = read(f), copy = to?.find(f);
+    if (copy) {
+      if (data?.equals(fs.readFileSync(copy))) continue;
+      if (data && !isOurs(before, f, data)) lines.push(`replaced: ${f}, which you changed since. Your version is in the backup made now`);
+      put(f, copy);
+      continue;
+    }
+    if (to?.leaves(f)) continue;
+    const own = to?.files.has(f) ? undefined : theirs(f);
+    if (!data) {
+      // Older versions removed it without giving theirs back.
+      if (!to && own && /^\w+\.md$/.test(f) && before.size && !exists(f)) put(f, own);
+    } else if (!isOurs(before, f, data)) {
+      if ((before.has(f) || !to) && !(own && data.equals(fs.readFileSync(own)))) lines.push(`kept: ${f}, ${before.has(f) ? 'which you changed' : 'yours or changed by you'}`);
+    } else if (own) put(f, own);
+    else if (inside(f)) actions.push({ verb: 'remove', f });
+    else lines.push(`kept: ${f}, reached through a link: remove it yourself if you do not need it`);
+  }
+  for (const f of before.keys()) {
+    if (!names.includes(f) && places.test(f) && inside(f) && !to?.files.has(f)) lines.push(`kept: ${f}, which this version of the setup does not know`);
+  }
+  return { actions, lines };
+}
+
+// Removes these folders when they are empty, and nothing else: only those that a file of this setup can be in. Gives the lines
+// that say which one it could not remove.
+export function removeFolders(claudeDir, folders) {
+  const { inside } = disk(claudeDir), possible = new Set(names.flatMap(parents)), lines = [];
+  for (const d of [...(folders ?? possible)].filter(d => possible.has(d) && inside(d)).sort((a, b) => b.length - a.length)) {
+    try { fs.rmdirSync(`${claudeDir}/${d}`); } catch (e) { if (!['ENOTEMPTY', 'EEXIST'].includes(e.code)) lines.push(`kept: ${d}/, which could not be removed (${e.code})`); }
+  }
+  return lines;
+}
+
+// What the status line wrote: each snapshot of it has this field.
+export function snapshots(claudeDir) {
+  const { read, inside } = disk(claudeDir), sessions = 'statusline-sessions';
+  let all = [];
+  try { all = fs.readdirSync(`${claudeDir}/${sessions}`).filter(f => /^[\w-]+\.json$/.test(f)).map(f => `${sessions}/${f}`); } catch {}
+  const written = f => { try { return JSON.parse(String(read(f))).captured_at !== undefined; } catch { return false; } };
+  return ['statusline-input.json', ...all].filter(f => inside(f) && written(f));
 }

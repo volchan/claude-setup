@@ -71,12 +71,28 @@ If you delete the whole `settings.json`, the next install starts again with ever
 - **Your `CLAUDE.md` is never written.** Only the one an earlier version of this setup installed, unchanged, is removed.
 - **`./install.sh --replace`** takes this setup's version of all these files, and its settings as `--take all` does. Your
   `CLAUDE.md`, your permissions and your other settings stay.
-- **Backups** are in `claude-setup/backups/` in the Claude dir: `original/` is the state before the first install with this
-  version or a later one and always stays, then one folder per install that changed something. The 5 newest are kept. To go
-  back, copy the content of a folder over the Claude dir; files that the install added stay there.
+- **Backups** are in `claude-setup/backups/` in the Claude dir: `original/` is the state before the first install and always
+  stays (an uninstall renames it `original-<date>`), then one folder per run that changed something. The 5 newest are kept.
 
-`claude-setup/manifest.json` lists what the installer put there, and none of your own values. Keep it: without it, what you
-deleted comes back, and the next update keeps older files and settings of this setup as if they were yours.
+`claude-setup/manifest.json` lists what the installer put there, and `theirs.json`, which only you can read, what was there
+before. Keep both: without them, what you deleted comes back, and an update or an uninstall takes older files and settings of
+this setup for yours.
+
+## Undo and uninstall
+
+Both commands ask nothing. Add `--dry-run` to look first.
+
+- **`./install.sh --restore`** goes back to the files and settings from before the last change, even if you edited them
+  since. The current ones are saved first, so a second `--restore` undoes the first. `--restore original` goes back to before
+  the first install, `--restore <id>` to a folder of `claude-setup/backups/`. Files that the undone runs added are removed,
+  unless you changed them. Plugins stay as they are.
+- **`./install.sh --uninstall`** removes the files, settings, hooks and plugins this setup added, and puts back what it
+  replaced. What you changed since stays, with a `kept:` line. `--skip-plugins` leaves the plugins.
+  `claude-setup/backups/` stays: delete it when you no longer need it. Until then, `--restore` brings the files and settings
+  of this setup back, then an install brings the plugins.
+
+If you first installed a version older than `--take`, nothing says whose its settings and plugins are: they stay, and the output
+lists them. If you kept your own status line then, its hooks stay too and nothing is listed. An empty folder of yours can go.
 
 ## Development
 
