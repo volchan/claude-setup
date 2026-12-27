@@ -31,9 +31,11 @@ and kept. Tell the person which of their files and settings are kept (`kept:`).
 Then `./install.sh --lang <en|fr>`. Two options replace what is theirs, after a backup. Add one only if the person asks:
 
 - `--take <names>`: this setup's value for these settings, also those they deleted. `model,theme`, `env.PLANNOTATOR_PORT`,
-  `statusLine`, a group such as `env` or `hooks`, or `all`. The `kept:` line gives the exact command. An unknown name writes
-  nothing, exit 1, and the error lists the names.
+  `statusLine`, a group such as `env` or `hooks` (with rtk or herdr), or `all`. The `kept:` line gives the exact command.
+  An unknown name writes nothing, exit 1, and the error lists the names.
 - `--replace`: `--take all`, and the same for the files they also have, changed or deleted. Not their `CLAUDE.md`.
+
+Then, by exit code:
 
 - Exit 0: go on. Lines starting with `warn:`, `note:`, `kept:` or `remove:` are things to report, not failures.
 - Exit 2: relay the `ACTION:` line, then run it again. When Node.js is missing or older than 18, the line gives

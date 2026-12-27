@@ -135,7 +135,7 @@ own_status_line_updates() {
 keeps_similar_status_line() {
   new_home similar claude git; mkdir -p "$h/dotfiles/statusline"; echo mine > "$h/dotfiles/statusline/statusline.sh"
   local mine line; mine=$(cygpath -m "$h" 2>/dev/null || echo "$h")/dotfiles/statusline/statusline.sh
-  for line in 'bash ~/.claude/statusline/statusline.sh | tee ~/line.log' "bash \"$mine\""; do
+  for line in 'bash ~/.claude/statusline/statusline.sh | tee ~/line.log' "bash \"$mine\"" 'sh ~/gone/statusline/statusline.sh'; do
     LINE=$line node -e 'console.log(JSON.stringify({ statusLine: { type: "command", command: process.env.LINE } }))' > "$c/settings.json"
     run --lang en --skip-plugins && LINE=$line settings 'assert.equal(s.statusLine.command, process.env.LINE)' || return 1
   done
@@ -484,10 +484,10 @@ survives_bad_manifest() {
   local text; for text in 'not json' '' '[]' '{"format":1,"files":null}' '{"files":{}}'; do
     printf '%s' "$text" > "$c/claude-setup/manifest.json"
     run --skip-plugins > "$tmp/out" && grep -q '^note: .*manifest.json is damaged' "$tmp/out" && ! grep '^remove' "$tmp/out" && same "$tmp/mine.md" "$c/commands/tutor.md" || return 1
-    manifest 'if (m.format !== 1 || !m.files["commands/fix-code.md"] || m.files["commands/tutor.md"]) process.exit(1)' || return 1
+    manifest 'if (m.format !== 2 || !m.files["commands/fix-code.md"] || m.files["commands/tutor.md"]) process.exit(1)' || return 1
   done
   grep -rqx 'not json' "$c/claude-setup/backups" || return 1
-  echo '{"format":2}' > "$c/claude-setup/manifest.json"; refuses "newer version of this setup"
+  echo '{"format":3}' > "$c/claude-setup/manifest.json"; refuses "newer version of this setup"
 }
 # The dry run says what would happen and leaves every file alone, on a new machine and on an old install.
 dry_run() {
@@ -606,7 +606,10 @@ rtk hook claude | tee log
 echo x; herdr-open-url --hook
 CASES
   node -e 'console.log(JSON.stringify({ hooks: { PreToolUse: require("fs").readFileSync(0, "utf8").trim().split("\n").map(command => ({ matcher: "Agent", hooks: [{ type: "command", command }] })) } }))' < "$tmp/text" > "$c/settings.json"
-  rm -rf "$c/claude-setup"; run --skip-plugins && run --skip-plugins --take all && settings 'const mine = fs.readFileSync(dir + "/../../text", "utf8").trim().split("\n"), all = Object.values(s.hooks).flat().flatMap(m => m.hooks.map(h => h.command)); assert.equal(all.length, 11, all.join("\n")); assert.deepEqual(all.slice(0, 8), mine)'
+  rm -rf "$c/claude-setup"; run --skip-plugins && run --skip-plugins --take all && settings 'const mine = fs.readFileSync(dir + "/../../text", "utf8").trim().split("\n"), all = Object.values(s.hooks).flat().flatMap(m => m.hooks.map(h => h.command)); assert.equal(all.length, 11, all.join("\n")); assert.deepEqual(all.slice(0, 8), mine)' || return 1
+  # Dropping a double leaves the rest of the list, an empty group included.
+  echo '{"hooks":{"PreToolUse":[{"matcher":"X","hooks":[]},{"matcher":"Bash","hooks":[{"type":"command","command":"rtk hook claude"},{"type":"command","command":"rtk hook claude"},{"type":"command","command":"mine"}]}]}}' > "$c/settings.json"
+  run --skip-plugins && settings 'assert.deepEqual(s.hooks.PreToolUse.slice(0, 2).map(m => [m.matcher, m.hooks.map(h => h.command)]), [["X", []], ["Bash", ["rtk hook claude", "mine"]]])'
 }
 # herdr that goes and comes back is not the person's choice: its hook follows.
 gate_follows_herdr() {
@@ -632,7 +635,7 @@ updates_older_settings() {
     old_install $v && edit_settings 's.model = "secret-value"; s.env.MINE = "x"; delete s.theme; ((s.hooks ??= {}).PreToolUse ??= []).some(m => m.hooks[0].command === "rtk hook claude") || s.hooks.PreToolUse.push({ matcher: "Bash", hooks: [{ type: "command", command: "rtk hook claude" }] })' && cp "$c/settings.json" "$tmp/mine.json" && cp "$c/claude-setup/manifest.json" "$tmp/old-manifest.json" 2>/dev/null
     run --skip-plugins > "$tmp/out" && grep -q '^note: settings of this setup added where you had none: .*theme=auto' "$tmp/out" && says "kept: your own model. To take the value of this setup, run ./install.sh --take model" && ! grep secret-value "$tmp/out" "$c/claude-setup/manifest.json" || { cat "$tmp/out"; return 1; }
     settings 'assert(s.model === "secret-value" && s.env.MINE === "x" && s.effortLevel === "medium"); assert.equal(s.hooks.PreToolUse.length, 1)' && manifest 'const { deepEqual } = require("assert"); deepEqual([m.settings.model, m.settings.effortLevel, m.settings.statusLine, m.settings["hooks.rtk"], m.settings.theme], [{}, {}, {}, {}, { wrote: "auto" }])' || return 1
-    if [ $v = ea3b65e ]; then same "$tmp/mine.json" "$c/claude-setup/backups/2"*/settings.json && OLD="$tmp/old-manifest.json" manifest 'require("assert").deepEqual(m.files, JSON.parse(fs.readFileSync(process.env.OLD, "utf8")).files)'; else same "$tmp/mine.json" "$c/claude-setup/backups/original/settings.json"; fi || return 1
+    if [ $v = ea3b65e ]; then same "$tmp/mine.json" "$c/claude-setup/backups/2"*/settings.json && (cd "$tmp/$v" && refuses 'newer version of this setup') && OLD="$tmp/old-manifest.json" manifest 'require("assert").deepEqual(m.files, JSON.parse(fs.readFileSync(process.env.OLD, "utf8")).files)'; else same "$tmp/mine.json" "$c/claude-setup/backups/original/settings.json"; fi || return 1
     edit_settings 'delete s.theme; delete s.effortLevel; delete s.statusLine; delete s.hooks' && stays_after_updates || return 1
   done
   # The original state is saved whole, even when only files change.
@@ -678,7 +681,10 @@ claude plugin install coderabbit@claude-plugins-official --scope user" ] || { ca
   run > "$tmp/out" && says "note: not installed again, since you uninstalled them: i-have-adhd@i-have-adhd. To get one back, run claude plugin marketplace add ayghri/i-have-adhd, then claude plugin install <name>" && [ ! -e "$h/calls" ] &&
     manifest 'require("assert").deepEqual(m.marketplaces, ["claude-plugins-official", "claude-code-workflows"])' || return 1
   # Turned off later: still what this setup installed.
-  edit_settings 's.enabledPlugins["coderabbit@claude-plugins-official"] = false'; files > "$tmp/first"; run && unchanged first && [ ! -e "$h/calls" ] && manifest 'require("assert").deepEqual(m.plugins["coderabbit@claude-plugins-official"], { added: true })'
+  edit_settings 's.enabledPlugins["coderabbit@claude-plugins-official"] = false'; files > "$tmp/first"; run && unchanged first && [ ! -e "$h/calls" ] && manifest 'require("assert").deepEqual(m.plugins["coderabbit@claude-plugins-official"], { added: true })' || return 1
+  # Without settings.json all starts again, and what was already on this machine is still not this setup's.
+  rm "$c/settings.json"; run > "$tmp/out" && ! grep 'uninstalled' "$tmp/out" && manifest 'const p = m.plugins; require("assert").deepEqual([p["caveman@caveman"], p["coderabbit@claude-plugins-official"], p["plannotator@plannotator"]], [{}, { added: true }, { added: true }])' || return 1
+  rm "$c/settings.json" "$h/calls"; run --skip-plugins && run > "$tmp/out" && ! grep 'uninstalled' "$tmp/out" && [ "$(calls install)" = 34 ]
 }
 quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/claude-setup.md); grep -q 'Only when the snapshot holds `rate_limits`' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
 documented_address() { grep -q 'git clone https://github.com/volchan/claude-setup.git' README.md && grep -q 'git clone https://github.com/volchan/claude-setup.git' INSTALL.md && ! grep -n '<url>' README.md INSTALL.md; }

@@ -10,7 +10,9 @@ const home = slash(path.join(setup, '../home'));
 // Hashes of every version shipped before the manifest existed, to recognise those installs. The list is complete: what came
 // later is in the manifest.
 const known = new Map(Object.entries(JSON.parse(fs.readFileSync(path.join(setup, 'known-files.json'), 'utf8'))));
-const LANG = 'statusline/lang', RULES = 'rules/claude-setup.md', RTK_RULES = 'rules/claude-setup-rtk.md', FORMAT = 1;
+const LANG = 'statusline/lang', RULES = 'rules/claude-setup.md', RTK_RULES = 'rules/claude-setup-rtk.md';
+// Format 1 holds the files only: the installer that wrote it would drop the rest, so it must refuse this one.
+const FORMAT = 2;
 // The files of such a folder work together: they are all updated, or none is.
 const unit = f => /^(statusline|skills\/[^/]+)\//.exec(f)?.[0] ?? f;
 // Nothing else is ever removed, whatever the manifest says.
@@ -32,9 +34,9 @@ export function readManifest(file) {
   if (fs.existsSync(file)) {
     try { m = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
     if (m?.format > FORMAT) throw new Action(`a newer version of this setup is installed here: run git pull, then run ./install.sh again`);
-    if (m?.format !== FORMAT || typeof m.files !== 'object' || !m.files) {
+    if (![1, FORMAT].includes(m?.format) || typeof m.files !== 'object' || !m.files) {
       m = {};
-      broken = `note: ${file} is damaged and is made again. Files and settings of this setup you deleted come back this time`;
+      broken = `note: ${file} is damaged and is made again. What you deleted of this setup comes back this time`;
     }
   }
   return { files: entries(m.files), settings: entries(m.settings), plugins: entries(m.plugins), marketplaces: Array.isArray(m.marketplaces) ? m.marketplaces : [], broken };

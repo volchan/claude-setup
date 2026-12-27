@@ -45,8 +45,8 @@ by themselves. What you already set is kept, and the installer lists what it add
 - **To refuse one**, change it or delete it in `settings.json`: updates leave it that way. The same goes for the hooks and
   the status line this setup adds. A setting the installer added and you leave alone is updated when its value changes here.
 - **To take some**, name them: `./install.sh --take model,theme` replaces your value, or brings back what you deleted.
-  `env.PLANNOTATOR_PORT`, `statusLine` and `hooks` are such names, a group such as `env` takes all that this setup sets in it,
-  and `all` takes everything. Add `--dry-run` to look first.
+  `env.PLANNOTATOR_PORT` and `statusLine` are names too, a group such as `env` or `hooks` (with rtk or herdr) takes all that
+  this setup sets in it, and `all` takes everything. Add `--dry-run` to look first.
 - **Plugins** you turn off or uninstall are not installed again. `claude plugin install <name>` brings one back.
 
 If you delete the whole `settings.json`, the next install starts again with everything.

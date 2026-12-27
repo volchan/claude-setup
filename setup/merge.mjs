@@ -94,19 +94,21 @@ export function doctor(claudeDir, claude) {
   };
 }
 
+const GATE = 'hooks/herdr-design-gate.sh';
 // Whether a command only runs this script of this setup: the one of this Claude dir, or of another one that moved or was
 // copied here. A script of the person with the same name is still there, without this setup next to it.
 function runs(dir, command, script) {
   const p = expand(dir, command).replace(/^(ba)?sh /, '');
   if (p === `${dir}/${script}`) return true;
   if (!p.endsWith(`/${script}`) || !/^(\/|[a-z]:\/)[^$`]*$/i.test(p) || !/^((ba)?sh )?("[^"]*"|'[^']*'|[^\s"';&|<>()])+$/.test(command)) return false;
-  return !fs.existsSync(p) || fs.existsSync(p.slice(0, -script.length) + 'statusline/e-cadre.mjs');
+  if (fs.existsSync(p)) return fs.existsSync(p.slice(0, -script.length) + 'statusline/e-cadre.mjs');
+  // Gone: only the gate has a name of its own. A status line must be written the way this setup does.
+  return script === GATE || /^bash "/.test(command);
 }
 const expand = (dir, command) => slash(String(command ?? '')).replace(/\$(CLAUDE_CONFIG_DIR|\{CLAUDE_CONFIG_DIR(:-[^}]*)?\})/g, () => dir)
   .replace(/\$\{?HOME\}?|~(?=\/)/g, () => home).replace(/["']/g, '');
 
 // What this setup sets on this machine: [path in settings.json, value].
-const GATE = 'hooks/herdr-design-gate.sh';
 const leaves = (o, at = []) => Object.entries(o).flatMap(([k, v]) => (isObject(v) ? leaves(v, [...at, k]) : [[[...at, k], v]]));
 const { permissions, ...values } = setup.settings;
 const ours = () => leaves({ ...values, env: { ...values.env, ...(fs.existsSync(openUrl) ? { PLANNOTATOR_BROWSER: win ? openUrl + '.vbs' : openUrl } : {}) } });
@@ -191,7 +193,7 @@ export function plan(claudeDir, { ourScript, take, before }) {
     for (const [ev, list] of Object.entries(H)) {
       const left = list.map(m => ({ ...m, hooks: m.hooks.filter(h => !unwanted(h, m, ev)) }));
       if (JSON.stringify(left) === JSON.stringify(list)) continue;
-      H[ev] = left.filter(m => m.hooks.length);
+      H[ev] = left.filter((m, i) => m.hooks.length || !list[i].hooks.length);
       if (!H[ev].length) delete H[ev];
     }
     return JSON.stringify(H) !== all;

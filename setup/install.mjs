@@ -219,7 +219,7 @@ async function main() {
   if (replace) take.push('all');
   let settings = plan(claudeDir, { ourScript, take, before: manifest.settings });
   const was = claudePlugins(claudeDir);
-  const wanted = skipPlugins ? { record: manifest.plugins, todo: [], sources: {} } : planPlugins(was, manifest.plugins);
+  const wanted = skipPlugins ? { record: was.exists ? manifest.plugins : new Map(), todo: [], sources: {} } : planPlugins(was, manifest.plugins);
   const record = { files, settings: settings.record, plugins: wanted.record, marketplaces: manifest.marketplaces.filter(was.knows) };
   for (const { f } of actions) mustBeWritable(`${claudeDir}/${f}`);
 
@@ -307,7 +307,9 @@ async function main() {
   // Recorded one by one, so that Ctrl-C loses none. What was there before is not this setup's to remove one day.
   const missing = await installPlugins(wanted.sources, wanted.todo, name => {
     const now = claudePlugins(claudeDir);
-    if (was.enabled(name) === undefined && now.enabled(name)) record.plugins.set(name, { added: true });
+    if (was.enabled(name) === undefined && now.enabled(name)) {
+      record.plugins.set(name, !was.installed(name) || manifest.plugins.get(name)?.added ? { added: true } : {});
+    }
     if (!was.knows(name) && now.knows(name)) record.marketplaces = [...new Set([...record.marketplaces, name])];
     saveManifest();
   });
