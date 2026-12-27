@@ -4,12 +4,14 @@ You install this Claude Code setup on the person's machine. It runs with no inte
 is needed, `install.sh` stops with exit code 2 and a last line `ACTION: …`: tell them exactly that action, wait
 until they did it, then run the same command again.
 
-On Windows, run every command below in Git Bash (installed with Git for Windows, which Claude Code requires).
+On Windows, run every command below in Git Bash, not in PowerShell. It comes with Git for Windows (https://git-scm.com),
+which Claude Code itself does not require but this setup does. In WSL, Node.js and Claude Code must be installed inside
+WSL: the Windows ones are not used.
 
 ## 1. The repository
 
-If it is not cloned yet: `git clone <url> ~/claude-setup`. Work from the root of the clone and keep it: updates go
-through it (`git pull`, then install again).
+If it is not cloned yet: `git clone https://github.com/volchan/claude-setup.git ~/claude-setup`. Work from the root of
+the clone and keep it: updates go through it (`git pull`, then install again).
 
 ## 2. Starting state
 
@@ -28,22 +30,26 @@ answer, keep the current one (`statusline_lang` from `--doctor`), or English on 
 - Exit 0: go on. Lines starting with `warn:` or `note:` are things to report, not failures.
 - Exit 2: relay the `ACTION:` line, then run it again.
 - Exit 1: read the error; fix it if it is yours to fix (network, folder rights), otherwise report it as is.
+  A line `error: the install stopped before the end, …` says whether the person's files were changed.
 
-What it does: backs up `settings.json` (`settings.json.bak-claude-setup-<date>`), copies `home/` into the Claude
-dir (`$CLAUDE_CONFIG_DIR` or `~/.claude`), merges `setup/settings.json` into `settings.json` with this machine's
-paths, adds the marketplaces and installs the plugins from their own sources, sets plugin options, installs the
-plannotator CLI if missing (macOS, Linux), and wires herdr's revive mod if the herdr app is installed.
+What it does: checks `settings.json` and every destination, and stops before writing anything if one is unusable
+(exit 2); copies `home/` into the Claude dir (`$CLAUDE_CONFIG_DIR` or `~/.claude`); merges `setup/settings.json` into
+`settings.json` with this machine's paths, keeping what the person already set (a `note:` lists the settings it adds:
+relay it); adds the marketplaces and installs the plugins from their own sources; wires herdr's revive mod if the herdr
+app is installed. Files it replaces are saved first in `claude-setup/backups/<date>/` in the Claude dir: relay the
+`backup:` line to the person.
 
 `./install.sh --skip-plugins` (with `--lang`) does everything but the marketplaces and plugins.
 
 ## 5. Verify
 
-`./install.sh --doctor`: `statusline` true, `statusline_lang` the chosen language, `design_gate_hook` true, `rtk_hook` true when `rtk` is installed,
-`missing_plugins` empty.
+`./install.sh --doctor`: `statusline` true (false when the person kept their own), `statusline_lang` the chosen
+language, `design_gate_hook` true, `rtk_hook` true when `rtk` is installed, `missing_plugins` empty.
 
 ## 6. Left to the person
 
 - Restart running Claude Code sessions.
 - `rtk` missing: install it (https://github.com/rtk-ai/rtk), then run `./install.sh` again to add its hook.
-- Windows, plannotator CLI missing: run its Windows installer (https://plannotator.ai).
+- plannotator CLI missing: a `note:` gives the command. It downloads and runs plannotator's own installer: relay it, do
+  not run it yourself unless the person asks.
 - CodeRabbit plugin: sign in with its `/coderabbit:setup` command when first used.

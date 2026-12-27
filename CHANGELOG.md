@@ -7,6 +7,8 @@ No version is released yet: you follow `main`, so `git pull && bash install.sh` 
 
 ## [Unreleased]
 
+**Update if you installed before**: run `git pull && ./install.sh`, it also cleans up settings of earlier versions.
+
 Nothing to do by hand, except on Windows if a script fails on `\r`: clone the repo again, Git does not convert files
 already checked out.
 
@@ -19,7 +21,28 @@ already checked out.
 
 ### Changed
 
-- Plannotator picks a free port instead of `19432`, so two reviews no longer collide.
+- The installer checks `settings.json` and every destination before it writes anything. If one is unusable, it changes
+  nothing and its last line says what to fix.
+- What you already set in `settings.json` is kept, your own status line and hooks included. Links stay links, and the file
+  keeps its rights.
+- The model, effort, theme, full screen, workflow, notification and artifact settings of this setup are added only where
+  you have none, and the installer lists what it adds. If you installed before, yours stay as they are, and an update no
+  longer puts back the ones you changed.
+- On a new install, compaction at 400k tokens is set with `autoCompactWindow`, so `/autocompact` works. If you installed
+  before, you keep `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, which blocks that command. To get the same, delete it and
+  `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` from `env` in `settings.json`, then update.
+- Files the installer replaces are saved first in `claude-setup/backups/<date>/` in your Claude dir. This takes the place of
+  the `settings.json.bak-claude-setup-*` copies: the ones you have are left there.
+- An install that stops while it saves or prepares files (full disk, Ctrl-C) leaves your files as they were, and says so.
+- The installer no longer installs the Plannotator CLI: when its plugin needs it, a `note:` gives the command.
+- `claude` is found in `~/.local/bin` even when that folder is not on your `PATH` yet. In WSL, the Windows `claude` is no
+  longer used: install Claude Code inside WSL. If you installed from WSL before, plugins may have gone to your Windows
+  setup.
+- The `claude-plugins-official` marketplace is added by the installer: older Claude Code versions do not have it, and 4
+  plugins were not installed there.
+- The quota check of the global instructions no longer sends a request on accounts without quotas.
+- Plannotator picks a free port instead of `19432`, so two reviews no longer collide. If `settings.json` already has
+  `PLANNOTATOR_PORT`, it is kept: set it to `"0"` to get this.
 - Scripts and text files are checked out with LF line endings, also on Windows.
 
 ### Fixed
@@ -27,3 +50,14 @@ already checked out.
 - On Node 18 and the first Node 20 releases, running tools and background agents show again in the status line.
 - The status line's snapshots, sessions and caches can be read by their owner only.
 - The status line's bottom border no longer sticks out by one character when it has nothing on its right.
+
+### Removed
+
+- The permission rules earlier versions added are removed from your `settings.json`, and the installer lists them. Claude
+  Code may ask you again for those commands. To keep one, add it with `/permissions` to a project's settings: each update
+  removes it again from your user settings.
+- The installer no longer dismisses the workflow usage warning for you. If you installed before, delete
+  `skipWorkflowUsageWarning` from `settings.json` to see it again.
+- The `understand-anything` plugin is no longer installed, and ponytail's options are no longer set. To remove the plugin
+  from your machine: `claude plugin uninstall understand-anything@understand-anything`, then
+  `claude plugin marketplace remove understand-anything`.

@@ -13,7 +13,11 @@
       "Bash(gh pr merge*)",
       "Bash(gh release*)",
       "Bash(git tag*)",
-      "Bash(git push origin main*)"
+      "Bash(git push origin main*)",
+      "Bash(rtk gh pr merge*)",
+      "Bash(rtk gh release*)",
+      "Bash(rtk git tag*)",
+      "Bash(rtk git push origin main*)"
     ]
   }
 }
