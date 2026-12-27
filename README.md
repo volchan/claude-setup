@@ -12,12 +12,12 @@ at install time.
 ## Install
 
 ```sh
-git clone <url> ~/claude-setup
+git clone https://github.com/volchan/claude-setup.git ~/claude-setup
 ~/claude-setup/install.sh
 ```
 
-On Windows, run it in Git Bash. To have an agent do it, give it this repo and say "install this setup": it follows
-`INSTALL.md`.
+On Windows, install [Git for Windows](https://git-scm.com), open **Git Bash** from the Start menu and run these commands
+there, not in PowerShell. To have an agent do it, give it this repo and say "install this setup": it follows `INSTALL.md`.
 
 ## Contents
 
@@ -28,8 +28,18 @@ On Windows, run it in Git Bash. To have an agent do it, give it this repo and sa
 | `home/skills/` | `create-orchestrator` (a team of agents for a project, new or under way), `tech-debt-audit`, `herdr-showcase` (macOS only) |
 | `home/hooks/herdr-design-gate.sh` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` |
 | `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas with one tiny Haiku request and reports the session context. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
-| `setup/settings.json` | Settings, marketplaces, plugins and plugin options |
+| `setup/settings.json` | Settings, marketplaces and plugins, and the permission rules of older versions to remove |
 | `setup/merge.mjs` | Merges them into `settings.json` with this machine's paths |
+
+## Settings
+
+This setup brings its maintainer's settings: Opus as the model, high effort on Opus 5.5 and medium on older models (newer
+ones keep Claude Code's default), full screen, automatic theme, dynamic workflows on, compaction at 400k tokens, a question
+before switching models on a flagged message (a `-p` run stops there), no push notifications, and artifacts that do not open
+by themselves. What you already set is kept, and the installer lists what it adds.
+
+To refuse one, give it another value in `settings.json`, such as `"enableWorkflows": false`. An update adds back a setting
+you delete, and `/config` may delete one to go back to Claude Code's default.
 
 ## Per machine
 
@@ -43,8 +53,9 @@ On Windows, run it in Git Bash. To have an agent do it, give it this repo and sa
 
 ## Update
 
-`git pull && ./install.sh`. The installer only overwrites the files it ships and merges settings: other files and
-settings of the machine are kept.
+`git pull && ./install.sh`. The installer writes only the files it ships. A file of yours it replaces is saved first in
+`claude-setup/backups/<date>/` in the Claude dir. In `settings.json`, what you already set is kept, your own status line
+included.
 
 ## Development
 
