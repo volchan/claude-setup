@@ -33,7 +33,8 @@ function ask(args, timeout, wanted, input) {
     { cwd: CLAUDE_DIR, input, encoding: 'utf8', timeout, killSignal: 'SIGKILL', windowsHide: true });
   failure = `exit ${res.status}${res.error ? `, ${res.error.message}` : ''}`;
   // The status line started this process as the leader of its own group: what a stuck claude started goes with it.
-  if (background && !win && res.error) try { process.kill(-process.pid, 'SIGKILL'); } catch {}
+  // Not on any error: a claude that answers without reading its input gives EPIPE. At exit: an answer it gave is saved first.
+  if (background && !win && ['ETIMEDOUT', 'ENOBUFS'].includes(res.error?.code)) process.on('exit', () => { try { process.kill(-process.pid, 'SIGKILL'); } catch {} });
   return (res.stdout || '').split('\n').map(l => { try { return JSON.parse(l); } catch { return null; } }).find(e => e?.type === wanted);
 }
 const request = { type: 'control_request', request_id: 'usage', request: { subtype: 'get_usage', skip_behaviors: true } };
