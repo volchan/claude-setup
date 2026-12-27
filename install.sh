@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs, restores or removes this Claude Code setup on macOS, Linux or Windows (Git Bash). Non-interactive.
 # Exit codes: 0 done, 1 error, 2 the person must act (last line starts with "ACTION:").
-# Usage: ./install.sh [--uninstall | --restore [id]] [--dry-run] [--take names] [--replace] [--lang en|fr] [--skip-plugins] [--doctor] [--help]
+# Usage: ./install.sh [--uninstall | --restore [id]] [--dry-run] [--take names] [--replace] [--lang en|fr] [--skip-plugins] [--account name] [--doctor] [--help]
 # Finds Node.js and claude, then setup/install.mjs does the work.
 set -euo pipefail
 
@@ -19,6 +19,9 @@ if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] && [ "$(id -u)" = 0 ]; th
   for option; do case "$option" in --doctor|--dry-run|--help) writes="" ;; esac; done
   if [ -n "$writes" ]; then echo "ACTION: run the same command again without sudo, as $SUDO_USER: this setup only writes in your own Claude dir"; exit 2; fi
 fi
+
+# Without --account, the same command is about the first account.
+again="./install.sh"; if [[ " $*" == *" --account"* ]]; then again="the same command"; fi
 
 # In WSL, PATH also lists the Windows programs: they would write in the Windows profile, not in this one.
 windows_program() {
@@ -68,7 +71,7 @@ find_program < <(echo "/c/Program Files/nodejs/node"; type -aP node || true; pri
 node=$found
 if [ -z "$node" ]; then
   how=$(node_command)
-  echo "ACTION: install Node.js 18+$inside (${how:-https://nodejs.org}), then run ./install.sh again"; exit 2
+  echo "ACTION: install Node.js 18+$inside (${how:-https://nodejs.org}), then run $again again"; exit 2
 fi
 version=$("$node" -p process.versions.node 2>/dev/null) || version=""
 if ! [ "${version%%.*}" -ge 18 ] 2>/dev/null; then
@@ -77,9 +80,10 @@ if ! [ "${version%%.*}" -ge 18 ] 2>/dev/null; then
     "linux /usr/bin/node "*|"linux /bin/node "*|"windows /c/Program Files/nodejs/node "*|macos*/Cellar/node/*) how=$(node_command) ;;
     *) how="" ;;
   esac
-  echo "ACTION: update Node.js to 18+, $node is ${version:-broken} (${how:-with the tool that installed it, or from https://nodejs.org}), then run ./install.sh again"; exit 2
+  echo "ACTION: update Node.js to 18+, $node is ${version:-broken} (${how:-with the tool that installed it, or from https://nodejs.org}), then run $again again"; exit 2
 fi
 
+on_path=""; case ":$PATH:" in *":$HOME/.local/bin:"*) on_path=1 ;; esac
 # Claude Code's own installer puts it in ~/.local/bin, often before that folder is on PATH.
 find_program < <(echo "$HOME/.local/bin/claude"; type -aP claude || true)
 if [ "$found" = "$HOME/.local/bin/claude" ]; then PATH="$PATH:$HOME/.local/bin"; fi
@@ -87,4 +91,4 @@ if [ "$found" = "$HOME/.local/bin/claude" ]; then PATH="$PATH:$HOME/.local/bin";
 # Windows node wants Windows paths. Only bash knows a Git Bash window is a terminal.
 winpath() { if [ "$os" = windows ]; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 terminal=""; if [ -t 0 ]; then terminal=1; fi
-exec "$node" "$(winpath "$repo/setup/install.mjs")" "$(winpath "${CLAUDE_CONFIG_DIR:-$HOME/.claude}")" "$found" "$inside" "$terminal" "$@"
+exec "$node" "$(winpath "$repo/setup/install.mjs")" "$(winpath "${CLAUDE_CONFIG_DIR:-$HOME/.claude}")" "$found" "$inside" "$terminal" "$on_path" "$@"

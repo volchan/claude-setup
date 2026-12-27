@@ -10,6 +10,9 @@ import { isDeepStrictEqual } from 'node:util';
 // Something only the person can fix: exit code 2, and its message is the "ACTION:" line.
 export class Action extends Error {}
 
+// For a command to paste in a shell.
+export const quoted = f => `'${f.replace(/'/g, "'\\''")}'`;
+
 // Stops when p, or the folder it cannot be reached through, belongs to someone else, and says how to take it back.
 export function refuseOthers(claudeDir, p) {
   let command;
@@ -18,7 +21,7 @@ export function refuseOthers(claudeDir, p) {
     const me = process.getuid?.(), stat = fs.statSync(p), real = fs.realpathSync(p), dir = fs.realpathSync(claudeDir), mine = fs.realpathSync(home);
     // With the HOME of someone else, the files are theirs.
     if (!me || stat.uid === me || fs.statSync(mine).uid !== me) return;
-    const inHome = f => f.startsWith(`${mine}/`), quoted = f => `'${f.replace(/'/g, "'\\''")}'`;
+    const inHome = f => f.startsWith(`${mine}/`);
     if (inHome(dir) && `${real}/`.startsWith(`${dir}/`)) command = `-R "$(id -un)" ${quoted(dir)}`;
     // A link to their dotfiles. Anything else, such as a file of the system, is not to be taken.
     else if (stat.isFile() && inHome(real)) command = `"$(id -un)" ${quoted(real)}`;
@@ -29,7 +32,7 @@ export function refuseOthers(claudeDir, p) {
 const setup = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'settings.json'), 'utf8'));
 const win = process.platform === 'win32';
 export const slash = p => p.replace(/\\/g, '/');
-const home = slash(os.homedir());
+export const home = slash(os.homedir());
 const found = new Map();
 const onPath = cmd => (found.has(cmd) ? found : found.set(cmd, search(cmd))).get(cmd);
 const search = cmd => spawnSync('sh', ['-c', `p=$(command -v ${cmd}) && ${win ? 'cygpath -m "$p"' : 'echo "$p"'}`], { encoding: 'utf8' }).stdout?.trim() || null;
@@ -179,8 +182,9 @@ function runs(dir, command, script) {
   // Gone: only the gate has a name of its own. A status line must be written the way this setup does.
   return script === GATE || /^bash "/.test(command);
 }
-const expand = (dir, command) => slash(String(command ?? '')).replace(/\$(CLAUDE_CONFIG_DIR|\{CLAUDE_CONFIG_DIR(:-[^}]*)?\})/g, () => dir)
-  .replace(/\$\{?HOME\}?|~(?=\/)/g, () => home).replace(/["']/g, '');
+// The quotes of the command go first: a home can hold one.
+const expand = (dir, command) => slash(String(command ?? '')).replace(/["']/g, '').replace(/\$(CLAUDE_CONFIG_DIR|\{CLAUDE_CONFIG_DIR(:-[^}]*)?\})/g, () => dir)
+  .replace(/\$\{?HOME\}?|~(?=\/)/g, () => home);
 
 // What this setup sets on this machine: [path in settings.json, value].
 const leaves = (o, at = []) => Object.entries(o).flatMap(([k, v]) => (isObject(v) ? leaves(v, [...at, k]) : [[[...at, k], v]]));

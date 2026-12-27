@@ -29,6 +29,10 @@ answer, keep the current one (`statusline_lang` from `--doctor`), or English on 
 First `./install.sh --lang <en|fr> --dry-run`: it writes nothing and lists what would be added, updated, replaced, removed
 and kept. Tell the person which of their files and settings are kept (`kept:`).
 
+To install in a second account, only when the person asks, add `--account <name>` to every `./install.sh` command, `--doctor`
+included. It uses the folder `~/.claude-<name>` and adds the command `claude-<name>`. The name is made of `a-z`, `0-9`, `-` and
+`_`. The other accounts are not changed. Relay the end of the output: the command, the sign-in, and the alias when there is one.
+
 Then `./install.sh --lang <en|fr>`. Two options replace what is theirs, after a backup. Add one only if the person asks:
 
 - `--take <names>`: this setup's value for these settings, also those they deleted. `model,theme`, `env.PLANNOTATOR_PORT`,

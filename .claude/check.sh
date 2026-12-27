@@ -317,7 +317,7 @@ lang_errors() {
 # On a terminal, a typo asks again.
 asks_language_again() {
   new_home ask claude git
-  printf 'francais\nfr\n' | env -u CLAUDE_CONFIG_DIR HOME="$h" USERPROFILE="$(cygpath -m "$h" 2>/dev/null || echo "$h")" PATH="$h/bin:/usr/bin:/bin" node setup/install.mjs "$c" "$h/bin/claude" "" 1 --skip-plugins 2> "$tmp/asked" &&
+  printf 'francais\nfr\n' | env -u CLAUDE_CONFIG_DIR HOME="$h" USERPROFILE="$(cygpath -m "$h" 2>/dev/null || echo "$h")" PATH="$h/bin:/usr/bin:/bin" node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" --skip-plugins 2> "$tmp/asked" &&
     [ "$(cat "$c/statusline/lang") $(grep -o 'en/fr' "$tmp/asked" | wc -l | tr -d ' ')" = "fr 2" ]
 }
 # A run that writes stops before it looks for anything. One that only reads goes on, and so does root without sudo.
@@ -365,7 +365,9 @@ CASES
   # An old one, in a place no package manager owns.
   KERNEL=6.8.0-generic
   new_home oldnode claude git sudo pacman; printf '#!/bin/sh\necho 16.20.2\n' > "$h/bin/node"
-  WSL_DISTRO_NAME="" node_action "update Node.js to 18+, $h/bin/node is 16.20.2 (with the tool that installed it, or from https://nodejs.org)"
+  WSL_DISTRO_NAME="" node_action "update Node.js to 18+, $h/bin/node is 16.20.2 (with the tool that installed it, or from https://nodejs.org)" || return 1
+  # That command alone would be about the first account.
+  WSL_DISTRO_NAME="" run_with_path "$h/bin" --account work > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*", then run the same command again" ]]
 }
 keeps_other_showcase() {
   new_home showcase claude git; mkdir -p "$c/skills/herdr-showcase"; echo mine > "$c/skills/herdr-showcase/notes.md"
@@ -428,7 +430,7 @@ known_files() { node -e '
   const assert = require("assert"); assert(found["CLAUDE.md"].length > 10); assert.deepEqual(JSON.parse(require("fs").readFileSync("setup/known-files.json", "utf8")), found)'; }
 # $1: file of the Claude dir, $2: its lines. The status line of this Claude dir shows the model.
 put() { mkdir -p "$(dirname "$c/$1")" && printf '%s\n' "$2" > "$c/$1"; }
-renders() { local out; out=$(echo '{"model":{"display_name":"Opus"}}' | env -u HC_TERMINAL_ID CLAUDE_CONFIG_DIR="$c" HOME="$h" COLUMNS=100 bash "$c/statusline/statusline.sh" 2>&1) && grep -q Opus <<<"$out"; }
+renders() { local out; out=$(echo '{"model":{"display_name":"Opus"}}' | env -u HC_TERMINAL_ID CLAUDE_CONFIG_DIR="$c" HOME="$h" COLUMNS=100 bash "$(cygpath -m "$c" 2>/dev/null || echo "$c")/statusline/statusline.sh" 2>&1) && grep -q Opus <<<"$out"; }
 says() { grep -qxF "$1" "$tmp/out" || { echo "expected: $1"; cat "$tmp/out"; return 1; }; }
 # Edits the manifest, as `m`, of the Claude dir, as `dir`.
 manifest() { node -e 'const fs = require("fs"), dir = process.argv[1], file = dir + "/claude-setup/manifest.json", m = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -692,10 +694,11 @@ updates_older_settings() {
   # The original state is saved whole, even when only files change.
   old_install b9fef33 && cp "$c/settings.json" "$tmp/mine.json" && run --skip-plugins && same "$tmp/mine.json" "$c/settings.json" && same "$tmp/mine.json" "$c/claude-setup/backups/original/settings.json"
 }
-# A claude that keeps the state of its plugins in the same files as the real one.
+# A claude that keeps the state of its plugins in the same files as the real one. Git Bash does not convert a path with a quote for
+# node, which takes its home from USERPROFILE: some checks call this with HOME only.
 plugin_claude() {
   cat > "$h/claude.js" <<JS
-const fs = require("fs"), dir = process.env.HOME + "/.claude", sources = $(node -p 'JSON.stringify(JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8")).marketplaces)');
+const fs = require("fs"), dir = process.env.CLAUDE_CONFIG_DIR || require("os").homedir() + "/.claude", sources = $(node -p 'JSON.stringify(JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8")).marketplaces)');
 const [, verb, name, source] = process.argv.slice(2), load = (f, v) => { try { return JSON.parse(fs.readFileSync(dir + f, "utf8")); } catch { return v; } }, save = (f, v) => fs.writeFileSync(dir + f, JSON.stringify(v));
 fs.mkdirSync(dir + "/plugins", { recursive: true });
 const s = load("/settings.json", {}), i = load("/plugins/installed_plugins.json", { version: 2, plugins: {} }), k = load("/plugins/known_marketplaces.json", {});
@@ -707,7 +710,7 @@ if (verb === "uninstall") { delete s.enabledPlugins[name]; delete i.plugins[name
 save("/settings.json", s); save("/plugins/installed_plugins.json", i); save("/plugins/known_marketplaces.json", k);
 JS
   failing_claude "${1:-}"'
-node "$HOME/claude.js" "$@"'
+USERPROFILE=$(cygpath -m "$HOME" 2>/dev/null || echo "$HOME") node "$(cygpath -m "$HOME/claude.js" 2>/dev/null || echo "$HOME/claude.js")" "$@"'
 }
 keeps_plugin_choices() {
   new_home choice claude git; plugin_claude 'case "$*" in *coderabbit@*) echo "fatal: broken"; exit 1 ;; esac'
@@ -939,6 +942,106 @@ uninstalls_with_links() {
   local note="$c/claude-setup/backups/restoring"; echo original > "$h/out.md"; ln -sf "$h/out.md" "$note"; run --restore > "$tmp/out" && grep -q '^restore: the state saved in .*/backups/2[0-9-]*$' "$tmp/out" && [ "$(cat "$h/out.md")" = original ] && [ ! -e "$note" ] || return 1
   mkdir "$note" && echo mine > "$note/own" && run --restore && run --lang en --skip-plugins && run --uninstall && [ "$(cat "$note/own")" = mine ]
 }
+# Everything but the account "work" and its command: the other accounts, their login and their plugins.
+others() { (cd "$h" && find . -type f ! -path './.claude-work/*' ! -path './.local/bin/claude-work*' ! -path ./calls -exec cksum {} + | sort) > "$tmp/$1"; }
+same_others() { others now_others; same "$tmp/others" "$tmp/now_others"; }
+# Runs the command of the account, as a shell does.
+account_command() { env -u CLAUDE_CONFIG_DIR HOME="$h" USERPROFILE="$(cygpath -w "$h" 2>/dev/null || echo "$h")" PATH="$h/bin:/usr/bin:/bin" "$h/.local/bin/claude-work" "$@"; }
+second_account() {
+  new_home "it's é" claude git; plugin_claude; echo '{"oauthAccount":"secret-value"}' > "$h/.claude.json"
+  local pro="$h/.claude-pro" work="$h/.claude-work" o; put commands/own.md mine; run --lang en || return 1
+  # Made by hand, with a status line of the first account.
+  c="$pro"; put .claude.json '{"oauthAccount":"secret-value"}'; put commands/tutor.md mine; put projects/a.jsonl mine; put settings.json '{"model":"secret-value","statusLine":{"type":"command","command":"bash ~/.claude/statusline/statusline.sh"}}'
+  # These stop before any write.
+  files > "$tmp/before"; for o in "" --dry-run Work -x _x a.b a/b ../x é 'a b' '$x' "a
+b"; do run --lang en --account "$o" > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged before && grep -q '^--account needs a name' "$tmp/out" || { echo "name: $o"; cat "$tmp/out"; return 1; }; done
+  run --account > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged before && run --account= > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged before || return 1
+  run --account work --dry-run > "$tmp/out" && unchanged before && grep -q '^add: .*/.local/bin/claude-work$' "$tmp/out" || return 1
+  others others; c="$work"; run --account work --lang fr > "$tmp/out" && same_others && renders && [ "$(cat "$c/statusline/lang")" = fr ] || { cat "$tmp/out"; return 1; }
+  settings 'assert(s.model === "opus" && s.enabledPlugins["ponytail@ponytail"]); assert.equal(s.statusLine.command, `bash "${dir}/statusline/statusline.sh"`)' && [ -e "$c/plugins/installed_plugins.json" ] || return 1
+  says "The account work is ready:" && says "  command  claude-work" && grep -q '^  folder   .*/.claude-work$' "$tmp/out" && says "  login    the first claude-work asks you to sign in" && says "  alias claude-work='\"\$HOME/.local/bin/claude-work\"'" && ! grep 'in other accounts' "$tmp/out" || return 1
+  # The commands it gives are for this account.
+  ! grep -E '\./install\.sh( --(restore|uninstall|take|replace)|$)' "$tmp/out" && grep -q '\./install.sh --account work --uninstall' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  # A second time, nothing changes, and it names the others with this setup: not yet pro. On PATH, there is no alias to add.
+  files > "$tmp/first"; run_with_path "$h/bin:/usr/bin:/bin:$h/.local/bin" --account=work > "$tmp/out" && unchanged first && grep -q '/\.claude: \./install\.sh$' "$tmp/out" && ! grep -E 'alias|is ready|claude-pro' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  account="$h/elsewhere" run --account work --skip-plugins > "$tmp/out" && unchanged first && grep -q '^note: CLAUDE_CONFIG_DIR is set, but --account wins: .*/.claude-work$' "$tmp/out" && grep -q '/\.claude: env -u CLAUDE_CONFIG_DIR \./install\.sh$' "$tmp/out" || return 1
+  # The command: the folder, the arguments, the input, the exit status, then without claude.
+  printf '#!/bin/sh\necho "$CLAUDE_CONFIG_DIR"; for a; do echo "[$a]"; done; cat; exit 7\n' > "$h/.local/bin/claude"; chmod +x "$h/.local/bin/claude"
+  echo input | account_command 'a  b' '$x "*"' '' > "$tmp/ran"; [ $? = 7 ] && [ "$(sed 1d "$tmp/ran")" = "$(printf '[a  b]\n[$x "*"]\n[]\ninput')" ] && [ "$(cd "$(sed 1q "$tmp/ran")" && pwd -P)" = "$(cd "$work" && pwd -P)" ] || { cat "$tmp/ran"; return 1; }
+  mv "$h/bin/claude" "$h/claude"; mv "$h/.local/bin/claude" "$h/bin/claude"; account_command < /dev/null > "$tmp/ran"; [ $? = 7 ] || return 1
+  rm "$h/bin/claude"; [ -x /usr/bin/claude ] || { account_command 2> "$tmp/ran"; [ $? = 127 ] && grep -q 'Claude Code was not found. Install it' "$tmp/ran"; } || return 1; mv "$h/claude" "$h/bin/claude"
+  # The other options are about this account too.
+  edit_settings 's.model = "mine"'; put commands/tutor.md mine; run --account work --skip-plugins --take model && settings 'assert.equal(s.model, "opus")' && run --account work --skip-plugins --replace && same home/commands/tutor.md "$c/commands/tutor.md" &&
+    run --account work --restore && [ "$(cat "$c/commands/tutor.md")" = mine ] && run --account work --doctor > "$tmp/out" && grep -q '"claude_dir": ".*/.claude-work"' "$tmp/out" && rm "$c/commands/tutor.md" && same_others || return 1
+  # An account made by hand keeps what is theirs, its login included. The first account then names both.
+  c="$pro"; cp -R "$pro" "$tmp/pro"; run --account pro --lang en > "$tmp/out" && says "kept: commands/tutor.md, yours or changed by you" && says "  login    as before" && ! grep secret-value "$tmp/out" && settings 'assert(s.model === "secret-value" && s.statusLine.command.includes(dir))' &&
+    same "$tmp/pro/commands/tutor.md" "$c/commands/tutor.md" && same "$tmp/pro/.claude.json" "$c/.claude.json" && same "$tmp/pro/projects/a.jsonl" "$c/projects/a.jsonl" || { cat "$tmp/out"; return 1; }
+  run > "$tmp/out" && [ "$(sed -n 's/^  .*: \.\/install\.sh //p' "$tmp/out")" = "$(printf -- '--account pro\n--account work')" ] || { cat "$tmp/out"; return 1; }
+  # Its uninstall leaves the folder, the history and the login, and the other accounts.
+  others others; c="$work"; put .claude.json mine; put projects/a.jsonl mine; as_announced --account work --uninstall && says "remove: $(cygpath -m "$h" 2>/dev/null || echo "$h")/.local/bin/claude-work" && same_others || return 1
+  [ "$(cat "$c/.claude.json" "$c/projects/a.jsonl")" = "$(printf 'mine\nmine')" ] && [ ! -e "$c/statusline" ] && [ ! -e "$h/.local/bin/claude-work" ] && [ ! -e "$h/.local/bin/claude-work.cmd" ] && [ -e "$h/.local/bin/claude-pro" ] && settings 'assert(!s.enabledPlugins?.["ponytail@ponytail"])' || return 1
+  run > "$tmp/out" && ! grep 'account work' "$tmp/out" && grep -q 'account pro$' "$tmp/out" || return 1
+  # The command goes with a folder that was deleted by hand.
+  run --account work --skip-plugins && rm -r "$c" && files > "$tmp/before" && run --account work --uninstall --dry-run > "$tmp/out" && grep -q '^remove: .*/claude-work$' "$tmp/out" && unchanged before && run --account work --uninstall && [ ! -e "$h/.local/bin/claude-work" ] && [ ! -e "$c" ] && same_others
+}
+refuses_other_owners() {
+  new_home owners claude git; local bin="$h/.local/bin" o; mkdir -p "$bin"
+  for o in "$bin/claude-work" "$h/bin/claude-work"; do echo mine > "$o"; chmod +x "$o"; refuses "claude-work is not from this setup" --account work && refuses "claude-work is not from this setup" --account work --dry-run || return 1; rm "$o"; done
+  mkdir "$bin/claude-work"; refuses "claude-work is not from this setup" --account work || return 1; rmdir "$bin/claude-work"
+  echo mine > "$h/.claude-work"; for o in --replace --uninstall --doctor; do run --account work $o > "$tmp/out" 2>&1; [ $? = 2 ] && grep -q '^ACTION: .*claude-work is a file' "$tmp/out" && [ "$(cat "$h/.claude-work")" = mine ] || return 1; done; rm "$h/.claude-work"
+  # The folder of another program, also with a settings.json. An empty one is fine.
+  mkdir "$h/.claude-work"; echo '{}' > "$h/.claude-work/settings.json"; refuses "nothing says that Claude Code uses it" --account work || return 1; rm "$h/.claude-work/settings.json"
+  ln -s "$c" "$h/.claude-link"; [ ! -L "$h/.claude-link" ] || refuses "claude-link is a link" --account link || return 1
+  run --lang en --account work --skip-plugins || return 1
+  # One of an older version is updated: it has the right checksum. One they changed stays, and so does a copy for another name.
+  cp "$bin/claude-work" "$tmp/command"; node -e 'const fs = require("fs"), f = process.argv[1], sum = t => require("crypto").createHash("sha256").update(t).digest("hex").slice(0, 16), [old] = /[0-9a-f]{16}/.exec(fs.readFileSync(f, "utf8"));
+    const t = fs.readFileSync(f, "utf8").replace(old, "") + "# older\n"; fs.writeFileSync(f, t.replace("work, ", "work, " + sum(t)))' "$(cygpath -m "$bin" 2>/dev/null || echo "$bin")/claude-work"
+  run --account work --skip-plugins > "$tmp/out" && grep -q '^update: .*/claude-work$' "$tmp/out" && same "$tmp/command" "$bin/claude-work" && [ -x "$bin/claude-work" ] || return 1
+  echo '# mine' >> "$bin/claude-work"; cp "$bin/claude-work" "$tmp/command"; run --account work --skip-plugins --replace > "$tmp/out" && grep -q '^kept: .*/claude-work, which you changed\. ' "$tmp/out" && same "$tmp/command" "$bin/claude-work" || return 1
+  run --account work --uninstall > "$tmp/out" && grep -q '^kept: .*/claude-work, which you changed$' "$tmp/out" && same "$tmp/command" "$bin/claude-work" || return 1
+  cp "$bin/claude-work" "$bin/claude-perso"; refuses "claude-perso is not from this setup" --account perso || return 1
+  # herdr's revive mod follows the account, but not when it would also write in ~/.claude.
+  mkdir -p "$h/.config/herdr-app/mods/revive"; echo 'import fs from "node:fs"; fs.appendFileSync(process.env.HOME + "/revived", process.env.CLAUDE_CONFIG_DIR + "\n");' > "$h/.config/herdr-app/mods/revive/revive.mjs"
+  run --account work --skip-plugins && grep -q '/.claude-work$' "$h/revived" && printf '#!/bin/sh\n' > "$h/bin/grok" && chmod +x "$h/bin/grok" && run --account work --skip-plugins > "$tmp/out" && grep -q '^note: the hooks of herdr.*with Grok' "$tmp/out" && [ "$(grep -c . "$h/revived")" = 1 ]
+}
+# An account made by hand can share files with another one through links: nothing is written there.
+refuses_shared_files() {
+  new_home shared claude git; plugin_claude; run --lang en || return 1; local pro="$h/.claude-pro" f; mkdir -p "$pro" "$h/dotfiles"; echo '{}' > "$pro/.claude.json"
+  for f in settings.json statusline commands; do ln -s "../.claude/$f" "$pro/$f"; [ $f != commands ] || rm "$c/commands/tutor.md"
+    refuses "is shared with $c through a link" --account pro && refuses "is shared with $c" --account pro --dry-run || return 1; rm "$pro/$f"; done
+  ln -s ../.claude/plugins "$pro/plugins"; files > "$tmp/first"; run --account pro > "$tmp/out"; [ $? = 2 ] && unchanged first && grep -q '^ACTION: .*/plugins/installed_plugins.json is shared with' "$tmp/out" || return 1; rm "$pro/plugins"
+  # One folder of plugins is enough, and so is the record.
+  mkdir "$pro/plugins"; ln -s ../../.claude/plugins/marketplaces "$pro/plugins/marketplaces"; mkdir -p "$c/plugins/marketplaces"; files > "$tmp/first"; run --account pro > "$tmp/out"; [ $? = 2 ] && unchanged first && grep -q '^ACTION: .*/plugins/marketplaces is shared with .* or add --skip-plugins, then' "$tmp/out" || return 1; rm -r "$pro/plugins"
+  ln -s ../.claude/claude-setup "$pro/claude-setup"; for f in --dry-run --uninstall "--restore=original"; do refuses "/claude-setup/manifest.json is shared with $c" --account pro $f || return 1; done; rm "$pro/claude-setup"
+  # The other account is a link, or has another name. A folder that is no account is fine.
+  mkdir -p "$h/dotfiles/work" "$h/.claude2" "$h/.claude-dotfiles"; ln -s dotfiles/work "$h/.claude-work"
+  for f in .claude-work .claude2; do echo '{}' > "$h/$f/.claude.json"; echo '{}' > "$h/$f/settings.json"; ln -s "../$f/settings.json" "$pro/settings.json"; refuses "/settings.json is shared with $h/$f" --account pro || return 1; rm "$pro/settings.json"; done
+  echo '{}' > "$h/.claude-dotfiles/pro.json"; ln -s ../.claude-dotfiles/pro.json "$pro/settings.json"; run --account pro --dry-run > "$tmp/out" || { cat "$tmp/out"; return 1; }; rm "$pro/settings.json"
+  # Without a link nothing is shared, also when the first account is the home.
+  account="$h" run --account pro --dry-run > "$tmp/out" || { cat "$tmp/out"; return 1; }
+  # Both lead to the same dotfiles.
+  mv "$c/settings.json" "$h/dotfiles/"; ln -s "$h/dotfiles/settings.json" "$c/settings.json"; ln -s "$h/dotfiles/settings.json" "$pro/settings.json"; refuses "/settings.json is shared with $c" --account pro || return 1; rm "$pro/settings.json"
+  # Their own dotfiles are fine, and so are shared plugins that stay as they are.
+  echo '{"model":"mine"}' > "$h/dotfiles/pro.json"; ln -s "$h/dotfiles/pro.json" "$pro/settings.json"; ln -s ../.claude/plugins "$pro/plugins"; cp "$h/dotfiles/settings.json" "$tmp/first.json"
+  run --account pro --skip-plugins && [ -L "$pro/settings.json" ] && grep -q '"model": "mine"' "$h/dotfiles/pro.json" && same "$tmp/first.json" "$c/settings.json" && run --account pro --uninstall --skip-plugins && same "$tmp/first.json" "$c/settings.json"
+}
+# In cmd, whatever the code page: the program in ~/.local/bin, then the script that npm installs, also after a claude.exe on PATH, then neither. Never one of the current folder.
+account_in_cmd() {
+  new_home "it's é" claude git; run --lang en --skip-plugins --account work > "$tmp/out" && grep -q '^  function claude-work { & ' "$tmp/out" || return 1
+  mkdir "$h/npm" "$h/project" "$h/desktop"; cp "$(command -v node)" "$h/desktop/claude.exe"; printf '@exit /b 99\r\n' > "$h/project/claude.cmd"; cp "$(command -v node)" "$h/.local/bin/claude.exe"
+  echo 'console.log(JSON.stringify([process.env.CLAUDE_CONFIG_DIR, ...process.argv.slice(2)])); process.exit(7)' > "$h/npm/probe.js"; printf '@node "%%~dp0probe.js" %%*\r\n' > "$h/npm/claude.cmd"
+  h=$(cygpath -w "$h") node -e '
+    const { deepEqual, match } = require("assert"), { spawnSync } = require("child_process"), fs = require("fs"), path = require("path"), h = process.env.h;
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(path|claude_config_dir)$/i.test(k)));
+    Object.assign(env, { USERPROFILE: h, PATH: [h + "\\desktop", h + "\\npm", path.dirname(process.execPath), process.env.SystemRoot + "\\System32"].join(";") });
+    const run = (args, page) => spawnSync(process.env.ComSpec, ["/d", "/s", "/c", `"chcp ${page} >nul & "${h}\\.local\\bin\\claude-work.cmd" ${args}"`], { env, cwd: h + "\\project", windowsVerbatimArguments: true, encoding: "utf8" });
+    const text = "\"a & b\" \"(50%) é\" -p", wanted = [h + "\\.claude-work", "a & b", "(50%) é", "-p"];
+    for (const args of [`"${h}\\npm\\probe.js" `, ""]) {
+      for (const page of [437, 850, 1252, 65001]) { const { status, stdout, stderr } = run(args + text, page); deepEqual([status, stderr, JSON.parse(stdout || "null")], [7, "", wanted], String(page)); }
+      if (args) fs.rmSync(h + "\\.local\\bin\\claude.exe");
+    }
+    fs.rmSync(h + "\\npm\\claude.cmd"); fs.rmSync(h + "\\desktop\\claude.exe"); const { status, stderr } = run("", 850); deepEqual(status, 127); match(stderr, /Claude Code was not found/)'
+}
 quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/claude-setup.md); grep -q 'Only when the snapshot holds `rate_limits`' <<<"$s" && grep -q '`rate_limits.model_scoped`.*`model` override' <<<"$s" && grep -q '`model_scoped_captured_at`' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
 documented_address() { grep -q 'git clone https://github.com/volchan/claude-setup.git' README.md && grep -q 'git clone https://github.com/volchan/claude-setup.git' INSTALL.md && ! grep -n '<url>' README.md INSTALL.md; }
 
@@ -974,7 +1077,7 @@ check "install refuses a bad settings.json" refuses_bad_settings
 check "install saves what it replaces" saves_replaced_files
 check "install keeps a skill it does not ship here" keeps_other_showcase
 check "install finds claude" finds_claude
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, with sudo, install in WSL, Ctrl-C, no Node.js (Windows)"; check "install explains a missing drive" missing_drive ;; *) check "sudo is refused before any write" refuses_sudo; check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights; check "uninstall with links and a second account" uninstalls_with_links ;; esac
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, with sudo, install in WSL, Ctrl-C, no Node.js (Windows)"; check "install explains a missing drive" missing_drive; check "the command of an account works in cmd" account_in_cmd ;; *) check "sudo is refused before any write" refuses_sudo; check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights; check "uninstall with links and a second account" uninstalls_with_links; check "a second account refuses files shared through links" refuses_shared_files ;; esac
 check "every version before the manifest is known" known_files
 check "update recognises older installs" updates_older_installs
 check "update moves the instructions at once" moves_rules_at_once
@@ -1006,6 +1109,8 @@ check "restore goes back to an earlier install" restores_another_install
 check "restore reads the backups of older versions" restores_older_backups
 check "uninstall and restore finish after an error" goes_back_after_errors
 check "uninstall and restore refuse other options" refuses_mixed_options
+check "a second account leaves the others alone" second_account
+check "a second account takes no name or folder of others" refuses_other_owners
 check "quota rule" quota_rule
 check "documented address" documented_address
 if command -v shellcheck >/dev/null; then check "shellcheck" shellcheck -S warning install.sh .claude/check.sh home/statusline/statusline.sh home/hooks/*.sh; else echo "skip  shellcheck (not installed)"; fi
