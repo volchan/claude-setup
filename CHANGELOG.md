@@ -32,6 +32,8 @@ already checked out.
 
 ### Changed
 
+- The account badge of the status line follows the name of the Claude dir (`~/.claude-work` shows `Work`), shows `Personal`
+  for `~/.claude` with English labels, and a second account keeps its snapshots and MCP count in its own folder.
 - **The global instructions move from `CLAUDE.md` to `rules/claude-setup.md`**, which Claude Code loads the same way. Your
   `CLAUDE.md` is no longer written. If yours is still the one this setup installed, it is saved, then removed. If you wrote
   or changed it, it stays as it is, and a `note:` tells you when it repeats the new file. If an earlier install replaced

@@ -6,7 +6,17 @@ import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const CLAUDE_DIR = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+const DEFAULT_DIR = path.join(os.homedir(), '.claude');
+const isDefault = dir => path.relative(DEFAULT_DIR, dir) === '';
+// Claude Code can drop CLAUDE_CONFIG_DIR from the commands it runs: then the folder whose statusline/ was called (a link is not
+// followed), if Claude Code keeps an account in it. Set for the parsers in ./hud and the refresh, never to the default.
+function claudeDir() {
+  if (process.env.CLAUDE_CONFIG_DIR) return process.env.CLAUDE_CONFIG_DIR;
+  const from = process.argv[1] && path.dirname(path.dirname(process.argv[1]));
+  if (!from || isDefault(from) || !['.claude.json', 'settings.json'].every(f => fs.existsSync(path.join(from, f)))) return DEFAULT_DIR;
+  return process.env.CLAUDE_CONFIG_DIR = from;
+}
+export const CLAUDE_DIR = claudeDir();
 
 // ── Herdr palette (settings.json → colors, text tokens from the « Herdr setup » design system), as truecolor ──
 export const T = {
@@ -82,9 +92,9 @@ export const pct = p => bold(fg(heat(p), `${Math.round(p)}%`));
 // ── Labels: `lang` next to this file holds `en` or `fr` (the installer asks); English when absent. ──
 const LABELS = {
   en: { thinking: 'thinking', fast: 'fast', dirs: 'dirs', fullIn: 'full in', pace: ' at this pace', atReset: 'at reset', warm: 'warm, expires in ',
-    cold: 'cold', reread: 'to re-read', rules: 'rules', bg: ' (bg)', tasks: 'tasks', day: 'd', week: '7d', days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] },
+    cold: 'cold', reread: 'to re-read', rules: 'rules', bg: ' (bg)', tasks: 'tasks', day: 'd', week: '7d', personal: 'Personal', days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] },
   fr: { thinking: 'pensée', fast: 'rapide', dirs: 'dossiers', fullIn: 'plein dans', pace: ' à ce rythme', atReset: 'au reset', warm: 'chaud, expire dans ',
-    cold: 'froid', reread: 'à relire', rules: 'règles', bg: ' (fond)', tasks: 'tâches', day: 'j', week: '7j', days: ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'] },
+    cold: 'froid', reread: 'à relire', rules: 'règles', bg: ' (fond)', tasks: 'tâches', day: 'j', week: '7j', personal: 'Perso', days: ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'] },
 };
 const lang = (() => { try { return fs.readFileSync(new URL('./lang', import.meta.url), 'utf8').trim(); } catch { return 'en'; } })();
 export const L = LABELS[lang] || LABELS.en;
@@ -112,6 +122,12 @@ function readFlag(p, raw = false) {
   } catch { return null; }
 }
 const CAVE_OK = ['off', 'lite', 'full', 'ultra', 'wenyan-lite', 'wenyan', 'wenyan-full', 'wenyan-ultra', 'commit', 'review', 'compress'];
+// The last folder of the path, without a leading dot and `claude-`: ~/.claude-work is Work. Latin letters only, one cell each.
+export function accountName(dir) {
+  const last = path.resolve(dir).split(/[\\/]+/).filter(Boolean).pop() ?? '';
+  const name = last.normalize('NFC').replace(/\s+/g, ' ').replace(/[^\x20-\x7e\u00c0-\u024f]/g, '').trim().replace(/^\.*(claude([-_ ]+|$))?/i, '') || 'Claude';
+  return cut(name[0].toUpperCase() + name.slice(1), 12);
+}
 function readBadges(input) {
   const out = [];
   const cm = readFlag(path.join(CLAUDE_DIR, '.caveman-active'));
@@ -123,10 +139,8 @@ function readBadges(input) {
   let pm = proj ? readFlag(path.join(CLAUDE_DIR, 'ponytail-modes', crypto.createHash('sha256').update(path.normalize(proj)).digest('hex'))) : null;
   if (pm === null) pm = readFlag(path.join(CLAUDE_DIR, '.ponytail-active'));
   if (pm && pm !== 'off') out.push({ name: 'PONYTAIL', short: 'PONY', mode: pm === 'full' ? '' : ':' + pm.toUpperCase(), color: T.ok, suffix: '' });
-  // Account: same rule as the Mac script — a config dir named *claude-pro* is the Pro account, anything else is Perso.
-  const pro = /claude-pro/.test(process.env.CLAUDE_CONFIG_DIR || '');
-  const account = pro ? 'Pro' : 'Perso';
-  out.unshift({ name: account, short: account, mode: '', color: pro ? T.done : '#fd79a8', suffix: '', plain: true });
+  const personal = isDefault(CLAUDE_DIR), account = personal ? L.personal : accountName(CLAUDE_DIR);
+  out.unshift({ name: account, short: account, mode: '', color: personal ? '#fd79a8' : T.done, suffix: '', plain: true });
   // herdr session-bar mod reads <terminal>.account to label the tab; only write on change.
   const term = process.env.HC_TERMINAL_ID;
   if (term && /^[\w-]+$/.test(term)) {

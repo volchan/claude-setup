@@ -16,7 +16,9 @@ export function getClaudeConfigDir(homeDir) {
     return path.resolve(expandHomeDirPrefix(envConfigDir, homeDir));
 }
 export function getClaudeConfigJsonPath(homeDir) {
-    return `${getClaudeConfigDir(homeDir)}.json`;
+    const dir = getClaudeConfigDir(homeDir);
+    // claude-setup: for a second account, Claude Code keeps this file inside its folder.
+    return path.relative(path.join(homeDir, '.claude'), dir) ? path.join(dir, '.claude.json') : `${dir}.json`;
 }
 export function getHudPluginDir(homeDir) {
     return path.join(getClaudeConfigDir(homeDir), 'plugins', 'claude-hud');
