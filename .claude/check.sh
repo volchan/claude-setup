@@ -183,16 +183,133 @@ saves_replaced_files() {
     [ "$(find "$b" -type f | wc -l | tr -d ' ')" = 3 ] && same home/CLAUDE.md "$c/CLAUDE.md" || return 1
   run > "$tmp/out" && ! grep '^backup:' "$tmp/out" && [ "$(backups)" = 1 ]
 }
-# A disk that fills up, faked by a command that fails: `cp` during the backup, `cat` while the new files are made.
+# $1: code that runs first in the installer's node, to fake a fault.
+run_with_fault() {
+  printf '%s\n' "$1" > "$tmp/fault.cjs"; shift
+  NODE_OPTIONS="--require \"$(cygpath -m "$tmp" 2>/dev/null || echo "$tmp")/fault.cjs\"" run "$@"
+}
+# A disk that fills up during the backup, then while the new files are made.
 stops_without_change() {
   local broken
-  for broken in cp cat; do
-    new_home "full $broken" claude git "$broken"; echo 'exit 1' >> "$h/bin/$broken"
+  for broken in copyFileSync writeFileSync; do
+    new_home "full $broken" claude git
     echo mine > "$c/CLAUDE.md"; echo '{"model":"x"}' > "$c/settings.json"
-    run --lang en --skip-plugins > "$tmp/out" 2>&1; [ $? = 1 ] && grep -q '^error: .*your files are unchanged' "$tmp/out" || return 1
+    run_with_fault "require('fs').$broken = () => { throw Object.assign(new Error('ENOSPC: no space left'), { code: 'ENOSPC' }); }" --lang en --skip-plugins > "$tmp/out" 2>&1; [ $? = 1 ] && grep -q '^error: .*your files are unchanged' "$tmp/out" || return 1
     [ "$(cat "$c/CLAUDE.md" "$c/settings.json")" = "$(printf 'mine\n{"model":"x"}')" ] && [ ! -e "$c/RTK.md" ] && [ -z "$(find "$h" -name '*claude-setup-tmp')" ] || return 1
   done
-  grep -q '^backup: ' "$tmp/out" && rm "$h/bin/cat" && run && same home/CLAUDE.md "$c/CLAUDE.md"
+  grep -q '^backup: ' "$tmp/out" && run && same home/CLAUDE.md "$c/CLAUDE.md"
+}
+# Ctrl-C while the new files are made.
+stops_on_ctrl_c() {
+  new_home interrupt claude git; echo mine > "$c/CLAUDE.md"; echo '{"model":"x"}' > "$c/settings.json"
+  run_with_fault "const fs = require('fs'), write = fs.writeFileSync; fs.writeFileSync = (...a) => { write(...a); process.kill(process.pid, 'SIGINT'); }" --lang en --skip-plugins > "$tmp/out" 2>&1
+  [ $? = 130 ] && grep -q '^error: .*your files are unchanged' "$tmp/out" && [ "$(cat "$c/CLAUDE.md" "$c/settings.json")" = "$(printf 'mine\n{"model":"x"}')" ] &&
+    [ ! -e "$c/RTK.md" ] && [ -z "$(find "$h" -name '*claude-setup-tmp')" ]
+}
+# The hook for a session started in the folder $1, with the prompt $2.
+gate() { CWD=$1 PROMPT=$2 node -e 'console.log(JSON.stringify({ cwd: process.env.CWD, tool_input: { prompt: process.env.PROMPT } }))' | sh home/hooks/herdr-design-gate.sh 2>/dev/null; }
+design_gate() {
+  gate /srv/game 'Fix the button in src/mods/player.ts' && gate /srv/.config/herdr-app 'Fix a typo in mods/revive' &&
+    gate /srv/game 'Read ~/.config/herdr-app/DESIGN.md, then fix the button' || return 1
+  gate /srv/game 'Fix the button of the herdr modal'; [ $? = 2 ] || return 1
+  gate /srv/.config/herdr-app 'Fix the button in mods/revive'; [ $? = 2 ]
+}
+# The hook in every spelling an older install or a person gave it, next to one that only looks like it.
+gate_only_with_herdr() {
+  new_home gate claude git
+  local dir; dir=$(cygpath -m "$c" 2>/dev/null || echo "$c")
+  run --lang en --skip-plugins && [ ! -e "$c/hooks/herdr-design-gate.sh" ] && settings 'assert(!JSON.stringify(s).includes("design-gate") && !("hooks" in s))' || return 1
+  D=$dir node -e 'const D = process.env.D, hook = command => ({ type: "command", command });
+    console.log(JSON.stringify({ hooks: { PreToolUse: [
+      { matcher: "Agent", hooks: [hook(`sh ${D}/hooks/herdr-design-gate.sh`)] }, { matcher: "Agent", hooks: [hook(`sh "${D}/hooks/herdr-design-gate.sh"`), hook("mine")] },
+      { matcher: "Agent", hooks: [hook("sh ~/.claude/hooks/herdr-design-gate.sh")] }, { matcher: "Agent", hooks: [hook("sh \"$HOME/.claude/hooks/herdr-design-gate.sh\"")] },
+      { matcher: "Agent", hooks: [hook("sh ~/mine/herdr-design-gate.sh")] }] } }))' > "$tmp/gates.json"
+  cp "$tmp/gates.json" "$c/settings.json"
+  run --skip-plugins && settings 'assert.deepEqual(s.hooks.PreToolUse.flatMap(m => m.hooks.map(h => h.command)), ["mine", "sh ~/mine/herdr-design-gate.sh"])' || return 1
+  mkdir -p "$h/.config/herdr-app"; cp "$tmp/gates.json" "$c/settings.json"
+  run --skip-plugins && [ -x "$c/hooks/herdr-design-gate.sh" ] && settings 'assert.deepEqual(s.hooks.PreToolUse.flatMap(m => m.hooks.map(h => h.command)), [`sh "${dir}/hooks/herdr-design-gate.sh"`, "mine", "sh ~/mine/herdr-design-gate.sh"])' || return 1
+  rm "$c/settings.json"; run --skip-plugins && settings 'assert.deepEqual(s.hooks.PreToolUse, [{ matcher: "Agent", hooks: [{ type: "command", command: `sh "${dir}/hooks/herdr-design-gate.sh"` }] }])'
+}
+# $1: shell code for the stub, which sees the arguments as $* and how often it got the same ones as $n.
+failing_claude() {
+  printf '#!/bin/sh\necho "claude $*" >> "$HOME/calls"\nn=$(grep -cxF "claude $*" "$HOME/calls")\n%s\n' "$1" > "$h/bin/claude"
+}
+calls() { grep -cF "claude plugin $1" "$h/calls"; }
+retries_plugins() {
+  new_home retry claude git
+  # The marketplace and the plugin fail the first time only.
+  failing_claude 'case "$*" in *" i-have-adhd"|*ayghri*|*ponytail@ponytail*) [ "$n" = 2 ] || { echo "x fatal: hiccup"; exit 1; } ;; esac'
+  run --lang en > "$tmp/out" && ! grep '^not installed' "$tmp/out" && [ "$(calls 'marketplace add ayghri') $(calls 'install ponytail') $(calls 'install caveman')" = "2 2 1" ] || return 1
+  # These fail each time.
+  rm "$h/calls"
+  failing_claude 'case "$*" in *" i-have-adhd"|*ayghri*|*i-have-adhd@*) echo "Adding marketplace…✘ Failed to add: no route to https://me:secret@github.com/x"; echo more; exit 1 ;; *ponytail@ponytail*) echo Installing >&2; echo "fatal: broken" >&2; exit 1 ;; esac'
+  run > "$tmp/out"; [ $? = 1 ] && [ "$(calls 'marketplace add ayghri') $(calls 'install ponytail') $(calls 'install i-have-adhd')" = "2 2 1" ] && same home/CLAUDE.md "$c/CLAUDE.md" || return 1
+  [ "$(sed -n '/^not installed:/,$p' "$tmp/out")" = "not installed:
+  i-have-adhd: Failed to add: no route to https://github.com/x
+    and its plugins: i-have-adhd@i-have-adhd
+  ponytail@ponytail: fatal: broken
+Everything else is installed. Run ./install.sh again to try these once more.
+done: restart running Claude Code sessions" ]
+}
+# Without network, nothing is tried again.
+stops_plugins_offline() {
+  new_home offline claude git; failing_claude 'echo "fatal: could not resolve host"; exit 1'
+  run --lang en > "$tmp/out"; [ $? = 1 ] && [ "$(calls 'marketplace add') $(calls install)" = "3 0" ] && grep -q '^not installed: .*network' "$tmp/out" && grep -q '^Everything else is installed' "$tmp/out" && same home/CLAUDE.md "$c/CLAUDE.md"
+}
+# The plugin is enabled by this very install: the old copies of its hooks go at once.
+removes_caveman_copies() {
+  new_home copies claude git
+  printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"node ~/.claude/hooks/caveman-activate.js"}]}]}}' > "$c/settings.json"
+  cat > "$h/enable.js" <<'JS'
+const fs = require("fs"), file = process.env.HOME + "/.claude/settings.json", s = JSON.parse(fs.readFileSync(file, "utf8"));
+s.enabledPlugins = { ...s.enabledPlugins, "caveman@caveman": true }; fs.writeFileSync(file, JSON.stringify(s));
+JS
+  failing_claude 'case "$*" in *caveman@caveman*) node "$HOME/enable.js" ;; esac'
+  run --lang en && settings 'assert(s.enabledPlugins["caveman@caveman"] && !("SessionStart" in s.hooks))' && [ "$(backups)" = 1 ]
+}
+lang_errors() {
+  new_home lang claude git; local args
+  for args in --lang --lang=; do run "$args" > "$tmp/out" 2>&1; [ $? = 1 ] && [ "$(cat "$tmp/out")" = "--lang needs a value: en or fr" ] || return 1; done
+  mkdir -p "$c/statusline/lang"; run > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"/statusline/lang must be a file"* ]] || return 1
+  rmdir "$c/statusline/lang"
+  [ "$(id -u)" = 0 ] || no_rights || { echo fr > "$c/statusline/lang"; chmod 000 "$c/statusline/lang"; run > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"/statusline/lang must be a file"* ]]; }
+}
+no_rights() { case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; *) return 1 ;; esac; }
+# Nothing but these tools on PATH, so that the package manager is the stub $1. All Windows programs, as WSL sees them,
+# when there must be no node: this machine has one in a place the installer knows.
+node_action() {
+  local t last want=$1 rc=0; shift
+  for t in bash sh dirname sed cat; do ln -sf "$(command -v "$t")" "$h/bin/$t"; done
+  printf '#!/bin/sh\n[ "$1" = -r ] && echo "$KERNEL" || echo Linux\n' > "$h/bin/uname"
+  printf '#!/bin/sh\n[ "$1" = -f ] && echo "/mnt/c$2"\n' > "$h/bin/readlink"; printf '#!/bin/sh\necho 1000\n' > "$h/bin/id"
+  chmod +x "$h/bin/uname" "$h/bin/readlink" "$h/bin/id"
+  files > "$tmp/before"; run_with_path "$h/bin" --lang en > "$tmp/out" 2>&1 || rc=$?
+  last=$(tail -n 1 "$tmp/out")
+  [ $rc = 2 ] && unchanged before && [ "$last" = "ACTION: $want, then run ./install.sh again" ] || { echo "expected: $want (exit $rc)"; cat "$tmp/out"; return 1; }
+}
+asks_for_node() {
+  local manager command candidate
+  export KERNEL=5.15.0-microsoft-standard-WSL2
+  while IFS='|' read -r manager candidate command; do
+    # The release of this machine decides for dnf and apk: only a system without the file, macOS, has none.
+    [ ! -e /etc/os-release ] || case "$manager" in dnf|apk) continue ;; esac
+    new_home "node $manager ${candidate//[!0-9]/}" claude git sudo "$manager"
+    [ -z "$candidate" ] || { printf '#!/bin/sh\necho "nodejs:"\necho "  Candidate: %s"\n' "$candidate" > "$h/bin/apt-cache"; chmod +x "$h/bin/apt-cache"; }
+    node_action "install Node.js 18+ inside WSL ($command)" || return 1
+  done <<'CASES'
+apt-get|18.19.0+dfsg-6~deb12u2|sudo apt update && sudo apt install nodejs
+apt-get|1:22.1.0-1|sudo apt update && sudo apt install nodejs
+apt-get|12.22.9~dfsg-1ubuntu3|https://nodejs.org
+dnf||sudo dnf install nodejs
+apk||sudo apk add nodejs
+pacman||sudo pacman -Syu nodejs
+zypper||sudo zypper install nodejs
+other||https://nodejs.org
+CASES
+  # An old one, in a place no package manager owns.
+  KERNEL=6.8.0-generic
+  new_home oldnode claude git sudo pacman; printf '#!/bin/sh\necho 16.20.2\n' > "$h/bin/node"
+  WSL_DISTRO_NAME="" node_action "update Node.js to 18+, $h/bin/node is 16.20.2 (with the tool that installed it, or from https://nodejs.org)"
 }
 keeps_other_showcase() {
   new_home showcase claude git; mkdir -p "$c/skills/herdr-showcase"; echo mine > "$c/skills/herdr-showcase/notes.md"
@@ -264,12 +381,18 @@ check "install keeps caveman without its plugin" keeps_caveman_without_plugin
 check "install updates its own status line" own_status_line_updates
 check "install keeps a similar status line" keeps_similar_status_line
 check "install stopped midway changes nothing" stops_without_change
+check "design gate" design_gate
+check "install adds the design gate only with herdr" gate_only_with_herdr
+check "install tries a failed plugin again and lists it" retries_plugins
+check "install without network does not insist" stops_plugins_offline
+check "install removes caveman's old hooks at once" removes_caveman_copies
+check "install explains a missing or unreadable language" lang_errors
 check "install runs no third-party script" no_third_party_script
 check "install refuses a bad settings.json" refuses_bad_settings
 check "install saves what it replaces" saves_replaced_files
 check "install keeps a skill it does not ship here" keeps_other_showcase
 check "install finds claude" finds_claude
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, install in WSL (Windows)" ;; *) check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights ;; esac
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, install in WSL, Ctrl-C, no Node.js (Windows)" ;; *) check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights ;; esac
 check "quota rule" quota_rule
 check "documented address" documented_address
 if command -v shellcheck >/dev/null; then check "shellcheck" shellcheck -S warning install.sh .claude/check.sh home/statusline/statusline.sh home/hooks/*.sh; else echo "skip  shellcheck (not installed)"; fi
