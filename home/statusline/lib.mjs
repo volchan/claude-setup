@@ -4,16 +4,18 @@ import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 
 const DEFAULT_DIR = path.join(os.homedir(), '.claude');
-const isDefault = dir => path.relative(DEFAULT_DIR, dir) === '';
+// The true path: links followed, letter case of the disk.
+const real = p => { try { return fs.realpathSync.native(p); } catch { return p; } };
 // Claude Code can drop CLAUDE_CONFIG_DIR from the commands it runs: then the folder whose statusline/ was called (a link is not
-// followed), if Claude Code keeps an account in it. Set for the parsers in ./hud and the refresh, never to the default.
+// followed), if Claude Code keeps an account in it. Set for the parsers in ./hud and the refresh, but never to the default folder,
+// whatever path leads there: Claude Code would use another login.
 function claudeDir() {
   if (process.env.CLAUDE_CONFIG_DIR) return process.env.CLAUDE_CONFIG_DIR;
   const from = process.argv[1] && path.dirname(path.dirname(process.argv[1]));
-  if (!from || isDefault(from) || !['.claude.json', 'settings.json'].every(f => fs.existsSync(path.join(from, f)))) return DEFAULT_DIR;
+  if (!from || real(from) === real(DEFAULT_DIR) || !['.claude.json', 'settings.json'].every(f => fs.existsSync(path.join(from, f)))) return DEFAULT_DIR;
   return process.env.CLAUDE_CONFIG_DIR = from;
 }
 export const CLAUDE_DIR = claudeDir();
@@ -123,9 +125,8 @@ function readFlag(p, raw = false) {
 }
 const CAVE_OK = ['off', 'lite', 'full', 'ultra', 'wenyan-lite', 'wenyan', 'wenyan-full', 'wenyan-ultra', 'commit', 'review', 'compress'];
 // The last folder of the path, without a leading dot and `claude-`: ~/.claude-work is Work. Latin letters only, one cell each.
-export function accountName(dir) {
-  const last = path.resolve(dir).split(/[\\/]+/).filter(Boolean).pop() ?? '';
-  const name = last.normalize('NFC').replace(/\s+/g, ' ').replace(/[^\x20-\x7e\u00c0-\u024f]/g, '').trim().replace(/^\.*(claude([-_ ]+|$))?/i, '') || 'Claude';
+export function accountName(dir, p = path) {
+  const name = p.basename(p.resolve(dir)).normalize('NFC').replace(/\s+/g, ' ').replace(/[^\x20-\x7e\u00c0-\u024f]/g, '').trim().replace(/^\.*(claude([-_ ]+|$))?/i, '') || 'Claude';
   return cut(name[0].toUpperCase() + name.slice(1), 12);
 }
 function readBadges(input) {
@@ -139,7 +140,7 @@ function readBadges(input) {
   let pm = proj ? readFlag(path.join(CLAUDE_DIR, 'ponytail-modes', crypto.createHash('sha256').update(path.normalize(proj)).digest('hex'))) : null;
   if (pm === null) pm = readFlag(path.join(CLAUDE_DIR, '.ponytail-active'));
   if (pm && pm !== 'off') out.push({ name: 'PONYTAIL', short: 'PONY', mode: pm === 'full' ? '' : ':' + pm.toUpperCase(), color: T.ok, suffix: '' });
-  const personal = isDefault(CLAUDE_DIR), account = personal ? L.personal : accountName(CLAUDE_DIR);
+  const personal = path.relative(DEFAULT_DIR, CLAUDE_DIR) === '', account = personal ? L.personal : accountName(CLAUDE_DIR);
   out.unshift({ name: account, short: account, mode: '', color: personal ? '#fd79a8' : T.done, suffix: '', plain: true });
   // herdr session-bar mod reads <terminal>.account to label the tab; only write on change.
   const term = process.env.HC_TERMINAL_ID;
@@ -413,7 +414,8 @@ function claimRefresh(now) {
 // Detached: the render ends without waiting. refresh-usage.mjs sets STATUSLINE_REFRESH for the claude it runs.
 function refreshInBackground(now) {
   if (process.env.STATUSLINE_REFRESH || !claimRefresh(now)) return;
-  const script = fileURLToPath(new URL('./refresh-usage.mjs', import.meta.url));
+  // By the path this one was called with, not where a link leads: it tells the account (claudeDir).
+  const script = path.join(path.dirname(process.argv[1]), 'refresh-usage.mjs');
   spawn(process.execPath, [script, '--background'], { detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref();
 }
 

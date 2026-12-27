@@ -213,9 +213,13 @@ try {
 } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 
 // The account badge and the Claude dir, with a copy of the status line in scratch homes.
-for (const [folder, name] of [['/h/a/.claude-work', 'Work'], ['/h/a/.claude-pro/', 'Pro'], ['/opt/x/claude-cfg', 'Cfg'], ['~/dotfiles/claude', 'Claude'],
-  ['/srv/claude-pro/team', 'Team'], ['C:\\Users\\a b\\.claude-work\\', 'Work'], ['/x/.claude-mon e\u0301quipe', 'Mon équipe'], ['/x/claude_' + 'a'.repeat(99), 'A' + 'a'.repeat(10) + '…'],
-  ['/x/.claude-\x1b\x07w\u202e\n漢', 'W'], ['/x/漢字', 'Claude'], ['/', 'Claude']]) assert.equal(accountName(folder), name, JSON.stringify(folder));
+const win = path.win32;
+for (const [folder, name, only] of [['/h/a/.claude-work', 'Work'], ['/h/a/.claude-pro/', 'Pro'], ['/opt/x/claude-cfg', 'Cfg'], ['~/dotfiles/claude', 'Claude'],
+  ['/srv/claude-pro/team', 'Team'], ['C:\\Users\\a b\\.claude-work\\', 'Work', win], ['C:/a b/.claude-work', 'Work', win], ['D:\\', 'Claude', win],
+  ['/x/.claude-mon e\u0301quipe', 'Mon équipe'], ['/x/claude_' + 'a'.repeat(99), 'A' + 'a'.repeat(10) + '…'],
+  ['/x/.claude-\x1b\x07w\u202e\n漢', 'W'], ['/x/漢字', 'Claude'], ['/', 'Claude']]) {
+  for (const p of only ? [only] : [path.posix, win]) assert.equal(accountName(folder, p), name, JSON.stringify(folder));
+}
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'statusline-'));
 try {
@@ -243,25 +247,32 @@ try {
     }
   }
 
-  // MCP servers: inside the folder of a second account, next to the default one.
+  // MCP servers: inside the folder CLAUDE_CONFIG_DIR names, else next to ~/.claude.
+  // CLAUDE_CONFIG_DIR is read as is, like the rest of the status line does.
   put(at('.claude.json'), servers(1)); put(at('.claude-work', '.claude.json'), servers(2)); put(at('.claude-work.json'), servers(3));
+  put(at('.claude', '.claude.json'), servers(4)); put(at('~', '.claude-raw', '.claude.json'), servers(5));
   put(at('.claude-work', 'settings.json'), '{}');
   assert.match(strip(badge(at('en')).out), /1 MCP/);
-  assert.match(strip(badge(at('en'), at('.claude-work')).out), /2 MCP/);
+  for (const [config, n] of [[at('.claude-work'), 2], [at('.claude'), 4], ['~/.claude-raw', 5]]) assert.match(strip(badge(at('en'), config).out), new RegExp(`${n} MCP`), config);
 
-  // Without the variable: the folder the script was called from, through a link too, else ~/.claude.
+  // Without the variable: the folder the script was called from, through a link too, else ~/.claude. Another path to ~/.claude
+  // (link, letter case) is still the default account.
   const dotfiles = at('dotfiles', 'statusline'), wrote = dir => fs.existsSync(at(dir, 'statusline-input.json'));
   const forget = () => ['.claude', '.claude-work', 'dotfiles'].forEach(d => fs.rmSync(at(d, 'statusline-input.json'), { force: true }));
   install(dotfiles, 'en');
   fs.symlinkSync(dotfiles, at('.claude', 'statusline'), 'junction');
   fs.symlinkSync(dotfiles, at('.claude-work', 'statusline'), 'junction');
-  for (const [from, dir, name] of [[at('.claude-work', 'statusline'), '.claude-work', 'Work'], [at('.claude', 'statusline'), '.claude', 'Personal'], [dotfiles, '.claude', 'Personal']]) {
+  put(at('.claude', 'settings.json'), '{}');
+  fs.symlinkSync(at('.claude'), at('linked'), 'junction');
+  for (const [from, dir, name] of [[at('.claude-work', 'statusline'), '.claude-work', 'Work'], [dotfiles, '.claude', 'Personal'],
+    ...['.claude', 'linked', '.CLAUDE'].map(d => [at(d, 'statusline'), '.claude', 'Personal'])].filter(([from]) => fs.existsSync(from))) {
     forget();
     assert.equal(badge(from).name, name, from);
     assert.deepEqual(['.claude', '.claude-work', 'dotfiles'].filter(wrote), [dir], from);
   }
 
-  // The refresh asks the same account, and never names the default one.
+  // The refresh asks the same account, and never names the default one, even when the dotfiles folder looks like an account.
+  put(at('dotfiles', '.claude.json'), '{}'); put(at('dotfiles', 'settings.json'), '{}');
   if (process.platform !== 'win32') {
     const asked = at('asked');
     put(at('.local', 'bin', 'claude'), `#!/bin/sh\necho "\${CLAUDE_CONFIG_DIR-unset}" >> "${asked}"\n${say(usage(row))}\n`);
