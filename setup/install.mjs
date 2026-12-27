@@ -217,7 +217,7 @@ async function main() {
   const { actions, lines, files } = planFiles({ claudeDir, lang, replace, before: manifest.files });
   const ourScript = files.has('statusline/statusline.sh');
   if (replace) take.push('all');
-  let settings = plan(claudeDir, { ourScript, take, before: manifest.settings });
+  let settings = plan(claudeDir, { ourScript, take, before: manifest.settings, first });
   const was = claudePlugins(claudeDir);
   const wanted = skipPlugins ? { record: was.exists ? manifest.plugins : new Map(), todo: [], sources: {} } : planPlugins(was, manifest.plugins);
   const record = { files, settings: settings.record, plugins: wanted.record, marketplaces: manifest.marketplaces.filter(was.knows) };

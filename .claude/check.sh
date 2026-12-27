@@ -97,7 +97,7 @@ keeps_older_choices() {
   echo '{"theme":"light"}' > "$c/.claude.json"; rm "$c/settings.json"
   account="$c" run --skip-plugins && settings 'assert(!("theme" in s) && s.agentPushNotifEnabled === false)' && [ "$(cat "$c/.claude.json")" = '{"theme":"light"}' ]
 }
-# What the person set stays, what this setup once added to their permissions goes, and the output says so.
+# What the person set stays, also a permission rule that an older version of this setup added elsewhere.
 keeps_choices() {
   new_home choices claude git
   cat > "$c/settings.json" <<'JSON'
@@ -114,13 +114,21 @@ keeps_choices() {
 JSON
   cp "$c/settings.json" "$tmp/before.json"
   run --lang en --skip-plugins > "$tmp/out" || return 1
-  grep -qxF "removed the permission rules an earlier version of this setup added: Bash(rtk find *), Bash(node -e ' *)" "$tmp/out" && grep -q '^kept: your own model, .*theme, .*statusLine\. .*run ./install.sh --take model,.*,statusLine$' "$tmp/out" && settings '
+  ! grep -i 'permission' "$tmp/out" && grep -q '^kept: your own model, .*theme, .*statusLine\. .*run ./install.sh --take model,.*,statusLine$' "$tmp/out" && settings '
     const before = JSON.parse(fs.readFileSync(process.argv[1] + "/../../before.json", "utf8"));
     for (const k of ["model", "effortLevel", "enableWorkflows", "autoCompactWindow", "switchModelsOnFlag", "agentPushNotifEnabled", "tui", "theme", "env", "statusLine", "enabledPlugins"]) assert.deepEqual(s[k], before[k], k);
-    assert.deepEqual(s.permissions.allow, ["Bash(mine *)", "Bash(rtk find x)", "Bash(mine *)"]);
+    assert.deepEqual(s.permissions, before.permissions);
     assert.deepEqual(s.hooks.SessionStart[0].hooks, before.hooks.SessionStart[0].hooks.slice(0, 2))' || return 1
-  # Added again by the person, the same rule is theirs.
-  edit_settings 's.permissions.allow.push("Bash(rtk find *)")' && stays_after_updates
+  # Also when the first install stopped after it wrote files that look like an earlier install.
+  new_home choices claude git; cp "$tmp/before.json" "$c/settings.json"; rm -rf "$c/claude-setup" "$c/statusline"
+  run_with_fault "const fs = require('fs'), rename = fs.renameSync; fs.renameSync = (...a) => { if (/manifest.json$/.test(a[1])) throw Object.assign(new Error('EIO'), { code: 'EIO' }); rename(...a); }" --lang en --skip-plugins > "$tmp/out" 2>&1
+  [ $? = 1 ] && [ -e "$c/statusline/e-cadre.mjs" ] && run --skip-plugins > "$tmp/out" && ! grep -i 'permission' "$tmp/out" && settings 'assert.equal(s.permissions.allow.length, 5)'
+}
+# Settings copied from an older install, without its files: its hook tells where the rules come from.
+retires_copied_rules() {
+  new_home copied claude git
+  echo '{"permissions":{"allow":["Bash(mine *)","Bash(rtk find *)"]},"hooks":{"PreToolUse":[{"matcher":"Agent","hooks":[{"type":"command","command":"sh \"/gone/.claude/hooks/herdr-design-gate.sh\""}]}]}}' > "$c/settings.json"
+  run --lang en --skip-plugins --dry-run > "$tmp/out" && says "removed the permission rules an earlier version of this setup added: Bash(rtk find *)" && run --lang en --skip-plugins && settings 'assert.deepEqual(s.permissions.allow, ["Bash(mine *)"])'
 }
 # Without the plugin, caveman's own copies are the only ones: they stay.
 keeps_caveman_without_plugin() {
@@ -632,13 +640,18 @@ ignores_false_claims() {
 }
 # The settings of an install from before the manifest held them: kept, not claimed, and then the same rules.
 updates_older_settings() {
-  local v
-  for v in 23fd41e b289531 b9fef33 ea3b65e; do
-    old_install $v && edit_settings 's.model = "secret-value"; s.env.MINE = "x"; delete s.theme; ((s.hooks ??= {}).PreToolUse ??= []).some(m => m.hooks[0].command === "rtk hook claude") || s.hooks.PreToolUse.push({ matcher: "Bash", hooks: [{ type: "command", command: "rtk hook claude" }] })' && cp "$c/settings.json" "$tmp/mine.json" && cp "$c/claude-setup/manifest.json" "$tmp/old-manifest.json" 2>/dev/null
+  local v rule="WebFetch(domain:github.com)"
+  for v in 23fd41e 1dd6ac1 b289531 b9fef33 ea3b65e; do
+    old_install $v && edit_settings 's.model = "secret-value"; s.env.MINE = "x"; delete s.theme; ((s.hooks ??= {}).PreToolUse ??= []).some(m => m.hooks[0].command === "rtk hook claude") || s.hooks.PreToolUse.push({ matcher: "Bash", hooks: [{ type: "command", command: "rtk hook claude" }] })' && edit_settings "const p = s.permissions ??= {}; p.allow = [...new Set([...p.allow ?? [], '$rule', 'Bash(mine *)'])]" && cp "$c/settings.json" "$tmp/mine.json" || return 1
+    cp "$c/claude-setup/manifest.json" "$tmp/old-manifest.json" 2>/dev/null
+    # What is left of the old CLAUDE.md does not matter to recognise the install.
+    case $v in 1dd6ac1|b9fef33) echo mine >> "$c/CLAUDE.md" ;; *) rm -f "$c/CLAUDE.md" ;; esac
     run --skip-plugins > "$tmp/out" && grep -q '^note: settings of this setup added where you had none: .*theme=auto' "$tmp/out" && says "kept: your own model. To take the value of this setup, run ./install.sh --take model" && ! grep secret-value "$tmp/out" "$c/claude-setup/manifest.json" || { cat "$tmp/out"; return 1; }
     settings 'assert(s.model === "secret-value" && s.env.MINE === "x" && s.effortLevel === "medium"); assert.equal(s.hooks.PreToolUse.length, 1)' && manifest 'const { deepEqual } = require("assert"); deepEqual([m.settings.model, m.settings.effortLevel, m.settings.statusLine, m.settings["hooks.rtk"], m.settings.theme], [{}, {}, {}, {}, { wrote: "auto" }])' || return 1
     if [ $v = ea3b65e ]; then same "$tmp/mine.json" "$c/claude-setup/backups/2"*/settings.json && (cd "$tmp/$v" && refuses 'newer version of this setup') && OLD="$tmp/old-manifest.json" manifest 'require("assert").deepEqual(m.files, JSON.parse(fs.readFileSync(process.env.OLD, "utf8")).files)'; else same "$tmp/mine.json" "$c/claude-setup/backups/original/settings.json"; fi || return 1
-    edit_settings 'delete s.theme; delete s.effortLevel; delete s.statusLine; delete s.hooks' && stays_after_updates || return 1
+    # The rules of the older versions go once. ea3b65e had removed them: there, and later on, they are the person's.
+    if [ $v = ea3b65e ]; then ! grep permission "$tmp/out"; else grep -q "^removed the permission rules .*$rule" "$tmp/out" && settings 'assert.deepEqual(s.permissions.allow, ["Bash(mine *)"])'; fi || return 1
+    edit_settings "delete s.theme; delete s.effortLevel; delete s.statusLine; delete s.hooks; s.permissions.allow = ['$rule']" && stays_after_updates || return 1
   done
   # The original state is saved whole, even when only files change.
   old_install b9fef33 && cp "$c/settings.json" "$tmp/mine.json" && run --skip-plugins && same "$tmp/mine.json" "$c/settings.json" && same "$tmp/mine.json" "$c/claude-setup/backups/original/settings.json"
@@ -743,6 +756,7 @@ check "install has one hook per job" one_hook_per_job
 check "design gate follows herdr" gate_follows_herdr
 check "install ignores false claims of the manifest" ignores_false_claims
 check "update keeps the settings of older installs" updates_older_settings
+check "install removes old rules from copied settings" retires_copied_rules
 check "install keeps the choice of plugins" keeps_plugin_choices
 check "quota rule" quota_rule
 check "documented address" documented_address

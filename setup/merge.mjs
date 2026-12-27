@@ -129,7 +129,8 @@ export const covers = (name, key) => name === 'all' || key === name || key.start
 
 // What the person set wins, except for the keys in `take`. Nothing is written before `backup` and `write`.
 // before: the settings of the manifest. ourScript: statusline/statusline.sh is this setup's, or will be.
-export function plan(claudeDir, { ourScript, take, before }) {
+// first: no version that keeps a record or an original backup ran here.
+export function plan(claudeDir, { ourScript, take, before, first }) {
   const { file, real, exists, cur, stop } = read(claudeDir);
   // Without the file, it starts again: that is not a choice about each setting.
   if (!exists) before = new Map();
@@ -173,8 +174,9 @@ export function plan(claudeDir, { ourScript, take, before }) {
   }
 
   const had = cur.permissions?.allow ?? [];
-  // Once: a rule the person adds again is theirs.
-  const retired = before.size ? [] : had.filter(r => setup.retired.allow.includes(r));
+  // Every version that added these rules also left one of these two. Without them, or later on, such a rule is the person's.
+  const older = first && (fs.existsSync(`${dir}/statusline/e-cadre.mjs`) || Object.values(cur.hooks ?? {}).flat().some(m => m.hooks.some(h => runs(dir, h.command, GATE))));
+  const retired = older ? had.filter(r => setup.retired.allow.includes(r)) : [];
   const allow = [...had.filter(r => !retired.includes(r)), ...permissions.allow.filter(r => ![had, cur.permissions?.deny, cur.permissions?.ask].flat().includes(r))];
   if (cur.permissions?.allow || allow.length) out.permissions = { ...cur.permissions, allow };
   if (retired.length) said.push(`removed the permission rules an earlier version of this setup added: ${retired.join(', ')}`);
