@@ -21,7 +21,7 @@ Paths do not overlap.
 | Agent | Owns |
 |-------|------|
 | `orchestrator` | `.claude/`, `.gitignore` |
-| `installer-engineer` | `install.sh`, `setup/merge.mjs`, `INSTALL.md` |
+| `installer-engineer` | `install.sh`, `setup/install.mjs`, `setup/merge.mjs`, `INSTALL.md` |
 | `statusline-engineer` | `home/statusline/` |
 | `config-curator` | `setup/settings.json`, `home/CLAUDE.md`, `home/RTK.md`, `home/commands/`, `home/skills/`, `home/hooks/` |
 | `release-engineer` | `.github/`, `.gitattributes`, `LICENSE`, `THIRD_PARTY.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` |
