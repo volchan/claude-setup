@@ -56,7 +56,8 @@ If you delete the whole `settings.json`, the next install starts again with ever
 - **Status line language**: English or French labels. `./install.sh --lang en|fr` sets it. Without the option
   the installer keeps the previous choice; when there is none, it asks on a terminal and uses English elsewhere. It is
   stored in `statusline/lang` in the Claude dir.
-- **Account badge**: a Claude dir whose path contains `claude-pro` shows `Pro`, any other `Perso`.
+- **Account badge**: `~/.claude` shows `Personal` (`Perso` in French). Another Claude dir shows the name of its folder,
+  without the leading dot and `claude-`: `~/.claude-work` shows `Work`.
 - **herdr**: with the herdr desktop app, the installer also adds the design hook, `herdr-open-url` (artifacts,
   plannotator) and the revive mod; with a `~/herdr-setup` clone, it installs `session-bar@herdr-setup`.
 - **rtk**: its Bash hook and its guide are added only when `rtk` is installed.
