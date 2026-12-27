@@ -356,11 +356,13 @@ function without(dir, cur, { settings, hooks: left, wrote }, before, { ourScript
       return twin;
     });
     for (const x of left === undefined ? [] : had) {
-      if (!twins.includes(x) && !among(flat(left), x) && !among(now, x)) ((out.hooks ??= {})[x.ev] ??= []).push({ ...x.m, hooks: [x.h] });
+      if (twins.includes(x) || among(flat(left), x) || among(now, x)) continue;
+      out.hooks = { ...out.hooks, [x.ev]: [...(get(out, ['hooks', x.ev]) ?? []), { ...x.m, hooks: [x.h] }] };
     }
   }
   keys.push(...new Set(now.map(x => nameOf(x.h)).filter(Boolean).map(name => `hooks.${name}`)));
-  dropHooks(out.hooks ?? {}, nameOf);
+  // Not one of theirs that runs a script this setup put in place of their own.
+  dropHooks(out.hooks ?? {}, (h, { hooks, ...m }, ev) => nameOf(h) && !among(had, { id: JSON.stringify([ev, m, h]) }));
 
   const rules = [...permissions.allow, ...(older && untracked ? setup.retired.allow : [])].filter(r => !get(theirs, ['permissions', 'allow'])?.includes(r));
   if (Array.isArray(out.permissions?.allow)) out.permissions.allow = out.permissions.allow.filter(r => !rules.includes(r));

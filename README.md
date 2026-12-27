@@ -72,7 +72,7 @@ If you delete the whole `settings.json`, the next install starts again with ever
 - **`./install.sh --replace`** takes this setup's version of all these files, and its settings as `--take all` does. Your
   `CLAUDE.md`, your permissions and your other settings stay.
 - **Backups** are in `claude-setup/backups/` in the Claude dir: `original/` is the state before the first install and always
-  stays, then one folder per run that changed something. The 5 newest are kept.
+  stays (an uninstall renames it `original-<date>`), then one folder per run that changed something. The 5 newest are kept.
 
 `claude-setup/manifest.json` lists what the installer put there, and `theirs.json`, which only you can read, what was there
 before. Keep both: without them, what you deleted comes back, and an update or an uninstall takes older files and settings of
@@ -91,8 +91,8 @@ Both commands ask nothing. Add `--dry-run` to look first.
   `claude-setup/backups/` stays: delete it when you no longer need it. Until then, `--restore` brings the files and settings
   of this setup back, then an install brings the plugins.
 
-If you first installed a version without `manifest.json`, the settings and plugins it added are not removed: the output lists
-them.
+If you first installed a version older than `--take`, nothing says whose its settings and plugins are: they stay, and the output
+lists them. If you kept your own status line then, its hooks stay too and nothing is listed. An empty folder of yours can go.
 
 ## Development
 

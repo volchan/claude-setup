@@ -473,11 +473,8 @@ tracks_files() {
     says "note: commands/fix-code.md stays deleted" && says "note: skills/tech-debt-audit/ stays deleted" || return 1
   same "$tmp/mine.md" "$c/commands/tutor.md" && [ "$(cat "$c/commands/edited.md" "$c/commands/old.md" "$c/claude-setup/backups/2"*/commands/gone.md)" = "$(printf 'mine\ntheirs\nours')" ] &&
     [ ! -e "$c/commands/gone.md" ] && [ ! -e "$c/commands/fix-code.md" ] && [ ! -e "$c/skills/tech-debt-audit/SKILL.md" ] || return 1
-  files > "$tmp/first"; run --skip-plugins && unchanged first || return 1
-  run --skip-plugins --replace > "$tmp/out" && same home/commands/tutor.md "$c/commands/tutor.md" && [ -e "$c/commands/fix-code.md" ] && [ "$(cat "$c/commands/edited.md")" = mine ] || return 1
-  # By hand: copy the backup back, remove what was added.
-  local b; b=$(sed -n 's/^backup: .* are in //p' "$tmp/out"); cp -R "$b/." "$c/"
-  rm -r "$b" "$c/commands/fix-code.md" "$c/skills/tech-debt-audit"; unchanged first
+  files > "$tmp/first"; run --skip-plugins && unchanged first && tree tracked || return 1
+  run --skip-plugins --replace > "$tmp/out" && same home/commands/tutor.md "$c/commands/tutor.md" && [ -e "$c/commands/fix-code.md" ] && [ "$(cat "$c/commands/edited.md")" = mine ] && run --restore && same_tree tracked
 }
 # A path of the manifest never leads out of the Claude dir, nor to a file this setup has no place for.
 stays_in_claude_dir() {
@@ -716,19 +713,20 @@ before_theirs() { past fbdcf1f "$@"; }
 # A Claude dir where this setup finds something of the person nearly everywhere.
 full_home() {
   new_home "$1" claude git rtk; mkdir -p "$h/.config/herdr-app/bin" "$c/skills"; touch "$h/.config/herdr-app/bin/herdr-open-url"
-  printf '\xef\xbb\xbf{\r\n\t"zeta" : [1,  2], "theme":"dark","env":null, "modelSettings":{"claude-opus-5-5":{}},"permissions":{},"statusLine":{"type":"command","command":"~/.claude/statusline/statusline.sh","padding":2},\r\n"hooks":{"Stop":[],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"/opt/rtk hook claude"},{"type":"command","command":"mine"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"node ~/.claude/hooks/caveman-activate.js"}]}]},"enabledPlugins":{"caveman@caveman":true}}\r\n' > "$c/settings.json"
-  put CLAUDE.md mine; put RTK.md mine; put commands/tutor.md mine; put commands/own.md mine; put statusline/statusline.sh mine; put statusline/lib.mjs mine; put skills/tech-debt-audit/own.md mine; put statusline-input.json mine
+  printf '\xef\xbb\xbf{\r\n\t"zeta" : [1,  2], "theme":"dark","env":null, "modelSettings":{"claude-opus-5-5":{}},"permissions":{},"statusLine":{"type":"command","command":"~/.claude/statusline/statusline.sh","padding":2},\r\n"hooks":{"Stop":[],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"/opt/rtk hook claude"},{"type":"command","command":"mine"}]},{"matcher":"Agent","hooks":[{"type":"command","command":"sh ~/.claude/hooks/herdr-design-gate.sh"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"node ~/.claude/hooks/caveman-activate.js"}]}]},"enabledPlugins":{"caveman@caveman":true}}\r\n' > "$c/settings.json"
+  put CLAUDE.md mine; put RTK.md mine; put commands/tutor.md mine; put commands/own.md mine; put hooks/herdr-design-gate.sh mine; put statusline/statusline.sh mine; put statusline/lib.mjs mine; put skills/tech-debt-audit/own.md mine; put statusline-input.json mine
   chmod 600 "$c/commands/tutor.md"; chmod 775 "$c/statusline/statusline.sh"; chmod 640 "$c/settings.json"; tree start
 }
 uninstall_gives_back() {
   full_home back; run --lang en --skip-plugins && run --skip-plugins --take all && run --lang fr --skip-plugins --replace && as_announced --uninstall && same_tree start || return 1
   says "restore: commands/tutor.md" && [[ $(tail -n 1 "$tmp/out") == "backups: "*"/claude-setup/backups. You can delete that folder."* ]] && [ ! -e "$c/claude-setup/manifest.json" ] && [ ! -e "$c/claude-setup/theirs.json" ] || return 1
-  files > "$tmp/first"; run --uninstall > "$tmp/out" && unchanged first && [[ $(cat "$tmp/out") == "nothing to remove: "* ]] || return 1
-  # What the person does before the next install is theirs, and this one starts again.
+  # theirs.json may hold tokens: one that an error left behind goes.
+  files > "$tmp/first"; echo '{}' > "$c/claude-setup/theirs.json"; run --uninstall > "$tmp/out" && unchanged first && [[ $(cat "$tmp/out") == "nothing to remove: "* ]] || return 1
+  # What the person does before the next install is theirs, and this one starts again. A private file comes back private.
   put commands/fix-code.md mine; put commands/tutor.md newer; tree start
-  run --skip-plugins --replace && grep -q newer "$c/claude-setup/backups/original/commands/tutor.md" && run --uninstall && same_tree start || return 1
-  # The version before theirs.json, then its update.
-  full_home main; before_theirs --lang en --skip-plugins && before_theirs --skip-plugins --take env,theme && before_theirs --skip-plugins --replace && run --skip-plugins && run --uninstall || return 1
+  run --skip-plugins --replace && grep -q newer "$c/claude-setup/backups/original/commands/tutor.md" && rm "$c/commands/tutor.md" && run --skip-plugins --replace && run --uninstall && same_tree start || return 1
+  # The version before theirs.json, then its update. Its `original` could lose the right of the group to write.
+  full_home main; chmod 755 "$c/statusline/statusline.sh"; tree start; before_theirs --lang en --skip-plugins && before_theirs --skip-plugins --take env,theme && before_theirs --skip-plugins --replace && run --skip-plugins && run --uninstall || return 1
   same_but_caveman || return 1
   # Nothing at first.
   new_home nothing claude git; tree start; run --lang en --skip-plugins && as_announced --uninstall && says "remove: settings.json, which this setup made" && same_tree start
@@ -777,6 +775,7 @@ claude plugin marketplace remove plannotator" ] || { cat "$tmp/out" "$h/calls"; 
 claude plugin marketplace remove ponytail" ] && settings 'assert.deepEqual(s, { enabledPlugins: { "own@caveman": true, "claude-hud@claude-hud": true } })' && run --uninstall > "$tmp/out" && grep -q '^nothing to remove' "$tmp/out" || return 1
   # Without claude, or when told so, they stay, and a later uninstall still knows them.
   rm -rf "$h"; cp -R "$tmp/plugged" "$h"; touch "$h/works"; mv "$h/bin/claude" "$h/claude"
+  run --uninstall --dry-run > "$tmp/out" && says "  claude plugin uninstall ponytail@ponytail" || return 1
   run --uninstall > "$tmp/out"; [ $? = 1 ] && says "  claude plugin uninstall ponytail@ponytail" && says "  claude plugin marketplace remove plannotator" && [ ! -e "$c/statusline" ] || return 1
   mv "$h/claude" "$h/bin/claude"; run --uninstall --skip-plugins > "$tmp/out" && grep -q '^nothing to remove' "$tmp/out" && grep -q '^note: its plugins and marketplaces are still there' "$tmp/out" && [ ! -e "$h/calls" ] || return 1
   run --lang en --skip-plugins && [ -d "$c/claude-setup/backups/original" ] && run --uninstall && [ "$(calls uninstall)" = 3 ] && settings 'assert.deepEqual(s, { enabledPlugins: { "own@caveman": true, "claude-hud@claude-hud": true } })'
@@ -792,11 +791,18 @@ restores() {
   echo changed > "$c/commands/tutor.md"; echo changed > "$c/commands/own.md"; run --restore > "$tmp/out" && says "replaced: commands/tutor.md, which you changed since. Your version is in the backup made now" && [ "$(cat "$c/commands/tutor.md" "$c/commands/own.md")" = "$(printf 'mine\nchanged')" ] &&
     [ "$(cat "$(sed -n 's/^backup: the state before this restore is in \(.*\)\. .*/\1/p' "$tmp/out")/commands/tutor.md")" = changed ] || return 1
   echo mine > "$c/commands/own.md"; run --skip-plugins --replace && undoes --uninstall && run --restore && undoes --restore original && same_state start || return 1
+  # Stopped at its very end, it has nothing left to do.
+  echo original > "$c/claude-setup/restoring"; run --restore && same_state start && [ ! -e "$c/claude-setup/restoring" ] || return 1
   # The next install knows what is there.
   run --lang en --skip-plugins && state first && run --lang fr --skip-plugins && run --restore && run --skip-plugins && same_state first && run --uninstall && same_state start || return 1
   # Plugins are not touched, and an unknown name changes nothing.
   run --skip-plugins && edit_settings 's.enabledPlugins["x@y"] = true' && run --restore && settings 'assert(s.enabledPlugins["x@y"] && s.theme === "dark" && s.tui === undefined)' || return 1
   files > "$tmp/first"; run --restore ../original > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged first && grep -qE '^  [0-9]{8}-[0-9]{6}-[0-9]+$' "$tmp/out"
+}
+# A backup from before an uninstall brings back the `original` of its own install, also when the end of the restore runs twice.
+restores_another_install() {
+  local id; full_home across; run --lang en --skip-plugins --replace && run --lang fr --skip-plugins && run --uninstall && put commands/tutor.md newer && run --lang en --skip-plugins --replace || return 1
+  id=$(cd "$c/claude-setup/backups" && ls -d 2* | head -n 1); run --restore "$id" && echo "$id" > "$c/claude-setup/restoring" && run --restore && run --uninstall && same_tree start
 }
 # Backups of the version before theirs.json, which only hold what their run changed.
 restores_older_backups() {
@@ -836,7 +842,8 @@ uninstalls_with_links() {
   ln -s "$h/dotfiles/settings.json" "$c/settings.json"; ln -s "$h/dotfiles/commands" "$c/commands"; ln -s "$h/dotfiles/tutor.md" "$c/commands/tutor.md"; tree start
   account="$h/work" run --lang en --skip-plugins && (cd "$h/work" && find . -type f -exec cksum {} + | sort) > "$tmp/work" && run --lang en --skip-plugins --replace && as_announced --uninstall || return 1
   grep -q '^kept: commands/fix-code.md, reached through a link' "$tmp/out" && [ "$(cat "$h/dotfiles/settings.json" "$h/dotfiles/tutor.md")" = "$(printf '{"model":"x"}\nmine')" ] && rm "$h/dotfiles/commands/fix-code.md" "$h/dotfiles/commands/improve-comments.md" && same_tree start || return 1
-  (cd "$h/work" && find . -type f -exec cksum {} + | sort) > "$tmp/after"; same "$tmp/work" "$tmp/after"
+  (cd "$h/work" && find . -type f -exec cksum {} + | sort) > "$tmp/after"; same "$tmp/work" "$tmp/after" || return 1
+  echo mine > "$h/out.md"; ln -s "$h/out.md" "$c/claude-setup/restoring"; run --restore && [ "$(cat "$h/out.md")" = mine ]
 }
 quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/claude-setup.md); grep -q 'Only when the snapshot holds `rate_limits`' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
 documented_address() { grep -q 'git clone https://github.com/volchan/claude-setup.git' README.md && grep -q 'git clone https://github.com/volchan/claude-setup.git' INSTALL.md && ! grep -n '<url>' README.md INSTALL.md; }
@@ -900,6 +907,7 @@ check "uninstall keeps what the person changed" uninstall_keeps_changes
 check "uninstall removes an older install" uninstalls_older_installs
 check "uninstall removes the plugins it added" uninstalls_plugins
 check "restore goes back and forth" restores
+check "restore goes back to an earlier install" restores_another_install
 check "restore reads the backups of older versions" restores_older_backups
 check "uninstall and restore finish after an error" goes_back_after_errors
 check "uninstall and restore refuse other options" refuses_mixed_options
