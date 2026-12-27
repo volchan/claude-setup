@@ -21,9 +21,9 @@ Paths do not overlap.
 | Agent | Owns |
 |-------|------|
 | `orchestrator` | `.claude/`, `.gitignore` |
-| `installer-engineer` | `install.sh`, `setup/install.mjs`, `setup/merge.mjs`, `INSTALL.md` |
+| `installer-engineer` | `install.sh`, `setup/*.mjs`, `setup/known-files.json`, `INSTALL.md` |
 | `statusline-engineer` | `home/statusline/` |
-| `config-curator` | `setup/settings.json`, `home/CLAUDE.md`, `home/RTK.md`, `home/commands/`, `home/skills/`, `home/hooks/` |
+| `config-curator` | `setup/settings.json`, `home/rules/`, `home/commands/`, `home/skills/`, `home/hooks/` |
 | `release-engineer` | `.github/`, `.gitattributes`, `LICENSE`, `THIRD_PARTY.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` |
 | `docs-writer` | `README.md`, `docs/` |
 | `qa-tester` | - |
@@ -72,6 +72,8 @@ A behaviour change comes with the smallest test that fails without it.
 - Their files and choices win. Back up before overwriting; add to lists, do not replace them; a setting already there is kept
   unless this setup cannot work without it, and then the README says it.
 - Installing twice changes nothing the second time. What the installer adds can be removed.
+- The real `claude` runs in a container only: a scratch HOME still uses the machine's SSH keys. A scratch `CLAUDE_CONFIG_DIR` with
+  no plugin command is fine.
 - A hook that fails or lacks its tool lets the action through, and it is installed only where it means something.
 - No shipped permission runs arbitrary code (`node -e`, `bash -c`, interpreters) or belongs to one project.
 - This setup shares the maintainer's way of working: his settings are the default, listed at install, and set only where the

@@ -25,9 +25,13 @@ answer, keep the current one (`statusline_lang` from `--doctor`), or English on 
 
 ## 4. Install
 
-`./install.sh --lang <en|fr>`
+First `./install.sh --lang <en|fr> --dry-run`: it writes nothing and lists what would be added, updated, replaced, removed
+and kept. Tell the person which of their files are kept (`kept:`).
 
-- Exit 0: go on. Lines starting with `warn:` or `note:` are things to report, not failures.
+Then `./install.sh --lang <en|fr>`. Add `--replace` only if the person asks for this setup's version of the files they also
+have or changed: theirs are saved first. It changes no more settings than without it.
+
+- Exit 0: go on. Lines starting with `warn:`, `note:`, `kept:` or `remove:` are things to report, not failures.
 - Exit 2: relay the `ACTION:` line, then run it again. When Node.js is missing or older than 18, the line gives
   the command for this system when there is one: the installer never runs it.
 - Exit 1: read the error; fix it if it is yours to fix (network, folder rights), otherwise report it as is.
@@ -37,11 +41,15 @@ answer, keep the current one (`statusline_lang` from `--doctor`), or English on 
   down. Solve the reason (network, proxy, access to GitHub), then run it again.
 
 What it does: checks `settings.json` and every destination, and stops before writing anything if one is unusable
-(exit 2); copies `home/` into the Claude dir (`$CLAUDE_CONFIG_DIR` or `~/.claude`); merges `setup/settings.json` into
+(exit 2); copies `home/` into the Claude dir (`$CLAUDE_CONFIG_DIR` or `~/.claude`), keeping the files that are the person's or
+that they changed, and never writing their `CLAUDE.md`; merges `setup/settings.json` into
 `settings.json` with this machine's paths, keeping what the person already set (a `note:` lists the settings it adds:
 relay it); adds the marketplaces and installs the plugins from their own sources; wires herdr's revive mod if the herdr
-app is installed. Files it replaces are saved first in `claude-setup/backups/<date>/` in the Claude dir: relay the
+app is installed. Files it replaces or removes are saved first in `claude-setup/backups/` in the Claude dir: relay the
 `backup:` line to the person.
+
+The global instructions go in `rules/claude-setup.md`, which Claude Code loads next to `CLAUDE.md`. If a `note:` says that
+the person's `CLAUDE.md` holds the same paragraphs, show them, and remove them from `CLAUDE.md` only if they agree.
 
 `./install.sh --skip-plugins` (with `--lang`) does everything but the marketplaces and plugins.
 
@@ -53,7 +61,7 @@ language, `design_gate_hook` true when `herdr_app` is, `rtk_hook` true when `rtk
 ## 6. Left to the person
 
 - Restart running Claude Code sessions.
-- `rtk` missing: install it (https://github.com/rtk-ai/rtk), then run `./install.sh` again to add its hook.
+- `rtk` missing: install it (https://github.com/rtk-ai/rtk), then run `./install.sh` again to add its hook and its guide.
 - plannotator CLI missing: a `note:` gives the command. It downloads and runs plannotator's own installer: relay it, do
   not run it yourself unless the person asks.
 - CodeRabbit plugin: sign in with its `/coderabbit:setup` command when first used.

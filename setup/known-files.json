@@ -1,0 +1,120 @@
+{
+ "CLAUDE.md": [
+  "0452b03248969b3458ee7c7677c739eb70c5d862847318ded18564d63fca1b86",
+  "132657cfc5a7aec6b5170296e88acdf767a6232d9297143e2be84d98d406a7bb",
+  "15eee2dffd5df440a4e49ec5ec1a515bee32d96af886b27a4aca0922f04e5d9e",
+  "2d2d30da9d92136b31a46eb5ebc6aa4bed7e3ca3e07318eed6cc6034760b35cb",
+  "4aee49458f98d8512c67324311e8fc0916d849ad3eed5357b062b1b44f4854fb",
+  "5608be2b6a8edf534aa2cef83b9d4078f6745fda97f1b7c0f606c6bf8cd20026",
+  "78838eb8a7403547e626cead17927d8b4c43a9dec3e46c193ef1e1c1952e59c6",
+  "9014670e80ae14d5f8da8b096b16e2c413e992082be23b17c3f4622fe3408346",
+  "b28ddb6c2867af3f96a7473de500ee14ac216057361f743e4905ce23dd9fe53e",
+  "d9de3b002c3b8a978732079a382d83a79c9ce331e8cf60e0662c54d394da4452",
+  "e28563d7a38696dee64d310bdee1cf337ff6f182b16b1b0b73725382a60f9cbc"
+ ],
+ "RTK.md": [
+  "9fe007d9d7ca790f35b48bd12099e1b3a1dae05caf296dba3ddbe2621ddb02dc"
+ ],
+ "commands/fix-code.md": [
+  "14682a18f9a66e781e50cfa547079a54f8fe64ad0bb16d482e6fecd336c4936b"
+ ],
+ "commands/improve-comments.md": [
+  "a799f1a412ba48740109a845d2b79ad29ea47642aa5358426c6094fc7b56061c"
+ ],
+ "commands/tutor.md": [
+  "3386b46746f91c793ad40f3f9d3ae92933be11f223c959543136644d57d5f974"
+ ],
+ "hooks/herdr-design-gate.sh": [
+  "82e3024d5edad9ed44d8d1bb84bdd3cd3e1d93bad526f67d6835a8c5ea87fdeb",
+  "82fe3477e3d301396d3332b41fe5186c35640d97b28510c7bab8dddfede37d83"
+ ],
+ "skills/create-orchestrator/SKILL.md": [
+  "73002bff150aaa9478ed4482c243b3e3c0294ad3e654f7ab8ffdf07922926d96"
+ ],
+ "skills/create-orchestrator/references/open-source.md": [
+  "5b920e55388c33cd27a5c17f80d7783d05e6d99381e8f2fc911d3246a6336e45"
+ ],
+ "skills/create-orchestrator/references/roles.md": [
+  "d1d8c5f45dcc9b8376de06fce1489ff6ccb3898449cad56b0940fd52271e2068"
+ ],
+ "skills/create-orchestrator/scripts/check-team.mjs": [
+  "e6dc755cce9965f5fedf5993ecf387f8212247171c694e0f8ab61edc98e65e60"
+ ],
+ "skills/create-orchestrator/templates/TEAM.md": [
+  "557d76c0c9f03bdbd8efbf787bf121cc4d90f443f3332bb153d52dcd6fac126d"
+ ],
+ "skills/create-orchestrator/templates/orchestrator.md": [
+  "48ae9cc5cecb433f861d77cfc0ccdd06de6bcbfecc2d0a7867452161cff6ab54"
+ ],
+ "skills/create-orchestrator/templates/specialist.md": [
+  "6116ffbd5ecc4ba2d07b9941173dbfe5d40906d9b3a384d3b203d6af603f7bc8"
+ ],
+ "skills/herdr-showcase/SKILL.md": [
+  "dba371ec2f9b72bf79838a31b1afaa7798e5cd620e4edf043e44f76581e313a3"
+ ],
+ "skills/herdr-showcase/scripts/compose.py": [
+  "02c71ca900e28eab18e10e8dfbd3993265550c9fe0e51d3ce2e5e0d6bb240082"
+ ],
+ "skills/herdr-showcase/scripts/crop.sh": [
+  "3bd1ff02ee7b15da968d0b0d618a8b06ae8d2ee48e501baaf5f42f1234c18f6f"
+ ],
+ "skills/herdr-showcase/scripts/render.sh": [
+  "e5ffa0c7b1a4ba4a104e2911f70057ecb096f22276626ebdd1e05c389485b58f"
+ ],
+ "skills/herdr-showcase/scripts/scene.sh": [
+  "0bd913e0f6ca8afe169dce49cc34605d9dc8192003d9b6edaf7315295cd0b5ea"
+ ],
+ "skills/tech-debt-audit/SKILL.md": [
+  "60bb907377d11cd71e3b0aa6bb67a3128de8ad6230352ff61c621a9d8bea441f"
+ ],
+ "statusline/e-cadre.mjs": [
+  "869654b1beccd195185041504345310a41969016c70c2ecb316f5463c5d8b1dc",
+  "dd5b66ce1be15bf6cd45e5f3f296d65b2b8c19ae0dd8e80b96d63ac4c109d0b6",
+  "f3d91f27feb8b404312bfd57cc16fdf724f8969df654f1397c959d4f5fb17c14"
+ ],
+ "statusline/hud/LICENSE": [
+  "510e16f7421025e2a661e93604c06d82048182b7ad4f30bfc793eda68b3686ff"
+ ],
+ "statusline/hud/claude-config-dir.js": [
+  "7bdeb80f4b809c7517c63ba6f40af81b699e68999beadcd6026c43beeaa561ba"
+ ],
+ "statusline/hud/config-reader.js": [
+  "ec9b9db9955f59d0f3bdbef9d71a08fff28fb1b1a99d409b3906f1524377ed95",
+  "f3523fad90851c6b1f79ada65dd46f570785a12bd040183efcd9350c7c98a86a"
+ ],
+ "statusline/hud/debug.js": [
+  "371f9f4835df32d7d1a91706267fbfa3e07b4355dfca0834224edc66dc1f5bda"
+ ],
+ "statusline/hud/package.json": [
+  "5a065fe7d8eab2a582f428e11c2ea63aaf70607a54f69cfd5c711b5c53d91b32"
+ ],
+ "statusline/hud/transcript.js": [
+  "255321ebedbb5e893c527ff26e55d319af562764c3037e568c9cda3ada0ca850",
+  "6edbc048c9b2069b9e81cc6ace33c14c253a1e382c954420d5b31a1a5b3ce049"
+ ],
+ "statusline/lib.mjs": [
+  "06fe2a73e85168abed40281881e72a8b6e2aaafec8134afaf508aca709b09366",
+  "35e54dc95250a574fd78398e3d56bd0ec76623a930899f308241278c333e1cf9",
+  "375b1cfd458f4bc4d17d8681f25938c05957f8f37dc43850d9212a1479ef52e4",
+  "3bf8025831533e05b50a8aefea63c7f6867046392c5b39b569cff53565528452",
+  "61737ddecbe712c11606ad178c6c639de8046e4b1dbaf46af2de24da4b91fe23",
+  "a9dba77045d124d2f9ce801fef5b6089e1b148b6891fd07af465ab820ef5d534",
+  "d05e56ed2c739a922f4ee18ae827243a7e3e83a2ba4914f453589d296907b1ed"
+ ],
+ "statusline/lib.test.mjs": [
+  "1b14712e12f94b8dce9c127be74cc8985d3a8ec81e18984ff8a99baec1c50dd4",
+  "29ad4ba63729a1ce111d8c4e1b5dfdf82c85963125d4d39b2db168bd4edb6f8a",
+  "60a2a065fa114266e6a139de0ea1d71505f21901814166c001bcca8c83503b89",
+  "919c9657acfd9de3a25161cbc5ccfbafcf2db0b3b3dfafa494c09905ae3192a5",
+  "a051459b7b0ce956e818d5871fd9b0d690a6e59615e99824f9a3e3662abd3592"
+ ],
+ "statusline/refresh-quotas.mjs": [
+  "69d9d7c3e0c2fdd28b72674cbc6197d6dfb9b713c48967bc79efa68e76c77d2c"
+ ],
+ "statusline/refresh-usage.mjs": [
+  "7babfa46138a345b5953c5c5afaec15bda3ba90babb3b8503fefe30fe729fc19"
+ ],
+ "statusline/statusline.sh": [
+  "c2da2b7743df85bc96d764d558ee6133f4e4d44752d8255ec371fd050f380786"
+ ]
+}

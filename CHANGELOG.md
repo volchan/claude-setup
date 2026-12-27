@@ -17,10 +17,23 @@ already checked out.
 - MIT licence, and credits for third-party code in `THIRD_PARTY.md`.
 - `create-orchestrator` skill: sets up a team of agents for a project.
 - Global instructions: a Plannotator workflow for plans and diffs, and port rules for background agents.
+- `./install.sh --dry-run` shows what would change and writes nothing. `--help` lists the options.
+- `./install.sh --replace` takes this setup's version of the files you also have or changed, and puts back the ones you
+  deleted, after a backup. It does not replace your `CLAUDE.md` or your settings.
 - Contributing guide, security policy, code of conduct and issue forms.
 
 ### Changed
 
+- **The global instructions move from `CLAUDE.md` to `rules/claude-setup.md`**, which Claude Code loads the same way. Your
+  `CLAUDE.md` is no longer written. If yours is still the one this setup installed, it is saved, then removed. If you wrote
+  or changed it, it stays as it is, and a `note:` tells you when it repeats the new file. If an earlier install replaced
+  your own `CLAUDE.md`, it is in `claude-setup/backups/<date>/`: you can now copy it back.
+- The rtk guide moves from `RTK.md` to `rules/claude-setup-rtk.md`, only when `rtk` is installed. If your own `CLAUDE.md`
+  imports `RTK.md`, that file stays and the new one is not added.
+- Files that are yours or that you changed are kept, with a `kept:` line; until now an update replaced them. When you
+  changed a file of `statusline/` or of a skill, the other files of that folder are not updated either.
+- A file of this setup you delete stays deleted, except in `statusline/` and `hooks/`. This starts with the first install
+  that has this version. Files this setup no longer ships are removed if you did not change them.
 - The installer checks `settings.json` and every destination before it writes anything. If one is unusable, it changes
   nothing and its last line says what to fix.
 - What you already set in `settings.json` is kept, your own status line and hooks included. Links stay links, and the file
@@ -31,8 +44,9 @@ already checked out.
 - On a new install, compaction at 400k tokens is set with `autoCompactWindow`, so `/autocompact` works. If you installed
   before, you keep `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, which blocks that command. To get the same, delete it and
   `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` from `env` in `settings.json`, then update.
-- Files the installer replaces are saved first in `claude-setup/backups/<date>/` in your Claude dir. This takes the place of
-  the `settings.json.bak-claude-setup-*` copies: the ones you have are left there.
+- Files the installer replaces or removes are saved first in `claude-setup/backups/` in your Claude dir: `original/` always
+  stays, then the 5 newest installs that changed something. This takes the place of the
+  `settings.json.bak-claude-setup-*` copies: the ones you have are left there, and so are the dated folders made before.
 - A marketplace or plugin that fails is tried once more. The end of the install lists what is still missing and why, and the
   exit code is then 1 instead of 0; the rest is installed. When the network is down, it stops early.
 - When Node.js is missing or older than 18, the installer gives the command that installs it on your system.
@@ -52,12 +66,13 @@ already checked out.
 ### Fixed
 
 - The herdr design hook is installed only with the herdr desktop app. Without it, an update removes the hook from your
-  `settings.json`; the file `hooks/herdr-design-gate.sh` stays in your Claude dir, unused: you can delete it. With herdr, an
+  `settings.json`, and the file `hooks/herdr-design-gate.sh` if you did not change it. With herdr, an
   update leaves one entry, and a prompt about a `mods/` folder of another project is no longer blocked.
 - caveman's old hook copies are removed by the install that adds its plugin, not by the next one.
 - `--lang` without a value, or a language file that cannot be read, gives a clear message.
 - On Node 18 and the first Node 20 releases, running tools and background agents show again in the status line.
 - The status line's snapshots, sessions and caches can be read by their owner only.
+- The note about your own status line is no longer printed twice.
 - The status line's bottom border no longer sticks out by one character when it has nothing on its right.
 
 ### Removed

@@ -4,21 +4,27 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import { createInterface } from 'node:readline';
-import { Action, doctor, has, hasHerdr, herdr, marketplaces, plan, plugins, slash } from './merge.mjs';
+import { manifestText, planFiles, readManifest } from './files.mjs';
+import { Action, doctor, has, herdr, marketplaces, plan, plugins, slash } from './merge.mjs';
 
 const [claudeDir, claude, inside, terminal, ...options] = process.argv.slice(2);
-const repo = slash(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
 const again = 'then run ./install.sh again';
 const { R_OK, W_OK } = fs.constants;
 const MINUTE = 60_000;
+const usage = `Usage: ./install.sh [options]
+Installs this setup, or updates it. What is yours is kept.
+  --dry-run        show what would change, write nothing
+  --replace        take this setup's version of the files you also have or changed, and put back the ones you deleted,
+                   after a backup; your settings are kept, and so is your CLAUDE.md
+  --lang en|fr     language of the status line
+  --skip-plugins   leave the marketplaces and plugins alone
+  --doctor         show the state of this machine as JSON
+  --help           show this`;
 
 const can = (p, rights) => { try { fs.accessSync(p, rights); return true; } catch { return false; } };
 const isLink = p => { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } };
-const walk = (dir, at = '') => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
-  e.isDirectory() ? walk(`${dir}/${e.name}`, `${at}${e.name}/`) : e.isFile() && e.name !== '.DS_Store' ? [at + e.name] : []);
 // Lets a Ctrl-C be handled between two files: the rest of the copy is synchronous.
 const breathe = () => new Promise(r => setImmediate(r));
 
@@ -62,9 +68,19 @@ function ask(question) {
 // New files are made next to the old ones, then renamed: a full disk or Ctrl-C before that leaves the person's files as
 // they were.
 const staged = [];
-let stopped = '';
+let stopped = '', unfinishedBackup = '';
+function stage(dest, data, mode) {
+  const tmp = `${dest}.claude-setup-tmp`;
+  staged.push({ tmp, dest, isNew: !fs.existsSync(dest) });
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.rmSync(tmp, { force: true });
+  // The first copy gives the new file the rights of the one it replaces.
+  if (fs.existsSync(dest)) copy(dest, tmp);
+  fs.writeFileSync(tmp, data, { mode });
+}
 function cleanUp() {
   for (const { tmp } of staged) fs.rmSync(tmp, { force: true });
+  if (unfinishedBackup) fs.rmSync(unfinishedBackup, { recursive: true, force: true });
   if (stopped) console.error(`error: the install stopped before the end, ${stopped}`);
 }
 for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
@@ -135,11 +151,25 @@ async function installPlugins() {
   return lines;
 }
 
+// Keeps the 5 newest dated backups, the one of this run included. Those without a manifest are older than it and may hold
+// the only copy of a file of the person: they stay, like `original` and anything else.
+function pruneBackups(dir, current) {
+  if (!fs.existsSync(`${dir}/${current}`)) return;
+  const dated = fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory() && /^\d{8}-\d{6}-\d+$/.test(e.name) &&
+    e.name !== current && fs.existsSync(`${dir}/${e.name}/claude-setup/manifest.json`)).map(e => e.name).sort();
+  for (const name of dated.slice(0, -4)) {
+    try { fs.rmSync(`${dir}/${name}`, { recursive: true }); } catch {}
+  }
+}
+
 async function main() {
-  let lang, onlyDoctor = false, skipPlugins = false;
+  let lang, onlyDoctor = false, skipPlugins = false, dryRun = false, replace = false;
   while (options.length) {
     const option = options.shift();
+    if (option === '--help') { console.log(usage); return 0; }
     if (option === '--doctor') onlyDoctor = true;
+    else if (option === '--dry-run') dryRun = true;
+    else if (option === '--replace') replace = true;
     else if (option === '--skip-plugins') skipPlugins = true;
     else if (option === '--lang' || option.startsWith('--lang=')) {
       lang = option === '--lang' ? options.shift() : option.slice('--lang='.length);
@@ -155,68 +185,114 @@ async function main() {
   mustBeWritable(langFile);
   if (!lang) {
     if (fs.existsSync(langFile)) lang = fs.readFileSync(langFile, 'utf8').replace(/\s/g, '');
-    else if (terminal) lang = await ask('Status line language [en/fr] (en): ');
+    else if (terminal && !dryRun) lang = await ask('Status line language [en/fr] (en): ');
     lang ||= 'en';
   }
   if (!['en', 'fr'].includes(lang)) { console.error('--lang must be en or fr'); return 1; }
 
+  const revive = `${herdr}/mods/revive/revive.mjs`;
+
   // Everything that could stop the install midway is checked before the first write.
+  const state = `${claudeDir}/claude-setup`, manifestFile = `${state}/manifest.json`, original = `${state}/backups/original`;
+  // The first install saves the state before this setup, which no later run touches or removes.
+  const first = !fs.existsSync(original) && !fs.existsSync(manifestFile);
   const now = new Date();
   const date = new Date(now - now.getTimezoneOffset() * MINUTE).toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
-  const backup = `${claudeDir}/claude-setup/backups/${date}-${process.pid}`;
+  const backup = first ? original : `${state}/backups/${date}-${process.pid}`;
   mustBeWritable(`${backup}/settings.json`);
-  fs.mkdirSync(claudeDir, { recursive: true });
-  let settings = plan(claudeDir);
-  const shipped = walk(`${repo}/home`).filter(f =>
-    // herdr-showcase drives the macOS window capture: other systems do not get it.
-    f.startsWith('skills/herdr-showcase/') ? process.platform === 'darwin' : f !== 'hooks/herdr-design-gate.sh' || hasHerdr);
-  const changed = shipped.filter(f => {
-    const mine = `${claudeDir}/${f}`;
-    if (can(mine, R_OK) && fs.statSync(mine).isFile() && fs.readFileSync(mine).equals(fs.readFileSync(`${repo}/home/${f}`))) return false;
-    mustBeWritable(mine);
-    return true;
-  });
+  mustBeWritable(manifestFile);
+  const manifest = readManifest(manifestFile);
+  const { actions, lines, files } = planFiles({ claudeDir, lang, replace, before: manifest.files });
+  const ourScript = files.has('statusline/statusline.sh');
+  let settings = plan(claudeDir, ourScript);
+  for (const { f } of actions) mustBeWritable(`${claudeDir}/${f}`);
 
-  // Only what this repo ships is written, and what it replaces is saved first.
-  stopped = 'your files are unchanged';
-  settings.backup(backup);
-  for (const f of changed) {
-    await breathe();
-    if (!fs.existsSync(`${claudeDir}/${f}`)) continue;
-    fs.mkdirSync(path.dirname(`${backup}/${f}`), { recursive: true, mode: 0o700 });
-    copy(`${claudeDir}/${f}`, `${backup}/${f}`);
+  const said = new Set();
+  const say = line => { if (line && !said.has(line)) { said.add(line); console.log(line); } };
+  const saved = actions.filter(a => fs.existsSync(`${claudeDir}/${a.f}`));
+  const changing = first || actions.length > 0 || settings.changed || !!manifest.broken;
+  const announceBackup = () => say(`backup: the files this install replaces are in ${dryRun && !first ? path.dirname(backup) : backup}`);
+  if (dryRun) console.log('dry run: nothing is written. This is what the install would do and say.');
+  for (const { verb, f } of actions) if (dryRun || verb === 'remove') say(`${verb}: ${f}`);
+  say(manifest.broken);
+  lines.forEach(say);
+  const hadSettings = settings.exists, savesSettings = settings.changed && hadSettings;
+  if (dryRun) {
+    if (saved.length || savesSettings) announceBackup();
+    say(`settings: ${settings.keys.join(', ') || 'no change'}`);
+    settings.said.forEach(say);
+    if (!skipPlugins) {
+      say(`marketplaces: ${Object.keys(marketplaces).join(', ')}`);
+      say(`plugins: ${plugins.filter(p => !settings.enabled(p)).join(', ') || 'none to add'}`);
+    }
+    if (fs.existsSync(revive)) say("herdr: the install of its revive mod's hooks");
+    return 0;
   }
-  const announceBackup = () => { if (fs.existsSync(backup)) console.log(`backup: the files this install replaces are in ${backup}`); };
-  announceBackup();
-  for (const f of changed) {
-    await breathe();
-    const source = `${repo}/home/${f}`, dest = target(`${claudeDir}/${f}`), tmp = `${dest}.claude-setup-tmp`;
-    staged.push({ tmp, dest });
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.rmSync(tmp, { force: true });
-    // The first copy gives the new file the rights of the one it replaces.
-    if (fs.existsSync(dest)) copy(dest, tmp);
-    fs.writeFileSync(tmp, fs.readFileSync(source), { mode: fs.statSync(source).mode & 0o777 });
+
+  stopped = 'your files are unchanged, so no backup is kept';
+  fs.mkdirSync(claudeDir, { recursive: true });
+  // A backup gets its name once complete. It also holds the manifest it goes with.
+  const startBackup = folder => {
+    fs.mkdirSync(`${folder}/claude-setup`, { recursive: true, mode: 0o700 });
+    if (fs.existsSync(manifestFile)) copy(manifestFile, `${folder}/claude-setup/manifest.json`);
+  };
+  if (changing) {
+    unfinishedBackup = `${state}/backups/unfinished`;
+    fs.rmSync(unfinishedBackup, { recursive: true, force: true });
+    startBackup(unfinishedBackup);
+    settings.backup(unfinishedBackup);
+    for (const { f, theirs } of saved) {
+      await breathe();
+      fs.mkdirSync(path.dirname(`${unfinishedBackup}/${f}`), { recursive: true, mode: 0o700 });
+      copy(`${claudeDir}/${f}`, `${unfinishedBackup}/${f}`);
+      // A file of theirs replaced later on: the dated backups are removed in time, the original one is not.
+      if (theirs && !first && !fs.existsSync(`${original}/${f}`)) {
+        stage(`${original}/${f}`, fs.readFileSync(`${claudeDir}/${f}`), fs.statSync(`${claudeDir}/${f}`).mode & 0o777);
+      }
+    }
+    if (saved.length || savesSettings) announceBackup();
   }
+  for (const { f, next, mode } of actions) {
+    await breathe();
+    if (next) stage(target(`${claudeDir}/${f}`), next, mode);
+  }
+  if (manifest.broken || manifestText(files) !== manifestText(manifest.files)) stage(target(manifestFile), manifestText(files), 0o600);
   await breathe();
+  if (changing) fs.renameSync(unfinishedBackup, backup);
+  unfinishedBackup = '';
   stopped = 'some files may be installed: run ./install.sh again to finish';
   settings.write();
-  for (const { tmp, dest } of staged) fs.renameSync(tmp, dest);
-  for (const f of ['hooks/herdr-design-gate.sh', 'statusline/statusline.sh'].filter(f => shipped.includes(f))) {
-    fs.chmodSync(`${claudeDir}/${f}`, (fs.statSync(`${claudeDir}/${f}`).mode & 0o777) | (0o111 & ~process.umask()));
+  settings.said.forEach(say);
+  const put = ({ tmp, dest }) => fs.renameSync(tmp, dest);
+  const removed = actions.filter(a => a.verb === 'remove').map(a => a.f);
+  // The instructions move in one step: an error leaves them in CLAUDE.md, never in both places or in none.
+  const moved = removed.includes('CLAUDE.md') ? staged.filter(s => s.isNew && s.dest.startsWith(`${claudeDir}/rules/`)) : [];
+  try {
+    moved.forEach(put);
+    if (removed.includes('CLAUDE.md')) fs.rmSync(`${claudeDir}/CLAUDE.md`);
+  } catch (e) {
+    for (const { dest } of moved) fs.rmSync(dest, { force: true });
+    throw e;
   }
-  fs.writeFileSync(langFile, `${lang}\n`);
+  for (const f of removed) fs.rmSync(`${claudeDir}/${f}`, { force: true });
+  // The manifest is the last one.
+  for (const s of staged) if (!moved.includes(s)) put(s);
   stopped = '';
 
   const missing = skipPlugins ? [] : await installPlugins();
   // The plugins just installed can make some old hooks useless.
-  settings = plan(claudeDir);
+  settings = plan(claudeDir, ourScript);
   if (settings.changed) {
-    const announced = fs.existsSync(backup);
-    settings.backup(backup);
-    if (!announced) announceBackup();
+    // Settings made by this very install are not a state to go back to.
+    if (hadSettings) {
+      if (!fs.existsSync(backup)) startBackup(backup);
+      settings.backup(backup);
+      announceBackup();
+    }
     settings.write();
+    settings.said.forEach(say);
   }
+  pruneBackups(path.dirname(backup), path.basename(backup));
 
   // plannotator's plugin hooks call its CLI: the person installs it, this script runs no third-party installer.
   if (!has('plannotator') && settings.enabled('plannotator@plannotator')) {
@@ -225,11 +301,10 @@ async function main() {
       : 'Run: curl -fsSL https://plannotator.ai/install.sh | bash -s -- --minimal'}`);
   }
   // herdr's revive mod wires its own Claude hooks when the herdr desktop app is here.
-  const revive = `${herdr}/mods/revive/revive.mjs`;
   if (fs.existsSync(revive)) {
     await run(process.execPath, [revive, 'install', '--no-shell']).catch(() => console.log('warn: revive hooks not installed'));
   }
-  if (!has('rtk')) console.log('note: rtk not found, the rtk hook was skipped (https://github.com/rtk-ai/rtk)');
+  if (!has('rtk')) console.log('note: rtk not found, its hook and rules were skipped (https://github.com/rtk-ai/rtk)');
   for (const l of missing) console.log(l);
   if (missing.length) console.log('Everything else is installed. Run ./install.sh again to try these once more.');
   console.log('done: restart running Claude Code sessions');

@@ -95,7 +95,8 @@ export function doctor(claudeDir, claude) {
 }
 
 // What the person already set wins. Nothing is written before `backup` and `write`.
-export function plan(claudeDir) {
+// ourScript: statusline/statusline.sh is this setup's, or will be. When it is the person's, statusLine stays as it is.
+export function plan(claudeDir, ourScript) {
   const { file, real, exists, cur, stop } = read(claudeDir);
   const dir = slash(path.resolve(claudeDir));
   const { permissions, ...defaults } = setup.settings;
@@ -130,10 +131,10 @@ export function plan(claudeDir) {
   const line = cur.statusLine?.command;
   // Ours: the script of this Claude dir run as is, or the line of an earlier install in another dir, moved or copied here.
   const elsewhere = /^bash "([^"]*\/statusline)\/statusline\.sh"$/.exec(line)?.[1];
-  if (!('statusLine' in cur) || expand(line).replace(/^(ba)?sh /, '') === `${dir}/statusline/statusline.sh` ||
-    (elsewhere && (!fs.existsSync(elsewhere + '/statusline.sh') || fs.existsSync(elsewhere + '/e-cadre.mjs')))) {
+  if (ourScript && (!('statusLine' in cur) || expand(line).replace(/^(ba)?sh /, '') === `${dir}/statusline/statusline.sh` ||
+    (elsewhere && (!fs.existsSync(elsewhere + '/statusline.sh') || fs.existsSync(elsewhere + '/e-cadre.mjs'))))) {
     out.statusLine = { ...cur.statusLine, type: 'command', command: `bash "${dir}/statusline/statusline.sh"` };
-  } else {
+  } else if (ourScript) {
     said.push('note: your own status line is kept. For the one of this setup, remove "statusLine" from settings.json and run ./install.sh again');
   }
   if (out.env && fs.existsSync(openUrl)) out.env.PLANNOTATOR_BROWSER ??= win ? openUrl + '.vbs' : openUrl;
@@ -169,15 +170,21 @@ export function plan(claudeDir) {
   if (Object.keys(H).length || isObject(cur.hooks)) out.hooks = H;
 
   const changed = JSON.stringify(out) !== JSON.stringify(cur);
-  if (changed) {
+  if (changed && exists) {
     try {
-      if (exists) fs.accessSync(real, fs.constants.W_OK);
+      fs.accessSync(real, fs.constants.W_OK);
       fs.accessSync(path.dirname(real), fs.constants.W_OK);
     } catch { stop('it is read-only, make it and its folder writable'); }
   }
 
+  said.push(changed ? `settings merged into ${slash(file)}` : `settings already up to date in ${slash(file)}`);
+
   return {
     changed,
+    exists,
+    said,
+    // The top level keys that `write` changes.
+    keys: Object.keys({ ...cur, ...out }).filter(k => JSON.stringify(cur[k]) !== JSON.stringify(out[k])),
     enabled: plugin => !!cur.enabledPlugins?.[plugin],
     // Saves settings.json in this folder when `write` will change it, once per install.
     backup(folder) {
@@ -187,22 +194,19 @@ export function plan(claudeDir) {
       fs.copyFileSync(real, copy);
     },
     write() {
-      if (changed) {
-        // It may hold tokens: the file keeps its rights, a new one is private.
-        const rights = exists ? fs.statSync(real).mode & 0o777 : 0o600;
-        const tmp = real + '.claude-setup-tmp';
+      if (!changed) return;
+      // It may hold tokens: the file keeps its rights, a new one is private.
+      const rights = exists ? fs.statSync(real).mode & 0o777 : 0o600;
+      const tmp = real + '.claude-setup-tmp';
+      fs.rmSync(tmp, { force: true });
+      try {
+        fs.writeFileSync(tmp, JSON.stringify(out, null, 2) + '\n', { mode: rights, flag: 'wx' });
+        fs.chmodSync(tmp, rights);
+        fs.renameSync(tmp, real);
+      } catch (e) {
         fs.rmSync(tmp, { force: true });
-        try {
-          fs.writeFileSync(tmp, JSON.stringify(out, null, 2) + '\n', { mode: rights, flag: 'wx' });
-          fs.chmodSync(tmp, rights);
-          fs.renameSync(tmp, real);
-        } catch (e) {
-          fs.rmSync(tmp, { force: true });
-          throw e;
-        }
+        throw e;
       }
-      for (const l of said) console.log(l);
-      console.log(changed ? `settings merged into ${slash(file)}` : `settings already up to date in ${slash(file)}`);
     },
   };
 }

@@ -12,7 +12,7 @@ You curate the prompts, skills and settings of claude-setup. Everything here is 
 2. Look before adding: Claude Code may do it natively, or a shipped skill or plugin already does. Check field names,
    settings keys and hook events in the Claude Code docs (code.claude.com/docs), not from memory.
 3. Rules of the area:
-   - `home/CLAUDE.md` is paid for in every session: general, short, imperative, no contradiction, nothing about one project.
+   - `home/rules/claude-setup.md` is paid for in every session: general, short, imperative, no contradiction, nothing about one project.
      A step that costs agents or quota says when it applies, not "after each task".
    - Skill: a description that says what and when, body under 500 lines, details in `references/`, scripts run rather than
      pasted. Costly or destructive: `disable-model-invocation: true`. Answers in the user's language.
