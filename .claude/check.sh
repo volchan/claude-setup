@@ -694,7 +694,8 @@ updates_older_settings() {
   # The original state is saved whole, even when only files change.
   old_install b9fef33 && cp "$c/settings.json" "$tmp/mine.json" && run --skip-plugins && same "$tmp/mine.json" "$c/settings.json" && same "$tmp/mine.json" "$c/claude-setup/backups/original/settings.json"
 }
-# A claude that keeps the state of its plugins in the same files as the real one. Git Bash does not convert a path with a quote for node.
+# A claude that keeps the state of its plugins in the same files as the real one. Git Bash does not convert a path with a quote for
+# node, which takes its home from USERPROFILE: some checks call this with HOME only.
 plugin_claude() {
   cat > "$h/claude.js" <<JS
 const fs = require("fs"), dir = process.env.CLAUDE_CONFIG_DIR || require("os").homedir() + "/.claude", sources = $(node -p 'JSON.stringify(JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8")).marketplaces)');
@@ -709,7 +710,7 @@ if (verb === "uninstall") { delete s.enabledPlugins[name]; delete i.plugins[name
 save("/settings.json", s); save("/plugins/installed_plugins.json", i); save("/plugins/known_marketplaces.json", k);
 JS
   failing_claude "${1:-}"'
-node "$(cygpath -m "$HOME/claude.js" 2>/dev/null || echo "$HOME/claude.js")" "$@"'
+USERPROFILE=$(cygpath -m "$HOME" 2>/dev/null || echo "$HOME") node "$(cygpath -m "$HOME/claude.js" 2>/dev/null || echo "$HOME/claude.js")" "$@"'
 }
 keeps_plugin_choices() {
   new_home choice claude git; plugin_claude 'case "$*" in *coderabbit@*) echo "fatal: broken"; exit 1 ;; esac'
@@ -1009,28 +1010,37 @@ refuses_shared_files() {
   for f in settings.json statusline commands; do ln -s "../.claude/$f" "$pro/$f"; [ $f != commands ] || rm "$c/commands/tutor.md"
     refuses "is shared with $c through a link" --account pro && refuses "is shared with $c" --account pro --dry-run || return 1; rm "$pro/$f"; done
   ln -s ../.claude/plugins "$pro/plugins"; files > "$tmp/first"; run --account pro > "$tmp/out"; [ $? = 2 ] && unchanged first && grep -q '^ACTION: .*/plugins/installed_plugins.json is shared with' "$tmp/out" || return 1; rm "$pro/plugins"
+  # One folder of plugins is enough, and so is the record.
+  mkdir "$pro/plugins"; ln -s ../../.claude/plugins/marketplaces "$pro/plugins/marketplaces"; mkdir -p "$c/plugins/marketplaces"; files > "$tmp/first"; run --account pro > "$tmp/out"; [ $? = 2 ] && unchanged first && grep -q '^ACTION: .*/plugins/marketplaces is shared with .* or add --skip-plugins, then' "$tmp/out" || return 1; rm -r "$pro/plugins"
+  ln -s ../.claude/claude-setup "$pro/claude-setup"; for f in --dry-run --uninstall "--restore=original"; do refuses "/claude-setup/manifest.json is shared with $c" --account pro $f || return 1; done; rm "$pro/claude-setup"
+  # The other account is a link, or has another name. A folder that is no account is fine.
+  mkdir -p "$h/dotfiles/work" "$h/.claude2" "$h/.claude-dotfiles"; ln -s dotfiles/work "$h/.claude-work"
+  for f in .claude-work .claude2; do echo '{}' > "$h/$f/.claude.json"; echo '{}' > "$h/$f/settings.json"; ln -s "../$f/settings.json" "$pro/settings.json"; refuses "/settings.json is shared with $h/$f" --account pro || return 1; rm "$pro/settings.json"; done
+  echo '{}' > "$h/.claude-dotfiles/pro.json"; ln -s ../.claude-dotfiles/pro.json "$pro/settings.json"; run --account pro --dry-run > "$tmp/out" || { cat "$tmp/out"; return 1; }; rm "$pro/settings.json"
+  # Without a link nothing is shared, also when the first account is the home.
+  account="$h" run --account pro --dry-run > "$tmp/out" || { cat "$tmp/out"; return 1; }
   # Both lead to the same dotfiles.
   mv "$c/settings.json" "$h/dotfiles/"; ln -s "$h/dotfiles/settings.json" "$c/settings.json"; ln -s "$h/dotfiles/settings.json" "$pro/settings.json"; refuses "/settings.json is shared with $c" --account pro || return 1; rm "$pro/settings.json"
   # Their own dotfiles are fine, and so are shared plugins that stay as they are.
   echo '{"model":"mine"}' > "$h/dotfiles/pro.json"; ln -s "$h/dotfiles/pro.json" "$pro/settings.json"; ln -s ../.claude/plugins "$pro/plugins"; cp "$h/dotfiles/settings.json" "$tmp/first.json"
   run --account pro --skip-plugins && [ -L "$pro/settings.json" ] && grep -q '"model": "mine"' "$h/dotfiles/pro.json" && same "$tmp/first.json" "$c/settings.json" && run --account pro --uninstall --skip-plugins && same "$tmp/first.json" "$c/settings.json"
 }
-# In cmd, whatever the code page: the program, then the script that npm installs, then neither. Never one of the current folder.
+# In cmd, whatever the code page: the program in ~/.local/bin, then the script that npm installs, also after a claude.exe on PATH, then neither. Never one of the current folder.
 account_in_cmd() {
   new_home "it's é" claude git; run --lang en --skip-plugins --account work > "$tmp/out" && grep -q '^  function claude-work { & ' "$tmp/out" || return 1
-  mkdir "$h/npm" "$h/project"; printf '@exit /b 99\r\n' > "$h/project/claude.cmd"; cp "$(command -v node)" "$h/.local/bin/claude.exe"
+  mkdir "$h/npm" "$h/project" "$h/desktop"; cp "$(command -v node)" "$h/desktop/claude.exe"; printf '@exit /b 99\r\n' > "$h/project/claude.cmd"; cp "$(command -v node)" "$h/.local/bin/claude.exe"
   echo 'console.log(JSON.stringify([process.env.CLAUDE_CONFIG_DIR, ...process.argv.slice(2)])); process.exit(7)' > "$h/npm/probe.js"; printf '@node "%%~dp0probe.js" %%*\r\n' > "$h/npm/claude.cmd"
   h=$(cygpath -w "$h") node -e '
     const { deepEqual, match } = require("assert"), { spawnSync } = require("child_process"), fs = require("fs"), path = require("path"), h = process.env.h;
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(path|claude_config_dir)$/i.test(k)));
-    Object.assign(env, { USERPROFILE: h, PATH: [h + "\\npm", path.dirname(process.execPath), process.env.SystemRoot + "\\System32"].join(";") });
+    Object.assign(env, { USERPROFILE: h, PATH: [h + "\\desktop", h + "\\npm", path.dirname(process.execPath), process.env.SystemRoot + "\\System32"].join(";") });
     const run = (args, page) => spawnSync(process.env.ComSpec, ["/d", "/s", "/c", `"chcp ${page} >nul & "${h}\\.local\\bin\\claude-work.cmd" ${args}"`], { env, cwd: h + "\\project", windowsVerbatimArguments: true, encoding: "utf8" });
     const text = "\"a & b\" \"(50%) é\" -p", wanted = [h + "\\.claude-work", "a & b", "(50%) é", "-p"];
     for (const args of [`"${h}\\npm\\probe.js" `, ""]) {
       for (const page of [437, 850, 1252, 65001]) { const { status, stdout, stderr } = run(args + text, page); deepEqual([status, stderr, JSON.parse(stdout || "null")], [7, "", wanted], String(page)); }
       if (args) fs.rmSync(h + "\\.local\\bin\\claude.exe");
     }
-    fs.rmSync(h + "\\npm\\claude.cmd"); const { status, stderr } = run("", 850); deepEqual(status, 127); match(stderr, /Claude Code was not found/)'
+    fs.rmSync(h + "\\npm\\claude.cmd"); fs.rmSync(h + "\\desktop\\claude.exe"); const { status, stderr } = run("", 850); deepEqual(status, 127); match(stderr, /Claude Code was not found/)'
 }
 quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/claude-setup.md); grep -q 'Only when the snapshot holds `rate_limits`' <<<"$s" && grep -q '`rate_limits.model_scoped`.*`model` override' <<<"$s" && grep -q '`model_scoped_captured_at`' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
 documented_address() { grep -q 'git clone https://github.com/volchan/claude-setup.git' README.md && grep -q 'git clone https://github.com/volchan/claude-setup.git' INSTALL.md && ! grep -n '<url>' README.md INSTALL.md; }

@@ -233,7 +233,7 @@ fi
 exec "$claude" "$@"
 ` };
   // The folder of PATH is searched, never the current one. npm installs a script: in its own cmd, it does not end this one, and
-  // the @ keeps cmd from taking quotes away.
+  // the @ keeps cmd from taking quotes away. It comes first: a claude.exe on PATH can be the alias of Claude Desktop.
   if (win) texts[`claude-${name}.cmd`] = `@echo off
 rem ${mark}
 rem ${what}
@@ -241,10 +241,10 @@ setlocal EnableExtensions DisableDelayedExpansion
 set "CLAUDE_CONFIG_DIR=%USERPROFILE%\\.claude-${name}"
 set "claude=%USERPROFILE%\\.local\\bin\\claude.exe"
 if exist "%claude%" goto program
-for %%P in (claude.exe) do set "claude=%%~$PATH:P"
-if defined claude goto program
 for %%P in (claude.cmd) do set "claude=%%~$PATH:P"
 if defined claude goto script
+for %%P in (claude.exe) do set "claude=%%~$PATH:P"
+if defined claude goto program
 >&2 echo ${missing}
 exit /b 127
 :program
