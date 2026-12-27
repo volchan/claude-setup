@@ -14,6 +14,8 @@ E2E selectors: use only data-testid, id, or role with ID-based name. Add data-te
 
 Commit messages and PR titles follow Conventional Commits (`type(scope): summary`, e.g. `feat:`, `fix:`, `refactor:`, `chore:`, `docs:`, `test:`; `!` or a `BREAKING CHANGE:` footer for breaking changes). No gitmoji. PRs target main.
 
+When a PR made from a worktree is merged (`gh pr view <n> --json state`), remove its worktree and its local branch, so that they do not fill the disk: from the main clone, `git worktree remove <path>`, then `git branch -D <branch>`. Do the same for older worktrees with a merged PR before you create a new one. First check that nothing exists only there: a commit the PR does not have, or an ignored file such as a changed `.env`, which git deletes without a word. Never use `--force`: a refusal means uncommitted files, so show them to the user.
+
 ## Workflow
 
 Track progress in progress.md, bugs in bug.md, and architectural decisions in decision.md after every run. Write self-documenting code without comments; use temporary logs for debugging but remove them when done.

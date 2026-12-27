@@ -28,6 +28,7 @@ already checked out.
 - The status line shows the weekly quota of one model, for example Fable, when your plan has one. Claude Code does not send it
   to the status line, so it is asked for in the background, at most every 5 minutes, without calling a model. The quota check
   of the global instructions reads it too, when the session or an agent about to start runs on that model.
+- The global instructions ask to remove a worktree and its local branch once its PR is merged, never with `--force`.
 - Contributing guide, security policy, code of conduct and issue forms.
 
 ### Changed
