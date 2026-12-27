@@ -52,3 +52,10 @@ The repo has its own team of agents in `.claude/` (not installed by `install.sh`
 skill: `claude --agent orchestrator` from the root of the clone. Shared rules are in `.claude/TEAM.md`.
 
 `.claude/check.sh` runs every check. It installs only in a temporary HOME.
+
+## Contributing and licence
+
+[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) ·
+[Code of conduct](CODE_OF_CONDUCT.md)
+
+[MIT](LICENSE). Code from others keeps its own licence: [THIRD_PARTY.md](THIRD_PARTY.md).
