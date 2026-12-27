@@ -369,7 +369,15 @@ links_and_rights() {
   [ "$(id -u)" = 0 ] || { new_home readonly claude git; mkdir "$c/commands"; echo mine > "$c/commands/tutor.md"; chmod 400 "$c/commands/tutor.md"; refuses "$c/commands/tutor.md must be a file" --replace || return 1
     new_home readonlyset claude git; echo '{}' > "$c/settings.json"; chmod 400 "$c/settings.json"; refuses "settings.json: it is read-only"; }
 }
-known_files() { node setup/known-files.mjs --check; }
+# The list holds what was shipped before the manifest existed, up to b9fef33: later versions are in the manifest.
+known_files() { node -e '
+  const { execFileSync } = require("child_process"), git = (...a) => execFileSync("git", a, { maxBuffer: 1e8 }), found = {};
+  for (const line of String(git("log", "--format=", "--raw", "--no-renames", "--no-abbrev", "b9fef33", "--", "home")).split("\n")) {
+    const [, blob, f] = /^:\d+ \d+ \w+ (\w+) [AMT]\thome\/(.+)$/.exec(line) ?? [];
+    if (f) (found[f] ??= new Set()).add(require("crypto").createHash("sha256").update(git("cat-file", "blob", blob).toString("latin1").replace(/\r\n/g, "\n"), "latin1").digest("hex"));
+  }
+  for (const f in found) found[f] = [...found[f]].sort();
+  const assert = require("assert"); assert(found["CLAUDE.md"].length > 10); assert.deepEqual(JSON.parse(require("fs").readFileSync("setup/known-files.json", "utf8")), found)'; }
 # $1: file of the Claude dir, $2: its lines. The status line of this Claude dir shows the model.
 put() { mkdir -p "$(dirname "$c/$1")" && printf '%s\n' "$2" > "$c/$1"; }
 renders() { local out; out=$(echo '{"model":{"display_name":"Opus"}}' | env -u HC_TERMINAL_ID CLAUDE_CONFIG_DIR="$c" HOME="$h" COLUMNS=100 bash "$c/statusline/statusline.sh" 2>&1) && grep -q Opus <<<"$out"; }
@@ -384,7 +392,7 @@ old_install() {
 }
 updates_older_installs() {
   local v
-  for v in 23fd41e b289531 b9fef33; do
+  for v in 23fd41e 1dd6ac1 b289531 b9fef33; do
     old_install $v && [ -e "$c/CLAUDE.md" ] && cp "$c/CLAUDE.md" "$tmp/old.md" || return 1
     # A copy an older Git left with Windows line endings is the same file.
     (cd "$tmp/$v" && sed "s/\$/$(printf '\r')/" home/statusline/lib.mjs) > "$c/statusline/lib.mjs"
@@ -397,6 +405,20 @@ updates_older_installs() {
     rm "$h/bin/rtk"; run --skip-plugins > "$tmp/out" && says "remove: rules/claude-setup-rtk.md" && [ ! -e "$c/rules/claude-setup-rtk.md" ] || return 1
   done
 }
+# An error on the $n-th rename, or on the removal of CLAUDE.md, leaves the instructions in one place. The next install moves them.
+moves_rules_at_once() {
+  local n places; for n in 1 2 3 4 5 6 rm; do
+    old_install 23fd41e || return 1
+    run_with_fault "const fs = require('fs'), fail = () => { throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); }, rename = fs.renameSync, rm = fs.rmSync; let n = 0;
+      fs.renameSync = (...a) => { if (++n === Number('$n')) fail(); rename(...a); }; fs.rmSync = (f, o) => { if ('$n' === 'rm' && /CLAUDE.md$/.test(f)) fail(); rm(f, o); }" --skip-plugins > "$tmp/out" 2>&1; [ $? = 1 ] || return 1
+    places=$(cd "$c" && ls CLAUDE.md rules/claude-setup.md 2>/dev/null) || true
+    case "$places" in CLAUDE.md|rules/claude-setup.md) ;; *) echo "rename $n: $places"; return 1 ;; esac
+    run --skip-plugins && [ ! -e "$c/CLAUDE.md" ] && same home/rules/claude-setup.md "$c/rules/claude-setup.md" && same home/rules/claude-setup-rtk.md "$c/rules/claude-setup-rtk.md" || return 1
+  done
+  # The old CLAUDE.md is back, from a backup, without the rules that took its place: they are needed again.
+  cp "$c/claude-setup/backups/original/CLAUDE.md" "$c/CLAUDE.md"; rm "$c/rules/claude-setup.md"
+  run --skip-plugins && [ ! -e "$c/CLAUDE.md" ] && [ -e "$c/rules/claude-setup.md" ]
+}
 # One changed file of the status line keeps all of its old files: old and new ones do not work together.
 keeps_changed_status_line() {
   old_install 23fd41e && echo '// mine' >> "$c/statusline/lib.mjs" && (cd "$c/statusline" && find . -type f -exec cksum {} + | sort) > "$tmp/mine" || return 1
@@ -406,6 +428,14 @@ keeps_changed_status_line() {
   old_install b9fef33 && echo mine >> "$c/RTK.md" && run --skip-plugins > "$tmp/out" && grep -q '^note: your RTK.md is kept' "$tmp/out" && [ "$(tail -n 1 "$c/RTK.md")" = mine ] || return 1
   # A missing file would break it: it comes back.
   rm "$c/statusline/lib.mjs"; run --skip-plugins && renders
+}
+# Their own script where ours would go: settings.json is not pointed at it, and a line that runs it stays as written.
+keeps_their_script() {
+  new_home ownscript claude git; put statusline/lib.mjs mine
+  run --lang en --skip-plugins && settings 'assert(!("statusLine" in s))' || return 1
+  put statusline/statusline.sh '#!/usr/bin/env zsh'; echo '{"statusLine":{"type":"command","command":"~/.claude/statusline/statusline.sh"}}' > "$c/settings.json"
+  run --skip-plugins && settings 'assert.equal(s.statusLine.command, "~/.claude/statusline/statusline.sh")' || return 1
+  run --skip-plugins --replace && settings 'assert.equal(s.statusLine.command, `bash "${dir}/statusline/statusline.sh"`)' && renders
 }
 keeps_their_files() {
   new_home theirs claude git rtk
@@ -436,14 +466,14 @@ tracks_files() {
   local b; b=$(sed -n 's/^backup: .* are in //p' "$tmp/out"); cp -R "$b/." "$c/"
   rm -r "$b" "$c/commands/fix-code.md" "$c/skills/tech-debt-audit"; unchanged first
 }
-# A path of the manifest never leads out of the Claude dir, whatever is written there.
+# A path of the manifest never leads out of the Claude dir, nor to a file this setup has no place for.
 stays_in_claude_dir() {
   new_home paths claude git; run --lang en --skip-plugins || return 1
-  echo ours > "$h/out.md"; mkdir -p "$h/linked" "$c/dir"; echo ours > "$h/linked/x.md"
+  echo ours > "$h/out.md"; echo ours > "$c/notes.md"; mkdir -p "$h/linked" "$c/dir"; echo ours > "$h/linked/x.md"
   # Git Bash copies instead of linking.
   ln -s "$h/linked" "$c/links"; [ -L "$c/links" ] || rm -r "$c/links"
-  manifest 'for (const f of ["../out.md", "dir/../../out.md", "/etc/hosts", dir + "/../out.md", "links/x.md", "constructor", "__proto__", "."]) Object.defineProperty(m.files, f, { value: hash("ours\n"), enumerable: true })' &&
-    run --skip-plugins > "$tmp/out" && ! grep -E '^(remove|kept)' "$tmp/out" && [ "$(cat "$h/out.md" "$h/linked/x.md")" = "$(printf 'ours\nours')" ] && ! grep -q 'out.md' "$c/claude-setup/manifest.json"
+  manifest 'for (const f of ["notes.md", "../out.md", "commands/../notes.md", "commands\\\\tutor.md", "dir/../../out.md", "/etc/hosts", dir + "/../out.md", "links/x.md", "constructor", "__proto__", "."]) Object.defineProperty(m.files, f, { value: hash("ours\n"), enumerable: true })' &&
+    run --skip-plugins > "$tmp/out" && ! grep -E '^(remove|kept)' "$tmp/out" && [ "$(cat "$h/out.md" "$h/linked/x.md" "$c/notes.md")" = "$(printf 'ours\nours\nours')" ] && ! grep -q 'out.md' "$c/claude-setup/manifest.json"
 }
 survives_bad_manifest() {
   new_home manifest claude git; run --lang en --skip-plugins || return 1
@@ -524,8 +554,10 @@ check "install saves what it replaces" saves_replaced_files
 check "install keeps a skill it does not ship here" keeps_other_showcase
 check "install finds claude" finds_claude
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, install in WSL, Ctrl-C, no Node.js (Windows)"; check "install explains a missing drive" missing_drive ;; *) check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights ;; esac
-check "every shipped version is known" known_files
+check "every version before the manifest is known" known_files
 check "update recognises older installs" updates_older_installs
+check "update moves the instructions at once" moves_rules_at_once
+check "install leaves their status line script alone" keeps_their_script
 check "update keeps a changed status line whole" keeps_changed_status_line
 check "install keeps the person's files" keeps_their_files
 check "install tracks changed, deleted and removed files" tracks_files

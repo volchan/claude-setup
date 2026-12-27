@@ -4,14 +4,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import { createInterface } from 'node:readline';
 import { manifestText, planFiles, readManifest } from './files.mjs';
 import { Action, doctor, has, herdr, marketplaces, plan, plugins, slash } from './merge.mjs';
 
 const [claudeDir, claude, inside, terminal, ...options] = process.argv.slice(2);
-const repo = slash(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
 const again = 'then run ./install.sh again';
 const { R_OK, W_OK } = fs.constants;
 const MINUTE = 60_000;
@@ -73,7 +71,7 @@ const staged = [];
 let stopped = '', unfinishedBackup = '';
 function stage(dest, data, mode) {
   const tmp = `${dest}.claude-setup-tmp`;
-  staged.push({ tmp, dest });
+  staged.push({ tmp, dest, isNew: !fs.existsSync(dest) });
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.rmSync(tmp, { force: true });
   // The first copy gives the new file the rights of the one it replaces.
@@ -153,13 +151,8 @@ async function installPlugins() {
   return lines;
 }
 
-// The version of this setup, or null: a copy made from an archive has no git history.
-async function commit() {
-  try { return /^[0-9a-f]{40}$/.exec((await run('git', ['--git-dir', `${repo}/.git`, 'rev-parse', 'HEAD'])).stdout.trim())?.[0] ?? null; } catch { return null; }
-}
-
-// Keeps the 5 newest dated backups, the one of this run included. Those without a manifest are from before it existed, and may hold the only copy of a
-// file of the person: they stay, like `original` and anything else.
+// Keeps the 5 newest dated backups, the one of this run included. Those without a manifest are older than it and may hold
+// the only copy of a file of the person: they stay, like `original` and anything else.
 function pruneBackups(dir, current) {
   if (!fs.existsSync(`${dir}/${current}`)) return;
   const dated = fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory() && /^\d{8}-\d{6}-\d+$/.test(e.name) &&
@@ -209,15 +202,16 @@ async function main() {
   mustBeWritable(`${backup}/settings.json`);
   mustBeWritable(manifestFile);
   const manifest = readManifest(manifestFile);
-  let settings = plan(claudeDir);
   const { actions, lines, files } = planFiles({ claudeDir, lang, replace, before: manifest.files });
+  const ourScript = files.has('statusline/statusline.sh');
+  let settings = plan(claudeDir, ourScript);
   for (const { f } of actions) mustBeWritable(`${claudeDir}/${f}`);
 
   const said = new Set();
   const say = line => { if (line && !said.has(line)) { said.add(line); console.log(line); } };
   const saved = actions.filter(a => fs.existsSync(`${claudeDir}/${a.f}`));
   const changing = first || actions.length > 0 || settings.changed || !!manifest.broken;
-  const announceBackup = () => say(`backup: the files this install replaces are in ${backup}`);
+  const announceBackup = () => say(`backup: the files this install replaces are in ${dryRun && !first ? path.dirname(backup) : backup}`);
   if (dryRun) console.log('dry run: nothing is written. This is what the install would do and say.');
   for (const { verb, f } of actions) if (dryRun || verb === 'remove') say(`${verb}: ${f}`);
   say(manifest.broken);
@@ -262,24 +256,32 @@ async function main() {
     await breathe();
     if (next) stage(target(`${claudeDir}/${f}`), next, mode);
   }
-  const version = await commit();
-  if (manifest.broken || manifestText(version, files) !== manifestText(manifest.version, manifest.files)) {
-    stage(target(manifestFile), manifestText(version, files, now), 0o600);
-  }
+  if (manifest.broken || manifestText(files) !== manifestText(manifest.files)) stage(target(manifestFile), manifestText(files), 0o600);
   await breathe();
-  stopped = 'some files may be installed: run ./install.sh again to finish';
   if (changing) fs.renameSync(unfinishedBackup, backup);
   unfinishedBackup = '';
+  stopped = 'some files may be installed: run ./install.sh again to finish';
   settings.write();
   settings.said.forEach(say);
-  for (const { verb, f } of actions) if (verb === 'remove') fs.rmSync(`${claudeDir}/${f}`);
+  const put = ({ tmp, dest }) => fs.renameSync(tmp, dest);
+  const removed = actions.filter(a => a.verb === 'remove').map(a => a.f);
+  // The instructions move in one step: an error leaves them in CLAUDE.md, never in both places or in none.
+  const moved = removed.includes('CLAUDE.md') ? staged.filter(s => s.isNew && s.dest.startsWith(`${claudeDir}/rules/`)) : [];
+  try {
+    moved.forEach(put);
+    if (removed.includes('CLAUDE.md')) fs.rmSync(`${claudeDir}/CLAUDE.md`);
+  } catch (e) {
+    for (const { dest } of moved) fs.rmSync(dest, { force: true });
+    throw e;
+  }
+  for (const f of removed) fs.rmSync(`${claudeDir}/${f}`, { force: true });
   // The manifest is the last one.
-  for (const { tmp, dest } of staged) fs.renameSync(tmp, dest);
+  for (const s of staged) if (!moved.includes(s)) put(s);
   stopped = '';
 
   const missing = skipPlugins ? [] : await installPlugins();
   // The plugins just installed can make some old hooks useless.
-  settings = plan(claudeDir);
+  settings = plan(claudeDir, ourScript);
   if (settings.changed) {
     // Settings made by this very install are not a state to go back to.
     if (hadSettings) {

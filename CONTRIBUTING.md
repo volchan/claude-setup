@@ -18,8 +18,7 @@ Do not run `install.sh` against your own Claude directory to test a change: it c
 It needs bash, git and Node 18+; it also runs [shellcheck](https://www.shellcheck.net) when installed. CI runs the same
 script on Linux, macOS and Windows (Git Bash). It stubs `claude`, so real plugin installs are not covered.
 
-After a change in `home/`, run `node setup/known-files.mjs` and commit `setup/known-files.json`: it is how the installer
-tells an old version of a file from one that a person wrote. This and the checks need the full git history.
+The checks install past versions of this setup, so they need the full git history (no shallow clone).
 
 No dependencies and no build step. Scripts must work with macOS bash 3.2 and BSD tools; hooks are POSIX `sh`. Code
 copied or adapted from elsewhere keeps its licence and gets an entry in [THIRD_PARTY.md](THIRD_PARTY.md).

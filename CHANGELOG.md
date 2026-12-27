@@ -19,7 +19,7 @@ already checked out.
 - Global instructions: a Plannotator workflow for plans and diffs, and port rules for background agents.
 - `./install.sh --dry-run` shows what would change and writes nothing. `--help` lists the options.
 - `./install.sh --replace` takes this setup's version of the files you also have or changed, and puts back the ones you
-  deleted, after a backup. It does nothing for settings yet.
+  deleted, after a backup. It does not replace your `CLAUDE.md` or your settings.
 - Contributing guide, security policy, code of conduct and issue forms.
 
 ### Changed

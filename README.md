@@ -32,7 +32,7 @@ The installer needs git, Claude Code and Node.js 18 or newer. If one is missing,
 | `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas with one tiny Haiku request and reports the session context. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
 | `setup/settings.json` | Settings, marketplaces and plugins, and the permission rules of older versions to remove |
 | `install.sh`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
-| `setup/files.mjs`, `setup/known-files.json` | Decides which files are added, updated, kept or removed; the list recognises files of earlier versions |
+| `setup/files.mjs`, `setup/known-files.json` | Decides which files are added, updated, kept or removed; the list recognises installs older than `manifest.json` and does not change |
 | `setup/merge.mjs` | Merges the settings into `settings.json` with this machine's paths |
 
 ## Settings
@@ -63,13 +63,14 @@ you delete, and `/config` may delete one to go back to Claude Code's default.
   and in each skill, files work together: when one is kept, the others are not updated either.
 - **Files you deleted stay deleted**, except in `statusline/` and `hooks/`, which `settings.json` runs.
 - **Your `CLAUDE.md` is never written.** Only the one an earlier version of this setup installed, unchanged, is removed.
-- **`./install.sh --replace`** takes this setup's version of all these files. It leaves your `CLAUDE.md` alone and does
-  nothing for settings yet: what you already set in `settings.json` is kept, your own status line included.
+- **`./install.sh --replace`** takes this setup's version of all these files. It does not replace your
+  `CLAUDE.md`, nor what you already set in `settings.json`, your own status line included.
 - **Backups** are in `claude-setup/backups/` in the Claude dir: `original/` is the state before the first install with this
   version or a later one and always stays, then one folder per install that changed something. The 5 newest are kept. To go
-  back, copy the content of a folder over the Claude dir.
+  back, copy the content of a folder over the Claude dir; files that the install added stay there.
 
-`claude-setup/manifest.json` lists what the installer put there. Keep it: without it, files you deleted come back.
+`claude-setup/manifest.json` lists what the installer put there. Keep it: without it, files you deleted come back,
+and the next update keeps older files of this setup as if they were yours.
 
 ## Development
 

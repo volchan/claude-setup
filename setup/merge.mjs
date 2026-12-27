@@ -95,7 +95,8 @@ export function doctor(claudeDir, claude) {
 }
 
 // What the person already set wins. Nothing is written before `backup` and `write`.
-export function plan(claudeDir) {
+// ourScript: statusline/statusline.sh is this setup's, or will be. When it is the person's, statusLine stays as it is.
+export function plan(claudeDir, ourScript) {
   const { file, real, exists, cur, stop } = read(claudeDir);
   const dir = slash(path.resolve(claudeDir));
   const { permissions, ...defaults } = setup.settings;
@@ -130,10 +131,10 @@ export function plan(claudeDir) {
   const line = cur.statusLine?.command;
   // Ours: the script of this Claude dir run as is, or the line of an earlier install in another dir, moved or copied here.
   const elsewhere = /^bash "([^"]*\/statusline)\/statusline\.sh"$/.exec(line)?.[1];
-  if (!('statusLine' in cur) || expand(line).replace(/^(ba)?sh /, '') === `${dir}/statusline/statusline.sh` ||
-    (elsewhere && (!fs.existsSync(elsewhere + '/statusline.sh') || fs.existsSync(elsewhere + '/e-cadre.mjs')))) {
+  if (ourScript && (!('statusLine' in cur) || expand(line).replace(/^(ba)?sh /, '') === `${dir}/statusline/statusline.sh` ||
+    (elsewhere && (!fs.existsSync(elsewhere + '/statusline.sh') || fs.existsSync(elsewhere + '/e-cadre.mjs'))))) {
     out.statusLine = { ...cur.statusLine, type: 'command', command: `bash "${dir}/statusline/statusline.sh"` };
-  } else {
+  } else if (ourScript) {
     said.push('note: your own status line is kept. For the one of this setup, remove "statusLine" from settings.json and run ./install.sh again');
   }
   if (out.env && fs.existsSync(openUrl)) out.env.PLANNOTATOR_BROWSER ??= win ? openUrl + '.vbs' : openUrl;

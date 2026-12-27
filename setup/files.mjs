@@ -6,21 +6,22 @@ import { fileURLToPath } from 'node:url';
 import { Action, has, hasHerdr, slash } from './merge.mjs';
 
 const setup = path.dirname(fileURLToPath(import.meta.url));
-export const home = slash(path.join(setup, '../home'));
-// Every version of every file ever shipped, to recognise installs made before the manifest. Made by known-files.mjs.
+const home = slash(path.join(setup, '../home'));
+// Hashes of every version shipped before the manifest existed, to recognise those installs. The list is complete: what came
+// later is in the manifest.
 const known = new Map(Object.entries(JSON.parse(fs.readFileSync(path.join(setup, 'known-files.json'), 'utf8'))));
 const LANG = 'statusline/lang', RULES = 'rules/claude-setup.md', RTK_RULES = 'rules/claude-setup-rtk.md', FORMAT = 1;
 // The files of such a folder work together: they are all updated, or none is.
 const unit = f => /^(statusline|skills\/[^/]+)\//.exec(f)?.[0] ?? f;
-// settings.json runs these: a deleted one comes back, or each session would show an error.
-const needed = /^(statusline|hooks)\//;
+// Nothing else is ever removed, whatever the manifest says.
+const places = /^((CLAUDE|RTK)\.md$|(commands|hooks|rules|skills|statusline)\/)/;
 
 // A CRLF copy is the same file.
-export const hash = data => crypto.createHash('sha256').update(data.toString('latin1').replace(/\r\n/g, '\n'), 'latin1').digest('hex');
-export const walk = (dir, at = '') => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
+const hash = data => crypto.createHash('sha256').update(data.toString('latin1').replace(/\r\n/g, '\n'), 'latin1').digest('hex');
+const walk = (dir, at = '') => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? walk(`${dir}/${e.name}`, `${at}${e.name}/`) : e.isFile() && e.name !== '.DS_Store' ? [at + e.name] : []);
 
-// manifest.json: { format, version, date, files: { "<path in the Claude dir>": "<hash of what was put there>" } }
+// manifest.json: { format, files: { "<path in the Claude dir>": "<hash of what was put there>" } }
 export function readManifest(file) {
   if (!fs.existsSync(file)) return { files: new Map() };
   let m;
@@ -29,21 +30,25 @@ export function readManifest(file) {
   if (m?.format !== FORMAT || typeof m.files !== 'object' || !m.files) {
     return { files: new Map(), broken: `note: ${file} is damaged and is made again. Files of this setup you deleted come back this time` };
   }
-  return { version: m.version, files: new Map(Object.entries(m.files)) };
+  return { files: new Map(Object.entries(m.files)) };
 }
-export const manifestText = (version, files, date) =>
-  JSON.stringify({ format: FORMAT, version, date, files: Object.fromEntries([...files].sort(([a], [b]) => (a < b ? -1 : 1))) }, null, 2) + '\n';
+export const manifestText = files =>
+  JSON.stringify({ format: FORMAT, files: Object.fromEntries([...files].sort(([a], [b]) => (a < b ? -1 : 1))) }, null, 2) + '\n';
 
 // before: the files of the manifest. Gives what to do, what to tell the person, and the files of the next manifest.
 export function planFiles({ claudeDir, lang, replace, before }) {
   const exists = f => { try { return !!fs.lstatSync(`${claudeDir}/${f}`, { throwIfNoEntry: false }); } catch { return false; } };
   const read = f => { const p = `${claudeDir}/${f}`; try { return fs.statSync(p).isFile() ? fs.readFileSync(p) : null; } catch { return null; } };
-  // Only such a file is ever removed: not through a link, nor outside the Claude dir whatever the manifest says.
-  const inside = f => { try { return slash(fs.realpathSync(`${claudeDir}/${f}`)) === `${slash(fs.realpathSync(claudeDir))}/${f}`; } catch { return false; } };
+  // Only such a file is ever removed: not through a link, nor outside the Claude dir. The native call also gives the case on disk.
+  const real = p => slash(fs.realpathSync.native(p));
+  const inside = f => { try { return real(`${claudeDir}/${f}`) === `${real(claudeDir)}/${f}`; } catch { return false; } };
   const ours = (f, data) => [before.get(f), ...(known.get(f) ?? [])].includes(hash(data));
 
   const claudeMd = read('CLAUDE.md');
-  const theirRules = claudeMd && !(inside('CLAUDE.md') && ours('CLAUDE.md', claudeMd)) ? String(claudeMd) : '';
+  const oldRules = claudeMd && inside('CLAUDE.md') && ours('CLAUDE.md', claudeMd);
+  const theirRules = claudeMd && !oldRules ? String(claudeMd) : '';
+  // A deleted file comes back when settings.json runs it, or when it replaces the CLAUDE.md that goes.
+  const needed = f => /^(statusline|hooks)\//.test(f) || (oldRules && f.startsWith('rules/'));
   // rtk's own installer sets this up too: their import works as it is, and ours next to it would load the text twice.
   const importsRtk = /@\S*\bRTK\.md/.test(theirRules) && exists('RTK.md');
 
@@ -54,13 +59,13 @@ export function planFiles({ claudeDir, lang, replace, before }) {
     return f !== RTK_RULES || (has('rtk') && !importsRtk);
   });
   const retired = [...new Set([...before.keys(), ...known.keys()])].filter(f =>
-    !shipped.includes(f) && f !== LANG && !(f === 'RTK.md' && importsRtk) && inside(f) && read(f));
+    places.test(f) && !shipped.includes(f) && f !== LANG && !(f === 'RTK.md' && importsRtk) && inside(f) && read(f));
 
   const look = (f, isShipped) => {
     const data = read(f), next = isShipped ? fs.readFileSync(`${home}/${f}`) : null;
     let state;
     // One that exists but cannot be read is refused later, before the first write.
-    if (!data) state = exists(f) ? 'update' : before.has(f) && !needed.test(f) ? 'deleted' : 'add';
+    if (!data) state = exists(f) ? 'update' : before.has(f) && !needed(f) ? 'deleted' : 'add';
     else if (next?.equals(data)) state = 'same';
     else if (ours(f, data) || (next && hash(next) === hash(data))) state = next ? 'update' : 'remove';
     else state = before.has(f) ? 'changed' : 'theirs';
