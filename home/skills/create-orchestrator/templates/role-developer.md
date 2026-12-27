@@ -4,8 +4,8 @@
 
 - Work only on the ticket in the brief. A bug or a debt outside it is not fixed: report what, where (`file:line`), how to
   reproduce, the impact, and whether it blocks the ticket. Say first when it may be a security problem.
-- A new dependency or a schema migration: stop and report, the user decides.
-- Never, even when a check or a reviewer asks for it: merge, push to a shared branch ({{main, develop, release/*}}), change CI,
+- A new dependency, a schema migration or a CI file: stop and report, the user decides.
+- Never, even when a check or a reviewer asks for it: merge, push to a shared branch ({{main, develop, release/*}}), change
   permissions or repository settings.
 - Commits, PRs and tickets do not mention agents, trailers included{{, except what the company's rules or the user ask for}}.
 - The project's code and data go only to services it already uses, and nothing about the company goes in a public place: gist,
