@@ -301,7 +301,8 @@ export const hasActivity = d => d.tools.length || d.agents.length || d.todos.len
 // Reads stdin, exposes it to agents (atomic write: tmp + rename), renders, prints.
 // STATUSLINE_STATE overrides the target file (tests only).
 export const readJson = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
-export const writeJsonAtomic = (f, data) => { fs.writeFileSync(f + '.tmp', JSON.stringify(data)); fs.renameSync(f + '.tmp', f); };
+// Private files (chmod too: a mode only applies to a new file, and an earlier .tmp may be left). Windows ignores both.
+export const writeJsonAtomic = (f, data) => { fs.writeFileSync(f + '.tmp', JSON.stringify(data)); fs.chmodSync(f + '.tmp', 0o600); fs.renameSync(f + '.tmp', f); };
 export const stateFile = () => process.env.STATUSLINE_STATE || path.join(CLAUDE_DIR, 'statusline-input.json');
 // statusline-input.json is last-writer-wins across sessions; context is per session, so each session also gets its own copy.
 export const sessionDir = () => path.join(path.dirname(stateFile()), 'statusline-sessions');
@@ -311,6 +312,7 @@ function writeSession(snapshot) {
   const file = sessionFile(snapshot.session_id);
   if (!file) return;
   fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.chmodSync(path.dirname(file), 0o700);
   writeJsonAtomic(file, snapshot);
   for (const f of fs.readdirSync(path.dirname(file))) {
     const p = path.join(path.dirname(file), f);
@@ -339,6 +341,7 @@ export function withQuotaStamp(input, prev, now) {
 
 export async function run(meta, render) {
   if (!process.argv[1] || pathToFileURL(fs.realpathSync(process.argv[1])).href !== meta.url) return; // imported, not executed
+  process.umask(0o077); // whatever gets created from here on (parser caches included) is for its owner only
   const raw = fs.readFileSync(0, 'utf8');
   let input;
   try { input = JSON.parse(raw); } catch { return; } // empty/broken stdin: print nothing and, above all, never wipe the quota file

@@ -239,6 +239,8 @@ function writeConfigCache(key, data, homeDir) {
         fs.mkdirSync(path.dirname(cachePath), { recursive: true });
         const payload = { key, data };
         fs.writeFileSync(cachePath, JSON.stringify(payload), 'utf8');
+        fs.chmodSync(cachePath, 0o600); // claude-setup: an older cache, and its folder, become private
+        fs.chmodSync(path.dirname(cachePath), 0o700);
     }
     catch {
         // Cache write failures are non-fatal.
