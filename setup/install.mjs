@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import { createInterface } from 'node:readline';
 import { manifestText, planFiles, readManifest } from './files.mjs';
-import { Action, doctor, has, herdr, marketplaces, plan, plugins, slash } from './merge.mjs';
+import { Action, claudePlugins, covers, doctor, has, herdr, plan, planPlugins, settingKeys, slash } from './merge.mjs';
 
 const [claudeDir, claude, inside, terminal, ...options] = process.argv.slice(2);
 const again = 'then run ./install.sh again';
@@ -16,8 +16,9 @@ const MINUTE = 60_000;
 const usage = `Usage: ./install.sh [options]
 Installs this setup, or updates it. What is yours is kept.
   --dry-run        show what would change, write nothing
-  --replace        take this setup's version of the files you also have or changed, and put back the ones you deleted,
-                   after a backup; your settings are kept, and so is your CLAUDE.md
+  --take <names>   take this setup's value for these settings, deleted ones included, after a backup:
+                   model,theme or env.PLANNOTATOR_PORT or modelSettings or all
+  --replace        --take all, and the same for the files you also have, changed or deleted; your CLAUDE.md is kept
   --lang en|fr     language of the status line
   --skip-plugins   leave the marketplaces and plugins alone
   --doctor         show the state of this machine as JSON
@@ -109,7 +110,8 @@ async function claudePlugin(...args) {
 
 // Gives the lines that say what failed. What fails is tried again once at the end, but not when that would only make the
 // person wait: without network a single marketplace can take four minutes to give up.
-async function installPlugins() {
+// done: called after each success.
+async function installPlugins(sources, plugins, done) {
   const failed = new Map();
   let worked = false;
   const attempt = async (name, source) => {
@@ -123,11 +125,12 @@ async function installPlugins() {
     if (reason) { failed.set(name, { reason, slow: Date.now() - start > MINUTE }); return; }
     failed.delete(name);
     worked = true;
+    done(name);
     if (!source) console.log(`plugin ${name}`);
   };
   const line = ([name, { reason }]) => `  ${name}: ${reason}`;
 
-  for (const [name, source] of [...Object.entries(marketplaces), ...plugins.map(p => [p])]) {
+  for (const [name, source] of [...Object.entries(sources), ...plugins.map(p => [p])]) {
     await attempt(name, source);
     const slow = [...failed.values()].filter(f => f.slow).length;
     if (worked ? slow === 2 : slow || failed.size === 3) {
@@ -138,7 +141,7 @@ async function installPlugins() {
   const noMarketplace = name => failed.has(name.split('@')[1]);
   const deadline = Date.now() + MINUTE;
   for (const [name, { slow }] of [...failed]) {
-    if (!slow && !noMarketplace(name) && Date.now() < deadline) await attempt(name, marketplaces[name]);
+    if (!slow && !noMarketplace(name) && Date.now() < deadline) await attempt(name, sources[name]);
   }
   if (!failed.size) return [];
   const lines = ['not installed:'];
@@ -164,6 +167,7 @@ function pruneBackups(dir, current) {
 
 async function main() {
   let lang, onlyDoctor = false, skipPlugins = false, dryRun = false, replace = false;
+  const take = [];
   while (options.length) {
     const option = options.shift();
     if (option === '--help') { console.log(usage); return 0; }
@@ -174,6 +178,14 @@ async function main() {
     else if (option === '--lang' || option.startsWith('--lang=')) {
       lang = option === '--lang' ? options.shift() : option.slice('--lang='.length);
       if (!lang) { console.error('--lang needs a value: en or fr'); return 1; }
+    } else if (option === '--take' || option.startsWith('--take=')) {
+      const names = (option === '--take' ? options.shift() : option.slice('--take='.length))?.split(',') ?? [''];
+      const keys = settingKeys(), unknown = names.filter(name => !keys.some(key => covers(name, key)));
+      if (unknown.length) {
+        console.error(`--take does not know "${unknown.join(', ')}". It takes all, or some of: ${keys.join(', ')}. A name such as env takes all that starts with it.`);
+        return 1;
+      }
+      take.push(...names);
     } else { console.error(`Unknown option: ${option}`); return 1; }
   }
   if (onlyDoctor) { console.log(JSON.stringify(doctor(claudeDir, claude), null, 2)); return 0; }
@@ -204,7 +216,11 @@ async function main() {
   const manifest = readManifest(manifestFile);
   const { actions, lines, files } = planFiles({ claudeDir, lang, replace, before: manifest.files });
   const ourScript = files.has('statusline/statusline.sh');
-  let settings = plan(claudeDir, ourScript);
+  if (replace) take.push('all');
+  let settings = plan(claudeDir, { ourScript, take, before: manifest.settings });
+  const was = claudePlugins(claudeDir);
+  const wanted = skipPlugins ? { record: manifest.plugins, todo: [], sources: {} } : planPlugins(was, manifest.plugins);
+  const record = { files, settings: settings.record, plugins: wanted.record, marketplaces: manifest.marketplaces.filter(was.knows) };
   for (const { f } of actions) mustBeWritable(`${claudeDir}/${f}`);
 
   const said = new Set();
@@ -216,14 +232,15 @@ async function main() {
   for (const { verb, f } of actions) if (dryRun || verb === 'remove') say(`${verb}: ${f}`);
   say(manifest.broken);
   lines.forEach(say);
+  say(wanted.said);
   const hadSettings = settings.exists, savesSettings = settings.changed && hadSettings;
   if (dryRun) {
     if (saved.length || savesSettings) announceBackup();
     say(`settings: ${settings.keys.join(', ') || 'no change'}`);
     settings.said.forEach(say);
     if (!skipPlugins) {
-      say(`marketplaces: ${Object.keys(marketplaces).join(', ')}`);
-      say(`plugins: ${plugins.filter(p => !settings.enabled(p)).join(', ') || 'none to add'}`);
+      say(`marketplaces: ${Object.keys(wanted.sources).join(', ') || 'none to add'}`);
+      say(`plugins: ${wanted.todo.join(', ') || 'none to add'}`);
     }
     if (fs.existsSync(revive)) say("herdr: the install of its revive mod's hooks");
     return 0;
@@ -240,7 +257,7 @@ async function main() {
     unfinishedBackup = `${state}/backups/unfinished`;
     fs.rmSync(unfinishedBackup, { recursive: true, force: true });
     startBackup(unfinishedBackup);
-    settings.backup(unfinishedBackup);
+    settings.backup(unfinishedBackup, first);
     for (const { f, theirs } of saved) {
       await breathe();
       fs.mkdirSync(path.dirname(`${unfinishedBackup}/${f}`), { recursive: true, mode: 0o700 });
@@ -256,7 +273,15 @@ async function main() {
     await breathe();
     if (next) stage(target(`${claudeDir}/${f}`), next, mode);
   }
-  if (manifest.broken || manifestText(files) !== manifestText(manifest.files)) stage(target(manifestFile), manifestText(files), 0o600);
+  let written = manifest.broken ? '' : manifestText(manifest);
+  const stageManifest = () => {
+    if (manifestText(record) === written) return false;
+    written = manifestText(record);
+    stage(target(manifestFile), written, 0o600);
+    return true;
+  };
+  const saveManifest = () => { if (stageManifest()) put(staged[staged.length - 1]); };
+  stageManifest();
   await breathe();
   if (changing) fs.renameSync(unfinishedBackup, backup);
   unfinishedBackup = '';
@@ -279,9 +304,15 @@ async function main() {
   for (const s of staged) if (!moved.includes(s)) put(s);
   stopped = '';
 
-  const missing = skipPlugins ? [] : await installPlugins();
+  // Recorded one by one, so that Ctrl-C loses none. What was there before is not this setup's to remove one day.
+  const missing = await installPlugins(wanted.sources, wanted.todo, name => {
+    const now = claudePlugins(claudeDir);
+    if (was.enabled(name) === undefined && now.enabled(name)) record.plugins.set(name, { added: true });
+    if (!was.knows(name) && now.knows(name)) record.marketplaces = [...new Set([...record.marketplaces, name])];
+    saveManifest();
+  });
   // The plugins just installed can make some old hooks useless.
-  settings = plan(claudeDir, ourScript);
+  settings = plan(claudeDir, { ourScript, take, before: record.settings });
   if (settings.changed) {
     // Settings made by this very install are not a state to go back to.
     if (hadSettings) {
@@ -292,6 +323,8 @@ async function main() {
     settings.write();
     settings.said.forEach(say);
   }
+  record.settings = settings.record;
+  saveManifest();
   pruneBackups(path.dirname(backup), path.basename(backup));
 
   // plannotator's plugin hooks call its CLI: the person installs it, this script runs no third-party installer.

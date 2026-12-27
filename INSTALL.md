@@ -26,10 +26,14 @@ answer, keep the current one (`statusline_lang` from `--doctor`), or English on 
 ## 4. Install
 
 First `./install.sh --lang <en|fr> --dry-run`: it writes nothing and lists what would be added, updated, replaced, removed
-and kept. Tell the person which of their files are kept (`kept:`).
+and kept. Tell the person which of their files and settings are kept (`kept:`).
 
-Then `./install.sh --lang <en|fr>`. Add `--replace` only if the person asks for this setup's version of the files they also
-have or changed: theirs are saved first. It changes no more settings than without it.
+Then `./install.sh --lang <en|fr>`. Two options replace what is theirs, after a backup. Add one only if the person asks:
+
+- `--take <names>`: this setup's value for these settings, also those they deleted. `model,theme`, `env.PLANNOTATOR_PORT`,
+  `statusLine`, a group such as `env` or `hooks`, or `all`. The `kept:` line gives the exact command. An unknown name writes
+  nothing, exit 1, and the error lists the names.
+- `--replace`: `--take all`, and the same for the files they also have, changed or deleted. Not their `CLAUDE.md`.
 
 - Exit 0: go on. Lines starting with `warn:`, `note:`, `kept:` or `remove:` are things to report, not failures.
 - Exit 2: relay the `ACTION:` line, then run it again. When Node.js is missing or older than 18, the line gives
@@ -43,8 +47,9 @@ have or changed: theirs are saved first. It changes no more settings than withou
 What it does: checks `settings.json` and every destination, and stops before writing anything if one is unusable
 (exit 2); copies `home/` into the Claude dir (`$CLAUDE_CONFIG_DIR` or `~/.claude`), keeping the files that are the person's or
 that they changed, and never writing their `CLAUDE.md`; merges `setup/settings.json` into
-`settings.json` with this machine's paths, keeping what the person already set (a `note:` lists the settings it adds:
-relay it); adds the marketplaces and installs the plugins from their own sources; wires herdr's revive mod if the herdr
+`settings.json` with this machine's paths, keeping what the person set, changed or deleted (a `note:` lists the settings it
+adds or updates: relay it); installs the plugins, except those the person turned off or uninstalled, from their own sources,
+with the marketplaces they need; wires herdr's revive mod if the herdr
 app is installed. Files it replaces or removes are saved first in `claude-setup/backups/` in the Claude dir: relay the
 `backup:` line to the person.
 
@@ -56,7 +61,8 @@ the person's `CLAUDE.md` holds the same paragraphs, show them, and remove them f
 ## 5. Verify
 
 `./install.sh --doctor`: `statusline` true (false when the person kept their own), `statusline_lang` the chosen
-language, `design_gate_hook` true when `herdr_app` is, `rtk_hook` true when `rtk` is installed, `missing_plugins` empty.
+language, `design_gate_hook` true when `herdr_app` is, `rtk_hook` true when `rtk` is installed, `missing_plugins` empty. What
+the person deleted, turned off or uninstalled is not an error.
 
 ## 6. Left to the person
 
