@@ -1,16 +1,33 @@
 // Installs this setup in the person's Claude dir. install.sh finds the programs, then starts it:
-// node install.mjs <claude dir> <claude program or ""> <" inside WSL" or ""> <1 on a terminal, or ""> [options]
+// node install.mjs <claude dir> <claude program or ""> <" inside WSL" or ""> <1 on a terminal, or "">
+//   <1 when ~/.local/bin is on PATH, or ""> [options]
 // Exit codes: 0 done, 1 error, 2 the person must act (last line starts with "ACTION:").
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { isDeepStrictEqual, promisify, stripVTControlCharacters } from 'node:util';
 import { createInterface } from 'node:readline';
-import { manifestText, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, snapshots } from './files.mjs';
-import { Action, claudePlugins, covers, doctor, has, herdr, plan, plannotatorFiles, planPlugins, pluginsToRemove, readTheirs, refuseOthers,
-  removeSettings, restoreSettings, settingKeys, slash, theirSettings, theirsFromBackups } from './merge.mjs';
+import { accountCommands, manifestText, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, snapshots } from './files.mjs';
+import { Action, claudePlugins, covers, doctor, has, herdr, home, plan, plannotatorFiles, planPlugins, pluginsToRemove, quoted, readTheirs,
+  refuseOthers, removeSettings, restoreSettings, settingKeys, slash, theirSettings, theirsFromBackups } from './merge.mjs';
 
-const [claudeDir, claude, inside, terminal, ...options] = process.argv.slice(2);
+const [firstDir, claude, inside, terminal, onPath, ...options] = process.argv.slice(2);
+// Read before the other options: all the rest is about its Claude dir.
+let account;
+for (let at; (at = options.findIndex(o => /^--account(=|$)/.test(o))) !== -1;) {
+  const [option, name] = options.splice(at, options[at] === '--account' ? 2 : 1);
+  account = name ?? option.slice('--account='.length);
+}
+const NAME = /^[a-z0-9][a-z0-9_-]*$/, claudeDir = account === undefined ? firstDir : `${home}/.claude-${account}`, envDir = process.env.CLAUDE_CONFIG_DIR;
+const print = console.log;
+if (account) {
+  // For the programs started from here too.
+  process.env.CLAUDE_CONFIG_DIR = claudeDir;
+  // The commands it tells the person to run would otherwise change the first account.
+  const forAccount = text => (typeof text !== 'string' ? text : text.replaceAll('./install.sh', `./install.sh --account ${account}`)
+    .replace(/\bclaude plugin (?=[a-z])/g, () => `CLAUDE_CONFIG_DIR=${quoted(claudeDir)} claude plugin `));
+  for (const out of ['log', 'error']) { const write = console[out]; console[out] = text => write(forAccount(text)); }
+}
 const again = 'then run ./install.sh again';
 const state = `${claudeDir}/claude-setup`, manifestFile = `${state}/manifest.json`, theirsFile = `${state}/theirs.json`;
 const backups = `${state}/backups`, original = `${backups}/original`;
@@ -30,6 +47,8 @@ Installs this setup, or updates it. What is yours is kept.
   --restore [id]   go back to the files and settings as they were before the last change, or to this backup:
                    original is the state before the first install. Plugins stay as they are
   --uninstall      remove what this setup added, and put back what it replaced
+  --account <name> do any of this for a second account: the folder ~/.claude-<name>, started by the command
+                   claude-<name>. a-z, 0-9, - and _ only. The other accounts are not changed
   --doctor         show the state of this machine as JSON
   --help           show this`;
 
@@ -115,6 +134,27 @@ function cleanUp() {
 }
 for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
   process.on(signal, () => { cleanUp(); process.exit(code); });
+}
+
+// A link could lead to another account, and a folder may belong to another program, such as ~/.claude-mem.
+function checkAccountDir() {
+  const stat = fs.lstatSync(claudeDir, { throwIfNoEntry: false }), other = 'choose another name for the account';
+  if (!stat) return;
+  if (!stat.isDirectory()) throw new Action(`${claudeDir} is a ${stat.isSymbolicLink() ? 'link' : 'file'}, and an account needs a folder of its own: ${other}, or move it away and run the same command again`);
+  const files = fs.readdirSync(claudeDir).filter(f => f !== '.DS_Store');
+  if (files.length && !files.includes('.claude.json') && !files.includes('claude-setup')) {
+    throw new Action(`${claudeDir} holds files, but nothing says that Claude Code uses it: ${other}. If it is an account of yours, start it once with CLAUDE_CONFIG_DIR=${quoted(claudeDir)} claude, then run the same command again`);
+  }
+}
+
+// The lines that name the other accounts with this setup, each with the command that updates it.
+function otherAccounts() {
+  const real = p => { try { return fs.realpathSync.native(p); } catch { return p; } };
+  const installed = dir => { let files = new Map(); try { ({ files } = readManifest(`${dir}/claude-setup/manifest.json`)); } catch {} return ownFiles(dir, files).length > 0; };
+  const names = fs.readdirSync(home, { withFileTypes: true }).filter(e => e.isDirectory() && e.name.startsWith('.claude-')).map(e => e.name.slice('.claude-'.length));
+  const all = [[`${home}/.claude`, `${envDir ? 'env -u CLAUDE_CONFIG_DIR ' : ''}./install.sh`], ...names.filter(n => NAME.test(n)).sort().map(n => [`${home}/.claude-${n}`, `./install.sh --account ${n}`])];
+  const lines = all.filter(([dir]) => real(dir) !== real(claudeDir) && installed(dir)).map(([dir, update]) => `  ${dir}: ${update}`);
+  return lines.length ? ['note: this setup is also in other accounts, which this run does not change. To update them:', ...lines] : [];
 }
 
 function run(program, args) {
@@ -342,6 +382,10 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   const past = history(), manifest = uninstall ? readManifest(manifestFile) : manifestNow(past, dryRun), id = newId(past), backup = `${backups}/${id}`;
   const { theirs, how } = readRecord(false, manifest);
   const [goal, byUninstall] = marked();
+  const commands = uninstall && account ? accountCommands(account).files : [], ourCommands = commands.filter(c => c.state === 'ours');
+  const sayCommands = () => { for (const { file, state } of commands) say({ ours: `remove: ${file}`, changed: `kept: ${file}, which you changed` }[state]); };
+  const removeCommands = () => ourCommands.forEach(({ file }) => fs.rmSync(file, { force: true }));
+  for (const { file } of ourCommands) mustBeWritable(file);
   let from = restore, to, fromSettings, own;
   if (!uninstall) {
     const last = past.dated[past.dated.length - 1], ids = [...past.dated, ...past.ended, ...(past.original ? ['original'] : [])].reverse();
@@ -382,8 +426,10 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   const removesPlugins = uninstall && !skipPlugins && hasPlugins, byHand = removesPlugins && !claude;
   const installed = manifest.files.size + manifest.settings.size > 0;
   if (!actions.length && !settings.changed && !written.length && !removesPlugins && !(uninstall ? installed || manifest.broken : own || (goal && (!byUninstall || goal === from)))) {
-    say(uninstall ? `nothing to remove: this setup is not installed in ${claudeDir}` : `nothing to restore: your files and settings are as they were before ${from}`);
+    sayCommands();
+    say(uninstall ? `nothing ${ourCommands.length ? 'else ' : ''}to remove: this setup is not installed in ${claudeDir}` : `nothing to restore: your files and settings are as they were before ${from}`);
     if (uninstall && hasPlugins) say(`note: its plugins and marketplaces are still there: ${[...leaving.plugins, ...leaving.marketplaces].join(', ')}. Run ./install.sh --uninstall without --skip-plugins to remove them`);
+    if (!dryRun) removeCommands();
     // The person removed the last plugins, or an uninstall stopped at its very end.
     if (uninstall && !dryRun && !hasPlugins && !leaving.needed.length) for (const f of [manifestFile, theirsFile]) fs.rmSync(f, { force: true });
     return 0;
@@ -393,6 +439,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   if (!uninstall) say(`restore: the state saved in ${backups}/${from}`);
   for (const { verb, f } of actions) say(`${verb}: ${f}`);
   lines.forEach(say);
+  sayCommands();
   if (uninstall) {
     // Claude Code takes its plugins out of settings.json itself.
     const end = removesPlugins && !byHand ? planSettings(leaving.plugins, leaving.marketplaces) : settings;
@@ -421,7 +468,9 @@ async function goBack({ restore, dryRun, skipPlugins }) {
       if (files) say(`kept: what plannotator's own installer added, which an earlier version of this setup may have run: ${files}`);
     }
     const revive = `${herdr}/mods/revive/revive.mjs`;
-    if (fs.existsSync(revive)) say(`note: the hooks of herdr's revive mod stay. To remove them, run: node "${revive}" uninstall`);
+    // Its own uninstall also takes them out of ~/.claude.
+    if (fs.existsSync(revive)) say(`note: the hooks of herdr's revive mod stay. To remove them, ${account ? 'delete those that run revive.mjs from settings.json' : `run: node "${revive}" uninstall`}`);
+    if (account) say(`kept: ${claudeDir}, with its history and its login`);
   } else {
     say(settings.changed ? `${settings.goes ? 'remove' : 'restore'}: settings.json` : '');
     say('note: plugins and marketplaces are not touched');
@@ -454,6 +503,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
     try { fs.rmdirSync(`${claudeDir}/statusline-sessions`); } catch {}
   }
   removeFolders(claudeDir, theirs.folders).forEach(say);
+  removeCommands();
 
   let missing = [];
   if (removesPlugins && !byHand) {
@@ -519,7 +569,12 @@ async function main() {
       take.push(...names);
     } else { console.error(`Unknown option: ${option}`); return 1; }
   }
+  if (account !== undefined) {
+    if (!NAME.test(account)) { console.error('--account needs a name made of a-z, 0-9, - and _, which starts with a letter or a digit. For example: --account work'); return 1; }
+    checkAccountDir();
+  }
   if (onlyDoctor) { console.log(JSON.stringify(doctor(claudeDir, claude), null, 2)); return 0; }
+  if (account && envDir && path.resolve(envDir) !== path.resolve(claudeDir)) console.log(`note: CLAUDE_CONFIG_DIR is set, but --account wins: this is about ${claudeDir}`);
   const chosen = [uninstall && '--uninstall', restore !== undefined && '--restore'].filter(Boolean);
   const others = [take.length && '--take', replace && '--replace', lang && '--lang'].filter(Boolean);
   if (chosen.length && chosen.length + others.length > 1) { console.error(`${[...chosen, ...others].slice(0, 2).join(' and ')} cannot be used together`); return 1; }
@@ -530,6 +585,11 @@ async function main() {
   }
   if (!has('git')) throw new Action(`install git, ${again}`);
   if (!claude) throw new Action(`install Claude Code${inside} (https://code.claude.com), ${again}`);
+
+  const { taken, files: commands } = account ? accountCommands(account) : { files: [] };
+  if (taken) throw new Action(`${taken} is not from this setup, which needs that name for its command: choose another name for the account, or move it away and run the same command again`);
+  const newCommands = commands.filter(c => c.verb), signedIn = fs.existsSync(`${claudeDir}/.claude.json`);
+  for (const { file } of newCommands) mustBeWritable(file);
 
   // Status line language: --lang, else keep the previous choice, else ask on a terminal, else English.
   const langFile = `${claudeDir}/statusline/lang`, langs = ['en', 'fr'];
@@ -542,6 +602,8 @@ async function main() {
   if (!langs.includes(lang)) { console.error('--lang must be en or fr'); return 1; }
 
   const revive = `${herdr}/mods/revive/revive.mjs`;
+  // For Grok, that one writes in ~/.claude, whatever the account.
+  const revivesGrok = account && fs.existsSync(revive) && (has('grok') || fs.existsSync(`${home}/.local/bin/grok`));
 
   // Everything that could stop the install midway is checked before the first write.
   mustBeWritable(manifestFile);
@@ -552,6 +614,7 @@ async function main() {
   const backup = first ? original : `${backups}/${id}`;
   mustBeWritable(`${backup}/settings.json`);
   const { theirs, how } = readRecord(first, manifest);
+  const updating = ownFiles(claudeDir, manifest.files).length > 0;
   const { actions, lines, files, folders } = planFiles({ claudeDir, lang, replace, before: manifest.files, made: theirs.folders });
   const ownLine = files.has('statusline/statusline.sh');
   if (replace) take.push('all');
@@ -567,6 +630,8 @@ async function main() {
   const announceBackup = () => say(`backup: the files this install replaces are in ${dryRun && !first ? backups : backup}`);
   if (dryRun) console.log('dry run: nothing is written. This is what the install would do and say.');
   for (const { verb, f } of actions) if (dryRun || verb === 'remove') say(`${verb}: ${f}`);
+  for (const { verb, file } of newCommands) say(`${verb}: ${file}`);
+  for (const { state, file } of commands) if (state === 'changed') say(`kept: ${file}, which you changed. To take the one of this setup, delete it, then run ./install.sh again`);
   say(manifest.broken);
   lines.forEach(say);
   say(wanted.said);
@@ -579,7 +644,8 @@ async function main() {
       say(`marketplaces: ${Object.keys(wanted.sources).join(', ') || 'none to add'}`);
       say(`plugins: ${wanted.todo.join(', ') || 'none to add'}`);
     }
-    if (fs.existsSync(revive)) say("herdr: the install of its revive mod's hooks");
+    if (fs.existsSync(revive) && !revivesGrok) say("herdr: the install of its revive mod's hooks");
+    if (updating) otherAccounts().forEach(l => print(l));
     return 0;
   }
 
@@ -603,6 +669,7 @@ async function main() {
     await breathe();
     if (next) stage(target(`${claudeDir}/${f}`), next, mode);
   }
+  for (const { file, next } of newCommands) stage(file, next, 0o755);
   const theirsNow = () => theirsText({ settings: theirs.settings, hooks: settings.hooks, folders,
     wrote: Object.fromEntries([...settings.record].filter(([, r]) => r?.wrote !== undefined).map(([key, r]) => [key, r.wrote]).sort()) });
   const save = (file, text) => { const s = stageText(file, text); if (s) put(s); };
@@ -666,7 +733,8 @@ async function main() {
       : 'Run: curl -fsSL https://plannotator.ai/install.sh | bash -s -- --minimal'}`);
   }
   // herdr's revive mod wires its own Claude hooks when the herdr desktop app is here.
-  if (fs.existsSync(revive)) {
+  if (revivesGrok) console.log("note: the hooks of herdr's revive mod are not added to this account: with Grok, its installer also writes in ~/.claude");
+  else if (fs.existsSync(revive)) {
     await run(process.execPath, [revive, 'install', '--no-shell']).catch(() => console.log('warn: revive hooks not installed'));
   }
   if (!has('rtk')) {
@@ -676,7 +744,18 @@ async function main() {
   console.log('note: ./install.sh --restore undoes the last change, ./install.sh --uninstall removes this setup');
   for (const l of missing) console.log(l);
   if (missing.length) console.log('Everything else is installed. Run ./install.sh again to try these once more.');
+  if (updating) otherAccounts().forEach(l => print(l));
   console.log('done: restart running Claude Code sessions');
+  if (account) {
+    const command = `claude-${account}`;
+    if (!updating || newCommands.some(c => c.verb === 'add')) {
+      console.log(`The account ${account} is ready:\n  command  ${command}\n  folder   ${claudeDir}\n  login    ${signedIn ? 'as before' : `the first ${command} asks you to sign in`}`);
+    }
+    if (!onPath) {
+      console.log(`note: ~/.local/bin is not on your PATH. To have the command, add this line to the startup file of your shell, such as ~/.zshrc or ~/.bashrc:\n  alias ${command}='"$HOME/.local/bin/${command}"'`);
+      if (process.platform === 'win32') console.log(`In PowerShell, add this one to the file that $PROFILE names:\n  function ${command} { & "$HOME\\.local\\bin\\${command}.cmd" @args }`);
+    }
+  }
   return missing.length ? 1 : 0;
 }
 

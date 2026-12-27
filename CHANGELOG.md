@@ -29,6 +29,10 @@ already checked out.
   line, it names the copy of `settings.json` that still has it.
 - `./install.sh --restore` goes back to the files and settings from before the last change, `--restore original` to before the
   first install. A second `--restore` undoes the first.
+- `./install.sh --account work` installs this setup in a second account: the folder `~/.claude-work`, and the command
+  `claude-work` that starts it. Your other accounts are not changed. It works with the other options, and with a
+  `~/.claude-<name>` you already use: what is yours there is kept.
+- An update names the other accounts that have this setup, with the command that updates each one.
 - The status line shows the weekly quota of one model, for example Fable, when your plan has one. Claude Code does not send it
   to the status line, so it is asked for in the background, at most every 5 minutes, without calling a model. The quota check
   of the global instructions reads it too, when the session or an agent about to start runs on that model.

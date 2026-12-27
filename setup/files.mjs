@@ -3,9 +3,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Action, has, hasHerdr, slash } from './merge.mjs';
+import { Action, has, hasHerdr, home as userHome, slash } from './merge.mjs';
 
-const setup = path.dirname(fileURLToPath(import.meta.url));
+const setup = path.dirname(fileURLToPath(import.meta.url)), win = process.platform === 'win32';
 const home = slash(path.join(setup, '../home'));
 // Hashes of every version shipped before the manifest existed, to recognise those installs. The list is complete: what came
 // later is in the manifest.
@@ -213,4 +213,68 @@ export function snapshots(claudeDir) {
   try { all = fs.readdirSync(`${claudeDir}/${sessions}`).filter(f => /^([\w-]+\.json(\.(\d+\.)?tmp)?|refresh\.lock)$/.test(f)).map(f => `${sessions}/${f}`); } catch {}
   const written = f => { const data = read(f); try { return data && (/\.(tmp|lock)$/.test(f) || JSON.parse(String(data)).captured_at !== undefined); } catch { return false; } };
   return ['statusline-input.json', ...all].filter(f => inside(f) && written(f));
+}
+
+// The programs that start Claude Code with a second account. They hold no path: any home works, whatever the code page of a
+// Windows console. Without the checksum of its mark, one that the person changed would look like one of an older version.
+const checksum = text => hash(Buffer.from(text)).slice(0, 16);
+function commandTexts(name) {
+  const mark = `claude-setup, account ${name}, CHECKSUM`, what = `Starts Claude Code with the account in ~/.claude-${name}. Made and removed by install.sh, with --account ${name}.`;
+  const missing = `claude-${name}: Claude Code was not found. Install it (https://code.claude.com), then run claude-${name} again`;
+  // Claude Code itself is searched as install.sh does.
+  const texts = { [`claude-${name}`]: `#!/bin/sh
+# ${mark}
+# ${what}
+export CLAUDE_CONFIG_DIR="${win ? '$USERPROFILE\\' : '$HOME/'}.claude-${name}"
+claude="$HOME/.local/bin/claude"
+if ! { [ -f "$claude" ] && [ -x "$claude" ]; }; then
+  claude=$(command -v claude) || { echo "${missing}" >&2; exit 127; }
+fi
+exec "$claude" "$@"
+` };
+  // The folder of PATH is searched, never the current one. npm installs a script: in its own cmd, it does not end this one, and
+  // the @ keeps cmd from taking quotes away.
+  if (win) texts[`claude-${name}.cmd`] = `@echo off
+rem ${mark}
+rem ${what}
+setlocal EnableExtensions DisableDelayedExpansion
+set "CLAUDE_CONFIG_DIR=%USERPROFILE%\\.claude-${name}"
+set "claude=%USERPROFILE%\\.local\\bin\\claude.exe"
+if exist "%claude%" goto program
+for %%P in (claude.exe) do set "claude=%%~$PATH:P"
+if defined claude goto program
+for %%P in (claude.cmd) do set "claude=%%~$PATH:P"
+if defined claude goto script
+>&2 echo ${missing}
+exit /b 127
+:program
+"%claude%" %*
+exit /b %ERRORLEVEL%
+:script
+"%ComSpec%" /d /c @"%claude%" %*
+exit /b %ERRORLEVEL%
+`.replace(/\n/g, '\r\n');
+  return Object.entries(texts).map(([f, text]) => [f, text.replace('CHECKSUM', checksum(text.replace('CHECKSUM', '')))]);
+}
+// taken: a program that has the name of the command and is not of this setup. files: { file, next, state, verb when it must be
+// written }. state is none, ours, changed by the person, or theirs.
+export function accountCommands(name) {
+  const bin = `${userHome}/.local/bin`, mark = new RegExp(`claude-setup, account ${name}, ([0-9a-f]{16})`);
+  const look = file => {
+    let plain, text = '';
+    try { plain = fs.lstatSync(file).isFile(); } catch { return { state: 'none' }; }
+    try { text = fs.readFileSync(file, 'utf8'); } catch {}
+    const sum = mark.exec(text)?.[1];
+    if (!sum) return { state: 'theirs' };
+    return { text, state: plain && checksum(text.replace(sum, '')) === sum ? 'ours' : 'changed' };
+  };
+  const names = (win ? ['', '.com', '.exe', '.bat', '.cmd', '.ps1'] : ['']).map(end => `claude-${name}${end}`), all = dir => names.map(f => `${slash(dir)}/${f}`);
+  const onPath = (process.env.PATH ?? '').split(path.delimiter).filter(path.isAbsolute).flatMap(all).filter(isFile);
+  return {
+    taken: [...all(bin), ...onPath].find(f => look(f).state === 'theirs'),
+    files: commandTexts(name).map(([f, next]) => {
+      const file = `${bin}/${f}`, { state, text } = look(file);
+      return { file, next, state, verb: { none: 'add', ours: text !== next && 'update' }[state] || undefined };
+    }),
+  };
 }
