@@ -15,12 +15,13 @@ export function refuseOthers(claudeDir, p) {
   let command;
   try {
     while (!fs.existsSync(p) && p !== path.dirname(p)) p = path.dirname(p);
-    const me = process.getuid?.(), stat = fs.statSync(p), real = fs.realpathSync(p);
-    if (!me || stat.uid === me) return;
-    const inside = dir => { try { return `${real}/`.startsWith(`${fs.realpathSync(dir)}/`); } catch { return false; } };
-    if (inside(claudeDir)) command = `-R "$(id -un)" "${fs.realpathSync(claudeDir)}"`;
+    const me = process.getuid?.(), stat = fs.statSync(p), real = fs.realpathSync(p), dir = fs.realpathSync(claudeDir), mine = fs.realpathSync(home);
+    // With the HOME of someone else, the files are theirs.
+    if (!me || stat.uid === me || fs.statSync(mine).uid !== me) return;
+    const inHome = f => f.startsWith(`${mine}/`), quoted = f => `'${f.replace(/'/g, "'\\''")}'`;
+    if (inHome(dir) && `${real}/`.startsWith(`${dir}/`)) command = `-R "$(id -un)" ${quoted(dir)}`;
     // A link to their dotfiles. Anything else, such as a file of the system, is not to be taken.
-    else if (stat.isFile() && inside(home)) command = `"$(id -un)" "${real}"`;
+    else if (stat.isFile() && inHome(real)) command = `"$(id -un)" ${quoted(real)}`;
   } catch {}
   if (command) throw new Action(`${p} belongs to another user, for example after a run with sudo. Take it back: sudo chown ${command}, then run ./install.sh again`);
 }

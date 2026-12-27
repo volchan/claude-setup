@@ -3,16 +3,18 @@
 # Usage: .claude/check.sh
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
-all=$(mktemp -d); trap 'rm -rf "$all"' EXIT
+all=$(mktemp -d); trap 'stop; rm -rf "$all"' EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
 n=0 slots=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || slots=${NUMBER_OF_PROCESSORS:-4}
-# One check per processor at a time, each with its own temp folder. The lines come in the order they end.
+# One check per processor at a time, each with its own temp folder and process group. The lines come in the order they end.
 check() {
   while [ "$(jobs -rp | wc -l)" -ge "$slots" ]; do sleep 0.1; done
-  n=$((n + 1)); one_check "$all/$n" "$@" &
+  n=$((n + 1)); set -m; one_check "$all/$n" "$@" </dev/null & set +m
 }
+# Ctrl-C only reaches this shell.
+stop() { local p; for p in $(jobs -rp); do kill -9 -- "-$p"; done; wait; } 2>/dev/null
 one_check() {
-  local tmp=$1 name=$2 out; shift 2; mkdir "$tmp"
-  if out=$("$@" 2>&1); then echo "ok    $name"; else touch "$all/failed"; printf 'FAIL  %s\n%s\n' "$name" "$(tail -n 15 <<<"$out")"; fi
+  local tmp=$1 name=$2 out; shift 2; mkdir "$tmp"; export TMPDIR="$tmp"
+  if out=$("$@" 2>&1); then echo "ok    $name"; touch "$tmp.passed"; else printf 'FAIL  %s\n%s\n' "$name" "$(tail -n 15 <<<"$out")"; fi
   rm -rf "$tmp"
 }
 
@@ -296,16 +298,21 @@ JS
   failing_claude 'case "$*" in *caveman@caveman*) node "$HOME/enable.js" ;; esac'
   run --lang en > "$tmp/out" && [ "$(grep -c '^kept: your own statusLine\.' "$tmp/out")" = 1 ] && settings 'assert(s.enabledPlugins["caveman@caveman"] && !("SessionStart" in s.hooks))' && [ "$(backups)" = 1 ]
 }
+# What a shell gives to the chown of the ACTION line.
+taken_back() { eval "set -- $(sed -n 's/^ACTION: .* belongs to another user.* sudo chown \(.*\), then run .* again$/\1/p' "$tmp/out")"; echo "$*"; }
 lang_errors() {
-  new_home lang claude git; local args
+  new_home "it's \$HOME" claude git; local args
   for args in --lang --lang=; do run "$args" > "$tmp/out" 2>&1; [ $? = 1 ] && [ "$(cat "$tmp/out")" = "--lang needs a value: en or fr" ] || return 1; done
   mkdir -p "$c/statusline/lang"; run > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"/statusline/lang must be a file"* ]] || return 1
   rmdir "$c/statusline/lang"
   [ "$(id -u)" = 0 ] || no_rights || { echo fr > "$c/statusline/lang"; chmod 000 "$c/statusline/lang"; run > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"/statusline/lang must be a file"* ]] || return 1
     # Files that a run with sudo left to root. A folder outside the Claude dir is not one to take.
     echo '{}' > "$c/settings.json"; chmod 000 "$c/settings.json"
-    local option; for option in "--lang fr" --uninstall; do run_with_fault 'process.getuid = () => 1;' $option > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"belongs to another user"*"sudo chown -R \"\$(id -un)\" \"$(cd "$c" && pwd -P)\", then run ./install.sh"*" again" ]] || { cat "$tmp/out"; return 1; }; done
-    mkdir "$h/closed"; chmod 500 "$h/closed"; account="$h/closed/dir" run_with_fault 'process.getuid = () => 1;' > "$tmp/out"; [ $? = 2 ] && ! grep chown "$tmp/out"; }
+    local option others="{ const fs = require('fs'), stat = fs.statSync; fs.statSync = (p, ...a) => { const s = stat(p, ...a); if (s && /closed|settings.json$|.lang$/.test(p)) s.uid = 1; return s; }; }"
+    for option in "--lang fr" --uninstall; do run_with_fault "$others" $option > "$tmp/out"; [ $? = 2 ] && [ "$(taken_back)" = "-R $(id -un) $(cd "$c" && pwd -P)" ] || { cat "$tmp/out"; return 1; }; done
+    # Nor with the HOME of someone else.
+    run_with_fault "$others process.getuid = () => 2;" > "$tmp/out"; [ $? = 2 ] && ! grep chown "$tmp/out" || return 1
+    mkdir "$h/closed" "$tmp/closed"; chmod 500 "$h/closed" "$tmp/closed"; for option in "$h/closed/dir" "$tmp/closed"; do account=$option run_with_fault "$others" > "$tmp/out"; [ $? = 2 ] && ! grep chown "$tmp/out" || return 1; done; }
 }
 # On a terminal, a typo asks again.
 asks_language_again() {
@@ -429,6 +436,8 @@ manifest() { node -e 'const fs = require("fs"), dir = process.argv[1], file = di
 # Installs a past version of this setup in a new home, $1 its commit.
 old_install() {
   rm -rf "$tmp/old $1 home"; new_home "old $1" claude git rtk plannotator; mkdir -p "$tmp/$1"
+  # On Windows the oldest ones only find a program with an extension.
+  cp "$h/bin/rtk" "$h/bin/rtk.cmd"
   git -c core.autocrlf=false archive "$1" install.sh setup home | tar -x -C "$tmp/$1" && (cd "$tmp/$1" && run --lang fr --skip-plugins)
 }
 updates_older_installs() {
@@ -895,6 +904,9 @@ goes_back_after_errors() {
   [ $? = 1 ] && grep -q '"model": "opus"' "$c/settings.json" && run --skip-plugins --replace && run --uninstall && same_tree start || return 1
   # A first state that is copied, but not all removed yet, is not one to go back to.
   run --lang en --skip-plugins --replace && stops_at --restore 'rmSync .*backups.original[-0-9]*$' && run --restore && same_tree start || return 1
+  # Nor is one that is empty: it is a first install again, which leaves a folder of theirs alone.
+  mkdir -p "$c/claude-setup/backups/original" "$c/claude-setup/backups/own"; touch "$c/claude-setup/backups/own/claude-setup-moved"
+  run --lang en --skip-plugins --replace && [ -e "$c/claude-setup/backups/original/settings.json" ] && rm "$c/claude-setup/backups/own/claude-setup-moved" && run --uninstall && same_tree start || return 1
   run --lang en --skip-plugins --replace && finishes_after_errors --uninstall && run --lang en --skip-plugins --replace && finishes_after_errors --restore
 }
 refuses_mixed_options() {
@@ -985,5 +997,5 @@ check "quota rule" quota_rule
 check "documented address" documented_address
 if command -v shellcheck >/dev/null; then check "shellcheck" shellcheck -S warning install.sh .claude/check.sh home/statusline/statusline.sh home/hooks/*.sh; else echo "skip  shellcheck (not installed)"; fi
 wait
-[ ! -e "$all/failed" ] || exit 1
+[ "$(find "$all" -name '*.passed' | wc -l)" -eq "$n" ] || exit 1
 echo "all checks passed"

@@ -197,14 +197,20 @@ function mark(text) {
 // The backups to go back to, oldest first. `original` is the state before the first install and `original-<id>` the one of an
 // install that ended with this backup. Dated ones from before the manifest only hold a part of what was there.
 function history() {
-  const all = fs.existsSync(backups) ? fs.readdirSync(backups, { withFileTypes: true }).filter(e => e.isDirectory() && !holds(e.name, MOVED)).map(e => e.name).sort() : [];
+  const all = folders().filter(id => !isMoved(id)).sort();
   const dated = all.filter(id => DATED.test(id) && (holds(id, 'claude-setup/manifest.json') || holds(id, 'claude-setup/theirs.json')));
   const ended = all.filter(id => /^original-/.test(id) && DATED.test(id.slice(9)));
   return { all, dated, ended, original: all.includes('original'), made: madeOf('original') };
 }
 // Gives a backup another name. A container refuses to rename a folder of its image: it is copied, then removed. This file in it
-// says that the copy is complete: from then on the folder counts for nothing, and only has to go.
+// says that the copy is complete: from then on the folder counts for nothing, also once empty, and only has to go.
 const MOVED = 'claude-setup-moved';
+const folders = () => (fs.existsSync(backups) ? fs.readdirSync(backups, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name) : []);
+function isMoved(id) {
+  if (id !== 'original' && !(id.startsWith('original-') && DATED.test(id.slice(9)))) return false;
+  const files = fs.readdirSync(`${backups}/${id}`);
+  return !files.length || files.includes(MOVED);
+}
 function move(a, b) {
   if (!fs.existsSync(`${backups}/${a}`) || fs.existsSync(`${backups}/${b}`)) return;
   try { fs.renameSync(`${backups}/${a}`, `${backups}/${b}`); return; } catch (e) { if (e.code !== 'EXDEV') throw e; }
@@ -226,7 +232,7 @@ function copyTree(from, to) {
   }
 }
 function removeMoved() {
-  for (const id of fs.existsSync(backups) ? fs.readdirSync(backups).filter(d => holds(d, MOVED)) : []) {
+  for (const id of folders().filter(isMoved)) {
     for (const f of fs.readdirSync(`${backups}/${id}`)) if (f !== MOVED) fs.rmSync(`${backups}/${id}/${f}`, { recursive: true });
     fs.rmSync(`${backups}/${id}`, { recursive: true });
   }
@@ -322,7 +328,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   const [goal, byUninstall] = marked();
   let from = restore, to, fromSettings, own;
   if (!uninstall) {
-    const last = past.dated[past.dated.length - 1], ids = [...past.dated, ...past.ended, ...(past.original ? ['original'] : [])];
+    const last = past.dated[past.dated.length - 1], ids = [...past.dated, ...past.ended, ...(past.original ? ['original'] : [])].reverse();
     if (!from && (ids.includes(goal) || (goal === 'original' && past.ended.length))) from = goal;
     from ||= past.original && (!last || past.made > last) ? 'original' : last;
     // An uninstall, or a restore that stopped at its very end, gave it another name.
@@ -395,7 +401,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
       const { enabledPlugins, extraKnownMarketplaces } = settings.had, unknown = (names, had) => names.filter(name => !Object.hasOwn(had ?? {}, name)).join(', ');
       const others = unknown(leaving.others, enabledPlugins), sources = unknown(leaving.otherMarketplaces, extraKnownMarketplaces), files = older ? plannotatorFiles(claudeDir, present).join(', ') : '';
       if (others) say(`kept: plugins that an earlier version of this setup may have added: ${others}. To remove one, run: claude plugin uninstall <name>`);
-      if (sources) say(`kept: marketplaces that an earlier version of this setup may have added: ${sources}. To remove one and its plugins, run: claude plugin marketplace remove <name>`);
+      if (sources) say(`kept: marketplaces that an earlier version of this setup may have added: ${sources}. To remove one and all its plugins, yours too, run: claude plugin marketplace remove <name>`);
       if (files) say(`kept: what plannotator's own installer added, which an earlier version of this setup may have run: ${files}`);
     }
     const revive = `${herdr}/mods/revive/revive.mjs`;
@@ -409,6 +415,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   stopped = 'your files are unchanged, so no backup is kept';
   unfinishedBackup = `${backups}/unfinished`;
   fs.rmSync(unfinishedBackup, { recursive: true, force: true });
+  removeMoved();
   await makeBackup(unfinishedBackup, { files: [...ownFiles(claudeDir, manifest.files), ...actions.map(a => a.f)], settings, theirs });
   for (const { f, next, mode, exact } of actions) {
     await breathe();
@@ -446,7 +453,6 @@ async function goBack({ restore, dryRun, skipPlugins }) {
     : { files: new Map(), settings: new Map(), plugins: new Map(leaving.plugins.filter(now.installed).map(p => [p, { added: true }])),
       marketplaces: [...leaving.marketplaces, ...leaving.needed].filter(now.knows) };
   const keeps = record.files.size + record.settings.size + record.plugins.size + record.marketplaces.length > 0;
-  removeMoved();
   if (uninstall) move('original', `original-${id}`);
   const nextTheirs = to ? (to.clean && !keeps ? null : to.theirs) : keeps ? { settings: theirs.settings, wrote: {}, folders: [] } : null;
   // Without a manifest the uninstall is done: a theirs.json that an error leaves here is not read again.
@@ -563,6 +569,7 @@ async function main() {
 
   stopped = 'your files are unchanged, so no backup is kept';
   fs.mkdirSync(claudeDir, { recursive: true });
+  removeMoved();
   const saveState = folder => makeBackup(folder, { files: [...ownFiles(claudeDir, manifest.files), ...saved.map(a => a.f)], settings, theirs, made: first ? id : undefined });
   if (changing) {
     if (saved.length || savesSettings) announceBackup();
@@ -587,7 +594,6 @@ async function main() {
   const ahead = stageText(theirsFile, theirsNow());
   stageText(manifestFile, manifestText(record));
   await breathe();
-  removeMoved();
   if (changing) fs.renameSync(unfinishedBackup, backup);
   unfinishedBackup = '';
   stopped = 'some files may be installed: run ./install.sh again to finish';
