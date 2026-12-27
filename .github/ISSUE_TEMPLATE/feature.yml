@@ -1,0 +1,45 @@
+name: Feature request
+description: An idea or a missing piece.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Remove personal data before posting: user names, home paths, e-mail addresses, tokens, private project names.
+        A vulnerability goes to the [private report](https://github.com/volchan/claude-setup/security/advisories/new), not here.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you need
+      description: The problem first, then the solution you have in mind.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: macOS 15, Ubuntu 24.04, Windows 11
+    validations:
+      required: false
+  - type: input
+    id: shell
+    attributes:
+      label: Shell
+      placeholder: zsh, bash 5.2, Git Bash
+    validations:
+      required: false
+  - type: input
+    id: claude-version
+    attributes:
+      label: Claude Code version
+      description: Output of `claude --version`.
+    validations:
+      required: false
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Doctor output
+      description: Output of `bash install.sh --doctor`, run from your clone. Replace your home path with `~`.
+      render: json
+    validations:
+      required: false

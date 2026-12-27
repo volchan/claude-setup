@@ -2,7 +2,7 @@
 # Every check of this repo, on the working copy it sits in. Writes only to a temp folder: the real HOME is never used.
 # Usage: .claude/check.sh
 set -uo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 fail=0
 check() { local name=$1 out; shift; if out=$("$@" 2>&1); then echo "ok    $name"; else echo "FAIL  $name"; printf '%s\n' "$out" | tail -n 15; fail=1; fi; }
@@ -13,15 +13,18 @@ node_syntax() { find setup home \( -name '*.mjs' -o -name '*.js' \) -print0 | xa
 settings_json() { node -e 'JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8"))'; }
 # Tracked and new files. Fixtures use ~ or $HOME, never a real-looking home path.
 personal_data() { ! git grep --untracked -nIE '/Users/[a-z]|/home/[a-z]|sk-ant-[A-Za-z0-9]|gh[pousr]_[A-Za-z0-9]{20}|BEGIN [A-Z ]*PRIVATE KEY' -- . ':!.claude/backlog.md'; }
-render() { echo '{"model":{"display_name":"Opus"},"context_window":{"used_percentage":40}}' |
-  env -u HC_TERMINAL_ID CLAUDE_CONFIG_DIR="$tmp/render" COLUMNS=100 bash home/statusline/statusline.sh | grep -q Opus; }
+# No pipe into grep -q: under pipefail its early exit can fail the writer.
+render() { local out; out=$(echo '{"model":{"display_name":"Opus"},"context_window":{"used_percentage":40}}' |
+  env -u HC_TERMINAL_ID CLAUDE_CONFIG_DIR="$tmp/render" COLUMNS=100 bash home/statusline/statusline.sh) && grep -q Opus <<<"$out"; }
 # Installed twice in a HOME with a space, with stubs for claude and plannotator: no network, no real plugin.
 scratch_install() {
-  local h="$tmp/my home" c
+  local h="$tmp/my home" c profile
   mkdir -p "$h/bin" "$h/.claude"
   for c in claude plannotator; do printf '#!/bin/sh\nexit 0\n' > "$h/bin/$c"; chmod +x "$h/bin/$c"; done
   printf '{"permissions":{"deny":["Read(.env)"]}}' > "$h/.claude/settings.json"
-  run() { env -u CLAUDE_CONFIG_DIR -u HC_SESSION -u HC_TERMINAL_ID -u CLAUDECODE HOME="$h" PATH="$h/bin:$PATH" bash install.sh "$@"; }
+  # Node on Windows takes its home from USERPROFILE, not HOME.
+  profile=$(cygpath -m "$h" 2>/dev/null || echo "$h")
+  run() { env -u CLAUDE_CONFIG_DIR -u HC_SESSION -u HC_TERMINAL_ID -u CLAUDECODE HOME="$h" USERPROFILE="$profile" PATH="$h/bin:$PATH" bash install.sh "$@"; }
   run --lang en && cp "$h/.claude/settings.json" "$tmp/first.json" && run && diff "$tmp/first.json" "$h/.claude/settings.json" &&
     grep -q 'Read(.env)' "$h/.claude/settings.json"
 }
