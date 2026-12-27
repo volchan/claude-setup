@@ -436,9 +436,9 @@ manifest() { node -e 'const fs = require("fs"), dir = process.argv[1], file = di
 # Installs a past version of this setup in a new home, $1 its commit.
 old_install() {
   rm -rf "$tmp/old $1 home"; new_home "old $1" claude git rtk plannotator; mkdir -p "$tmp/$1"
-  # On Windows the oldest ones only find a program with an extension.
-  cp "$h/bin/rtk" "$h/bin/rtk.cmd"
-  git -c core.autocrlf=false archive "$1" install.sh setup home | tar -x -C "$tmp/$1" && (cd "$tmp/$1" && run --lang fr --skip-plugins)
+  # On Windows the oldest ones look for programs with where.exe, which wants an extension.
+  local system; system=$(cygpath -S 2>/dev/null); cp "$h/bin/rtk" "$h/bin/rtk.cmd"
+  git -c core.autocrlf=false archive "$1" install.sh setup home | tar -x -C "$tmp/$1" && (cd "$tmp/$1" && run_with_path "$h/bin:/usr/bin:/bin${system:+:$system}" --lang fr --skip-plugins)
 }
 updates_older_installs() {
   local v
