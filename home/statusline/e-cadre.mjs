@@ -5,7 +5,7 @@ export function render(d) {
   const w = d.w, in_ = w - 4, b = s => fg(T.track, s), j = (...a) => a.filter(Boolean).join(' ');
   const edge = (l, r, left, right) => {
     left = fit(Math.floor(in_ * 0.6) - 2, left, fg(T.dim, ' · ')); right = fit(in_ - vlen(left) - 6, right, fg(T.dim, ' · '));
-    return b(l + '─ ') + left + b(' ' + '─'.repeat(Math.max(1, w - vlen(left) - vlen(right) - (right ? 8 : 5))) + (right ? ' ' : '')) + right + b((right ? ' ' : '') + '─' + r);
+    return b(l + '─ ') + left + b(' ' + '─'.repeat(Math.max(1, w - vlen(left) - vlen(right) - (right ? 8 : 6))) + (right ? ' ' : '')) + right + b((right ? ' ' : '') + '─' + r);
   };
   // Empty rows stay as blank framed rows: a constant height stops Claude Code's prompt area from jumping.
   const body = (s = '') => b('│ ') + s + ' '.repeat(Math.max(0, in_ - vlen(s))) + b(' │');

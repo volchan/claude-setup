@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { withQuotaStamp, quotasFromEvent, sessionFile, contextLimit } from './lib.mjs';
+import { withQuotaStamp, quotasFromEvent, sessionFile, contextLimit, vlen } from './lib.mjs';
 
 assert.equal(contextLimit(355000, 87, null), 400000, 'derived from tokens and percentage, to 50k');
 assert.equal(contextLimit(335100, 84, null), 400000);
@@ -66,6 +66,7 @@ try {
   assert.match(out, /Bash/, 'running tools are shown');
   assert.match(out, /explorer.*scan the repo/, 'background agents are shown');
   assert.match(out, /CLAUDE\.md/, 'config counts are shown');
+  assert.ok(out.split('\n').every(l => vlen(l) === 160), 'every row fits the width, borders with nothing on the right too');
   assert.ok(written().some(p => p.includes('transcript-cache')) && written().some(p => p.includes('config-cache')), 'both caches are written');
   assertPrivate('created');
 
