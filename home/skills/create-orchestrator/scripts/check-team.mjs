@@ -4,10 +4,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const root = path.resolve(process.argv[2] ?? '.');
-const home = path.resolve(process.argv[3] ?? root), apart = home !== root;
+const root = path.resolve(process.argv[2] || '.');
+const home = path.resolve(process.argv[3] || root), apart = home !== root;
 const claude = path.join(home, '.claude'), agentsDir = path.join(claude, 'agents');
-const errors = [], warns = [];
+const errors = fs.existsSync(root) ? [] : [`${root}: no such project`], warns = [];
 const read = f => { try { return fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n'); } catch { errors.push(`${path.relative(home, f)}: missing`); return ''; } };
 
 const MODELS = /^(inherit|haiku|sonnet|opus|fable|claude-[\w.-]+)$/, EFFORTS = /^(low|medium|high|xhigh|max)$/;

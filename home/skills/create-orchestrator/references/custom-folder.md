@@ -5,11 +5,11 @@ The folder holds what a repository would: `<folder>/.claude/TEAM.md`, `<folder>/
 
 ## Where
 
-- Outside the repository (recommended): for example `~/claude-teams/<project>`. Not under `~/.claude`, and not in another
-  repository that is pushed, such as dotfiles.
+- Outside the repository (recommended): for example `~/claude-teams/<project>`. Not under `~/.claude`, in a repository
+  that is pushed (dotfiles), or in a synced folder (iCloud, Dropbox).
 - Inside it: a folder of its own, never the repository's `.claude/`. Agents isolated in a worktree cannot write there. Hide it
-  before writing the first file, with the line `/<folder>/` in the file that `git rev-parse --git-path info/exclude` names. Never
-  use `.gitignore`: the team would see it.
+  before writing the first file, with the line `/<path from the repository's top>/` in the file that
+  `git rev-parse --git-path info/exclude` names. Never use `.gitignore`: the team would see it.
 
 A `.claude/` or CLAUDE.md that the repository has stays untouched. Read them, and follow them: they win over the templates.
 

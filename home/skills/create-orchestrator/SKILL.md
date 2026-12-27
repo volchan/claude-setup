@@ -103,5 +103,6 @@ The team in one table (agent, owns), the decisions taken by default, the decisio
 start command to copy, from the project root. Files committed: `claude --agent orchestrator` (or `"agent": "orchestrator"` in
 `.claude/settings.local.json` to make it their default there). Custom folder: the end of `custom-folder.md`.
 
-Say it when it applies: team files that go in the repository must be committed on the main branch before the first item, since a
-new worktree holds only committed files. If writes to `.claude/` were refused, give the draft's location and the command to install it.
+Say it when it applies: team files that go in the repository must be on the main branch before the first item (a developer:
+through their own pull request), since a new worktree holds only committed files. If writes to `.claude/` were refused, give the
+draft's location and the command to install it.
