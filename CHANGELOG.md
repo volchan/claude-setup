@@ -26,3 +26,4 @@ already checked out.
 
 - On Node 18 and the first Node 20 releases, running tools and background agents show again in the status line.
 - The status line's snapshots, sessions and caches can be read by their owner only.
+- The status line's bottom border no longer sticks out by one character when it has nothing on its right.

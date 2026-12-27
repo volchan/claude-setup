@@ -50,16 +50,19 @@ const render = () => {
   return r.stdout;
 };
 const walk = p => fs.statSync(p).isDirectory() ? [p, ...fs.readdirSync(p).flatMap(f => walk(path.join(p, f)))] : [p];
-const written = () => ['statusline-input.json', 'statusline-sessions', 'plugins'].flatMap(f => walk(path.join(dir, f)));
+const hud = path.join('plugins', 'claude-hud');
+const written = () => ['statusline-input.json', 'statusline-sessions', path.join(hud, 'transcript-cache'), path.join(hud, 'config-cache')].flatMap(f => walk(path.join(dir, f)));
 const assertPrivate = when => {
   if (process.platform === 'win32') return;
   for (const p of written()) {
     const st = fs.statSync(p);
     assert.equal(st.mode & 0o777, st.isDirectory() ? 0o700 : 0o600, `${when}: ${path.relative(dir, p)}`);
   }
+  for (const p of ['.', 'plugins', hud]) assert.equal(fs.statSync(path.join(dir, p)).mode & 0o777, 0o755, `${when}: ${p} is shared, left alone`);
 };
 try {
   process.umask(0o022);
+  fs.chmodSync(dir, 0o755);
   fs.writeFileSync(path.join(dir, 'CLAUDE.md'), 'a');
   fs.writeFileSync(transcript, turn(use('1', 'Bash', {}), use('2', 'Agent', { subagent_type: 'explorer', description: 'scan the repo' })));
   const out = render();
@@ -67,7 +70,7 @@ try {
   assert.match(out, /explorer.*scan the repo/, 'background agents are shown');
   assert.match(out, /CLAUDE\.md/, 'config counts are shown');
   assert.ok(out.split('\n').every(l => vlen(l) === 160), 'every row fits the width, borders with nothing on the right too');
-  assert.ok(written().some(p => p.includes('transcript-cache')) && written().some(p => p.includes('config-cache')), 'both caches are written');
+  assert.equal(written().filter(p => p.endsWith('.json')).length, 4, 'snapshot, session and both caches are written');
   assertPrivate('created');
 
   // Files left readable by an earlier version: fixed when rewritten.
@@ -77,8 +80,6 @@ try {
   fs.appendFileSync(path.join(dir, 'CLAUDE.md'), 'b'.repeat(10));
   fs.writeFileSync(path.join(dir, 'settings.json'), '{}'); // the config cache is only rewritten when a config file changes
   render();
-  // plugins/ and plugins/claude-hud/ are not rewritten, and are not ours alone.
-  for (const p of ['plugins', path.join('plugins', 'claude-hud')]) fs.chmodSync(path.join(dir, p), 0o700);
   assertPrivate('rewritten');
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 console.log('ok');
