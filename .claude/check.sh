@@ -118,7 +118,9 @@ JSON
     const before = JSON.parse(fs.readFileSync(process.argv[1] + "/../../before.json", "utf8"));
     for (const k of ["model", "effortLevel", "enableWorkflows", "autoCompactWindow", "switchModelsOnFlag", "agentPushNotifEnabled", "tui", "theme", "env", "statusLine", "enabledPlugins"]) assert.deepEqual(s[k], before[k], k);
     assert.deepEqual(s.permissions.allow, ["Bash(mine *)", "Bash(rtk find x)", "Bash(mine *)"]);
-    assert.deepEqual(s.hooks.SessionStart[0].hooks, before.hooks.SessionStart[0].hooks.slice(0, 2))'
+    assert.deepEqual(s.hooks.SessionStart[0].hooks, before.hooks.SessionStart[0].hooks.slice(0, 2))' || return 1
+  # Added again by the person, the same rule is theirs.
+  edit_settings 's.permissions.allow.push("Bash(rtk find *)")' && stays_after_updates
 }
 # Without the plugin, caveman's own copies are the only ones: they stay.
 keeps_caveman_without_plugin() {

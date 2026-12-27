@@ -173,7 +173,8 @@ export function plan(claudeDir, { ourScript, take, before }) {
   }
 
   const had = cur.permissions?.allow ?? [];
-  const retired = had.filter(r => setup.retired.allow.includes(r));
+  // Once: a rule the person adds again is theirs.
+  const retired = before.size ? [] : had.filter(r => setup.retired.allow.includes(r));
   const allow = [...had.filter(r => !retired.includes(r)), ...permissions.allow.filter(r => ![had, cur.permissions?.deny, cur.permissions?.ask].flat().includes(r))];
   if (cur.permissions?.allow || allow.length) out.permissions = { ...cur.permissions, allow };
   if (retired.length) said.push(`removed the permission rules an earlier version of this setup added: ${retired.join(', ')}`);

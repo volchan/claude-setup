@@ -84,8 +84,7 @@ already checked out.
 ### Removed
 
 - The permission rules earlier versions added are removed from your `settings.json`, and the installer lists them. Claude
-  Code may ask you again for those commands. To keep one, add it with `/permissions` to a project's settings: each update
-  removes it again from your user settings.
+  Code may ask you again for those commands. To keep one, add it again with `/permissions`: later updates leave it.
 - The installer no longer dismisses the workflow usage warning for you. If you installed before, delete
   `skipWorkflowUsageWarning` from `settings.json` to see it again.
 - The `understand-anything` plugin is no longer installed, and ponytail's options are no longer set. To remove the plugin
