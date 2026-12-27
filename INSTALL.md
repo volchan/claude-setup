@@ -28,9 +28,13 @@ answer, keep the current one (`statusline_lang` from `--doctor`), or English on 
 `./install.sh --lang <en|fr>`
 
 - Exit 0: go on. Lines starting with `warn:` or `note:` are things to report, not failures.
-- Exit 2: relay the `ACTION:` line, then run it again.
+- Exit 2: relay the `ACTION:` line, then run it again. When Node.js is missing or older than 18, the line gives
+  the command for this system when there is one: the installer never runs it.
 - Exit 1: read the error; fix it if it is yours to fix (network, folder rights), otherwise report it as is.
   A line `error: the install stopped before the end, …` says whether the person's files were changed.
+  A line starting with `not installed:` means that only marketplaces or plugins failed: everything else is installed. The
+  lines under it give each name and its reason. The installer already tried them twice, except when the network looked
+  down. Solve the reason (network, proxy, access to GitHub), then run it again.
 
 What it does: checks `settings.json` and every destination, and stops before writing anything if one is unusable
 (exit 2); copies `home/` into the Claude dir (`$CLAUDE_CONFIG_DIR` or `~/.claude`); merges `setup/settings.json` into
@@ -44,7 +48,7 @@ app is installed. Files it replaces are saved first in `claude-setup/backups/<da
 ## 5. Verify
 
 `./install.sh --doctor`: `statusline` true (false when the person kept their own), `statusline_lang` the chosen
-language, `design_gate_hook` true, `rtk_hook` true when `rtk` is installed, `missing_plugins` empty.
+language, `design_gate_hook` true when `herdr_app` is, `rtk_hook` true when `rtk` is installed, `missing_plugins` empty.
 
 ## 6. Left to the person
 

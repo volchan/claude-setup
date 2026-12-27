@@ -19,6 +19,8 @@ git clone https://github.com/volchan/claude-setup.git ~/claude-setup
 On Windows, install [Git for Windows](https://git-scm.com), open **Git Bash** from the Start menu and run these commands
 there, not in PowerShell. To have an agent do it, give it this repo and say "install this setup": it follows `INSTALL.md`.
 
+The installer needs git, Claude Code and Node.js 18 or newer. If one is missing, it stops and says what to install.
+
 ## Contents
 
 | Path | What |
@@ -26,10 +28,11 @@ there, not in PowerShell. To have an agent do it, give it this repo and say "ins
 | `home/CLAUDE.md`, `home/RTK.md` | Global instructions (English, Conventional Commits, DRY/SRP) and the rtk guide |
 | `home/commands/` | `fix-code`, `improve-comments`, `tutor` |
 | `home/skills/` | `create-orchestrator` (a team of agents for a project, new or under way), `tech-debt-audit`, `herdr-showcase` (macOS only) |
-| `home/hooks/herdr-design-gate.sh` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` |
+| `home/hooks/herdr-design-gate.sh` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` (only with herdr) |
 | `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas with one tiny Haiku request and reports the session context. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
 | `setup/settings.json` | Settings, marketplaces and plugins, and the permission rules of older versions to remove |
-| `setup/merge.mjs` | Merges them into `settings.json` with this machine's paths |
+| `install.sh`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
+| `setup/merge.mjs` | Merges the settings into `settings.json` with this machine's paths |
 
 ## Settings
 
@@ -47,8 +50,8 @@ you delete, and `/config` may delete one to go back to Claude Code's default.
   installer asks on a terminal, otherwise keeps the previous choice, or uses English. It is stored in
   `statusline/lang` in the Claude dir.
 - **Account badge**: a Claude dir whose path contains `claude-pro` shows `Pro`, any other `Perso`.
-- **herdr**: with the herdr desktop app, the installer also wires `herdr-open-url` (artifacts, plannotator) and
-  the revive mod; with a `~/herdr-setup` clone, it installs `session-bar@herdr-setup`.
+- **herdr**: with the herdr desktop app, the installer also adds the design hook, `herdr-open-url` (artifacts,
+  plannotator) and the revive mod; with a `~/herdr-setup` clone, it installs `session-bar@herdr-setup`.
 - **rtk**: its Bash hook is added only when `rtk` is installed.
 
 ## Update

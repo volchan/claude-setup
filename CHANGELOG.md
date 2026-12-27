@@ -33,6 +33,10 @@ already checked out.
   `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` from `env` in `settings.json`, then update.
 - Files the installer replaces are saved first in `claude-setup/backups/<date>/` in your Claude dir. This takes the place of
   the `settings.json.bak-claude-setup-*` copies: the ones you have are left there.
+- A marketplace or plugin that fails is tried once more. The end of the install lists what is still missing and why, and the
+  exit code is then 1 instead of 0; the rest is installed. When the network is down, it stops early.
+- When Node.js is missing or older than 18, the installer gives the command that installs it on your system.
+- The installer now runs on Node.js, started by the same `./install.sh` with the same options.
 - An install that stops while it saves or prepares files (full disk, Ctrl-C) leaves your files as they were, and says so.
 - The installer no longer installs the Plannotator CLI: when its plugin needs it, a `note:` gives the command.
 - `claude` is found in `~/.local/bin` even when that folder is not on your `PATH` yet. In WSL, the Windows `claude` is no
@@ -47,6 +51,11 @@ already checked out.
 
 ### Fixed
 
+- The herdr design hook is installed only with the herdr desktop app. Without it, an update removes the hook from your
+  `settings.json`; the file `hooks/herdr-design-gate.sh` stays in your Claude dir, unused: you can delete it. With herdr, an
+  update leaves one entry, and a prompt about a `mods/` folder of another project is no longer blocked.
+- caveman's old hook copies are removed by the install that adds its plugin, not by the next one.
+- `--lang` without a value, or a language file that cannot be read, gives a clear message.
 - On Node 18 and the first Node 20 releases, running tools and background agents show again in the status line.
 - The status line's snapshots, sessions and caches can be read by their owner only.
 - The status line's bottom border no longer sticks out by one character when it has nothing on its right.
