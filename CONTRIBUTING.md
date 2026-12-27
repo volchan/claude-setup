@@ -15,7 +15,7 @@ Do not run `install.sh` against your own Claude directory to test a change: it o
 .claude/check.sh
 ```
 
-It needs bash, git and Node 20+; it also runs [shellcheck](https://www.shellcheck.net) when installed. CI runs the same
+It needs bash, git and Node 18+; it also runs [shellcheck](https://www.shellcheck.net) when installed. CI runs the same
 script on Linux, macOS and Windows (Git Bash). It stubs `claude`, so real plugin installs are not covered.
 
 No dependencies and no build step. Scripts must work with macOS bash 3.2 and BSD tools; hooks are POSIX `sh`. Code
