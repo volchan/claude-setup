@@ -368,10 +368,10 @@ function modelQuotas(source, now) {
 
 // Quotas only arrive with an API response (none at session start), and are account-wide: when the input has none,
 // keep the windows that have not reset yet, from the previous snapshot or the last refresh. Those of one model never are in
-// the input. Timestamps let readers judge freshness.
+// the input: they come from the last refresh, else from the previous snapshot. Timestamps let readers judge freshness.
 export function withQuotaStamp(input, prev, now, fetched = null) {
-  const newest = key => (fetched?.[key] ?? 0) >= (prev?.[key] ?? 1) ? fetched : prev;
-  const out = { ...input, captured_at: now }, last = newest('rate_limits_captured_at'), scoped = newest('model_scoped_captured_at');
+  const out = { ...input, captured_at: now }, scoped = fetched?.model_scoped_captured_at ? fetched : prev;
+  const last = (fetched?.rate_limits_captured_at ?? 0) >= (prev?.rate_limits_captured_at ?? 1) ? fetched : prev;
   const { model_scoped: _, ...limits } = input.rate_limits || Object.fromEntries(Object.entries(last?.rate_limits || {}).filter(([, w]) => w?.resets_at > now));
   const models = modelQuotas(scoped, now);
   if (models.length) { limits.model_scoped = models; out.model_scoped_captured_at = scoped.model_scoped_captured_at; }
@@ -386,7 +386,7 @@ function claimRefresh(now) {
   const due = () => !(Math.abs(now - readJson(tried)?.captured_at) < 300);
   if (!due()) return false;
   try { fs.closeSync(fs.openSync(lock, 'wx', 0o600)); } catch {
-    try { if (Date.now() - fs.statSync(lock).mtimeMs > 60000) fs.unlinkSync(lock); } catch {}
+    try { if (Math.abs(Date.now() - fs.statSync(lock).mtimeMs) > 60000) fs.unlinkSync(lock); } catch {}
     return false;
   }
   try {

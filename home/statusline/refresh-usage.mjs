@@ -8,33 +8,36 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fetchedFile, quotasFromEvent, quotasFromUsage, readJson, sessionFile, stateFile, withQuotaStamp, writeJsonAtomic } from './lib.mjs';
+import { CLAUDE_DIR, fetchedFile, quotasFromEvent, quotasFromUsage, readJson, sessionFile, stateFile, withQuotaStamp, writeJsonAtomic } from './lib.mjs';
 
 const background = process.argv[2] === '--background', win = process.platform === 'win32';
-const nodeDir = path.dirname(process.execPath), PATH = (process.env.PATH ?? '').split(path.delimiter);
-// The status line runs with a minimal PATH on macOS, so also try the usual install spots. No relative folder of PATH: that
-// would run a file of the project. npm on Windows only puts scripts on PATH, its program is further down.
+// No relative folder of PATH: that would run a file of the project.
+const nodeDir = path.dirname(process.execPath), PATH = (process.env.PATH ?? '').split(path.delimiter).filter(path.isAbsolute);
+// The status line runs with a minimal PATH on macOS, so also try the usual install spots. npm on Windows only puts scripts on
+// PATH, its program is further down.
 const names = win ? ['claude.exe', 'node_modules/@anthropic-ai/claude-code/bin/claude.exe'] : ['claude'];
-const claude = [path.join(os.homedir(), '.local', 'bin'), ...PATH.filter(path.isAbsolute), nodeDir, '/opt/homebrew/bin', '/usr/local/bin']
+const claude = [path.join(os.homedir(), '.local', 'bin'), ...PATH, nodeDir, '/opt/homebrew/bin', '/usr/local/bin']
   .flatMap(dir => names.map(name => path.join(dir, name)))
   .find(f => { try { fs.accessSync(f, fs.constants.X_OK); return fs.statSync(f).isFile(); } catch { return false; } });
 // A claude installed as a script needs node.
-process.env.PATH = [...PATH, nodeDir].filter(Boolean).join(path.delimiter);
+process.env.PATH = [...PATH, nodeDir].join(path.delimiter);
 process.env.STATUSLINE_REFRESH = '1';
 
 let failure = 'claude was not found';
+// Not in the current folder: -p trusts it without asking, and its settings can run commands.
 function ask(args, timeout, wanted, input) {
   if (!claude) return null;
   const res = spawnSync(claude, ['-p', ...args, '--safe-mode', '--tools', '', '--no-session-persistence', '--output-format', 'stream-json', '--verbose'],
-    { input, encoding: 'utf8', timeout, killSignal: 'SIGKILL', windowsHide: true });
+    { cwd: CLAUDE_DIR, input, encoding: 'utf8', timeout, killSignal: 'SIGKILL', windowsHide: true });
   failure = `exit ${res.status}${res.error ? `, ${res.error.message}` : ''}`;
   // The status line started this process as the leader of its own group: what a stuck claude started goes with it.
-  if (background && !win && res.error?.code === 'ETIMEDOUT') try { process.kill(-process.pid, 'SIGKILL'); } catch {}
+  if (background && !win && res.error) try { process.kill(-process.pid, 'SIGKILL'); } catch {}
   return (res.stdout || '').split('\n').map(l => { try { return JSON.parse(l); } catch { return null; } }).find(e => e?.type === wanted);
 }
 const request = { type: 'control_request', request_id: 'usage', request: { subtype: 'get_usage', skip_behaviors: true } };
 let quotas = quotasFromUsage(ask(['--input-format', 'stream-json'], 20000, 'control_response', JSON.stringify(request) + '\n'));
-if (!quotas && background) process.exit(1);
+// Uninstalled meanwhile: leave nothing behind.
+if (background && !(quotas && fs.existsSync(process.argv[1]))) process.exit(1);
 quotas ??= quotasFromEvent(ask(['Reply with: ok', '--model', 'haiku', '--max-turns', '1'], 120000, 'rate_limit_event'));
 
 const session = readJson(sessionFile(process.env.CLAUDE_CODE_SESSION_ID) ?? '');

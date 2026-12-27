@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { withQuotaStamp, quotasFromEvent, quotasFromUsage, sessionFile, contextLimit, strip, vlen } from './lib.mjs';
 
 assert.equal(contextLimit(355000, 87, null), 400000, 'derived from tokens and percentage, to 50k');
@@ -52,6 +52,7 @@ const both = withQuotaStamp(fresh, prev, now, fetched([fable]));
 assert.deepEqual(both, { ...fresh, captured_at: now, rate_limits: { ...fresh.rate_limits, model_scoped: [fable] }, rate_limits_captured_at: now, model_scoped_captured_at: 950 }, 'added to new quotas, with its own time');
 assert.deepEqual(withQuotaStamp(fresh, both, now + 1).rate_limits, both.rate_limits, 'new quotas do not erase it');
 assert.equal(withQuotaStamp({}, prev, now, fetched([fable])).rate_limits_captured_at, 950, 'the last refresh wins over an older snapshot');
+assert.equal(withQuotaStamp(fresh, both, now, fetched([{ ...fable, used_percentage: 20 }], 100)).rate_limits.model_scoped[0].used_percentage, 20, 'also after the clock was set back');
 assert.deepEqual(withQuotaStamp(fresh, both, now, fetched([])), { ...fresh, captured_at: now, rate_limits_captured_at: now }, 'the account has none any more');
 assert.equal(withQuotaStamp(fresh, both, 9001).rate_limits.model_scoped, undefined, 'dropped after its reset');
 const odd = [null, 3, { display_name: 5, used_percentage: 1 }, { ...fable, used_percentage: '9' }, { ...fable, display_name: '\u200b\x07' }, { display_name: ' \x1b[31mFa\nb\u202ele漢' + 'x'.repeat(99), used_percentage: 900, resets_at: null }, ...Array(50).fill(fable)];
@@ -110,7 +111,7 @@ try {
   // there it always fails.
   const windows = process.platform === 'win32', bin = path.join(dir, '.local', 'bin'), stub = path.join(bin, windows ? 'claude.exe' : 'claude');
   const sessions = path.join(dir, 'statusline-sessions'), calls = path.join(dir, 'calls'), at = s => Math.floor(Date.now() / 1000) + s;
-  const claude = body => fs.writeFileSync(stub, `#!/bin/sh\ncase "$*" in *haiku*) kind=haiku ;; *) kind="usage $STATUSLINE_REFRESH $CLAUDE_CONFIG_DIR $(cat)" ;; esac\necho "$kind" >> "${calls}"\n${body}\n`, { mode: 0o755 });
+  const claude = body => fs.writeFileSync(stub, `#!/bin/sh\ncase "$*" in *haiku*) kind=haiku ;; *) kind="usage $STATUSLINE_REFRESH $CLAUDE_CONFIG_DIR $(pwd -P) $(cat)" ;; esac\necho "$kind" >> "${calls}"\n${body}\n`, { mode: 0o755 });
   const json = f => { try { return JSON.parse(fs.readFileSync(path.join(sessions, f), 'utf8')); } catch { return null; } };
   const lines = () => { try { return fs.readFileSync(calls, 'utf8').trim().split('\n'); } catch { return []; } };
   const until = async (what, test) => { for (let i = 0; !test(); i++) { assert.ok(i < 200, what); await new Promise(r => setTimeout(r, 50)); } };
@@ -130,7 +131,7 @@ try {
   assert.ok(json('refresh.json').captured_at, 'the refresh is claimed');
   if (!windows) {
     await until('the refresh ends', () => json('quotas.json'));
-    assert.deepEqual(lines(), [`usage 1 ${dir} {"type":"control_request","request_id":"usage","request":{"subtype":"get_usage","skip_behaviors":true}}`], 'the same Claude dir, and marked as a refresh');
+    assert.deepEqual(lines(), [`usage 1 ${dir} ${fs.realpathSync(dir)} {"type":"control_request","request_id":"usage","request":{"subtype":"get_usage","skip_behaviors":true}}`], 'the same Claude dir, not in the current folder, and marked as a refresh');
   } else fs.writeFileSync(path.join(sessions, 'quotas.json'), JSON.stringify({ rate_limits: { model_scoped: quotasFromUsage(usage(row)).model_scoped }, model_scoped_captured_at: at(0) }));
 
   const shown = render({ rate_limits: limits });
@@ -143,6 +144,13 @@ try {
     assert.ok(out.length === 7 && out.every(l => vlen(l) === columns) && /Fable .*90%/.test(out[1]), `${columns} columns:\n${out.join('\n')}`);
   }
 
+  // A lock left by a killed process, from before the clock was set back.
+  const lock = path.join(sessions, 'refresh.lock');
+  fs.writeFileSync(path.join(sessions, 'refresh.json'), JSON.stringify({ captured_at: at(-301) }));
+  fs.writeFileSync(lock, ''); fs.utimesSync(lock, at(9000), at(9000));
+  render({ rate_limits: limits });
+  assert.ok(!fs.existsSync(lock), 'the old lock goes');
+
   // Six sessions at once, 5 minutes later: one refresh, even though it fails. Then none for 5 minutes.
   claude('exit 1');
   if (!windows) fs.rmSync(calls);
@@ -153,7 +161,7 @@ try {
   })));
   // Windows can refuse to replace a file that another process reads: the next render claims it.
   await until('the refresh is claimed', () => json('refresh.json').captured_at > at(-60) || !render({ rate_limits: limits }));
-  assert.ok(!fs.existsSync(path.join(sessions, 'refresh.lock')), 'no lock left');
+  assert.ok(!fs.existsSync(lock), 'no lock left');
   if (!windows) {
     await until('the failed refresh ends', () => lines().length);
     render({ rate_limits: limits });
@@ -179,6 +187,14 @@ try {
     const second = byHand();
     assert.deepEqual([second.status, second.out.rate_limits.five_hour.used_percentage, second.out.rate_limits.model_scoped[0].used_percentage, second.out.model_scoped_captured_at], [0, 50, 95, old.model_scoped_captured_at]);
     assert.equal(lines().length, 2, 'Haiku only after get_usage');
+
+    // Uninstalled during a refresh: nothing comes back.
+    const copy = path.join(dir, 'statusline');
+    fs.mkdirSync(copy);
+    for (const f of ['lib.mjs', 'refresh-usage.mjs']) fs.copyFileSync(new URL(f, import.meta.url), path.join(copy, f));
+    claude(`rm -rf "${copy}" "${sessions}"; ${say(usage(row))}`);
+    start(pathToFileURL(path.join(copy, 'refresh-usage.mjs')), 80, undefined, '--background');
+    assert.ok(!fs.existsSync(copy) && !fs.existsSync(sessions), 'nothing is written after an uninstall');
   }
   claude('exit 1');
   const failed = byHand();
