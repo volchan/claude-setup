@@ -55,13 +55,14 @@
   },
   "marketplaces": {
     "claude-plugins-official": "anthropics/claude-plugins-official",
-    "caveman": "JuliusBrussee/caveman",
-    "ponytail": "DietrichGebert/ponytail",
-    "claude-hud": "jarrodwatts/claude-hud",
-    "plannotator": "backnotprop/plannotator",
-    "claude-code-workflows": "wshobson/agents",
-    "i-have-adhd": "ayghri/i-have-adhd"
+    "caveman": "JuliusBrussee/caveman#95227c7c981aa64e97c2398cb3d704e2612fe4b7",
+    "ponytail": "DietrichGebert/ponytail#4b36f09c2754e7663f93afe1ee8b79b684e59356",
+    "claude-hud": "jarrodwatts/claude-hud#34bd955b6d42937ab6f34e3bee7c6b3deeade1a7",
+    "plannotator": "backnotprop/plannotator#61f5115e48cda780642cbfe973d9e814e3246bdd",
+    "claude-code-workflows": "wshobson/agents#6bd882757248cbe78282d8625b61fec169bf3045",
+    "i-have-adhd": "ayghri/i-have-adhd#658a9d0ff51e087300d864d8fa3569426337f997"
   },
+  "plannotatorCli": "v0.29.58",
   "plugins": [
     "caveman@caveman",
     "ponytail@ponytail",
@@ -72,6 +73,8 @@
     "frontend-design@claude-plugins-official",
     "ruby-lsp@claude-plugins-official",
     "rust-analyzer-lsp@claude-plugins-official",
+    "typescript-lsp@claude-plugins-official",
+    "pyright-lsp@claude-plugins-official",
     "accessibility-compliance@claude-code-workflows",
     "application-performance@claude-code-workflows",
     "backend-api-security@claude-code-workflows",
@@ -79,7 +82,6 @@
     "code-documentation@claude-code-workflows",
     "code-refactoring@claude-code-workflows",
     "codebase-cleanup@claude-code-workflows",
-    "conductor@claude-code-workflows",
     "database-design@claude-code-workflows",
     "database-migrations@claude-code-workflows",
     "debugging-toolkit@claude-code-workflows",
@@ -94,7 +96,6 @@
     "security-compliance@claude-code-workflows",
     "security-scanning@claude-code-workflows",
     "systems-programming@claude-code-workflows",
-    "tdd-workflows@claude-code-workflows",
     "unit-testing@claude-code-workflows",
     "web-scripting@claude-code-workflows"
   ]

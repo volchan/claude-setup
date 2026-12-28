@@ -8,8 +8,8 @@ import { execFile, spawnSync } from 'node:child_process';
 import { isDeepStrictEqual, promisify, stripVTControlCharacters } from 'node:util';
 import { accountCommands, countTheirs, fileName, fileNames, hasState, isInstalled, manifestText, names, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, shippedFile, snapshots, stateOf } from './files.mjs';
 import { asking, askLanguage, askMenu, askName, askUpdate, Cancelled, CANCELLED, choose, confirm, showAccount, showDetails, showNew, stopAsking } from './menu.mjs';
-import { Action, breaksQuotes, claudePlugins, covers, doctor, hadRtk, has, herdr, home, ID, OLD_ID, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginsToRemove, quoted, readTheirs,
-  refuseOthers, removeSettings, restoreSettings, settingKeys, slash, theirSettings, theirsFromBackups } from './merge.mjs';
+import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadRtk, has, herdr, home, ID, marketplaceOf, OLD_ID, pinOf, plan, plannotatorCli, plannotatorFiles, plannotatorInstaller, planPlugins, plugins as allPlugins, pluginSources,
+  pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, restoreSettings, settingKeys, slash, theirSettings, theirsFromBackups } from './merge.mjs';
 
 const [firstDir, claude, inside, terminal, onPath, ...options] = process.argv.slice(2), given = [...options];
 // Read before the other options: all the rest is about its Claude dir.
@@ -152,7 +152,10 @@ function stageText(file, text) {
   stage(target(file), text, 0o600, true);
   return staged[staged.length - 1];
 }
+// Puts back what is taken out of Claude Code's files only while one of its commands runs.
+let undo = () => {};
 function cleanUp() {
+  try { undo(); } catch {}
   for (const { tmp } of staged) fs.rmSync(tmp, { force: true });
   if (unfinishedBackup) fs.rmSync(unfinishedBackup, { recursive: true, force: true });
   // Those that got no file.
@@ -228,10 +231,24 @@ function run(program, args) {
   return child;
 }
 
-// Runs `claude plugin …` and gives why it failed, or nothing. Through bash: on Windows `claude` can be a shell script.
+// Through bash: on Windows `claude` can be a shell script.
+const CLAUDE = ['-c', 'exec "$0" "$@"', claude];
+// A marketplace at a commit comes with its whole history: more than the two minutes Claude Code gives it on a slow network.
+process.env.CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS ??= '300000';
+// Claude Code adds a marketplace at a commit since this version.
+const PINS_SINCE = [2, 1, 324];
+let version;
+// A version that cannot be read counts as new enough: the add then says what is wrong.
+function takesPins() {
+  version ??= /(\d+)\.(\d+)\.(\d+)/.exec(spawnSync('bash', [...CLAUDE, '--version'], { encoding: 'utf8', input: '' }).stdout)?.slice(1).map(Number) ?? [];
+  const at = version.findIndex((n, i) => n !== PINS_SINCE[i]);
+  return at < 0 || version[at] > PINS_SINCE[at];
+}
+
+// Runs `claude plugin …` and gives why it failed, or nothing.
 async function claudePlugin(...args) {
   try {
-    await run('bash', ['-c', 'exec "$0" "$@"', claude, 'plugin', ...args]);
+    await run('bash', [...CLAUDE, 'plugin', ...args]);
   } catch (e) {
     const lines = stripVTControlCharacters(`${e.stderr ?? ''}\n${e.stdout ?? ''}`).split(/[\r\n]+/).filter(l => l.trim());
     const line = lines.find(l => /✘|fail|error|fatal|denied|not found/i.test(l)) ?? lines[0] ?? `no reason given (exit code ${e.code})`;
@@ -242,47 +259,82 @@ async function claudePlugin(...args) {
   }
 }
 
+// Runs it, then restore, which puts back what was taken out for it.
+async function claudePluginThen(restore, ...args) {
+  undo = restore;
+  const reason = await claudePlugin(...args);
+  restore();
+  undo = () => {};
+  return reason;
+}
+
+// moves: it is there, at another commit.
+async function addMarketplace(name, source, moves) {
+  if (moves) return claudePluginThen(releaseMarketplace(claudeDir, name), 'marketplace', 'add', source);
+  const reason = await claudePlugin('marketplace', 'add', source);
+  if (!reason || pinOf(name)) return reason;
+  // Older Claude Code versions refuse to add a marketplace they already have.
+  const update = await claudePlugin('marketplace', 'update', name);
+  return update && (/already/i.test(reason) ? update : reason);
+}
+
+// Installs a plugin, or brings the one that is there to the commit of its marketplace: it stays until then, also after a failure.
+async function installPlugin(name, isNew) {
+  const reason = isNew && await claudePlugin('install', name, '--scope', 'user');
+  if (reason) return reason;
+  const from = marketplaceOf(name), commit = pinOf(from);
+  const isDone = () => {
+    const now = claudePlugins(claudeDir);
+    return !commit || !now.installed(name) || now.commit(name) === commit || now.source(from).onDisk?.ref !== commit;
+  };
+  if (isDone()) return;
+  const refused = await claudePlugin('update', name, '--scope', 'user');
+  if (isDone()) return;
+  // Before 2.1.358, an update leaves alone a plugin whose version has the same name in both commits.
+  const restore = forgetPlugin(claudeDir, name), failed = restore && await claudePluginThen(restore, 'install', name, '--scope', 'user');
+  if (!isDone()) return failed ?? refused ?? 'Claude Code left it at another commit, update Claude Code';
+}
+
 // Gives the lines that say what failed. What fails is tried again once at the end, but not when that would only make the
 // person wait: without network a single marketplace can take four minutes to give up.
 // done: called after each success.
-async function installPlugins(sources, plugins, done) {
-  const failed = new Map();
-  let worked = false;
-  const attempt = async (name, source) => {
-    const start = Date.now();
-    let reason = await claudePlugin(...(source ? ['marketplace', 'add', source] : ['install', name, '--scope', 'user']));
-    if (reason && source) {
-      // Older Claude Code versions refuse to add a marketplace they already have.
-      const update = await claudePlugin('marketplace', 'update', name);
-      reason = update && (/already/i.test(reason) ? update : reason);
-    }
-    if (reason) { failed.set(name, { reason, slow: Date.now() - start > MINUTE }); return; }
+async function installPlugins({ sources, moves, todo, updates }, done) {
+  const failed = new Map(), finished = new Set();
+  const attempt = async name => {
+    const start = Date.now(), isNew = !moves.includes(name) && !updates.includes(name);
+    const reason = await (sources[name] ? addMarketplace(name, sources[name], !isNew) : installPlugin(name, isNew));
+    if (reason) { failed.set(name, { reason: isNew ? reason : `${reason} (the version you had stays)`, tried: true, slow: Date.now() - start > MINUTE }); return; }
     failed.delete(name);
-    worked = true;
+    finished.add(name);
     done(name);
-    if (!source) console.log(`plugin ${name}`);
+    if (!sources[name] && isNew) console.log(`plugin ${name}`);
   };
   const line = ([name, { reason }]) => `  ${name}: ${reason}`;
+  const noMarketplace = name => name.includes('@') && failed.has(marketplaceOf(name));
 
-  for (const [name, source] of [...Object.entries(sources), ...plugins.map(p => [p])]) {
-    await attempt(name, source);
-    const slow = [...failed.values()].filter(f => f.slow).length;
-    if (worked ? slow === 2 : slow || failed.size === 3) {
-      return ['not installed: the network looks down, so the marketplaces and plugins after these were not tried.', ...[...failed].map(line)];
-    }
+  let down = false;
+  for (const name of [...Object.keys(sources), ...updates, ...todo]) {
+    // From an older copy of its marketplace, it would not be at the commit.
+    if (noMarketplace(name) && pinOf(marketplaceOf(name))) { failed.set(name, { reason: 'its marketplace is missing' }); continue; }
+    await attempt(name);
+    const tried = [...failed.values()].filter(f => f.tried), slow = tried.filter(f => f.slow).length;
+    down = finished.size ? slow > 1 : slow > 0 || tried.length > 2;
+    if (down) break;
   }
 
-  const noMarketplace = name => failed.has(name.split('@')[1]);
   const deadline = Date.now() + MINUTE;
-  for (const [name, { slow }] of [...failed]) {
-    if (!slow && !noMarketplace(name) && Date.now() < deadline) await attempt(name, sources[name]);
+  for (const [name, { slow }] of down ? [] : [...failed]) {
+    if (!slow && !noMarketplace(name) && Date.now() < deadline) await attempt(name);
   }
+  const moved = [...new Set([...moves, ...updates].filter(name => finished.has(name)).map(marketplaceOf))], count = updates.filter(p => finished.has(p)).length;
+  if (moved.length) console.log(`plugins: now at the commits this setup reviewed: ${moved.join(', ')}${count ? ` (${count} updated)` : ''}`);
+  if (down) return ['not installed: the network looks down, so the marketplaces and plugins after these were not tried.', ...[...failed].filter(([, f]) => f.tried).map(line)];
   if (!failed.size) return [];
   const lines = ['not installed:'];
   for (const entry of failed) {
     if (noMarketplace(entry[0])) continue;
     lines.push(line(entry));
-    const without = [...failed.keys()].filter(name => name.endsWith(`@${entry[0]}`));
+    const without = [...failed.keys()].filter(name => name.endsWith(`@${entry[0]}`) && !updates.includes(name));
     if (without.length) lines.push(`    and its plugins: ${without.join(', ')}`);
   }
   return lines;
@@ -412,6 +464,9 @@ function manifestNow(past, dryRun) {
 }
 // Whether this backup was made over an install from before the manifest: it then holds files of this setup.
 const olderFiles = id => isInstalled(`${backups}/${id}`, new Map());
+// The backup from before the first install, and whether that one ran over an install from before the manifest, as far as is known.
+const startOf = past => (past.original ? 'original' : past.ended[past.ended.length - 1]);
+const startedOver = past => !startOf(past) || olderFiles(startOf(past));
 
 // Keeps the 5 newest dated backups, the one of this run included. Those without a record are older than it and may hold
 // the only copy of a file of the person: they stay, like `original`, the one that --restore goes to and anything else.
@@ -485,7 +540,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
 
   const loose = looseOf(past.all, past.dated);
   const { actions, lines } = planBack({ claudeDir, before: manifest.files, originals: ['original', ...loose].map(d => `${backups}/${d}`), to });
-  const start = past.original ? 'original' : past.ended[past.ended.length - 1], older = !start || olderFiles(start), recorded = !older && madeOf(start) !== '';
+  const start = startOf(past), older = startedOver(past), recorded = !older && madeOf(start) !== '';
   const planSettings = (plugins, marketplaces) => (uninstall
     ? removeSettings(claudeDir, theirs, manifest.settings, { ...how, plugins, marketplaces }, `${backups}/${start}/settings.json`, { recorded, older }) : restoreSettings(claudeDir, fromSettings));
   let settings = planSettings([], []);
@@ -588,9 +643,9 @@ async function goBack({ restore, dryRun, skipPlugins }) {
 
   // The record of what is there now. The plugins that are left can still be removed later on.
   const now = claudePlugins(claudeDir), record = to
-    ? { files: to.files, settings: to.settings, plugins: manifest.plugins, marketplaces: manifest.marketplaces }
+    ? { files: to.files, settings: to.settings, plugins: manifest.plugins, marketplaces: manifest.marketplaces, pins: manifest.pins }
     : { files: new Map(), settings: new Map(), plugins: new Map(leaving.plugins.filter(now.installed).map(p => [p, { added: true }])),
-      marketplaces: [...leaving.marketplaces, ...leaving.needed].filter(now.knows) };
+      marketplaces: [...leaving.marketplaces, ...leaving.needed].filter(now.knows), pins: manifest.pins };
   const keeps = record.files.size + record.settings.size + record.plugins.size + record.marketplaces.length > 0;
   if (uninstall) move('original', `original-${id}`);
   const nextTheirs = to ? (to.clean && !keeps ? null : to.theirs) : keeps ? { settings: theirs.settings, wrote: {}, folders: [] } : null;
@@ -735,14 +790,17 @@ function showDifference(name) {
 // nothing left to do.
 async function questions(wanted) {
   // What stops an install stops it before the first question.
-  const { asksLang, actions, settings, wanted: { todo }, signedIn, newCommands, revive, revivesGrok } = prepare({ ...wanted, dryRun: true });
-  const here = whatIsHere(), folder = short(claudeDir), none = wanted.skipPlugins ? 'left alone, as --skip-plugins says' : 'none to install';
+  const { asksLang, actions, settings, wanted: { todo, waiting, theirs, said }, signedIn, newCommands, revive, revivesGrok } = prepare({ ...wanted, dryRun: true });
+  const here = whatIsHere(), folder = short(claudeDir), sources = pluginSources(todo, theirs), details = { sources, said }, all = todo.length === allPlugins.length;
+  const later = waiting.length ? `${waiting.length} more once Claude Code is updated` : '', none = wanted.skipPlugins ? 'left alone, as --skip-plugins says' : later || 'none to install';
+  // cost: of all of them, in time or in space, measured in a container.
+  const toInstall = (what, cost = 'about a minute') => (todo.length ? [`${todo.length} ${what}${all ? `, ${cost}` : ''}, from ${sources.map(s => s.from.split('/')[0]).join(', ')}`, later].filter(Boolean).join(', ') : none);
   if (here.state === 'installed') return;
   const asksWhat = !wanted.take.length && !wanted.replace, isNew = here.state === 'new';
   if (asksWhat && !isNew) {
     let choice;
-    while ((choice = await askMenu(folder, here, account === undefined)) === 'details') {
-      showDetails(here, { actions, settings, plugins: todo.length ? `${todo.length} to install` : none,
+    while ((choice = await askMenu(folder, here, account === undefined, todo.length ? toInstall('to add') : '')) === 'details') {
+      showDetails(here, { actions, settings, plugins: toInstall('to install'), details,
         others: [newCommands.length && `the command claude-${account}`, fs.existsSync(revive) && !revivesGrok && "the hooks of herdr's revive mod"].filter(Boolean) });
     }
     if (choice === 'separate') return separate();
@@ -750,13 +808,11 @@ async function questions(wanted) {
     if (choice === 'choose') wanted.take = await choose(here, showDifference);
   }
   if (asksWhat && isNew) {
-    const all = todo.length === allPlugins.length;
-    // Measured with all of them, in a container.
-    if (account) showAccount(folder, { command: `claude-${account}`, signedIn, plugins: todo.length ? `${todo.length} installed again for this account${all ? ', about 0.5 GB' : ''}` : none });
-    else showNew(folder, { files: actions.map(a => a.f), settings: settings.added, rules: settings.rules, plugins: todo.length ? `${todo.length} to install${all ? ', about a minute' : ''}` : none });
+    if (account) showAccount(folder, { command: `claude-${account}`, signedIn, plugins: toInstall('installed again for this account', 'about 0.5 GB') });
+    else showNew(folder, { files: actions.map(a => a.f), settings: settings.added, rules: settings.rules, plugins: toInstall('to install') });
   }
   if (asksLang) wanted.lang = await askLanguage();
-  if (asksWhat && isNew) await confirm(account ? 'Create it?' : 'Install?');
+  if (asksWhat && isNew) await confirm(account ? 'Create it?' : 'Install?', details);
 }
 
 // Asks for the name of a second account, then starts again for it: that run asks the rest.
@@ -829,8 +885,9 @@ function prepare({ lang, take, replace, skipPlugins, dryRun }) {
   if (replace) take = [...take, 'all'];
   const settings = plan(claudeDir, { ourScript: ownScript, take, before: manifest.settings, first, wrote: theirs.wrote, theirs: theirs.settings });
   const was = claudePlugins(claudeDir);
-  const wanted = skipPlugins ? { record: was.exists ? manifest.plugins : new Map(), todo: [], sources: {} } : planPlugins(was, manifest.plugins);
-  const record = { files, settings: settings.record, plugins: wanted.record, marketplaces: manifest.marketplaces.filter(was.knows) };
+  const wanted = skipPlugins ? { record: was.exists ? manifest.plugins : new Map(), pins: manifest.pins, todo: [], sources: {}, moves: [], updates: [], waiting: [], theirs: [], said: [] }
+    : planPlugins(was, manifest, first ? updating : startedOver(past), takesPins);
+  const record = { files, settings: settings.record, plugins: wanted.record, marketplaces: manifest.marketplaces.filter(was.knows), pins: wanted.pins };
   for (const { f } of actions) mustBeWritable(`${claudeDir}/${f}`);
   return { commands, newCommands, signedIn, asksLang, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownScript, take, settings, was, wanted, record };
 }
@@ -855,7 +912,7 @@ async function install(options) {
   lines.forEach(say);
   const oldRtk = [settings.dropsRtk && 'hook', actions.some(a => a.verb === 'remove' && /\brtk\.md$/i.test(a.f)) && 'guide'].filter(Boolean);
   if (oldRtk.length) say(`note: this setup no longer adds rtk, so the ${oldRtk.join(' and ')} it had added ${oldRtk.length > 1 ? 'are' : 'is'} removed. An rtk you set up yourself stays`);
-  say(wanted.said);
+  wanted.said.forEach(say);
   const hadSettings = settings.exists, savesSettings = settings.changed && hadSettings;
   if (dryRun) {
     if (saved.length || savesSettings) announceBackup();
@@ -864,6 +921,8 @@ async function install(options) {
     if (!skipPlugins) {
       say(`marketplaces: ${Object.keys(wanted.sources).join(', ') || 'none to add'}`);
       say(`plugins: ${wanted.todo.join(', ') || 'none to add'}`);
+      if (wanted.updates.length) say(`plugins to bring to the commits this setup reviewed: ${wanted.updates.join(', ')}`);
+      if (wanted.waiting.length) say(`plugins that need Claude Code ${PINS_SINCE.join('.')} or newer: ${wanted.waiting.join(', ')}`);
     }
     if (fs.existsSync(revive) && !revivesGrok) say("herdr: the install of its revive mod's hooks");
     if (updating) otherAccounts().forEach(l => print(l));
@@ -923,8 +982,9 @@ async function install(options) {
   stopped = 'but your files and settings are in place, only plugins are missing: run ./install.sh again to finish';
 
   // Recorded one by one, so that Ctrl-C loses none. What was there before is not this setup's to remove one day.
-  const missing = await installPlugins(wanted.sources, wanted.todo, name => {
-    const now = claudePlugins(claudeDir);
+  const missing = await installPlugins(wanted, name => {
+    const now = claudePlugins(claudeDir), pin = pinOf(name);
+    if (pin && now.source(name).onDisk?.ref === pin) record.pins.set(name, pin);
     if (was.enabled(name) === undefined && now.enabled(name)) {
       record.plugins.set(name, !was.installed(name) || manifest.plugins.get(name)?.added ? { added: true } : {});
     }
@@ -951,8 +1011,8 @@ async function install(options) {
   // plannotator's plugin hooks call its CLI: the person installs it, this script runs no third-party installer.
   if (!has('plannotator') && settings.enabled('plannotator@plannotator')) {
     console.log(`note: the plannotator plugin needs its CLI. ${process.platform === 'win32'
-      ? 'In PowerShell, run: & ([scriptblock]::Create((irm https://plannotator.ai/install.ps1))) -Minimal'
-      : 'Run: curl -fsSL https://plannotator.ai/install.sh | bash -s -- --minimal'}`);
+      ? `In PowerShell, run: & ([scriptblock]::Create((irm ${plannotatorInstaller}.ps1))) -Minimal -Version ${plannotatorCli}`
+      : `Run: curl -fsSL ${plannotatorInstaller}.sh | bash -s -- --minimal --version ${plannotatorCli}`}`);
   }
   // herdr's revive mod wires its own Claude hooks when the herdr desktop app is here.
   if (revivesGrok) console.log("note: the hooks of herdr's revive mod are not added to this account: with Grok, its installer also writes in ~/.claude");
@@ -974,7 +1034,11 @@ async function install(options) {
       if (process.platform === 'win32') console.log(`In PowerShell, add this one to the file that $PROFILE names:\n  function ${command} { & "$HOME\\.local\\bin\\${command}.cmd" @args }`);
     }
   }
+  needsNewerClaude(wanted.waiting);
   return missing.length ? 1 : 0;
+}
+function needsNewerClaude(waiting) {
+  if (waiting.length) throw new Action(`update Claude Code, for example with claude update, then run ./install.sh again. This one is ${version.join('.')}, and these plugins need ${PINS_SINCE.join('.')} or newer, so they were not installed or updated: ${waiting.join(', ')}. Everything else is installed`);
 }
 
 try {

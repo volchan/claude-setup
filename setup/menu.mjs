@@ -32,8 +32,12 @@ async function ask(question, answers) {
   }
 }
 export const askLanguage = () => ask('Status line language [en/fr] (en): ', ['en', 'fr']);
-export async function confirm(question) {
-  if ((await ask(`${question} [Y/n] `, ['y', 'yes', 'n', 'no']))[0] === 'n') throw new Cancelled(CANCELLED);
+// details: for showPlugins, on demand.
+export async function confirm(question, details) {
+  const more = details.sources.length + details.said.length > 0;
+  let given;
+  while ((given = await ask(`${question} [Y/n${more ? ', d: details of the plugins' : ''}] `, ['y', 'yes', 'n', 'no', ...(more ? ['d'] : [])])) === 'd') showPlugins(details);
+  if (given[0] === 'n') throw new Cancelled(CANCELLED);
 }
 // refuse(name): why this name cannot be used, or nothing.
 export async function askName(refuse) {
@@ -65,6 +69,13 @@ function table(rows) {
   say();
 }
 
+// Their names, by source. sources: from pluginSources. said: what the installer says of them.
+function showPlugins({ sources, said }) {
+  if (sources.length) say('\nPlugins are code from other people that runs on your machine. Where a commit\nshows, this setup reviewed it:');
+  table(sources.map(({ from, commit, isTheirs, plugins }) => [from, `${isTheirs ? 'your own source' : commit?.slice(0, 7) ?? 'follows its source'}: ${plugins.join(', ')}`]));
+  said.forEach(l => say(l));
+}
+
 const refused = ({ deny }) => `the usual ways of reading ${deny.join(', ')}`;
 // files: those to add. settings: the lines name=value of those to add. rules: the permission rules to add. plugins: how many.
 export function showNew(folder, { files, settings, rules, plugins }) {
@@ -93,20 +104,21 @@ export async function askUpdate(folder, folders) {
 // What this setup has for a setting, without the paths of this machine.
 const offered = name => (name === 'statusLine' ? 'the framed one in statusline/' : simpleValue(name));
 // What each choice of the menu changes. actions: { verb, f } of the files. settings: those added, updated and removed by a merge.
-export function showDetails({ files_differ: files, settings_differ: differ }, { actions, settings, plugins, others }) {
+export function showDetails({ files_differ: files, settings_differ: differ }, { actions, settings, plugins, details, others }) {
   const list = names => [...new Set(names)].join(', '), named = verb => list(actions.filter(a => a.verb === verb).map(a => unit(a.f)));
   const rows = all => table(all.filter(([, text]) => text));
   say('\nMerge keeps everything of yours, and adds:');
   rows([['files', named('add') || 'none'], ['settings', list(settings.added) || 'none'], ['asks before', list(settings.rules.ask)], ['refuses', settings.rules.deny.length && refused(settings.rules)], ['plugins', plugins], ['also', list(others)],
     ['updates', list([named('update'), ...settings.updated].filter(Boolean))], ['removes', list([named('remove'), ...settings.removed].filter(Boolean))]]);
+  showPlugins(details);
   if (!files.length && !differ.length) return;
   say("Choose does the same, and asks for each of these: yours or the setup's?");
   rows([['files', list(files)], ['settings', list(differ.map(name => name + (offered(name) === undefined ? '' : ` (the setup's: ${offered(name)})`)))]]);
   say("Replace does the same, and takes the setup's version of these, after a backup.\n");
 }
 
-// Gives merge, choose, replace, separate or details. here: what --doctor says.
-export async function askMenu(folder, { files_differ: files, settings_differ: settings, yours }, canSeparate) {
+// Gives merge, choose, replace, separate or details. here: what --doctor says. plugins: how many are missing and from whom, or nothing.
+export async function askMenu(folder, { files_differ: files, settings_differ: settings, yours }, canSeparate, plugins) {
   const n = files.length + settings.length, one = n === 1;
   const theirs = Object.entries(yours).map(([what, many]) => (what === 'CLAUDE.md' ? what : count(many, what)));
   say(`Volchan code → ${folder}\nYou already have a Claude Code config here. Nothing has been changed yet.`);
@@ -115,6 +127,7 @@ export async function askMenu(folder, { files_differ: files, settings_differ: se
     files.length && ['on both sides', files.join(', '), `(${files.length})`],
     settings.length && ['settings that differ', settings.join(', '), `(${settings.length})`],
     !theirs.length && !n && ['differences', 'none'],
+    plugins && ['plugins', plugins],
   ].filter(Boolean));
   const choices = [
     ['Merge', 'add what is missing, keep everything of yours   (recommended)'],

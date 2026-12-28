@@ -47,6 +47,8 @@ already checked out.
 - Permission rules: Claude asks before a force push, `git reset --hard`, `git clean` and `sudo`, and is refused the usual ways of
   reading your SSH, AWS and GPG keys and `.env.production`. They are added to your own rules. An ask rule wins over an allow rule:
   `claude -p` is refused these commands. To remove a rule, delete it in `settings.json`: updates do not bring it back.
+- The `typescript-lsp` and `pyright-lsp` plugins. They need `typescript-language-server` and `pyright-langserver` on your `PATH`.
+- The first install says how many plugins it adds and from whom, and lists their names on demand.
 - The status line shows the weekly quota of one model, for example Fable, when your plan has one. Claude Code does not send it
   to the status line, so it is asked for in the background, at most every 5 minutes, without calling a model.
 - The global instructions ask to remove a worktree and its local branch once its PR is merged, never with `--force`.
@@ -54,6 +56,16 @@ already checked out.
 
 ### Changed
 
+- **Each third-party plugin now comes from a commit that this setup reviewed.** What its author publishes later reaches you only
+  when an update of this setup moves that commit. If you installed before, an update brings your plugins there once and says so:
+  some can go back to a slightly older version, ponytail for example. Their options stay, one you turned off stays off, and a
+  failure leaves the version you had. A marketplace that you added yourself, or set to another source or commit, stays, with a
+  `kept:` line: a missing plugin of this setup is not installed from it.
+- **These plugins need Claude Code 2.1.324 or newer.** With an older one, the rest is installed, your plugins stay as they are, and
+  the last line asks to update Claude Code, exit code 2.
+- The command that the installer gives for the plannotator CLI now names a release, and takes plannotator's installer from the
+  reviewed commit. `--uninstall` also removes `plannotator-run`, a plugin that plannotator adds by itself, when plannotator came
+  with this setup.
 - **The project is now called Volchan code**, `volchan-code` in file names. You have nothing to do: `git pull && ./install.sh`, as
   before. The old GitHub address leads to the new one, and your clone keeps the name of its folder. In each Claude dir you update:
   - `claude-setup/` becomes `volchan-code/`, with its backups. `--restore` and `--uninstall` work with them, also before an update.
@@ -151,6 +163,8 @@ already checked out.
 - If you installed before, this update removes the permission rules earlier versions added to your `settings.json`, and
   lists them. Claude Code may ask you again for those commands. To keep one, add it again with `/permissions`: later updates
   leave it.
+- The `conductor` and `tdd-workflows` plugins are no longer installed. If you have them, they stay, and `--uninstall` still removes them. To
+  remove one now: `claude plugin uninstall conductor@claude-code-workflows`.
 - The tests of this setup are no longer installed. An update removes `statusline/lib.test.mjs`, unless you changed it.
 - The installer no longer dismisses the workflow usage warning for you. If you installed before, delete
   `skipWorkflowUsageWarning` from `settings.json` to see it again.
