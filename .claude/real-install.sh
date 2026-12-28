@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Installs the real Claude Code and this setup in a scratch HOME, checks them, installs again, then uninstalls the setup.
+# Nobody is logged in, so what needs a session is not checked: hooks, the status line on screen, the quotas.
+# For a CI machine or a container only: the real claude also uses what is outside HOME, such as SSH keys.
+# Usage: CI=true .claude/real-install.sh
+set -euo pipefail
+[ -n "${CI:-}" ] || { echo "Only for a CI machine or a container: set CI=true there." >&2; exit 2; }
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+unset CLAUDE_CONFIG_DIR
+HOME=$(mktemp -d); export HOME DISABLE_AUTOUPDATER=1
+dir="$HOME/.claude" windows=""
+if command -v cygpath >/dev/null; then windows=1; USERPROFILE=$(cygpath -w "$HOME"); export USERPROFILE; dir=$(cygpath -m "$dir"); fi
+
+step() { printf '\n== %s\n' "$*"; }
+# Checks in Node. `dir` is the Claude dir, `setup` is setup/settings.json, `shipped` the files of home/, `input` is stdin.
+verify() { node -e '
+  const assert = require("assert"), fs = require("fs"), dir = process.argv[1];
+  const json = f => JSON.parse(fs.readFileSync(f, "utf8")), setup = json("setup/settings.json"), input = () => json(0);
+  const shipped = fs.readdirSync("home", { recursive: true }).map(f => f.replace(/\\/g, "/")).filter(f => fs.statSync("home/" + f).isFile());
+  eval(process.argv[2])' "$dir" "$1"; }
+files() { (cd "$dir" && find . -type f -exec cksum {} + | sort -k 3); }
+
+step "Claude Code, by its documented installer"
+if [ -n "$windows" ]; then pwsh -NoProfile -Command 'irm https://claude.ai/install.ps1 | iex'
+else curl -fsSL https://claude.ai/install.sh | bash; fi
+export PATH="$HOME/.local/bin:$PATH"
+claude --version
+
+step "First install, next to a setting and a file of the person"
+mkdir -p "$dir"; echo '{"permissions":{"deny":["Read(.env)"]}}' > "$dir/settings.json"; echo mine > "$dir/CLAUDE.md"
+./install.sh --lang en </dev/null
+
+step "Files"
+verify 'const wrong = shipped.filter(f => !(fs.existsSync(dir + "/" + f) && fs.readFileSync(dir + "/" + f).equals(fs.readFileSync("home/" + f))));
+  // The skill is only for macOS, the hook only for herdr.
+  assert.deepEqual(wrong.filter(f => !(f.startsWith("skills/herdr-showcase/") && process.platform !== "darwin") && f !== "hooks/herdr-design-gate.sh"), [])
+  assert.equal(fs.readFileSync(dir + "/CLAUDE.md", "utf8"), "mine\n")'
+
+step "settings.json"
+verify 'const { permissions, ...ours } = setup.settings, { deny } = json(dir + "/settings.json").permissions, s = json(dir + "/settings.json");
+  for (const k in ours) assert.deepEqual(s[k], ours[k], k);
+  assert.deepEqual(deny, ["Read(.env)"]); assert.match(s.statusLine.command, /statusline\.sh/)'
+
+step "Doctor"
+./install.sh --doctor | tee "$HOME/doctor.json"
+verify 'const d = input(); assert.equal(d.state, "installed"); assert(d.tools.claude && d.statusline); assert.equal(d.statusline_lang, "en");
+  for (const k of ["missing_plugins", "files_differ", "settings_differ"]) assert.deepEqual(d[k], [], k)' < "$HOME/doctor.json"
+
+step "Plugins that Claude Code lists"
+claude plugin list --json > "$HOME/plugins.json"
+verify 'const on = input().filter(p => p.enabled).map(p => p.id); assert.deepEqual(setup.plugins.filter(p => !on.includes(p)), []); console.log(on.length)' < "$HOME/plugins.json"
+
+step "Second install, which changes nothing"
+files > "$HOME/before"
+./install.sh </dev/null
+files > "$HOME/after"; diff "$HOME/before" "$HOME/after"
+
+step "Uninstall, which gives back what the person had"
+./install.sh --uninstall </dev/null
+claude plugin list --json > "$HOME/plugins.json"
+verify 'const left = input().map(p => p.id); assert.deepEqual(setup.plugins.filter(p => left.includes(p)), []);
+  assert.deepEqual(shipped.filter(f => fs.existsSync(dir + "/" + f)), []);
+  assert.deepEqual(json(dir + "/settings.json"), { permissions: { deny: ["Read(.env)"] } });
+  assert.equal(fs.readFileSync(dir + "/CLAUDE.md", "utf8"), "mine\n")' < "$HOME/plugins.json"
+
+printf '\nall checks passed\n'
