@@ -18,6 +18,7 @@ const oldName = f => (f === RULES ? OLD_RULES : undefined), renamed = new Map([[
 const FORMAT = 3;
 // The files of such a folder work together: they are all updated, or none is. So does a file with the one of its old name.
 export const unit = f => /^(statusline|skills\/[^/]+)\//.exec(f)?.[0] ?? renamed.get(f) ?? f;
+export const unitsOf = (actions, verb) => [...new Set(actions.filter(a => a.verb === verb).map(a => unit(a.f)))];
 // Nothing else is ever removed, whatever the manifest says.
 const places = /^((CLAUDE|RTK)\.md$|(commands|hooks|rules|skills|statusline)\/)/;
 

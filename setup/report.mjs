@@ -1,5 +1,5 @@
 // What the installer says on a terminal while it works, and once it is done. Without one, it prints its own lines instead.
-import { unit } from './files.mjs';
+import { unitsOf } from './files.mjs';
 import { adds, named, yours } from './menu.mjs';
 import { bar, bold, ends, fill, ink, plain, rule, say, show, showBelow, sign, up, WIDE, wrap } from './stage.mjs';
 import { listed, spoken, t } from './texts.mjs';
@@ -12,6 +12,8 @@ const rows = all => all.filter(([, text]) => text).forEach(([label, text]) => ro
 const told = notes => notes.flatMap(note => note.split('\n')).map(l => `    ${l}`);
 const finished = (what, next, ...more) => say('', `  ${ink.green('✓')} ${bold(what)} ${next}`, ...more, '');
 const later = (what, command) => `    ${ink.quiet(what)} ${command}`;
+// The names of settings given as "name=value".
+const keys = settings => settings.map(s => s.split('=')[0]);
 // live: from liveLog().
 export const meter = (live, what, i, n) => showBelow(() => [`${fill(what, 18)}${bar((i - 1) / n, 40)} ${ink.quiet(t('of', i, n))}`, '', ...live.rows()]);
 
@@ -47,7 +49,7 @@ function reasons({ failed, down }, missing) {
 }
 const missingOf = ({ failed }, waiting) => [...failed.keys()].filter(name => name.includes('@')).length + waiting.length;
 // What a run took the place of: files and settings of the person.
-const replacedBy = ({ actions, settings }) => [...new Set(actions.filter(a => a.theirs && a.verb !== 'add').map(a => unit(a.f)))].concat(settings.updated.map(s => s.split('=')[0]));
+const replacedBy = ({ actions, settings }) => [...['replace', 'remove'].flatMap(verb => unitsOf(actions.filter(a => a.theirs), verb)), ...keys(settings.updated)];
 
 // A first install. Normal text, which stays in the terminal. What to do next is last: it is the closest to the prompt.
 // result: from installPlugins. command: what starts Claude Code. run(text): the commands of this account.
@@ -73,7 +75,7 @@ export function theEnd({ ready, result, seconds, installed, folder, backup, comm
 // An update. changed: it did something. canUndo: something that a restore puts back.
 export function updated({ ready, result, changed, canUndo, notes, run }) {
   const { actions, settings, differ, wanted: { todo, updates, waiting } } = ready, missing = missingOf(result, waiting);
-  const files = verb => [...new Set(actions.filter(a => a.verb === verb).map(a => unit(a.f)))], names = all => (all.length > 5 ? '' : `${t('colon')}${all.join(', ')}`), isIn = p => !result.failed.has(p);
+  const files = verb => unitsOf(actions, verb), names = all => (all.length > 5 ? '' : `${t('colon')}${all.join(', ')}`), isIn = p => !result.failed.has(p);
   const some = (key, all) => (all.length ? [t(key, all.length) + names(all)] : []), plugins = todo.filter(isIn), kept = [...differ.keys(), ...settings.kept];
   if (!changed && !missing && !result.failed.size) {
     if (notes.length) say(...told(notes), '');
@@ -81,8 +83,8 @@ export function updated({ ready, result, changed, canUndo, notes, run }) {
   }
   rows([
     ...reasons(result, missing).map(text => [t('missing'), text]),
-    [t('updated'), [...files('update'), ...files('replace'), ...settings.updated.map(s => s.split('=')[0]), ...some('plugin_', updates.filter(isIn).map(bare))].join(', ')], [t('removed'), files('remove').join(', ')],
-    [t('Added'), [...files('add'), ...some('setting_', settings.added.map(s => s.split('=')[0])), ...some('rule_', Object.values(settings.rules).flat()), ...some('plugin_', plugins.map(bare))].join(', ')],
+    [t('updated'), [...files('update'), ...files('replace'), ...keys(settings.updated), ...some('plugin_', updates.filter(isIn).map(bare))].join(', ')], [t('removed'), files('remove').join(', ')],
+    [t('Added'), [...files('add'), ...some('setting_', keys(settings.added)), ...some('rule_', Object.values(settings.rules).flat()), ...some('plugin_', plugins.map(bare))].join(', ')],
     [t('kept'), kept.length && t('youChanged', kept.join(', '))], ['', kept.length && t('takeIt', ink.cyan(run(`./install.sh --take ${kept.join(',')}`)))], [t('undo'), canUndo && ink.cyan(run('./install.sh --restore'))],
   ]);
   if (notes.length) say('', ...told(notes));
@@ -92,7 +94,7 @@ export function updated({ ready, result, changed, canUndo, notes, run }) {
 
 // left: what only the person has now, from whatIsHere(). plugins: how many went.
 export function uninstalled({ actions, settings, plugins, left, backups, notes, run, isDone }) {
-  const files = verb => [...new Set(actions.filter(a => a.verb === verb).map(a => unit(a.f)))], gone = files('remove'), of = dir => gone.filter(f => f.startsWith(`${dir}/`)).length;
+  const files = verb => unitsOf(actions, verb), gone = files('remove'), of = dir => gone.filter(f => f.startsWith(`${dir}/`)).length;
   const back = [...files('restore'), ...settings.back], n = { command_: of('commands'), skill_: of('skills'), hook_: of('hooks'), line_: of('statusline'), instructions_: of('rules'),
     setting_: settings.keys.filter(key => !key.startsWith('permissions.')).length, rule_: settings.rules, plugin_: plugins };
   rows([
@@ -105,11 +107,11 @@ export function uninstalled({ actions, settings, plugins, left, backups, notes, 
 
 // from: the backup it went back to, id: { isFirst: before the first install, isLast, time: when it was made }.
 export function restored({ actions, settings, from: { isFirst, isLast, time }, backup, notes, run }) {
-  const files = verb => [...new Set(actions.filter(a => a.verb === verb).map(a => unit(a.f)))], keys = settings.keys;
+  const files = verb => unitsOf(actions, verb), changed = settings.keys;
   const when = time && `${time.toLocaleDateString(['en-GB', 'fr-FR'][spoken()], { day: 'numeric', month: 'long' })} ${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}`;
   rows([
     [t('backTo'), isFirst ? t('beforeFirst') : isLast ? t('beforeLast', when) : when],
-    [t('restored'), [...files('restore'), ...(keys.length ? [`${t('setting_', keys.length)}${t('colon')}${keys.join(', ')}`] : [])].join(', ')], [t('removed'), files('remove').join(', ')],
+    [t('restored'), [...files('restore'), ...(changed.length ? [`${t('setting_', changed.length)}${t('colon')}${changed.join(', ')}`] : [])].join(', ')], [t('removed'), files('remove').join(', ')],
     ['Plugins', t('pluginsNot')], [t('saved'), t('savedFact', backup)],
   ]);
   if (notes.length) say('', ...told(notes));

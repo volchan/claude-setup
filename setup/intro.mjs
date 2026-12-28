@@ -140,7 +140,8 @@ function room(f, k, counts) {
   return { px, texts, border: lit('violet', 'purple') };
 }
 
-const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+export const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+export const isLight = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b > 127;
 // How deep a pixel is in a rectangle with round corners. Below 0 it is outside.
 function inset(at, radius) {
   const x = at % W, y = Math.floor(at / W), dx = Math.min(x, W - 1 - x), dy = Math.min(y, H - 1 - y);
@@ -153,7 +154,7 @@ const FADE = [0.86, 0.68, 0.5, 0.32, 0.16];
 // ground: the background of the terminal, [r, g, b]. The picture fades to a dark one. It has a border on a light or unknown one, and
 // in 256 colours (few), which have no good mix. counts: the number to show next to a part.
 export function look({ ground, few, counts = {} }) {
-  const fades = !!ground && !few && 0.2126 * ground[0] + 0.7152 * ground[1] + 0.0722 * ground[2] <= 127;
+  const fades = !!ground && !few && !isLight(ground);
   const rings = fades ? [...FADE, 0] : [0, 0], depths = Array.from({ length: W * H }, (_, at) => Math.min(inset(at, fades ? 6 : 3), rings.length - 1));
   const colours = rings.map(share => Object.fromEntries(Object.entries(INKS).map(([name, [hex, number]]) => {
     const mixed = rgb(hex).map((v, i) => Math.round(v + (share && (ground[i] - v) * share)));

@@ -1,6 +1,6 @@
 // The questions of a first install in a terminal. The answers become options of install.mjs, which does the rest.
 import { createInterface } from 'node:readline';
-import { unit } from './files.mjs';
+import { unitsOf } from './files.mjs';
 import { languageName, LANGUAGE_SIGNS } from './merge.mjs';
 import { bold, cut, ends, fill, ink, keys, say, show, up, WIDE, wide, wrap, write } from './stage.mjs';
 import { listed, speak, spoken, t } from './texts.mjs';
@@ -131,7 +131,7 @@ export async function languages({ asked, theirs, first = 0, at = first, end = as
 
 // How many of each an install adds, in words. ready: from prepare().
 export function adds({ actions, settings, wanted: { todo } }) {
-  const files = [...new Set(actions.filter(a => a.verb === 'add').map(a => unit(a.f)))], of = dir => files.filter(f => f.startsWith(`${dir}/`));
+  const files = unitsOf(actions, 'add'), of = dir => files.filter(f => f.startsWith(`${dir}/`));
   const line = Number(settings.added.includes('statusLine'));
   const n = { command_: of('commands').length, skill_: of('skills').length, hook_: of('hooks').length, line_: line, shortLine_: line, instructions_: of('rules').length,
     setting_: settings.added.length, rule_: Object.values(settings.rules).flat().length, plugin_: todo.length };

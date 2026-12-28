@@ -2,7 +2,7 @@
 // under it. Without that window, `up` is false and all is normal text.
 import { setTimeout as sleep } from 'node:timers/promises';
 import { stripVTControlCharacters } from 'node:util';
-import { END, look, LOOP, ROWS, W } from './intro.mjs';
+import { END, isLight, look, LOOP, rgb, ROWS, W } from './intro.mjs';
 import { t } from './texts.mjs';
 
 const input = process.stdin, { env } = process;
@@ -33,7 +33,6 @@ const INKS = {
   green: ['#3dffa2', '#0b7345', '#1c9460', 48, 29, 35], orange: ['#ff7a50', '#b23a12', '#d6552e', 209, 130, 166], quiet: ['#a99fd0', '#625a8c', '#8279ad', 146, 60, 103], violet: ['#6b45b8', '#b7a5e4', '#8b6fce', 61, 146, 98],
   sand: ['#ffe08a', '#a86400', '#c08a30', 222, 130, 136], orchid: ['#b06af0', '#7a2fc4', '#9a5fd8', 135, 92, 98], magenta: ['#d63bb0', '#8d0f70', '#b84a9c', 169, 90, 133],
 };
-const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 const paint = (all, text, at = tone) => (depth === 1 ? text : `\x1b[38;${depth < 24 ? `5;${all[at + 3]}` : `2;${rgb(all[at]).join(';')}`}m${text}\x1b[39m`);
 export const ink = Object.fromEntries(Object.entries(INKS).map(([name, all]) => [name, text => paint(all, text)]));
 // A colour that the theme of the terminal decides: 31 red, 32 green, 33 yellow, 36 cyan, 2 dim. 0: only ends those of the text.
@@ -140,7 +139,7 @@ export async function askGround() {
 // Also when the answer comes late, over a slow line: all is drawn again.
 function setGround(found) {
   ground = found;
-  tone = 0.2126 * ground[0] + 0.7152 * ground[1] + 0.0722 * ground[2] > 127 ? 1 : 0;
+  tone = isLight(ground) ? 1 : 0;
   if (picture) picture = room();
 }
 // Gives answer() to each key, until it calls the function it gets: that ends the wait, with a value.
