@@ -1,5 +1,5 @@
 // What the installer says on a terminal, English then French. {0}: a value. a|b: for one, for more, by the first value.
-const TEXT = {
+export const TEXT = {
   // the languages
   tongue: ['Language of this installation', "Langue de l'installation"],
   tongueFoot: ['Only what you read here. Two more languages come next.', 'Seulement ce que tu lis ici. Deux autres langues suivent.'],
@@ -197,7 +197,8 @@ const TEXT = {
   saved: ['Saved', 'Sauvegardé'],
   savedFact: ['what was there until now, in {0}', "ce qu'il y avait jusqu'ici, dans {0}"],
   restoreDone: ['Restored.', 'Restauré.'],
-  toUndo: ['To undo this:', 'Pour annuler :'],};
+  toUndo: ['To undo this:', 'Pour annuler :'],
+};
 
 const { LC_ALL, LC_MESSAGES, LANG } = process.env, NAMES = ['en', 'fr'];
 let at;
