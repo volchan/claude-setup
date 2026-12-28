@@ -1699,9 +1699,9 @@ plannotator_program_fails() {
     on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && no_program && no_skills && no_leftovers && grep -q 'error: no such' <(tr -d '\r\n' < "$tmp/out") && grep -q -- '--minimal --version' "$tmp/out" || { cat "$tmp/out"; return 1; }
   done
   # Another program than the one of the release does not run, and goes.
-  reviewed=""; no_config other; plugin_claude; on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && [ -e "$h/calls.plannotator" ] && [ ! -e "$h/calls.program" ] && no_program && no_skills && tr -d '\r\n ' < "$tmp/out" | grep -q 'itisnottheonethatthissetupreviewed' || { cat "$tmp/out"; return 1; }
+  reviewed=""; no_config other; plugin_claude; on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && [ -e "$h/calls.plannotator" ] && [ ! -e "$h/calls.program" ] && no_program && no_skills && grep -q 'itisnottheonethatthissetupreviewed' <(tr -d '\r\n ' < "$tmp/out") || { cat "$tmp/out"; return 1; }
   # One that cannot be removed is said.
-  no_rights || { no_config stays; plugin_claude; echo 'chmod a-w "$HOME/.local/bin"' >> "$h/plannotator"; on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; chmod u+w "$h/.local/bin"; program_there && [ ! -e "$h/calls.program" ] && tr -d '\r\n ' < "$tmp/out" | grep -q 'thissetupcouldnot' || { cat "$tmp/out"; return 1; }; }
+  no_rights || { no_config stays; plugin_claude; echo 'chmod a-w "$HOME/.local/bin"' >> "$h/plannotator"; on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; chmod u+w "$h/.local/bin"; program_there && [ ! -e "$h/calls.program" ] && grep -q 'thissetupcouldnot' <(tr -d '\r\n ' < "$tmp/out") || { cat "$tmp/out"; return 1; }; }
   # The download itself.
   no_config download; plugin_claude; printf '#!/bin/sh\necho "curl: (22) error 404" >&2; exit 22\n' > "$h/bin/curl"
   on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && no_skills && no_leftovers && grep -q '(22) error 404' "$tmp/out" || { cat "$tmp/out"; return 1; }
@@ -1839,6 +1839,10 @@ path_line_removed() {
   back; run --account work --skip-plugins --lang en > "$tmp/out" || return 1
   local other="$h/.claude-work/volchan-code/manifest.json"; cp "$other" "$tmp/mine"; chmod 400 "$other"
   [ -w "$other" ] || { run --uninstall > "$tmp/out" && line_there && same "$tmp/mine" "$other" && [ ! -e "$c/rules/volchan-code.md" ] || return 1; }
+  # Their own plugin keeps the line too, when nothing else of this setup stays, also the second time.
+  startup_home own; echo a=1 > "$startup"; cp "$startup" "$tmp/mine"; program_at_home; put settings.json '{"enabledPlugins":{"plannotator@plannotator":true}}'; put plugins/installed_plugins.json '{"plugins":{"plannotator@plannotator":[{"scope":"user"}]}}'; put plugins/known_marketplaces.json '{"plannotator":{}}'
+  asked $'-\n-\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1 && line_there && run --uninstall --skip-plugins > "$tmp/out" && line_there || { cat "$tmp/out"; return 1; }
+  run --uninstall --skip-plugins > "$tmp/out" && line_there && gone 'which the plannotator plugin needs' && run --uninstall > "$tmp/out" && same "$tmp/mine" "$startup" && [ ! -e "$c/volchan-code/manifest.json" ] || { cat "$tmp/out"; return 1; }
 }
 # On a real terminal, the end names the file and asks for a new terminal, in the language of the person.
 path_line_in_window() {

@@ -720,13 +720,14 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   const removesPlugins = uninstall && !skipPlugins && hasPlugins, byHand = removesPlugins && !claude;
   if (uninstall || to.clean) line = planLine(manifest.plannotator.path, ourCommands.map(c => path.basename(c.file)), uninstall && skipPlugins && present.installed(PLANNOTATOR));
   const installed = manifest.files.size + manifest.settings.size > 0;
-  if (!actions.length && !settings.changed && !written.length && !removesPlugins && !line.file && !(uninstall ? installed || manifest.broken : own || (goal && (!byUninstall || goal === from)))) {
+  if (!actions.length && !settings.changed && !written.length && !removesPlugins && !line.file && !line.heir && !(uninstall ? installed || manifest.broken : own || (goal && (!byUninstall || goal === from)))) {
     sayCommands();
     say(uninstall ? `nothing ${ourCommands.length ? 'else ' : ''}to remove: this setup is not installed in ${claudeDir}` : `nothing to restore: your files and settings are as they were before ${from}`);
     if (uninstall && hasPlugins) say(`note: its plugins and marketplaces are still there: ${[...leaving.plugins, ...leaving.marketplaces].join(', ')}. Run ./install.sh --uninstall without --skip-plugins to remove them`);
+    say(line.says);
     if (!dryRun) removeCommands();
     // The person removed the last plugins, or an uninstall stopped at its very end.
-    if (uninstall && !dryRun && !hasPlugins && !leaving.needed.length) for (const f of [manifestFile, theirsFile]) fs.rmSync(f, { force: true });
+    if (uninstall && !dryRun && !hasPlugins && !leaving.needed.length && !line.stays) for (const f of [manifestFile, theirsFile]) fs.rmSync(f, { force: true });
     return 0;
   }
 
@@ -828,7 +829,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
     const heir = readManifest(line.heir);
     put(stageText(line.heir, manifestText({ ...heir, plannotator: { ...heir.plannotator, path: manifest.plannotator.path } })));
   }
-  const keeps = record.files.size + record.settings.size + record.plugins.size + record.marketplaces.length > 0;
+  const keeps = record.files.size + record.settings.size + record.plugins.size + record.marketplaces.length > 0 || !!line.stays;
   if (uninstall) move('original', `original-${id}`);
   const nextTheirs = to ? (to.clean && !keeps ? null : to.theirs) : keeps ? { settings: theirs.settings, wrote: {}, folders: [] } : null;
   // Without a manifest the uninstall is done: a theirs.json that an error leaves here is not read again.
