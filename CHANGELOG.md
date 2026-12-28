@@ -26,6 +26,7 @@ already checked out.
   the development commands through it. For a team you already have: `/create-orchestrator add a task runner`.
 - `create-orchestrator` offers a project lead to set up GitHub (board, branch protection, security, traffic history). It looks
   first and changes only what you accept. For a team you already have: `/create-orchestrator GitHub setup`.
+- `/create-orchestrator` on a team you already have lists what a newer version would add, and applies only what you accept.
 - Global instructions: a Plannotator workflow for plans and diffs, and port rules for background agents.
 - `./install.sh --dry-run` shows what would change and writes nothing. `--help` lists the options.
 - `./install.sh --take model,theme` takes this setup's value for these settings, after a backup. `--take all` takes them all.

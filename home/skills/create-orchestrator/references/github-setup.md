@@ -1,9 +1,6 @@
 # GitHub setup
 
-Contents: 1 Look · 2 Ask · 3 Apply · 4 Only the person · 5 Write down
-
-For a lead with admin rights. `R` is `<owner>/<repo>`, `B` the default branch, `N` the project number, `O` the project's owner (the
-repository's, for a new one).
+`R` is `<owner>/<repo>`, `B` the default branch, `N` the project number, `O` its owner (a new one: the repository's).
 
 ## 1. Look
 
@@ -19,16 +16,16 @@ gh api graphql -f query='{repositoryOwner(login:"O"){... on ProjectV2Owner{proje
   views(first:30){nodes{name layout filter}} workflows(first:30){nodes{name enabled}}
   field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name color description}}}
   milestone:field(name:"Milestone"){... on ProjectV2FieldCommon{databaseId}}}}}}'
-gh project item-list N --owner O --limit 2000 --format json --jq '.items[]|[.id,.content.url,.status]|@tsv'
+gh project item-list N --owner O --limit 2000 --format json --jq '.items[]|[.id,.content.url,.status]|@tsv' # 2000 lines: raise it
 gh issue list -R R --state all --limit 2000 --json url,state,author,issueType,labels
 gh api "repos/R/milestones?state=all"
 # Protection
-gh api repos/R/collaborators --jq '[.[]|select(.permissions.push)]|length'
+gh api --paginate repos/R/collaborators --jq '.[]|select(.permissions.push)|.login'
 gh api repos/R/rulesets              # then repos/R/rulesets/<id> for each
 gh api repos/R/rules/branches/B
-gh api repos/R/branches/B/protection # classic protection, 404 when none
+gh api repos/R/branches/B/protection # 404 when none
 git log --oneline origin/B..B        # will need a pull request
-grep -rn 'git push' .github scripts  # pushes to B will be refused
+git grep -nIE 'git push|auto-commit|semantic-release' -- ':!*.md' ':!*lock*' # refused on B
 gh pr list -R R --base B --state merged --limit 1 --json headRefOid --jq '.[0].headRefOid'
 gh api "repos/R/commits/<sha>/check-runs?per_page=100" --jq '.check_runs[]|{context:.name,integration_id:.app.id}'
 # Security
@@ -44,7 +41,7 @@ Statistics: a job may exist under any name. Search the scheduled jobs (`~/Librar
 
 ## 2. Ask
 
-Show the table, filled from the look, then ask. Words in the person's language.
+Show the table, filled from the look, then ask, in the person's language.
 
 > **Set up GitHub so that you can steer R?**
 >
@@ -64,73 +61,77 @@ Show the table, filled from the look, then ask. Words in the person's language.
 > - **Choose the groups**
 > - **Nothing**
 
-- "Would add" names every change: the project, the status, the items added or moved, the issues typed, the checks to require, the
-  CodeQL languages. A change that it does not name needs its own yes, and so do milestones that are themes: an issue holds one,
-  so a version milestone takes it out of its theme.
-- Under the table, say what would break: pushes to `B`, and its unpushed commits, which will need a pull request.
+- "Would add" names every change: the project, the status, how many items are added or moved, from and to which status, how many
+  issues get a type, the checks to require, the CodeQL languages. A change that it does not name needs its own yes, and so does a
+  version milestone where milestones are themes: an issue holds only one.
+- Under the table, name what would break: each workflow or script that pushes to `B`, and its unpushed commits, which will need a
+  pull request.
 - Someone in `bypass_actors`: the first sentence becomes "<who> can still skip these rules, you and your agents included. I keep
   that unless you say otherwise."
 - An organization's repository, or several people who can push: say that the settings apply to them all, and recommend **Choose the
   groups**, once those who decide with the person agree. Same for a project that other repositories use.
 - Board and planning: only when tickets are on GitHub, or nowhere yet. Statistics: only a public repository with commits, or one
   they ask it for.
-- Drop a row that does not apply or has nothing to add, and its sentences. No checks to require: "with a pull request".
-- Refused by the plan or the repository: "not available", with why.
-- Nothing missing: no question, `done`.
+- Drop a row that does not apply or has nothing to add, and its sentences; no row left: no question, `done`. No checks to require:
+  "with a pull request". Refused by the plan or the repository: "not available", with why.
 
 ## 3. Apply
 
-- First save the present values of what will change, item statuses included, to `~/github-setup/<owner>-<repo>-<date>.json`.
+- First save the present values of what will change, item statuses included, to `~/github-setup/<owner>-<repo>-<date>-<time>.json`.
 - Only add or turn on. Never delete, turn off or loosen what is there.
-- Read each setting back. A refusal: keep its message for the report, and go on with the rest.
+- Read each setting back. A refusal: report its message, and go on with the rest.
 
 ### Board and planning
 
 - Scope missing: the person runs `gh auth refresh -s project`, or skip the board.
-- Project: the linked one; else the one the question names, or a new private one, linked to `R`.
+- Project: the linked one, else the one named, or a new private one, linked to `R`.
 - Status: `Backlog` (received) goes before `Todo` (accepted). A board with its own words for both: add nothing, and use its words
   below. Else send **every** option with its `id`, `name`, `color` and `description`: one sent without its `id` empties it on every
-  item. Compare the statuses after, and set a lost one back with `gh project item-edit`.
+  item. Compare the statuses after, and set a lost one back.
 
-  ```sh
-  gh api graphql -f query='mutation{updateProjectV2Field(input:{fieldId:"<field id>",singleSelectOptions:[
-    {name:"Backlog",color:GRAY,description:"Received, not accepted yet"},
-    {id:"<id>",name:"Todo",color:GREEN,description:"<as it was>"},
-    <every other option, the same way>]}){projectV2Field{... on ProjectV2SingleSelectField{options{id name}}}}}'
-  ```
+```sh
+gh api graphql -F query=@- <<'EOF'
+mutation{updateProjectV2Field(input:{fieldId:"<field id>",singleSelectOptions:[
+  {name:"Backlog",color:GRAY,description:"Received, not accepted yet"},
+  {id:"<id>",name:"Todo",color:GREEN,description:"<as it was>"},
+  <every other option, the same way>]}){projectV2Field{... on ProjectV2SingleSelectField{options{id name}}}}}
+EOF
+```
 
-- `Todo` then means accepted: items there that others opened move to `Backlog`; of the person's own open ideas, ask which do.
-- Closed issues go to `Done`; open ones off the board or without a status, to `Backlog`.
-- Views, those whose name is not taken. The path takes the owner's **login** (the numeric id of the docs answers 404); an
+- Move only issues of `R` (`content.url`), never a pull request, a draft or another repository's item:
+  - `Backlog` is new: `Todo` now means accepted. Open issues there whose author cannot push move to `Backlog`. The question counts the
+    person's own too: they stay, unless the answer says which move. `Backlog` was there: none moves to it from `Todo`.
+  - Closed, on the board with no status or one of open work: `Done`. Another final status (Released) stays.
+  - Open, with no status or off the board: `Backlog`. `item-list` hides archived ones: `items(archivedStates:[ARCHIVED])`. They stay.
+- Views, those whose name is not taken. The path takes the owner's **login**, not the numeric id of the docs (404); an
   organization: `orgs/<org>/projectsV2/N/views`.
 
   ```sh
-  gh api -X POST users/<login>/projectsV2/N/views -f name=Now -f layout=board -f 'filter=status:Todo,"In Progress"'
-  gh api -X POST users/<login>/projectsV2/N/views -f name=Triage -f layout=table -f filter=status:Backlog
+  gh api users/<login>/projectsV2/N/views -f name=Now -f layout=board -f 'filter=status:Todo,"In Progress"'
+  gh api users/<login>/projectsV2/N/views -f name=Triage -f layout=table -f filter=status:Backlog
   echo '{"name":"Release","layout":"table","filter":"is:open","group_by":[<databaseId of Milestone>]}' |
-    gh api -X POST users/<login>/projectsV2/N/views --input -
+    gh api users/<login>/projectsV2/N/views --input -
   ```
 
-- Milestone for the next version, named like the tags, unless an open one covers it: `gh api repos/R/milestones -f title=<version>`.
+- Milestone for the next version, named like the tags, unless an open one covers it.
 - Open issues without a type: `gh issue edit <n> -R R --type Bug` for the label `bug`, `Feature` for `enhancement`, else `Task`.
   Add `type:` to the issue forms of `.github/ISSUE_TEMPLATE/`, without committing.
 
 ### Protection
 
-- Nothing pushed yet (`isEmpty`): a rule now would block the first push. Backlog item:
+- Nothing pushed yet (`isEmpty`): a rule would block the first push. Backlog item:
   `after the first push: /create-orchestrator GitHub setup`.
-- A workflow or script that pushes straight to `B` (release, changelog bot) would be refused: name it in the question. Leave the
-  `pull_request` and check rules out, with a backlog item to fix it, unless the person says to go on.
-- Required checks: only jobs that report on **every** pull request, forks included; one that does not report blocks the merge for
-  ever. So: workflows run by `pull_request`, without a `paths`, `paths-ignore` or `branches` filter that can skip one, and by
-  `merge_group` too if `B` has a merge queue. Their `integration_id` keeps a status posted with the person's token from counting.
-  No CI, or no check seen yet: no `required_status_checks` rule, and a backlog item.
+- A workflow or script pushes straight to `B`: leave the `pull_request` and check rules out, backlog item, unless the person says to go on.
+- Required checks: only jobs that report on **every** pull request, forks included; a missing one blocks the merge for ever. That
+  is, workflows run by `pull_request`, with no `paths`, `paths-ignore` or `branches` filter that can skip one, and by `merge_group`
+  too if `B` has a merge queue. Their `integration_id` keeps a status posted with the person's token from counting.
+  None seen yet: leave that rule out, backlog item.
 - An active ruleset of the repository targets `B` alone: add the missing rules and checks to it, and leave the others as they are.
   `gh api -X PUT repos/R/rulesets/<id> --input <file>`, the file holding `name`, `target`, `enforcement`, `conditions`,
-  `bypass_actors` and `rules`, whole, as read: an array sent replaces the old one.
-  Its `bypass_actors` stay, unless the answer removes one.
-- Else create one, without bypass: `gh api -X POST repos/R/rulesets --input <file>`. Other rulesets and classic protection stay:
-  they add up.
+  `bypass_actors` and `rules`, whole, as read: an array sent replaces the old one. Its `bypass_actors` stay, unless
+  the answer removes one.
+- Else create one, without bypass: `gh api -X POST repos/R/rulesets --input <file>`. Only missing
+  rules: a repeated one would cancel the bypasses of the others.
 
   ```json
   {"name": "default branch", "target": "branch", "enforcement": "active", "bypass_actors": [],
@@ -142,9 +143,9 @@ Show the table, filled from the look, then ask. Words in the person's language.
        "required_status_checks": [{"context": "<name>", "integration_id": <app id>}]}}]}
   ```
 
-- Write in the Git section of `TEAM.md` that `B` takes changes only through a pull request, the user's too unless they are in
-  `bypass_actors` (then say so, and that agents never use it), that no agent edits the rule, and that renaming a required job
-  blocks every merge until the user changes it. Correct what says otherwise there and in the orchestrator's "Publishing".
+- Git section of `TEAM.md`: `B` changes only through a pull request, the user's too (someone in `bypass_actors`: say so, and that
+  agents never use it); no agent edits the rule; renaming a required job blocks every merge until the user changes the rule.
+  Correct what says otherwise there and in the orchestrator's "Publishing".
 
 ### Security
 
@@ -153,13 +154,12 @@ Show the table, filled from the look, then ask. Words in the person's language.
 | Private vulnerability reporting | `gh api -X PUT repos/R/private-vulnerability-reporting` | Public repositories |
 | Secret scanning and push protection | `gh api -X PATCH repos/R -f 'security_and_analysis[secret_scanning][status]=enabled' -f 'security_and_analysis[secret_scanning_push_protection][status]=enabled'` | Private: paid product |
 | Dependabot alerts | `gh api -X PUT repos/R/vulnerability-alerts` | |
-| Immutable releases | `gh api -X PUT repos/R/immutable-releases` | A published release's tag and files are frozen. A workflow that uploads files after publishing breaks: leave off, backlog item |
+| Immutable releases | `gh api -X PUT repos/R/immutable-releases` | Freezes a published release's tag and files. A workflow uploads some after publishing: leave off, backlog item |
 | Actions pinned by SHA | `gh api -X PUT repos/R/actions/permissions -F enabled=true -f allowed_actions=<present value> -F sha_pinning_required=true` | See below. Actions disabled: leave alone |
 | CodeQL default setup | `gh api -X PATCH repos/R/code-scanning/default-setup -f state=configured` | See below |
 
-- SHA pin: the `grep` of the look, on an up-to-date `B`, may print only reusable workflows (`…/.github/workflows/…`). A pinned
-  composite action that calls another by tag breaks too: read the `action.yml` of each third-party action at its SHA. Anything
-  unpinned: do not enforce, add a backlog item to pin it.
+- SHA pin: the `grep` of the look, on an up-to-date `B`, may print only reusable workflows (`…/.github/workflows/…`). Read also the
+  `action.yml` of each third-party action at its SHA: it may call another by tag. Anything unpinned: leave off, backlog item.
 - CodeQL: public, or paid. Leave it when a workflow uses `github/codeql-action` (it would replace it), without a supported
   language, or when GitHub's own actions are not allowed (`local_only`, or `selected` without `github_owned_allowed`). The setup
   fails on a language that cannot be built: send the others, `-f 'languages[]=<language>'`.
@@ -193,8 +193,7 @@ List in the report those not done, with the link:
   then `SUBSCRIBED`).
 - `https://github.com/settings/emails`: "Keep my email addresses private" and "Block command line pushes that expose my email".
 - `https://github.com/users/<login>/projects/N/workflows` (`orgs/<org>/…`): first set "Item added to project" to `Backlog`, then
-  turn on "Auto-add to project" for this repository, `is:issue is:open` (only what is created or updated afterwards), and "Item
-  closed" if it is off.
+  turn on "Auto-add to project" for this repository, `is:issue is:open`, and "Item closed" if it is off.
 
 ## 5. Write down
 
@@ -202,5 +201,6 @@ No `TEAM.md`: write nothing in a team or a backlog, the report holds it all.
 
 - Under `- Tracker:` in `TEAM.md`: `- GitHub setup: done <date>`, `partly: <what is left>` or `declined`. What only the person can
   do does not count.
-- New repository or project: fill its URL on the `Source of truth` and `Tracker:` lines.
+- New repository or project: fill its URL on the `Source of truth` and `Tracker:` lines; its name only, for a private project in a
+  public repository.
 - Board set up, and the orchestrator lacks the `Backlog` rule: add it from the Tracker section of `../templates/role-lead.md`.

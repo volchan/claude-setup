@@ -112,13 +112,13 @@ that alone?
 ## 6. Set up GitHub, for a lead
 
 Never proposed to a developer, for a repository hosted elsewhere, or without a remote when the tracker is not GitHub. A developer
-or non-admin who asks: name the missing right and draft the request to whoever has it. `TEAM.md` has a `GitHub setup:` line: ask
-nothing, unless the request is about it.
+or non-admin who asks: say that the lead decides, or which right is missing, and draft the request to them. `TEAM.md` has a
+`GitHub setup:` line: ask nothing, unless the request is about it.
 
 - `gh` missing or signed out, or `gh repo view --json viewerPermission` not `ADMIN` on an existing remote: say so in the report,
   and go to step 7.
 - No remote: ask whether to create the repository, with its owner, name, and public or private (private when not said). No: write
-  `- GitHub setup: declined` under `Tracker:`, and go to step 7. Only after an explicit yes:
+  `- GitHub setup: declined` under `Tracker:` of `TEAM.md`, if any, and go to step 7. Only after an explicit yes:
   `gh repo create <owner>/<name> --private --source . --remote origin` (`--public` if chosen), without `--push`. Public: apply
   step 4's public repo line.
 - Then read `${CLAUDE_SKILL_DIR}/references/github-setup.md` and follow it: a look that changes nothing, then one question. Change
