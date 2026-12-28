@@ -3,10 +3,11 @@
 // Prints nothing otherwise, and on any failure: a prompt or an agent never waits for this hook to work.
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const LEVELS = [95, 85], CONTEXT = 80, OLD = 600;
 // The models of the built-in agents that do not follow the session.
-const BUILT_IN = { 'claude-code-guide': 'haiku', 'web-fetch': 'haiku' };
+const BUILT_IN = { 'claude-code-guide': 'haiku', 'web-fetch': 'haiku', 'statusline-setup': 'sonnet' };
 
 const markdown = dir => { try {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? markdown(path.join(dir, e.name)) : e.name.endsWith('.md') ? [path.join(dir, e.name)] : []);
@@ -28,7 +29,8 @@ function definition(type, cwd, claudeDir, readJson) {
   }
   for (const file of dirs.flatMap(markdown)) {
     let text = '';
-    try { text = fs.readFileSync(file, 'utf8'); } catch {}
+    // Reading a device or a pipe would not end.
+    try { const stat = fs.statSync(file); if (stat.isFile() && stat.size < 1e6) text = fs.readFileSync(file, 'utf8'); } catch {}
     const head = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
     const field = key => new RegExp(`^${key}:[ \\t]*["']?([^"'#\\r\\n]*)`, 'm').exec(head)?.[1].trim();
     if (field('name') === name) return { model: field('model') };
@@ -58,8 +60,8 @@ async function check(input) {
   const event = input.hook_event_name, launch = event === 'PreToolUse';
   // An agent that reports back, not the person.
   if (!launch && /^\s*<task-notification>/.test(input.prompt)) return null;
-  // Not on every machine: a person who has their own statusline.sh keeps it.
-  const { CLAUDE_DIR, fetchedFile, locked, readJson, refreshInBackground, sessionFile, stateFile, withQuotaStamp, writeJsonAtomic } = await import('../statusline/lib.mjs');
+  // Not on every machine: a person who has their own statusline.sh keeps it. By the path of the command: hooks/ can be a link.
+  const { CLAUDE_DIR, fetchedFile, locked, readJson, refreshInBackground, sessionFile, stateFile, withQuotaStamp, writeJsonAtomic } = await import(pathToFileURL(path.join(path.dirname(process.argv[1]), '..', 'statusline', 'lib.mjs')));
   if (!sessionFile(input.session_id)) return null;
 
   const now = Math.floor(Date.now() / 1000), session = readJson(sessionFile(input.session_id));
@@ -96,6 +98,8 @@ async function check(input) {
   const time = s => new Date(s * 1000).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const values = news.filter(q => q.key !== 'context').map(q => `${q.label}: ${Math.floor(q.used)}% used${q.resets_at ? `, resets ${time(q.resets_at)}` : ''}${now - q.seen > OLD ? ` (measured ${Math.round((now - q.seen) / 60)} min ago)` : ''}.`).join(' ');
   // Text added for Claude only arrives once the agent runs: the person is asked instead, unless their mode refuses every question.
+  // In auto mode, their yes here would replace its own check of the agent: Claude asks, and the next launch goes through that check.
+  if (launch && input.permission_mode === 'auto') return { hookEventName: event, permissionDecision: 'deny', permissionDecisionReason: `${values} Give the user these values, and launch this agent again only once they confirm.` };
   if (launch && input.permission_mode !== 'dontAsk') return { hookEventName: event, permissionDecision: 'ask', permissionDecisionReason: `${values} Launch this agent, which uses it?` };
   const lines = values ? [`${values} The user has not seen this: they expect the values and reset times first, and ${launch ? 'to confirm before another agent uses this model' : 'the task to start only once they confirm'}.`] : [];
   const context = news.find(q => q.key === 'context');

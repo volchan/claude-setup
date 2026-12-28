@@ -65,7 +65,7 @@ nothing, and its line `note: settings of this setup added where you had none: â€
 person, the default model first when it is there (`model=opus`). Do the same with the line `note: permission rules added: â€¦`: what
 Claude will ask about, also when an allow rule covers it, and the files it is refused the usual ways of reading. When the first line
 names `hooks.quota-check`, on an update too, say what that hook does: from 85% of a quota, Claude gives the value and waits for their
-go-ahead, and Claude Code asks before it starts an agent on a model whose own quota is that high. To remove it, they delete its two
+go-ahead, and they are asked before an agent starts on a model whose own quota is that high. To remove it, they delete its two
 entries under `hooks` in `settings.json`.
 
 Merge is the choice to suggest, not an answer: until they say yes to one, install nothing. To show how a file differs:

@@ -73,7 +73,8 @@ A hook reads what the status line measured, before each message you send and eac
 - **A quota at 85%, then at 95%** (5-hour, weekly, or the weekly one of the model in use): Claude gives you the value and the
   reset time, and waits for your go-ahead.
 - **The context at 80%**: Claude warns you before a long task that a compaction may happen.
-- **An agent on a model whose own weekly quota is that high**, for example Fable: Claude Code asks you before it starts.
+- **An agent on a model whose own weekly quota is that high**, for example Fable: Claude Code asks you before it starts. In auto mode,
+  Claude does.
 
 Each is said once per level and session, and a quota again after its reset. Below, the hook says nothing and
 uses no tokens. It is silent in `claude -p`, and when Node.js or a measure is missing. With a status line of your own there is no

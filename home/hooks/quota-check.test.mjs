@@ -14,7 +14,7 @@ const environment = Object.fromEntries(Object.entries(process.env).filter(([k]) 
 Object.assign(environment, { CLAUDE_CONFIG_DIR: dir, HOME: root, USERPROFILE: root, CLAUDE_CODE_ENTRYPOINT: 'cli' });
 
 const run = (input, env = {}) => {
-  const r = spawnSync(process.execPath, [hook], { env: { ...environment, ...env }, encoding: 'utf8', input: typeof input === 'string' ? input : JSON.stringify(input) });
+  const r = spawnSync(process.execPath, [hook], { env: { ...environment, ...env }, encoding: 'utf8', timeout: 20000, input: typeof input === 'string' ? input : JSON.stringify(input) });
   assert.deepEqual([r.status, r.stderr], [0, ''], 'never fails a prompt');
   return r.stdout && JSON.parse(r.stdout).hookSpecificOutput;
 };
@@ -81,6 +81,7 @@ try {
   for (const input of ['', '{', 'null', '{}', { hook_event_name: 'UserPromptSubmit', session_id: '../a' }]) assert.equal(run(input), '');
   assert.ok(prompt(), 'said to the person afterwards');
   fs.renameSync(path.join(dir, 'statusline'), path.join(dir, 'gone')); assert.equal(prompt('z'), '', 'without the status line'); fs.renameSync(path.join(dir, 'gone'), path.join(dir, 'statusline'));
+  fs.renameSync(path.join(dir, 'hooks'), path.join(root, 'dotfiles')); fs.symlinkSync(path.join(root, 'dotfiles'), path.join(dir, 'hooks'), 'junction'); write({ five: 99 }, 'linked'); assert.ok(prompt('linked'), 'hooks/ is a link');
 
   // Old quotas are used, with their age, and refreshed once. The start of the test is too old for this on a slow machine.
   const current = Math.floor(Date.now() / 1000);
@@ -97,17 +98,21 @@ try {
   write({ fable: 85 }); assert.match(launch({ model: 'fable' }).permissionDecisionReason, /^Weekly Fable quota: 85% used, resets .* Launch this agent/); assert.equal(launch({ model: 'fable' }), '', 'once');
   write({ fable: 95 }); assert.ok(asks({ model: 'fable' }), 'and at the second level');
   fresh({ fable: 90 }); const told = launch({ model: 'fable' }, { permission_mode: 'dontAsk' }); assert.equal(told.permissionDecision, undefined, 'a question would be refused'); assert.match(told.additionalContext, /90%/);
+  fresh({ fable: 90 }); const denied = launch({ model: 'fable' }, { permission_mode: 'auto' }); assert.equal(denied.permissionDecision, 'deny', 'auto mode checks the agent itself'); assert.match(denied.permissionDecisionReason, /90%.*once they confirm/);
+  assert.equal(launch({ model: 'fable' }, { permission_mode: 'auto' }), '', 'then the launch goes on');
   fresh({ five: 99, week: 99 }); assert.equal(launch({ model: 'fable' }), '', 'only the quota of the model');
 
   const agent = (file, name, model) => put(file, `---\nname: ${name}\ndescription: model: fable\n${model ? `model: ${model}\n` : ''}---\nname: other\n`);
   agent(path.join(project, '.claude', 'agents', 'deep', 'x.md'), 'big', '"fable" # best'); agent(path.join(dir, 'agents', 'big.md'), 'big', 'haiku');
   agent(path.join(dir, 'agents', 'small.md'), 'small', 'claude-haiku-4-5'); agent(path.join(dir, 'agents', 'same.md'), 'same', 'inherit'); agent(path.join(dir, 'agents', 'free.md'), 'free');
   agent(path.join(root, 'plugin', 'agents', 'review', 'y.md'), 'security', 'claude-fable-5-1'); put(path.join(dir, 'plugins', 'installed_plugins.json'), { plugins: { 'kit@market': [{ installPath: path.join(root, 'plugin') }] } });
+  put(path.join(dir, 'agents', 'huge.md'), `---\nname: huge\nmodel: fable\n---\n${'x'.repeat(1e6)}`);
+  if (process.platform !== 'win32') assert.equal(spawnSync('mkfifo', [path.join(project, '.claude', 'agents', 'a.md')]).status, 0);
   const fable = { model: 'claude-fable-5-2' }, set = (model, force) => ({ env: { CLAUDE_CODE_SUBAGENT_MODEL: model, ...(force && { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1' }) } });
   for (const [expected, input, more] of [
-    [true, { subagent_type: 'big' }], [false, { subagent_type: 'big', model: 'haiku' }], [true, { subagent_type: 'kit:review:security' }], [false, { subagent_type: 'none' }],
+    [true, { subagent_type: 'big' }], [false, { subagent_type: 'big', model: 'haiku' }], [true, { subagent_type: 'kit:review:security' }], [false, { subagent_type: 'none' }], [false, { subagent_type: 'huge' }],
     [true, {}, fable], [false, { subagent_type: 'small' }, fable], [true, { subagent_type: 'same' }, fable], [true, { subagent_type: 'free' }, fable], [false, { subagent_type: 'Explore' }, fable], [true, { subagent_type: 'Plan' }, fable],
-    [false, { subagent_type: 'claude-code-guide' }, fable], [true, { subagent_type: 'free' }, set('fable')], [false, { subagent_type: 'same' }, set('fable')], [false, { subagent_type: 'big' }, set('haiku', true)], [true, { subagent_type: 'fork' }, { ...fable, ...set('haiku', true) }],
+    [false, { subagent_type: 'claude-code-guide' }, fable], [false, { subagent_type: 'statusline-setup' }, fable], [true, { subagent_type: 'free' }, set('fable')], [false, { subagent_type: 'same' }, set('fable')], [false, { subagent_type: 'big' }, set('haiku', true)], [true, { subagent_type: 'fork' }, { ...fable, ...set('haiku', true) }],
   ]) { fresh({ fable: 90 }); assert.equal(asks(input, more), expected, JSON.stringify([input, more])); }
   fresh({ fable: 90, model: 'claude-fable-5-2' }); assert.ok(asks({}, { model: undefined }), 'an older Claude Code gives no model: the one of the snapshot');
 
