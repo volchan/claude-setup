@@ -17,14 +17,15 @@ jobs:
     # Keep these names stable: a branch ruleset can require them.
     name: check (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    # About twice the normal time: Windows takes about 10 minutes, the others under 5.
+    timeout-minutes: ${{ matrix.minutes }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: linux, os: ubuntu-latest }
-          - { name: macos, os: macos-latest }
-          - { name: windows, os: windows-latest }
+          - { name: linux, os: ubuntu-latest, minutes: 10 }
+          - { name: macos, os: macos-latest, minutes: 10 }
+          - { name: windows, os: windows-latest, minutes: 20 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
