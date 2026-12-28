@@ -1,12 +1,20 @@
 // The program of plannotator, which its plugin cannot work without, and the skills that come with it.
 import fs from 'node:fs';
 import path from 'node:path';
-import { home, plannotatorCli, plannotatorInstaller, slash } from './merge.mjs';
+import { claudePlugins, home, marketplaceOf, pinOf, plannotatorCli, plannotatorInstaller, slash, whereIs } from './merge.mjs';
 
 const win = process.platform === 'win32', script = `${plannotatorInstaller}.${win ? 'ps1' : 'sh'}`;
 export const PLUGIN = 'plannotator@plannotator', release = plannotatorCli;
 // Where its installer puts it. On Windows it also adds this folder to the PATH of the person.
 export const programFile = win ? `${slash(process.env.LOCALAPPDATA ?? path.join(home, 'AppData/Local'))}/plannotator/plannotator.exe` : `${home}/.local/bin/plannotator`;
+// 'ready', 'offPath' when its hooks will not find it, or 'missing'. onPath: whether ~/.local/bin is on the PATH of the person: install.sh
+// may have put it on the one of this run only.
+export function programState(onPath) {
+  const isThere = fs.existsSync(programFile), at = whereIs('plannotator');
+  if (win) return at || isThere ? 'ready' : 'missing';
+  if (at && (onPath || at !== programFile)) return 'ready';
+  return isThere ? onPath ? 'ready' : 'offPath' : 'missing';
+}
 // For the startup file of a shell that does not have this folder on its PATH.
 export const pathLine = 'export PATH="$HOME/.local/bin:$PATH"';
 // What the person runs, in PowerShell on Windows.
@@ -29,10 +37,12 @@ export const isSkill = f => skillNames.includes(/^skills\/([^/]+)/.exec(f)?.[1])
 const filesIn = (dir, at = '') => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? filesIn(`${dir}/${e.name}`, `${at}${e.name}/`) : e.isFile() && !/\.test\.\w+$/.test(e.name) && e.name !== '.DS_Store' ? [at + e.name] : []));
 // Claude may start the skill by itself without this line of its header.
 const callable = text => text.replace(/^---\r?\n[\s\S]*?^---/m, header => header.replace(/^disable-model-invocation: true\r?\n/m, ''));
-// Their files in this copy of plannotator's repository, by their path in the Claude dir: { data, mode }.
-export function skillFiles(repository) {
-  return new Map(Object.entries(SKILLS).flatMap(([name, folder]) => {
-    const from = `${repository}/apps/skills/${folder}/${name}`;
+// Their files, by their path in the Claude dir: { data, mode }. From the copy of plannotator's repository that Claude Code made at our commit.
+export function skillFiles(claudeDir) {
+  const name = marketplaceOf(PLUGIN), { onDisk, folder = `${claudeDir}/plugins/marketplaces/${name}` } = claudePlugins(claudeDir).source(name);
+  if (onDisk?.ref !== pinOf(name)) throw new Error('the source of its plugin is not at the commit of this setup');
+  return new Map(Object.entries(SKILLS).flatMap(([name, kind]) => {
+    const from = `${folder}/apps/skills/${kind}/${name}`;
     return filesIn(from).map(f => {
       const data = fs.readFileSync(`${from}/${f}`);
       return [`skills/${name}/${f}`, { data: f === 'SKILL.md' ? Buffer.from(callable(String(data))) : data, mode: fs.statSync(`${from}/${f}`).mode & 0o777 }];

@@ -1700,7 +1700,7 @@ plannotator_program_in_window() {
 }
 # Its skills: Claude can start them, the files of the person stay, and they follow the commit of the plugin.
 plannotator_skills() {
-  no_config skills; plugin_claude; has_program; put skills/plannotator-last/SKILL.md mine; put skills/plannotator-other/SKILL.md mine; 
+  no_config skills; plugin_claude; has_program; put skills/plannotator-last/SKILL.md mine; put skills/plannotator-other/SKILL.md mine
   local review="$c/skills/plannotator-review"
   run --lang en > "$tmp/out" && [ "$(cat "$c/skills/plannotator-last/SKILL.md")" = mine ] && [ ! -e "$c/skills/plannotator-last/references" ] && [ ! -e "$review/SKILL.test.ts" ] && [ -e "$review/references/more.md" ] && [ ! -e "$c/skills/plannotator-inbox" ] || { cat "$tmp/out"; return 1; }
   # Only the header loses the line.
@@ -1713,6 +1713,8 @@ plannotator_skills() {
   # Restore gives the text before back. An uninstall leaves what is theirs, or changed.
   run --restore > "$tmp/out" && ! grep -q newer "$review/SKILL.md" && [ -e "$c/skills/plannotator-setup-goal/references/more.md" ] || { cat "$tmp/out"; return 1; }
   run --uninstall > "$tmp/out" && [ "$(skills_there)" = 'plannotator-annotate plannotator-last plannotator-other' ] || { cat "$tmp/out"; skills_there; return 1; }
+  # Without the plugins at first, or after a way back that leaves them, the next install brings the skills.
+  no_config later; plugin_claude; has_program; run --lang en --skip-plugins && no_skills && run && has_skills && run --restore original && no_skills && run && has_skills && run --uninstall --skip-plugins && no_skills && run && has_skills || return 1
   # Without their source, the install succeeds and says so.
   no_config source; plugin_claude; has_program; echo 'fs.rmSync(dir + "/plugins/marketplaces/plannotator/apps", { recursive: true, force: true });' >> "$h/claude.js"; run --lang en > "$tmp/out" && no_skills && grep -q '^note: the plannotator plugin came without its skills: ' "$tmp/out" || { cat "$tmp/out"; return 1; }
 }

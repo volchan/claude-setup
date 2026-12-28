@@ -11,8 +11,8 @@ import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { accountCommands, BAND, countTheirs, fileName, fileNames, hash, hasState, isInstalled, manifestText, names, ourScript, ownFiles, planBack, planFiles, planSkills, readManifest, removeFolders, shippedFile, snapshots, stateOf, unitsOf } from './files.mjs';
 import { aboutAccount, ask, askMenu, askName, askProgram, askUpdate, Cancelled, choose, goThrough, languages, lineFact, planOf, reading, stopAsking, table } from './menu.mjs';
 import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadRtk, has, herdr, home, ID, languageName, LANGUAGE_SIGNS, marketplaceOf, nodeDir, OLD_ID, pinOf, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginSources,
-  pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, rename, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups, whereIs } from './merge.mjs';
-import { command as programCommand, download, isSkill, pathLine, PLUGIN as PLANNOTATOR, programFile, release, scriptName, skillFiles, skillNames, start as startProgram } from './plannotator.mjs';
+  pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, rename, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups } from './merge.mjs';
+import { command as programCommand, download, isSkill, pathLine, PLUGIN as PLANNOTATOR, programFile, programState, release, scriptName, skillFiles, skillNames, start as startProgram } from './plannotator.mjs';
 import { follow, restored, stoppedAt, theEnd, title, uninstalled, updated } from './report.mjs';
 import { liveLog, REASON, withoutSecrets } from './live.mjs';
 import { askGround, closeStage, coloured, openStage, plain, showBelow, up, useTerminal } from './stage.mjs';
@@ -394,42 +394,32 @@ async function installPlugins({ sources, moves, todo, updates }, done) {
   if (moved.length) console.log(`plugins: now at the commits this setup reviewed: ${moved.join(', ')}${count ? ` (${count} updated)` : ''}`);
   return { failed, down };
 }
-// The program of plannotator: 'ready', 'offPath' when its hooks will not find it, or 'missing'. install.sh may have put ~/.local/bin on the
-// PATH of this run only. On Windows, plannotator's installer puts its folder on the PATH of the person.
-function programState() {
-  const isThere = fs.existsSync(programFile), at = whereIs('plannotator');
-  if (process.platform === 'win32') return at || isThere ? 'ready' : 'missing';
-  if (at && (onPath || at !== programFile)) return 'ready';
-  return isThere ? onPath ? 'ready' : 'offPath' : 'missing';
-}
-// Puts it there with plannotator's own installer, and gives why that failed, or nothing. Its script and, except on macOS, what it
-// downloads go in a folder of ours, which goes on every way out. The limit is long: 70 to 110 MB.
+// Puts the program of plannotator there with plannotator's own installer, and gives why that failed, or nothing. Its script and, except on
+// macOS, what it downloads go in a folder of ours, which cleanUp() removes. The limit is long: 70 to 110 MB.
 async function installProgram() {
+  let reason;
   isAdding = true;
   progress?.program('runs');
-  ownTemp = fs.mkdtempSync(path.join(os.tmpdir(), `${ID}-`));
-  const file = path.join(ownTemp, scriptName), env = { TMPDIR: ownTemp, TEMP: ownTemp, TMP: ownTemp };
-  const get = download(file), [program, ...args] = startProgram(file);
-  const reason = await tryRun('bash', [...THROUGH_BASH, ...get], { alone: true, limit: 3 * MINUTE, shown: get }) ?? await tryRun(program, args, { alone: true, limit: 15 * MINUTE, env });
-  // One that is there and cannot start, on a Linux without glibc for example, is no program.
-  const stays = reason ?? await tryRun(programFile, ['--version'], { alone: true, limit: MINUTE });
-  fs.rmSync(ownTemp, { recursive: true, force: true, maxRetries: 5 });
-  ownTemp = '';
+  try {
+    ownTemp = fs.mkdtempSync(path.join(os.tmpdir(), `${ID}-`));
+    const file = path.join(ownTemp, scriptName), get = download(file), [program, ...args] = startProgram(file);
+    reason = await tryRun('bash', [...THROUGH_BASH, ...get], { alone: true, limit: 3 * MINUTE, shown: get })
+      ?? await tryRun(program, args, { alone: true, limit: 15 * MINUTE, env: { TMPDIR: ownTemp, TEMP: ownTemp, TMP: ownTemp } });
+    if (!reason) {
+      // One that is there and cannot start, on a Linux without glibc for example, is no program.
+      const broken = await tryRun(programFile, ['--version'], { alone: true, limit: MINUTE });
+      reason = broken && `${programFile} does not start: ${broken}`;
+    }
+  } catch (e) { reason ??= e.message; }
   isAdding = false;
-  progress?.program(stays ? 'failed' : 'done');
-  return stays && (reason ? stays : `${programFile} does not start: ${stays}`);
-}
-// The copy of plannotator's repository that Claude Code made at our commit.
-function pluginSource() {
-  const { onDisk, folder } = claudePlugins(claudeDir).source(marketplaceOf(PLANNOTATOR));
-  if (onDisk?.ref !== pinOf(marketplaceOf(PLANNOTATOR))) throw new Error('the source of its plugin is not at the commit of this setup');
-  return folder ?? `${claudeDir}/plugins/marketplaces/${marketplaceOf(PLANNOTATOR)}`;
+  progress?.program(reason ? 'failed' : 'done');
+  return reason;
 }
 // Puts the skills of plannotator there, or brings them to the commit of its plugin. all: also those that were never there. saves(): called
 // before the first write. Gives { actions, lines, files, folders, differ }, or { reason }.
 async function installSkills(before, all, saves) {
   try {
-    const plan = planSkills({ claudeDir, before, source: skillFiles(pluginSource()), all });
+    const plan = planSkills({ claudeDir, before, source: skillFiles(claudeDir), all });
     for (const { f } of plan.actions) mustBeWritable(`${claudeDir}/${f}`);
     if (plan.actions.length) await saves();
     const from = staged.length;
@@ -763,10 +753,12 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   }
 
   // The record of what is there now. The plugins that are left can still be removed later on.
-  const now = claudePlugins(claudeDir), record = to
-    ? { files: to.files, settings: to.settings, plugins: manifest.plugins, marketplaces: manifest.marketplaces, pins: manifest.pins, speaks: manifest.speaks, plannotator: manifest.plannotator }
+  const now = claudePlugins(claudeDir), record = { pins: manifest.pins, speaks: manifest.speaks, plannotator: { ...manifest.plannotator }, ...(to
+    ? { files: to.files, settings: to.settings, plugins: manifest.plugins, marketplaces: manifest.marketplaces }
     : { files: new Map(), settings: new Map(), plugins: new Map(leaving.plugins.filter(now.installed).map(p => [p, { added: true }])),
-      marketplaces: [...leaving.marketplaces, ...leaving.needed].filter(now.knows), pins: manifest.pins, speaks: manifest.speaks, plannotator: keepsProgram ? { added: true } : {} };
+      marketplaces: [...leaving.marketplaces, ...leaving.needed].filter(now.knows) }) };
+  // The next install brings them again, as the other files.
+  if ([...manifest.files.keys()].some(isSkill) && ![...record.files.keys()].some(isSkill)) record.plannotator.noSkills = true;
   const keeps = record.files.size + record.settings.size + record.plugins.size + record.marketplaces.length > 0;
   if (uninstall) move('original', `original-${id}`);
   const nextTheirs = to ? (to.clean && !keeps ? null : to.theirs) : keeps ? { settings: theirs.settings, wrote: {}, folders: [] } : null;
@@ -956,7 +948,7 @@ async function questions(wanted, elsewhere) {
   };
   const { state } = whatIsHere();
   // Only when nothing says otherwise: without curl, plannotator's installer cannot work.
-  const asksProgram = !wanted.take.length && !wanted.replace && ready.wanted.todo.includes(PLANNOTATOR) && programState() === 'missing' && has('curl');
+  const asksProgram = !wanted.take.length && !wanted.replace && ready.wanted.todo.includes(PLANNOTATOR) && programState(onPath) === 'missing' && has('curl');
   goThrough(asked.length && 'languages', ...(state === 'new' ? [asksProgram && 'plannotator', 'summary'] : ['yourConfig', asksProgram && 'plannotator']), 'theInstall');
   await answer();
   isNew = true;
@@ -1001,7 +993,7 @@ async function questions(wanted, elsewhere) {
 }
 // Every name of what an install or Merge does.
 function details({ actions, settings, newCommands, hidesBand, revive, revivesGrok, record, wanted: { todo, theirs } }, program) {
-  const files = verb => unitsOf(actions, verb), sources = pluginSources(todo, theirs), comes = record.plannotator.noSkills && (program || programState() !== 'missing');
+  const files = verb => unitsOf(actions, verb), sources = pluginSources(todo, theirs), comes = record.plannotator.noSkills && (program || programState(onPath) !== 'missing');
   return table([
     [t('files'), [...files('add'), ...(hidesBand ? [BAND.file] : []), ...newCommands.map(c => short(c.file)), ...(program ? [short(programFile)] : []), ...(comes ? skillNames.map(name => `skills/${name}/`) : [])].join(', ')], [t('settings'), [...settings.added, ...(fs.existsSync(revive) && !revivesGrok ? ["hooks of herdr's revive mod"] : [])].join(', ')],
     [t('updated'), [...files('update'), ...settings.updated].join(', ')], [t('removed'), [...files('remove'), ...settings.removed].join(', ')],
@@ -1091,7 +1083,7 @@ function prepare({ lang, claudeLang, speaks, take, replace, skipPlugins, dryRun 
     : planPlugins(was, manifest, first ? updating : startedOver(past), takesPins);
   const record = { files, settings: settings.record, plugins: wanted.record, marketplaces: manifest.marketplaces.filter(was.knows), pins: wanted.pins, speaks: speaks ?? manifest.speaks, plannotator: { ...manifest.plannotator } };
   // Its skills come with its program, now or at the next run that finds it.
-  if (first && !updating && wanted.todo.includes(PLANNOTATOR)) record.plannotator.noSkills = true;
+  if (wanted.todo.includes(PLANNOTATOR) && !manifest.plugins.has(PLANNOTATOR)) record.plannotator.noSkills = true;
   // Only for someone who never had ponytail here: without the file, the others may have chosen to see the band.
   const hidesBand = wanted.todo.includes(BAND.plugin) && !manifest.plugins.has(BAND.plugin) && !was.needs(marketplaceOf(BAND.plugin), []) && !fs.lstatSync(`${claudeDir}/${BAND.file}`, { throwIfNoEntry: false });
   for (const f of [...actions.map(a => a.f), ...(hidesBand ? [BAND.file] : [])]) mustBeWritable(`${claudeDir}/${f}`);
@@ -1114,7 +1106,7 @@ async function install(options) {
   const announceBackup = () => say(`backup: the files this install replaces are in ${dryRun ? `${folder}/backups${first ? '/original' : ''}` : backup}`);
   for (const { verb, f } of actions) if (dryRun || verb === 'remove') say(`${verb}: ${f}`);
   if (dryRun && hidesBand) say(`add: ${BAND.file}`);
-  if (dryRun && record.plannotator.noSkills && !skipPlugins && programState() !== 'missing') for (const name of skillNames) if (!fs.existsSync(`${claudeDir}/skills/${name}`)) say(`add: skills/${name}/`);
+  if (dryRun && record.plannotator.noSkills && !skipPlugins && programState(onPath) !== 'missing') for (const name of skillNames) if (!fs.existsSync(`${claudeDir}/skills/${name}`)) say(`add: skills/${name}/`);
   for (const { verb, file } of newCommands) say(`${verb}: ${file}`);
   for (const { state, file } of commands) if (state === 'changed') say(`kept: ${file}, which you changed. To take the one of this setup, delete it, then run ./install.sh again`);
   say(manifest.broken);
@@ -1142,12 +1134,17 @@ async function install(options) {
   fs.mkdirSync(claudeDir, { recursive: true });
   removeMoved();
   removeOldTemps(commands);
-  const saveState = folder => makeBackup(folder, { files: [...ownFiles(claudeDir, manifest.files), ...saved.map(a => a.f)], settings, theirs, made: first ? id : undefined });
-  if (changing) {
-    if (saved.length || savesSettings) announceBackup();
+  const saveState = async () => {
     unfinishedBackup = `${backups}/unfinished`;
     fs.rmSync(unfinishedBackup, { recursive: true, force: true });
-    await saveState(unfinishedBackup);
+    await makeBackup(unfinishedBackup, { files: [...ownFiles(claudeDir, manifest.files), ...saved.map(a => a.f)], settings, theirs, made: first ? id : undefined });
+  };
+  const nameBackup = () => { rename(unfinishedBackup, backup); unfinishedBackup = ''; };
+  // For what changes after the plugins.
+  const saveLater = async () => { if (!fs.existsSync(backup)) { await saveState(); nameBackup(); announceBackup(); } };
+  if (changing) {
+    if (saved.length || savesSettings) announceBackup();
+    await saveState();
     // A file of theirs replaced later on: the dated backups are removed in time, the original one is not. It holds their last
     // version, unless what looks like theirs is an old file of this setup, without its manifest.
     for (const { f, theirs: isTheirs } of saved) {
@@ -1167,8 +1164,7 @@ async function install(options) {
   const ahead = stageText(theirsFile, theirsNow());
   stageText(manifestFile, manifestText(record));
   await breathe();
-  if (changing) rename(unfinishedBackup, backup);
-  unfinishedBackup = '';
+  if (changing) nameBackup();
   stopped = 'some files may be installed: run ./install.sh again to finish';
   mark();
   // Before settings.json, so that a run that stops here still knows what was there.
@@ -1211,7 +1207,7 @@ async function install(options) {
   }), missing = linesOf(result, wanted);
   // Without network, it would only make the person wait.
   const plannotator = { reason: addsProgram && (result.down ? t('networkDown') : await installProgram()) };
-  plannotator.state = plannotator.reason ? 'missing' : programState();
+  plannotator.state = plannotator.reason ? 'missing' : programState(onPath);
   if (addsProgram && !plannotator.reason) record.plannotator.added = true;
   progress?.close();
   stopped = '';
@@ -1220,10 +1216,7 @@ async function install(options) {
   const cleans = settings.changed;
   if (cleans) {
     // Settings made by this very install are not a state to go back to.
-    if (hadSettings) {
-      if (!fs.existsSync(backup)) await saveState(backup);
-      announceBackup();
-    }
+    if (hadSettings) { await saveLater(); announceBackup(); }
     save(theirsFile, theirsNow());
     settings.write();
     settings.said.forEach(say);
@@ -1232,9 +1225,7 @@ async function install(options) {
   // Not without the program: they would call it for nothing. Those that are there follow the commit of the plugin.
   const isDue = !!record.plannotator.noSkills && !skipPlugins && settings.enabled(PLANNOTATOR) && !plannotator.reason && plannotator.state !== 'missing', hasSkills = [...record.files.keys()].some(isSkill);
   if (isDue || (hasSkills && !skipPlugins)) {
-    const skills = await installSkills(record.files, isDue, async () => {
-      if (!fs.existsSync(backup)) { await saveState(backup); announceBackup(); }
-    });
+    const skills = await installSkills(record.files, isDue, saveLater);
     if (skills.reason) plannotator.noSkills = isDue && skills.reason;
     else {
       delete record.plannotator.noSkills;
@@ -1255,7 +1246,7 @@ async function install(options) {
   // The hooks of plannotator's plugin call its program. Its installer only runs when the person said so on a terminal.
   if (addsProgram && plannotator.state === 'offPath') console.log(`note: the plannotator plugin does not find its CLI, since ~/.local/bin is not on your PATH. Add this line to the startup file of your shell, such as ~/.zshrc or ~/.bashrc:\n  ${pathLine}`);
   else if (!has('plannotator') && !(addsProgram && plannotator.state === 'ready') && settings.enabled(PLANNOTATOR)) {
-    console.log(`note: the plannotator plugin needs its CLI. ${process.platform === 'win32' ? 'In PowerShell, run' : 'Run'}: ${programCommand}`);
+    console.log(`note: the plannotator plugin needs its CLI${plannotator.reason ? `, which could not be installed: ${plannotator.reason}` : ''}. ${process.platform === 'win32' ? 'In PowerShell, run' : 'Run'}: ${programCommand}`);
   }
   // herdr's revive mod wires its own Claude hooks when the herdr desktop app is here.
   if (revivesGrok) console.log("note: the hooks of herdr's revive mod are not added to this account: with Grok, its installer also writes in ~/.claude");
