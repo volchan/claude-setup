@@ -121,10 +121,12 @@ const missingOf = ({ failed }, waiting) => [...failed.keys()].filter(name => nam
 const replacedBy = ({ actions, settings }) => [...['replace', 'remove'].flatMap(verb => unitsOf(actions.filter(a => a.theirs), verb)), ...keys(settings.updated)];
 
 // About the program of plannotator: { reason: why it was not installed, state: 'offPath' when it is there, noSkills: why some are missing,
-// skills: how many it brought when it was here before, command: what the person has to run or to write }.
-const aboutProgram = ({ reason, state, noSkills, skills, command }, run) => [
+// skills: how many it brought when it was here before, command: what the person has to run or to write, line: { file, isAdded } when a new
+// terminal has it on its PATH }.
+const aboutProgram = ({ reason, state, noSkills, skills, command, line }, run) => [
   ...(skills ? [t('programSkills', skills)] : []),
   ...(reason ? [t('programFailed', reason)] : []), ...(noSkills ? [t('programNoSkills', noSkills)] : []),
+  ...(line ? [t(line.isAdded ? 'programLine' : 'programLineThere', line.file)] : []),
   ...(command ? [state === 'offPath' ? t('programOffPath') : t(process.platform === 'win32' ? 'programNeededWindows' : 'programNeeded', run('./install.sh'))] : []),
 ];
 // Under the text when it fits, else from the first column. Never folded by us: copied from the screen, it is one line.
@@ -137,8 +139,9 @@ export function theEnd({ ready, result, seconds, installed, folder, backup, comm
   const things = adds(ready).words('command_', 'skill_', 'hook_', 'line_', 'instructions_', 'setting_', 'rule_'), took = replacedBy(ready);
   if (installed) things.push(t('from', t('plugin_', installed), t('source_', Object.keys(sources).filter(name => !result.failed.has(name)).length)));
   if (program.isAdded) things.push(t('programAdded'));
+  const before = program.line ? t(signIn ? 'openTerminal' : 'closeAndOpen') : signIn ? '' : t('close');
   const next = [
-    ...(signIn ? [] : [[t('close')]]), [t(signIn ? 'inProject' : 'thenInProject'), command], ...(signIn ? [[t('signIn')]] : []), [t('askIt'), t('tutor')], ...(missing ? [[t('forMissing'), run('./install.sh')]] : []),
+    ...(before ? [[before]] : []), [t(before ? 'thenInProject' : 'inProject'), command], ...(signIn ? [[t('signIn')]] : []), [t('askIt'), t('tutor')], ...(missing ? [[t('forMissing'), run('./install.sh')]] : []),
   ].map(([text, cmd], i) => `${bold(ink.pink(i + 1))}  ${cmd ? fill(text, 33) + bold(ink.cyan(cmd)) : text}`);
   const facts = [
     ...reasons(result, missing).map(text => [t('missing'), text, 'amber']), [t('Added'), things.join(', ')], took.length && [t('replaced'), t('yoursIn', took.join(', '), backup)], kept.length && [t('kept'), kept.join(', ')],
@@ -177,13 +180,13 @@ export function updated({ ready, result, changed, canUndo, notes, run, program }
   else finished(t('updateDone'), t('restart'));
 }
 
-// left: what only the person has now, from whatIsHere(). plugins: how many went.
-export function uninstalled({ actions, settings, plugins, left, backups, notes, run, isDone }) {
+// left: what only the person has now, from whatIsHere(). plugins: how many went. lineIn: the startup file that lost our line.
+export function uninstalled({ actions, settings, plugins, lineIn, left, backups, notes, run, isDone }) {
   const files = verb => unitsOf(actions, verb), gone = files('remove'), of = dir => gone.filter(f => f.startsWith(`${dir}/`)).length;
   const back = [...files('restore'), ...settings.back], n = { command_: of('commands'), skill_: of('skills'), hook_: of('hooks'), line_: of('statusline'), instructions_: of('rules'),
     setting_: settings.keys.filter(key => !key.startsWith('permissions.')).length, rule_: settings.rules, plugin_: plugins };
   rows([
-    [t('removed'), Object.entries(n).filter(([, many]) => many).map(([key, many]) => t(key, many)).join(', ')], [t('putBack'), back.length && t('putBackFact', back.length, listed(back))],
+    [t('removed'), Object.entries(n).filter(([, many]) => many).map(([key, many]) => t(key, many)).concat(lineIn ? t('lineIn', lineIn) : []).join(', ')], [t('putBack'), back.length && t('putBackFact', back.length, listed(back))],
     [t('kept'), yours(left).join(', ')], [t('backups'), t('backupsFact', backups)],
   ]);
   if (notes.length) say('', ...told(notes));
@@ -191,12 +194,12 @@ export function uninstalled({ actions, settings, plugins, left, backups, notes, 
 }
 
 // from: the backup it went back to, id: { isFirst: before the first install, isLast, time: when it was made }.
-export function restored({ actions, settings, from: { isFirst, isLast, time }, backup, notes, run }) {
+export function restored({ actions, settings, lineIn, from: { isFirst, isLast, time }, backup, notes, run }) {
   const files = verb => unitsOf(actions, verb), changed = settings.keys;
   const when = time && `${time.toLocaleDateString(['en-GB', 'fr-FR'][spoken()], { day: 'numeric', month: 'long' })} ${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}`;
   rows([
     [t('backTo'), isFirst ? t('beforeFirst') : isLast ? t('beforeLast', when) : when],
-    [t('restored'), [...files('restore'), ...(changed.length ? [`${t('setting_', changed.length)}${t('colon')}${changed.join(', ')}`] : [])].join(', ')], [t('removed'), files('remove').join(', ')],
+    [t('restored'), [...files('restore'), ...(changed.length ? [`${t('setting_', changed.length)}${t('colon')}${changed.join(', ')}`] : [])].join(', ')], [t('removed'), [...files('remove'), ...(lineIn ? [t('lineIn', lineIn)] : [])].join(', ')],
     ['Plugins', t('pluginsNot')], [t('saved'), t('savedFact', backup)],
   ]);
   if (notes.length) say('', ...told(notes));

@@ -93,7 +93,8 @@ export function stateOf(dir) {
 //   marketplaces: [<those this setup added>],
 //   pins: { "<marketplace>": "<the commit this setup put it at>" },
 //   speaks: <the language of the installer on a terminal, en or fr, once the person chose it>,
-//   plannotator: { added: true when this setup put its program there, noSkills: true until its skills come } }
+//   plannotator: { added: true when this setup put its program there, noSkills: true until its skills come,
+//     path: { file: the startup file that got our line, size: see withLine(), made: true when the file is ours } } }
 export function readManifest(file) {
   const entries = v => new Map(Object.entries(v !== null && typeof v === 'object' && !Array.isArray(v) ? v : {}));
   let m = {}, broken;

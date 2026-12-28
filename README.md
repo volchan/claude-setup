@@ -94,6 +94,11 @@ waits for that too. `claude-plugins-official` cannot have a commit: it follows A
   release that goes with the plugin, and checks the program against the hash in [`setup/settings.json`](setup/settings.json). It is 70 to
   110 MB to download, 200 to 225 MB on disk. In any other case, a `note:` gives the command. If the CLI came later, `./install.sh` adds
   its skills. An uninstall leaves the CLI, `plannotator uninstall` removes it.
+  - On macOS and Linux the CLI goes in `~/.local/bin`. When that folder is not on your `PATH`, the question names the startup file of your
+    shell, zsh or bash, and your Yes also adds one line at its end, after a backup: `export PATH="$HOME/.local/bin:$PATH" # volchan-code`. It
+    works in a new terminal. For another shell, or a file that cannot be written, the installer gives you the line instead. An update never
+    adds it, so delete it if you do not want it. An uninstall removes that line only, and keeps it, with a `kept:` line, when you changed it,
+    or when another account with this setup or another program in `~/.local/bin` needs it.
   - Six skills of plannotator come with the CLI. Claude can start five by itself: review, annotate, last, setup-goal and
     visual-explainer. Only you start compound, which reads the sessions of all your projects.
   - The CLI sends anonymous usage counts to its author, each day, and asks plannotator.ai for news: `NO_ANON_PING=1` in your environment
@@ -180,8 +185,8 @@ are not changed.
   what is yours is kept. A link, or a folder that Claude Code never used, is refused, and so is a file that a link shares with
   another account.
 - **The command** is the file `~/.local/bin/claude-work`, and `claude-work.cmd` on Windows for cmd and PowerShell. If something
-  else already has that name, nothing is installed. If you change the file, it is kept. Your shell files are never changed: when
-  `~/.local/bin` is not on your `PATH`, the installer prints the alias to add.
+  else already has that name, nothing is installed. If you change the file, it is kept. When
+  `~/.local/bin` is not on your `PATH`, the installer prints the alias to add, unless you accepted [the line for plannotator](#plugins).
 - **To update**, run `git pull`, then the installer once per account: it names the others that have this setup.
 - **A config you left alone stays alone.** When it lacks this setup and another account has it, `./install.sh` asks: update that
   account (Enter), or install here too. Without a terminal it writes nothing, gives both commands and stops with exit code 2.
