@@ -5,6 +5,11 @@ status line, settings and the list of plugins. Plugins are not shipped here: the
 and installs them from their own sources. The repo holds no personal data: every machine-specific path is resolved
 at install time.
 
+![Pixel art of the installer: a room at night, a laptop, and a screen that reads Volchan code, a Claude Code setup, and lists what it brings: a status line, 4 skills, 3 commands, hooks, rules and 34 plugins](docs/installer-intro.svg)
+
+*The picture that opens a first install in a terminal. It builds up in a few seconds, and any key skips that. Outside macOS, there is
+one [skill](#contents) fewer.*
+
 ![A Claude Code session with this setup, sample data](docs/claude-code.svg)
 
 *A Claude Code session with this setup (sample data). The framed status line under the prompt shows the account, model, permission mode and effort; the repo and branch; context and quota gauges colored by value with a burn-rate warning, and one more gauge for a model with its own weekly quota (not on this image); running and finished tools, background agents still running; duration, API share, lines changed and prompt cache; mode badges and session name.*
@@ -41,6 +46,12 @@ remove. An update asks nothing, and neither does a first install with `--lang`, 
 
 With a screen reader, use `./install.sh --plain`: no picture and no moving text, one question per line. The installer does the same
 by itself in a window under 80 columns or 24 rows. `NO_COLOR` removes the picture and the colours.
+
+At the end of a first install, a short summary says what was added, how to undo it and what to do next.
+
+![The installer at work, sample data: all 7 sources are downloaded and 16 of 34 plugins are installed. A list marks what is done, running and waiting, and a log shows each claude command with what it prints](docs/installer-progress.svg)
+
+*The plugins step of a first install (sample data).*
 
 ## Contents
 
@@ -240,6 +251,9 @@ skill: `claude --agent orchestrator` from the root of the clone, best with Opus 
 for a large plan. Shared rules are in `.claude/TEAM.md`.
 
 `.claude/check.sh` runs every check. It installs only in a temporary HOME.
+
+`node docs/installer-images.mjs` draws the two pictures of the installer again, from its code. Run it when its screens, or the
+number of plugins, skills or commands, change.
 
 ## Contributing and licence
 
