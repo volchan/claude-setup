@@ -57,8 +57,8 @@ already checked out.
   commands and stops with exit code 2, also with `--dry-run`. A script that installs in a further config, for example with
   `CLAUDE_CONFIG_DIR`, now needs `--here`.
 - **Details**, in the menu of the first install, is a short list of what each choice changes.
-- On Windows, `claude-work.cmd` starts the first `claude` on your `PATH`, no longer an old npm one that comes after it. An update
-  of that account brings it.
+- On Windows, `claude-work.cmd` follows the order of your `PATH` after `~/.local/bin/claude.exe`: an old npm `claude` that comes
+  later no longer wins. An update of that account brings it.
 - The account badge of the status line follows the name of the Claude dir (`~/.claude-work` shows `Work`), shows `Personal`
   for `~/.claude` with English labels, and a second account keeps its snapshots and MCP count in its own folder.
 - **The global instructions move from `CLAUDE.md` to `rules/claude-setup.md`**, which Claude Code loads the same way. Your
