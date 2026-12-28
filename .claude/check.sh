@@ -1287,6 +1287,13 @@ refuses_shared_files() {
   echo '{"model":"mine"}' > "$h/dotfiles/pro.json"; ln -s "$h/dotfiles/pro.json" "$pro/settings.json"; ln -s ../.claude/plugins "$pro/plugins"; cp "$h/dotfiles/settings.json" "$tmp/first.json"
   run --account pro --skip-plugins && [ -L "$pro/settings.json" ] && grep -q '"model": "mine"' "$h/dotfiles/pro.json" && same "$tmp/first.json" "$c/settings.json" && run --account pro --uninstall --skip-plugins && same "$tmp/first.json" "$c/settings.json"
 }
+# A claude.exe on PATH, without the script that npm installs: the installer finds it and runs it, and so does the command of an account.
+finds_claude_exe() {
+  new_home exe claude git; rm "$h/bin/claude"; cp "$(command -v node)" "$h/bin/claude.exe"
+  local record="if (/claude\.exe$/i.test(process.execPath)) { require('fs').appendFileSync(process.env.USERPROFILE + '/calls', process.argv.slice(2).join(' ') + '\n'); process.exit(0); }"
+  run --doctor > "$tmp/out" && grep -q '"claude": true' "$tmp/out" && run_with_fault "$record" --lang en --account work > "$tmp/out" && grep -qx 'install caveman@caveman --scope user' "$h/calls" || { cat "$tmp/out"; return 1; }
+  NODE_OPTIONS="--require \"$(cygpath -m "$tmp" 2>/dev/null || echo "$tmp")/fault.cjs\"" account_command x through the command && grep -qx 'through the command' "$h/calls" || { cat "$h/calls"; return 1; }
+}
 # In cmd, whatever the code page: the program in ~/.local/bin, then the script that npm installs, also after the claude.exe of WindowsApps, unless another one comes first on PATH, then neither. Never one of the current folder.
 account_in_cmd() {
   new_home "it's é" claude git; run --lang en --skip-plugins --account work > "$tmp/out" && grep -q '^  function claude-work { & ' "$tmp/out" || return 1
@@ -1352,7 +1359,7 @@ check "install refuses a bad settings.json" refuses_bad_settings
 check "install saves what it replaces" saves_replaced_files
 check "install keeps a skill it does not ship here" keeps_other_showcase
 check "install finds claude" finds_claude
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, with sudo, install in WSL, Ctrl-C, no Node.js (Windows)"; check "install explains a missing drive" missing_drive; check "the command of an account works in cmd" account_in_cmd ;; *) check "sudo is refused before any write" refuses_sudo; check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights; check "uninstall with links and a second account" uninstalls_with_links; check "a second account refuses files shared through links" refuses_shared_files ;; esac
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, with sudo, install in WSL, Ctrl-C, no Node.js (Windows)"; check "install explains a missing drive" missing_drive; check "install finds a claude.exe without npm" finds_claude_exe; check "the command of an account works in cmd" account_in_cmd ;; *) check "sudo is refused before any write" refuses_sudo; check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights; check "uninstall with links and a second account" uninstalls_with_links; check "a second account refuses files shared through links" refuses_shared_files ;; esac
 check "every version before the manifest is known" known_files
 check "update recognises older installs" updates_older_installs
 check "update moves the instructions at once" moves_rules_at_once
