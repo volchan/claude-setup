@@ -1,7 +1,7 @@
 ---
 name: installer-engineer
 description: Implements and fixes the installer of Volchan code (install.sh, setup/install.mjs, setup/merge.mjs, INSTALL.md) on macOS, Linux and Windows Git Bash, covering backup, merge, plugins, doctor, update and uninstall.
-model: sonnet
+model: opus
 effort: high
 disallowedTools: Agent
 ---
