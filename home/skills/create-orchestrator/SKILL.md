@@ -31,6 +31,8 @@ Read the manifests, README, CLAUDE.md, CONTRIBUTING, CI workflows, `git log --on
   lead, and the files stay where they are. No "Reported bugs" section: add it from the templates, to `TEAM.md` and to the
   orchestrator, whose "You look things up" line replaces "A lookup of a few calls"; for a developer, update "Work only on the ticket"
   and "Found on the way" too. No line in the orchestrator on an agent that has reported but still runs: add it from the template.
+  A model table with haiku at low: take the table and the two paragraphs under it from the template, keep the rows of the project, and
+  update step 1 of the review loop.
   No task runner is not a question either, unless the request is about it: then follow
   `${CLAUDE_SKILL_DIR}/references/task-runner.md`. Go to step 5 after the edit. A team shared by colleagues, when the person wants their
   own: ongoing project instead.
@@ -111,7 +113,8 @@ that alone?
 
 The team in one table (agent, owns), the decisions taken by default, the decisions left to the person, and the exact
 start command to copy, from the project root. Files committed: `claude --agent orchestrator` (or `"agent": "orchestrator"` in
-`.claude/settings.local.json` to make it their default there). Custom folder: the end of `custom-folder.md`.
+`.claude/settings.local.json` to make it their default there). Custom folder: the end of `custom-folder.md`. For the
+orchestrator, advise Opus at medium effort, high for a large plan: `--model opus --effort medium`.
 
 Say it when it applies: team files that go in the repository must be on the main branch before the first item (a developer:
 through their own pull request), since a new worktree holds only committed files. If writes to `.claude/` were refused, give the

@@ -210,7 +210,8 @@ can go.
 ## Development
 
 The repo has its own team of agents in `.claude/` (not installed by `install.sh`), made with the `create-orchestrator`
-skill: `claude --agent orchestrator` from the root of the clone. Shared rules are in `.claude/TEAM.md`.
+skill: `claude --agent orchestrator` from the root of the clone, best with Opus at medium effort, high
+for a large plan. Shared rules are in `.claude/TEAM.md`.
 
 `.claude/check.sh` runs every check. It installs only in a temporary HOME.
 

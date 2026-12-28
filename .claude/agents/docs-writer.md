@@ -2,7 +2,7 @@
 name: docs-writer
 description: Keeps the README and preview images of Volchan code true and short, for someone who discovers the project and must decide whether to install it.
 model: sonnet
-effort: low
+effort: medium
 disallowedTools: Agent
 ---
 

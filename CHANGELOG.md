@@ -20,7 +20,8 @@ already checked out.
   committed. For a developer, the team works on their tickets up to the pull request and creates none by itself.
 - `create-orchestrator`: a bug you report goes at once to a specialist, who fixes it if simple and otherwise writes a ticket (as
   a developer, none without your yes). For a team you already have: run `/create-orchestrator`.
-- `create-orchestrator` never sets Fable as the model of an agent. The orchestrator asks before each run on Fable.
+- `create-orchestrator` never sets Fable as the model of an agent. The orchestrator asks before each run on Fable, and proposes it
+  only to look for defects when the stakes are high.
 - `create-orchestrator` uses the project's task runner. Without one, it offers `just` or `task`, installs your choice, and the team runs
   the development commands through it. For a team you already have: `/create-orchestrator add a task runner`.
 - Global instructions: a Plannotator workflow for plans and diffs, and port rules for background agents.
@@ -59,6 +60,8 @@ already checked out.
   `close-stdin.mjs` under `hooks` in `settings.json`: updates do not bring it back.
 - `create-orchestrator`: the orchestrator now looks at an agent that seems stuck and frees it. For a team you already have: run
   `/create-orchestrator`.
+- `create-orchestrator`: an agent that fails a check starts again with more effort, then on a stronger model; simple work gets medium
+  effort instead of low, long work high. For a team you already have: run `/create-orchestrator`.
 - The global instructions ask to remove a worktree and its local branch once its PR is merged, never with `--force`.
 - Contributing guide, security policy, code of conduct and issue forms.
 

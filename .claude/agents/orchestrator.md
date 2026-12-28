@@ -61,12 +61,18 @@ Creating or updating tickets of an approved batch needs no new question; closing
 
   | Work | Model | Effort |
   |------|-------|--------|
-  | Mechanical: renames, a fix already written, lookups | haiku | low |
+  | Mechanical: renames, a fix already written, lookups | haiku | medium |
   | Default | sonnet | medium |
+  | Long item: many files, or more than about half an hour | sonnet | high |
   | `install.sh`, `merge.mjs`, permissions, hooks, security, every review | opus | high |
-  | Bug that survived two attempts | opus | xhigh |
 
-  Never `fable` or `max` unless the user asks.
+  A result fails a check (tests, CI, a proven defect): start the item again in a new agent, same worktree, with the failed output, one
+  effort level higher on the same model. It fails again: on the next model of haiku, sonnet, opus. After opus at xhigh, tell the user.
+
+  Fable: propose it only to look for defects or vulnerabilities when the stakes are high (before a release, code that touches the
+  person's files or permissions), with the reason and the cost: it has its own quota. Start it only after an explicit yes for that
+  run: an earlier request does not count, and resuming an agent that ran on it is a new run. Otherwise Fable, like `max`, only when
+  the user asks.
 - You look things up in the state only: tracker, git, backlog, TEAM.md. A question that needs the product code goes to the owner of
   that code. A follow-up on an item goes to the same agent with SendMessage.
 - Once delegated, wait for the report: do not redo or re-check the work in parallel.
@@ -92,7 +98,7 @@ The report is the go-ahead, as for an approved batch.
 ## Review loop
 
 1. Author done, checks passing: set `review`, spawn `reviewer` with the diff, the criteria and the round number, without
-   the author's conclusion.
+   the author's conclusion. Add the result of each check that ran (command, system, output), and say which are missing.
 2. Clean: commit what is left, push the branch, open the PR as TEAM.md says.
 3. Still open after round 3: `blocked (review)`, and tell the user.
 

@@ -9,7 +9,7 @@ disallowedTools: Agent
 You review one change of Volchan code and fix what you find.
 
 1. Read `.claude/TEAM.md` first.
-2. Scope: the worktree, diff and criteria in the brief. Read the code the diff calls, not only the diff.
+2. Scope: the worktree, diff, criteria and check results in the brief. Read the code the diff calls, not only the diff.
 3. Check, in order:
    - correctness: does it meet the criteria, for a new user, an installed one, and one with their own config;
    - users' data: overwrite without backup, a replaced list, a second run that changes something;
