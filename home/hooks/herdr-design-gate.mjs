@@ -8,7 +8,7 @@ function blocks(raw) {
   const prompt = JSON.parse(raw).tool_input.prompt;
   if (/DESIGN\.md/.test(prompt) || !UI.test(prompt)) return false;
   // Many projects have a mods/ folder: it means herdr only when the session runs in a herdr folder.
-  return /herdr/.test(prompt) || (/mods\//.test(prompt) && /"cwd" *: *"[^"]*herdr/.test(raw));
+  return /herdr/.test(prompt) || (/mods[\\/]/.test(prompt) && /"cwd" *: *"[^"]*herdr/.test(raw));
 }
 
 try {

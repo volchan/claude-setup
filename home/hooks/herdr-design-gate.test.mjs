@@ -12,7 +12,7 @@ for (const [expected, ...input] of [
   [STOP, 'Fix the button of the herdr modal'], [STOP, 'herdr:\r\nnew ICONS'], [STOP, 'l’icon de herdr'],
   [GO, 'Read ~/.config/herdr-app/DESIGN.md, then fix the herdr button'], [GO, 'Fix a typo in herdr'],
   [GO, 'herdr: build, buttons, my_ui, designé, éui'],
-  [STOP, 'Fix the button in mods/revive', '/srv/.config/herdr-app'], [STOP, 'Fix the button in mods/revive', 'C:\\Users\\a b\\herdr-setup'],
+  [STOP, 'Fix the button in mods/revive', '/srv/.config/herdr-app'], [STOP, 'Fix the button in mods\\revive', 'C:\\Users\\a b\\herdr-setup'],
   [GO, 'Fix the button in src/mods/player.ts'], [GO, 'Fix the button in mods/revive, "cwd": "herd"'],
   [GO, 'Fix a typo in mods/revive', '/srv/.config/herdr-app'], [GO, 'Fix the button', '/srv/.config/herdr-app'],
 ]) assert.deepEqual(gate(...input), expected, JSON.stringify(input));

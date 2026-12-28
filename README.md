@@ -22,10 +22,14 @@ git clone https://github.com/volchan/volchan-code.git ~/volchan-code
 ```
 
 On Windows, install [Git for Windows](https://git-scm.com), open **Git Bash** from the Start menu and run these commands
-there, not in PowerShell. To have an agent do it, give it this repo and say "install this setup": it follows `INSTALL.md`.
+there, not in PowerShell. Only the installer needs Git Bash: the status line and the hooks then run with Node.js alone, also when Claude
+Code uses PowerShell. The hooks of the caveman plugin still need it.
+
+To have an agent do it, give it this repo and say "install this setup": it follows `INSTALL.md`.
 
 The installer needs git, Claude Code and Node.js 18 or newer. If one is missing, it stops, writes nothing and says what to install. With a Claude
-Code older than 2.1.324, it installs all but the third-party [plugins](#plugins), and says how to get them.
+Code older than 2.1.324, it installs all but the third-party [plugins](#plugins), and says how to get them. On Windows, the hooks need
+2.1.139: an older one shows an error for each and goes on.
 
 In a terminal, the first install asks three languages, English or French: its own, the one of the status line, and the one Claude
 answers in, where you can type any other. Then it shows what goes into your config. Enter accepts each step, and nothing is
@@ -60,7 +64,7 @@ At the end of a first install, a short summary says what was added, how to undo 
 | `home/rules/` | Global instructions (English in files, Conventional Commits, DRY/SRP). Claude Code loads them next to your own `CLAUDE.md` |
 | `home/commands/` | `fix-code`, `improve-comments`, `tutor` |
 | `home/skills/` | `create-orchestrator` (a team of agents for a project, new or under way, for its lead or for one developer of a team), `github-steering` (GitHub board, branch protection, security settings and traffic history of a repository you lead; only you start it, with `/github-steering`), `tech-debt-audit`, `herdr-showcase` (macOS only) |
-| `home/hooks/herdr-design-gate.sh` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` (only with herdr) |
+| `home/hooks/herdr-design-gate.mjs` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` (only with herdr) |
 | `home/hooks/quota-check.mjs` | Warns when a quota or the context runs high: see [Quota warnings](#quota-warnings) (only with this status line) |
 | `home/hooks/close-stdin.mjs` | Commands that Claude runs no longer wait for ever for an answer: see [Commands that ask a question](#commands-that-ask-a-question) (not on Windows) |
 | `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents and the quota hook can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line and the quota hook run it in the background, at most every 5 minutes and never with Haiku, for old measures and the weekly quota of one model (for example Fable), which Claude Code does not send it. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |

@@ -3,7 +3,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -51,13 +50,21 @@ export const home = slash(os.homedir());
 export const nodeDir = path.dirname(process.execPath);
 const found = new Map();
 export const whereIs = cmd => (found.has(cmd) ? found : found.set(cmd, search(cmd))).get(cmd);
-const search = cmd => spawnSync('sh', ['-c', `p=$(command -v ${cmd}) && ${win ? 'cygpath -m "$p"' : 'echo "$p"'}`], { cwd: nodeDir, encoding: 'utf8' }).stdout?.trim() || null;
+// On Windows, a program can also have no extension: a script that Git Bash runs.
+const ends = win ? ['', ...(process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';')] : [''];
+const isProgram = p => { try { fs.accessSync(p, fs.constants.X_OK); return fs.statSync(p).isFile(); } catch { return false; } };
+const search = cmd => {
+  const p = (process.env.PATH ?? '').split(path.delimiter).filter(path.isAbsolute).flatMap(dir => ends.map(end => path.join(dir, cmd + end))).find(isProgram);
+  return p ? slash(p) : null;
+};
 export const has = cmd => !!whereIs(cmd);
 
 // Optional pieces that only exist on some machines (herdr desktop app, herdr-setup clone).
 export const herdr = home + '/.config/herdr-app';
 export const hasHerdr = fs.existsSync(herdr);
 const openUrl = fs.existsSync(herdr + '/bin/herdr-open-url') ? herdr + '/bin/herdr-open-url' : slash(whereIs('herdr-open-url') ?? herdr + '/bin/herdr-open-url');
+// How earlier versions wrote its hook on Windows: PowerShell does not read it.
+const oldOpenUrl = `"${slash(process.execPath)}" "${openUrl}" --hook`;
 const herdrPlugins = home + '/herdr-setup/claude-plugins';
 const marketplaces = { ...setup.marketplaces, ...(fs.existsSync(herdrPlugins) ? { 'herdr-setup': herdrPlugins } : {}) };
 // owner/repo#commit, as `claude plugin marketplace add` takes it. Only a whole commit is a pin: a tag or a branch can move.
@@ -192,14 +199,14 @@ export function doctor(claudeDir, claude) {
     os: process.platform,
     claude_dir: slash(path.resolve(claudeDir)),
     // install.sh knows which `claude` runs here: in WSL, PATH may hold the Windows one.
-    tools: Object.fromEntries(['git', 'claude', 'plannotator', 'jq'].map(t => [t, t === 'claude' ? !!claude : has(t)])),
+    tools: Object.fromEntries(['git', 'claude', 'plannotator'].map(t => [t, t === 'claude' ? !!claude : has(t)])),
     herdr_app: hasHerdr,
     herdr_setup_clone: fs.existsSync(herdrPlugins),
-    statusline: (cur.statusLine?.command || '').includes('/statusline/statusline.sh'),
+    statusline: /\/statusline\/(statusline\.sh|e-cadre\.mjs)/.test(cur.statusLine?.command),
     statusline_lang: lang,
     // What the person set, or this setup for them.
     claude_lang: languageName(cur.language) || null,
-    design_gate_hook: hooks.includes('herdr-design-gate.sh'),
+    design_gate_hook: /herdr-design-gate\.(mjs|sh)/.test(hooks),
     quota_hook: hooks.includes('quota-check.mjs'),
     stdin_hook: hooks.includes('close-stdin.mjs'),
     plugins_enabled: plugins.filter(p => cur.enabledPlugins?.[p]).length + '/' + plugins.length,
@@ -207,7 +214,11 @@ export function doctor(claudeDir, claude) {
   };
 }
 
-const GATE = 'hooks/herdr-design-gate.sh', QUOTA = 'hooks/quota-check.mjs', STDIN = 'hooks/close-stdin.mjs', LINE = 'statusline/statusline.sh';
+// Versions before the Node one wrote OLD_GATE, which needs sh.
+const GATE = 'hooks/herdr-design-gate.mjs', OLD_GATE = 'hooks/herdr-design-gate.sh', QUOTA = 'hooks/quota-check.mjs', STDIN = 'hooks/close-stdin.mjs';
+// The status line runs DRAWS. LINE finds node first, with bash, which not every Windows has.
+const LINE = 'statusline/statusline.sh', DRAWS = 'statusline/e-cadre.mjs';
+export const lineScript = win ? DRAWS : LINE;
 // Whether a command only runs this script of this setup: the one of this Claude dir, or of another one that moved or was
 // copied here. A script of the person with the same name is still there, without this setup next to it.
 function runs(dir, command, script) {
@@ -215,8 +226,13 @@ function runs(dir, command, script) {
   if (p === `${dir}/${script}`) return true;
   if (!p.endsWith(`/${script}`) || !/^(\/|[a-z]:\/)[^$`]*$/i.test(p) || !/^((ba)?sh )?("[^"]*"|'[^']*'|[^\s"';&|<>()])+$/.test(command)) return false;
   if (fs.existsSync(p)) return fs.existsSync(p.slice(0, -script.length) + 'statusline/e-cadre.mjs');
-  // Gone: these two have a name of their own. A status line must be written the way this setup does.
-  return script !== LINE || /^bash "/.test(command);
+  // Gone: the hooks have a name of their own. A status line must be written the way this setup does.
+  return ![LINE, DRAWS].includes(script) || /^(bash )?"/.test(command);
+}
+// The same for a status line. Elsewhere, someone whose line runs DRAWS chose to, unless it comes from a Windows.
+function runsLine(dir, command) {
+  const [direct] = nodeRun({ command });
+  return runs(dir, command, LINE) || (runs(dir, direct, DRAWS) && (win || /^[a-z]:/i.test(scriptOf(dir, direct))));
 }
 // The quotes of the command go first: a home can hold one.
 const expand = (dir, command) => slash(String(command ?? '')).replace(/["']/g, '').replace(/\$(CLAUDE_CONFIG_DIR|\{CLAUDE_CONFIG_DIR(:-[^}]*)?\})/g, () => dir)
@@ -224,34 +240,47 @@ const expand = (dir, command) => slash(String(command ?? '')).replace(/["']/g, '
 // Between double quotes, as in the commands below, a shell expands these characters of a path or ends the quotes there.
 export const breaksQuotes = p => /[$`"]/.test(p);
 const scriptOf = (dir, command) => expand(dir, command).replace(/^(ba)?sh /, '');
+// What a hook runs, as one shell line. With args, Claude Code starts the program without a shell.
+const lineOf = h => [h.command, ...(Array.isArray(h.args) ? h.args.map(a => (/^[\w./:-]+$/.test(a) ? a : `"${a}"`)) : [])].join(' ');
+// The same to compare and to record: a hook with args is never equal to one without.
+const formOf = h => (h?.args === undefined ? h?.command : JSON.stringify([h.command, h.args]));
+// Makes h run what `from` runs. On Windows, onFailure goes with it.
+function setForm(h, from) {
+  for (const k of ['command', 'args', ...(win ? ['onFailure'] : [])]) if (from[k] === undefined) delete h[k]; else h[k] = structuredClone(from[k]);
+}
 // The script that a hook runs with node, as written there, and the word after it.
-const nodeRun = h => /^(?:PATH="[^"]*" )?node (.+?)(?: (prompt|agent))?(?: \|\| exit 0)?$/.exec(h.command)?.slice(1) ?? [];
+const nodeRun = h => /^(?:PATH="[^"]*" )?node (.+?)(?: (prompt|agent))?(?: \|\| exit 0)?$/.exec(lineOf(h))?.slice(1) ?? [];
 
 // What this setup sets on this machine: [path in settings.json, value].
 const leaves = (o, at = []) => Object.entries(o).flatMap(([k, v]) => (isObject(v) ? leaves(v, [...at, k]) : [[[...at, k], v]]));
 const { permissions, ...values } = setup.settings;
 // all: also what only other machines get.
 const ours = all => leaves({ ...values, env: { ...values.env, ...(all || fs.existsSync(openUrl) ? { PLANNOTATOR_BROWSER: win ? openUrl + '.vbs' : openUrl } : {}) } });
-// Its hooks. `is` recognises one that does the same job, however it is written. script: the one of this setup that it runs, and
-// `run` gives it as the command has it. all: also the retired one.
+// A hook that runs this script with node. On Windows without a shell: Claude Code takes PowerShell there when Git Bash is missing, and
+// no line does the same in both. onFailure: without node or the script, the agent goes on. Claude Code already does that for a hook
+// without a shell, and versions before 2.1.295 can erase the field. Elsewhere PATH can be minimal (macOS): the folders are those of the
+// status line, in its order. An empty one must not add the current folder.
+const withNode = (script, words = [], end = '') => ({ type: 'command', ...(win ? { command: 'node', args: [script, ...words], onFailure: 'continue' }
+  : { command: [`PATH="\${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${script}"`, ...words].join(' ') + end }) });
+// Its hooks. `is` recognises one that does the same job, however it is written. script: the one of this setup that it runs, and `ran`
+// gives, from the hook, the command and the script it can be: [[command, script]]. all: also the retired one.
 const ourHooks = (dir, all) => [
   all && retired.rtk(dir),
-  (all || hasHerdr) && { name: 'herdr-design-gate', script: GATE, run: h => h.command, event: 'PreToolUse', matcher: 'Agent', hook: { type: 'command', command: `sh "${dir}/${GATE}"` },
-    is: h => runs(dir, h.command, GATE) },
+  // Its exit code 2 blocks: without node or the script, it is another one, and the agent starts.
+  (all || hasHerdr) && { name: 'herdr-design-gate', script: GATE, event: 'PreToolUse', matcher: 'Agent', hook: withNode(`${dir}/${GATE}`),
+    ran: h => [[lineOf(h), OLD_GATE], [nodeRun(h)[0], GATE]] },
   (all || (fs.existsSync(openUrl) && !breaksQuotes(openUrl))) && { name: 'herdr-open-url', event: 'PostToolUse', matcher: 'Artifact|mcp__.*artifacts.*__(publish_version|publish_files|edit_version|create_from_type)',
-    hook: { type: 'command', command: `${win ? `"${slash(process.execPath)}" ` : ''}"${openUrl}" --hook`, timeout: 5 },
-    is: h => /^([^;&|]*[/ ])?herdr-open-url --hook$/.test(expand(dir, h.command)) },
-  // The last word tells the two apart: a hook is found by its command, whatever its event. PATH can be minimal on macOS: the
-  // folders are those of the status line, in its order. An empty one must not add the current folder. Without node or the script, the
-  // prompt or the agent goes on.
-  ...[['prompt', 'UserPromptSubmit'], ['agent', 'PreToolUse', 'Agent']].map(([when, event, matcher]) => ({ name: `quota-check.${when}`, script: QUOTA, run: h => nodeRun(h)[0], event, matcher,
-    hook: { type: 'command', command: `PATH="${win ? '/c/Program Files/nodejs:' : ''}\${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/${QUOTA}" ${when} || exit 0`, timeout: 5 },
-    is: h => { const [script, word] = nodeRun(h); return word === when && runs(dir, script, QUOTA); } })),
+    hook: { type: 'command', ...(win ? { command: 'node', args: [openUrl, '--hook'], onFailure: 'continue' } : { command: `"${openUrl}" --hook` }), timeout: 5 },
+    is: h => /^([^;&|]*[/ ])?herdr-open-url --hook$/.test(expand(dir, lineOf(h))) },
+  // The last word tells the two apart: a hook is found by its command, whatever its event. Without node or the script, the prompt or
+  // the agent goes on.
+  ...[['prompt', 'UserPromptSubmit'], ['agent', 'PreToolUse', 'Agent']].map(([when, event, matcher]) => ({ name: `quota-check.${when}`, script: QUOTA, event, matcher,
+    hook: { ...withNode(`${dir}/${QUOTA}`, [when], ' || exit 0'), timeout: 5 },
+    ran: h => { const [script, word] = nodeRun(h); return word === when ? [[script, QUOTA]] : []; } })),
   // Not on Windows: there, PowerShell would lose the variables that the hooks of the person keep for its commands.
-  (all || !win) && { name: 'close-stdin', script: STDIN, run: h => nodeRun(h)[0], event: 'SessionStart',
-    hook: { type: 'command', command: `PATH="\${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/${STDIN}" || exit 0`, timeout: 5 },
-    is: h => { const [script, word] = nodeRun(h); return !word && runs(dir, script, STDIN); } },
-].filter(Boolean);
+  (all || !win) && { name: 'close-stdin', script: STDIN, event: 'SessionStart', hook: { ...withNode(`${dir}/${STDIN}`, [], ' || exit 0'), timeout: 5 },
+    ran: h => { const [script, word] = nodeRun(h); return word ? [] : [[script, STDIN]]; } },
+].filter(Boolean).map(o => ({ is: h => o.ran(h).some(([command, script]) => runs(dir, command, script)), ...o }));
 
 // Takes hooks out of the lists of settings.json. Gives the events it changed, or nothing.
 function dropHooks(H, unwanted) {
@@ -288,8 +317,9 @@ export const covers = (name, key) => name === 'all' || key === name || key.start
 // before: the settings of the manifest. ourScript: whether a script is this setup's, or will be.
 // first: no version that keeps a record or an original backup ran here.
 // wrote: the one of theirs.json. theirs: settings.json without this setup, from theirSettings.
-// reading: only to know, so a file that cannot be written is fine. claudeLang: the language of the answers, when the person gave it.
-export function plan(claudeDir, { ourScript, take, before, first, wrote: pending = {}, theirs, reading, claudeLang }) {
+// keeps: whether a file is still in the Claude dir after this run. reading: only to know, so a file that cannot be written is fine.
+// claudeLang: the language of the answers, when the person gave it.
+export function plan(claudeDir, { ourScript, keeps, take, before, first, wrote: pending = {}, theirs, reading, claudeLang }) {
   const source = read(claudeDir), { exists, cur } = source;
   // Without the file, it starts again: that is not a choice about each setting.
   if (!exists) before = new Map();
@@ -349,7 +379,7 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
 
   const had = cur.permissions?.allow ?? [];
   // Every version that added these rules also left one of these two. Without them, or later on, such a rule is the person's.
-  const older = first && (fs.existsSync(`${dir}/statusline/e-cadre.mjs`) || Object.values(cur.hooks ?? {}).flat().some(m => m.hooks.some(h => runs(dir, h.command, GATE))));
+  const older = first && (fs.existsSync(`${dir}/statusline/e-cadre.mjs`) || Object.values(cur.hooks ?? {}).flat().some(m => m.hooks.some(h => runs(dir, h.command, OLD_GATE))));
   const oldRules = older ? had.filter(r => setup.retired.allow.includes(r)) : [];
   const rules = { ...cur.permissions };
   if (oldRules.length) {
@@ -360,8 +390,8 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
 
   if (ourScript(LINE)) {
     const line = cur.statusLine === undefined ? undefined : cur.statusLine?.command ?? null;
-    settle('statusLine', line, `bash "${dir}/${LINE}"`, command => { out.statusLine = { ...cur.statusLine, type: 'command', command }; },
-      { isOurs: runs(dir, line, LINE) });
+    settle('statusLine', line, `${win ? 'node' : 'bash'} "${dir}/${lineScript}"`, command => { out.statusLine = { ...cur.statusLine, type: 'command', command }; },
+      { isOurs: runsLine(dir, line) });
   } else if (taken('statusLine')) {
     said.push('note: your own statusline/statusline.sh is kept, so statusLine is not changed. ./install.sh --replace takes both, with every file and setting of this setup');
   }
@@ -377,7 +407,7 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
   const cavemanCopy = h => /^(?:[^;&|]*\/)?node(?:\.exe)? (.*)$/.exec(expand(dir, h.command))?.[1].replace(/caveman-(activate|mode-tracker)\.js$/, '') === `${dir}/hooks/`;
   if (cur.enabledPlugins?.['caveman@caveman']) drop(cavemanCopy);
   // Not the person's choice: with herdr, it comes back.
-  if (!hasHerdr && drop(h => runs(dir, h.command, GATE))) record.delete('hooks.herdr-design-gate');
+  if (!hasHerdr && drop(ourHooks(dir, true).find(({ script }) => script === GATE).is)) record.delete('hooks.herdr-design-gate');
   // The rtk hook this setup added goes, or is again the one of the person that it replaced.
   const rtkHooks = hooks => flat(hooks).filter(x => retired.rtk(dir).is(x.h)), theirRtk = rtkHooks(theirs?.hooks);
   const oldRtk = theirs === undefined ? [] : rtkHooks(H).filter(x => !among(theirRtk, x));
@@ -388,23 +418,28 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
   }
   record.delete('hooks.rtk');
   // The quota hook reads what the status line of this setup writes: it only comes with it.
-  const measures = ourScript(LINE) && ourScript(QUOTA) && runs(dir, out.statusLine?.command, LINE);
+  const measures = ourScript(LINE) && ourScript(QUOTA) && runsLine(dir, out.statusLine?.command);
   if (!measures && take.some(name => name.startsWith('hooks.quota-check'))) said.push('note: the quota hook only comes with the status line of this setup, which writes what it reads: take statusLine too');
-  for (const { name, script, run, event, matcher, hook, is } of ourHooks(dir).filter(({ script }) => (script === QUOTA ? measures : script !== STDIN || ourScript(STDIN)))) {
+  for (const { name, script, ran, event, matcher, hook, is } of ourHooks(dir).filter(({ script }) => (script === QUOTA ? measures : script !== STDIN || ourScript(STDIN)))) {
     const seen = new Set();
     // Older installs could leave several that only differ in how the command is written: the first one stays.
     drop((h, m, ev) => {
       if (!is(h)) return false;
-      const job = script ?? JSON.stringify([ev, { ...m, hooks: 0 }, { ...h, command: 0 }]);
+      const job = script ?? JSON.stringify([ev, { ...m, hooks: 0 }, { ...h, command: 0, args: 0, onFailure: 0 }]);
       return seen.has(job) || !seen.add(job);
     });
     const found = Object.values(H).flat().flatMap(m => m.hooks).find(is);
-    // The person can have changed the command, such as its PATH. For the gate, it is how an older version wrote it.
-    const theirEdit = found && [QUOTA, STDIN].includes(script) && scriptOf(dir, run(found)) === `${dir}/${script}`;
-    settle(`hooks.${name}`, cur.hooks === null ? null : found?.command, hook.command, command => {
-      if (found) found.command = command;
+    let isOurs;
+    if (found && script) {
+      const here = file => ran(found).some(([command, f]) => f === file && scriptOf(dir, command) === `${dir}/${file}`);
+      // The person can have changed the command, such as its PATH, or the old gate itself. On Windows, a line with a PATH only works in Git Bash.
+      if (here(OLD_GATE) && keeps(OLD_GATE)) isOurs = false;
+      else if (!here(script) || (win && /^PATH=/.test(found.command))) isOurs = true;
+    } else if (found && win && found.command === oldOpenUrl) isOurs = true;
+    settle(`hooks.${name}`, cur.hooks === null ? null : formOf(found), formOf(hook), () => {
+      if (found) setForm(found, { ...hook, onFailure: found.onFailure ?? hook.onFailure });
       else (H[event] ??= []).push({ matcher, hooks: [hook] });
-    }, { isOurs: (script && !!found && !theirEdit) || undefined, quiet: !!found });
+    }, { isOurs, quiet: !!found });
   }
 
   if (Object.keys(H).length || isObject(cur.hooks)) out.hooks = H;
@@ -501,7 +536,7 @@ function without(dir, cur, { settings, hooks: left, wrote }, before, { ourScript
   for (const [at] of [...ours(true), [['language']]]) if (written(at.join('.'), get(cur, at))) back(at.join('.'), at, get(theirs, at));
 
   // Versions without a record wrote this line and these hooks too.
-  const line = cur.statusLine?.command, older = !written('statusLine', line) && runsHere(line, LINE);
+  const line = cur.statusLine?.command, older = !written('statusLine', line) && (runsHere(line, LINE) || (win && runsHere(nodeRun({ command: line })[0], DRAWS)));
   if (older || written('statusLine', line)) {
     const { type, command, ...rest } = cur.statusLine, had = theirs.statusLine;
     back('statusLine', ['statusLine'], isObject(had) ? { ...had, ...rest } : had);
@@ -509,8 +544,8 @@ function without(dir, cur, { settings, hooks: left, wrote }, before, { ourScript
 
   // An update that removes the rtk hook takes it out of the record: one that comes later is the person's.
   const all = ourHooks(dir, true), maybeRtk = !theirRtk && (!before.size || before.has('hooks.rtk'));
-  const nameOf = h => all.find(({ name, script, run, hook, is }) => is(h) && (written(`hooks.${name}`, h.command) ||
-    (script ? runsHere(run(h), script) : older && h.command === hook.command && (name !== 'rtk' || maybeRtk))))?.name;
+  const nameOf = h => all.find(({ name, ran, hook, is }) => is(h) && (written(`hooks.${name}`, formOf(h)) ||
+    (ran ? ran(h).some(run => runsHere(...run)) : older && [formOf(hook), ...(win ? [oldOpenUrl] : [])].includes(formOf(h)) && (name !== 'rtk' || maybeRtk))))?.name;
   const now = flat(cur.hooks), had = flat(theirs.hooks);
   if (left !== undefined && isDeepStrictEqual(cur.hooks ?? null, left) && now.every(x => nameOf(x.h) || among(had, x))) {
     set(out, ['hooks'], theirs.hooks);
@@ -519,7 +554,7 @@ function without(dir, cur, { settings, hooks: left, wrote }, before, { ourScript
     // then the hooks it took away, when that is known.
     const twins = flat(out.hooks).map(({ h }) => {
       const name = nameOf(h), twin = name && had.find(x => all.find(o => o.name === name).is(x.h));
-      if (twin) h.command = twin.h.command;
+      if (twin) setForm(h, twin.h);
       return twin;
     });
     for (const x of left === undefined ? [] : had) {
@@ -609,7 +644,7 @@ const parse = text => JSON.parse(text.replace(/^\uFEFF/, ''));
 export function hadRtk(claudeDir, folders) {
   const dir = slash(path.resolve(claudeDir)), files = [...oldCopies(claudeDir).map(f => `${claudeDir}/${f}`), ...folders.map(f => `${f}/settings.json`)];
   return files.some(f => {
-    try { const { hooks, statusLine } = parse(fs.readFileSync(f, 'utf8')); return !runs(dir, statusLine?.command, LINE) && flat(hooks).some(({ h }) => h.command === retired.rtk(dir).hook.command); } catch { return false; }
+    try { const { hooks, statusLine } = parse(fs.readFileSync(f, 'utf8')); return !runsLine(dir, statusLine?.command) && flat(hooks).some(({ h }) => h.command === retired.rtk(dir).hook.command); } catch { return false; }
   });
 }
 const oldCopies = dir => { try { return fs.readdirSync(dir).filter(f => f.startsWith(`settings.json.bak-${OLD_ID}-`)).sort(); } catch { return []; } };
@@ -619,7 +654,7 @@ const oldCopies = dir => { try { return fs.readdirSync(dir).filter(f => f.starts
 function lostStatusLine(claudeDir, dir, cur, out) {
   if (!cur.statusLine || out.statusLine) return;
   return oldCopies(claudeDir).find(f => {
-    try { const line = parse(fs.readFileSync(path.join(claudeDir, f), 'utf8')).statusLine?.command; return line && !runs(dir, line, LINE); } catch { return false; }
+    try { const line = parse(fs.readFileSync(path.join(claudeDir, f), 'utf8')).statusLine?.command; return line && !runsLine(dir, line); } catch { return false; }
   });
 }
 
