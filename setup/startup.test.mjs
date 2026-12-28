@@ -19,7 +19,7 @@ for (const text of ['', 'a\n', 'a', 'a\r\nb\r\n', 'a\r\nb', '\xe9\n\n', 'cat <<E
 for (const text of ['a \\\n', 'a \\', 'cat <<E\na\n', 'if a; then\n', "a='b\n", 'a() {\n', 'a=1\nfi\n']) assert.equal(withLine(rc, bytes(text)), undefined, text);
 const left = (text, size) => withoutLine(rc, bytes(text), size).next?.toString('latin1');
 assert.equal(left(`${line}a\nb\n`), 'a\nb\n');
-assert.equal(left(`a\r\n${line.replace('\n', '\r\n')}b`), 'a\r\nb');
+assert.equal(left(`a\r\n${line.trimEnd()}\r\nb`), 'a\r\nb');
 // What came after a last line without a newline needs the one we added.
 assert.equal(left(`a\n${line}b\n`, 1), 'a\nb\n');
 assert.equal(left(`a\nb\n${line}`, 1), 'a\nb\n');
