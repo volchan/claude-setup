@@ -4,7 +4,7 @@
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 unset CLAUDE_CONFIG_DIR # Run from a Claude session, it names the live config: the stubs below would write in it.
-all=$(mktemp -d); trap 'stop; rm -rf "$all"' EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
+all=$(mktemp -d) || exit 1; trap 'stop; rm -rf "$all"' EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
 n=0 slots=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || slots=${NUMBER_OF_PROCESSORS:-4}
 # One check per processor at a time, each with its own temp folder and process group. The lines come in the order they end.
 check() {
@@ -27,7 +27,7 @@ settings_json() { node -e 'JSON.parse(require("fs").readFileSync("setup/settings
 personal_data() { ! git grep --untracked -nIE '/Users/[a-z]|/home/[a-z]|sk-ant-[A-Za-z0-9]|gh[pousr]_[A-Za-z0-9]{20}|BEGIN [A-Z ]*PRIVATE KEY' -- . ':!.claude/backlog.md'; }
 # No pipe into grep -q: under pipefail its early exit can fail the writer.
 render() { local out; out=$(echo '{"model":{"display_name":"Opus"},"context_window":{"used_percentage":40}}' |
-  env -u HC_TERMINAL_ID CLAUDE_CONFIG_DIR="$tmp/render" COLUMNS=100 bash home/statusline/statusline.sh) && grep -q Opus <<<"$out"; }
+  env -u HC_TERMINAL_ID CLAUDE_CONFIG_DIR="$tmp/render" HOME="$tmp" COLUMNS=100 bash home/statusline/statusline.sh) && grep -q Opus <<<"$out"; }
 # A scratch HOME with a space, a stub for each command given, and `c`, its Claude dir. No network, no real plugin.
 new_home() {
   h="$tmp/$1 home" c="$tmp/$1 home/.claude"; shift
