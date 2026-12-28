@@ -70,27 +70,50 @@ node_command() {
 
 # The same places the status line wrapper looks for node.
 find_program < <(echo "/c/Program Files/nodejs/node"; type -aP node || true; printf '%s\n' "$HOME/.local/bin/node" /opt/homebrew/bin/node /usr/local/bin/node)
-node=$found
+node=$found node_is="Node.js" node_how="" action=""
 if [ -z "$node" ]; then
   how=$(node_command)
-  echo "ACTION: install Node.js 18+$inside (${how:-https://nodejs.org}), then run $again again"; exit 2
-fi
-version=$("$node" -p process.versions.node 2>/dev/null) || version=""
-if ! [ "${version%%.*}" -ge 18 ] 2>/dev/null; then
-  # The command only helps when it replaces this very program.
-  case "$os $node $(readlink "$node" || true)" in
-    "linux /usr/bin/node "*|"linux /bin/node "*|"windows /c/Program Files/nodejs/node "*|macos*/Cellar/node/*) how=$(node_command) ;;
-    *) how="" ;;
-  esac
-  echo "ACTION: update Node.js to 18+, $node is ${version:-broken} (${how:-with the tool that installed it, or from https://nodejs.org}), then run $again again"; exit 2
+  node_is="Node.js 18+$inside" node_how=${how:-https://nodejs.org}
+  action="install $node_is ($node_how)"
+else
+  version=$("$node" -p process.versions.node 2>/dev/null) || version=""
+  if ! [ "${version%%.*}" -ge 18 ] 2>/dev/null; then
+    # The command only helps when it replaces this very program.
+    case "$os $node $(readlink "$node" || true)" in
+      "linux /usr/bin/node "*|"linux /bin/node "*|"windows /c/Program Files/nodejs/node "*|macos*/Cellar/node/*) how=$(node_command) ;;
+      *) how="" ;;
+    esac
+    node_is="Node.js 18+, you have ${version:-a broken one}" node_how=${how:-https://nodejs.org}
+    action="update Node.js to 18+, $node is ${version:-broken} (${how:-with the tool that installed it, or from https://nodejs.org})"
+  fi
 fi
 
 on_path=""; case ":$PATH:" in *":$HOME/.local/bin:"*) on_path=1 ;; esac
 # Claude Code's own installer puts it in ~/.local/bin, often before that folder is on PATH.
 find_program < <(echo "$HOME/.local/bin/claude"; type -aP claude || true)
 if [ "$found" = "$HOME/.local/bin/claude" ]; then PATH="$PATH:$HOME/.local/bin"; fi
+terminal=""; if [ -t 0 ]; then terminal=1; if [ -t 1 ]; then terminal=2; fi; fi
+
+# One line of what this setup needs: what, and how to get it when it is missing.
+need() {
+  if [ -z "$2" ]; then printf '  %s✓%s %s\n' "$green" "$end" "$1"; else printf '  %s✗%s %-30s%s%s%s\n' "$yellow" "$end" "$1" "$cyan" "$2" "$end"; fi
+}
+# A person at a terminal who installs reads all that is missing at once.
+installs=$terminal
+for option; do case "$option" in --doctor|--dry-run|--help|--uninstall|--restore*) installs="" ;; esac; done
+git_how=""; if ! has git; then git_how=https://git-scm.com; fi
+claude_how=""; if [ -z "$found" ]; then claude_how=https://code.claude.com; fi
+if [ "$installs" = 2 ] && [ -n "$git_how$node_how$claude_how" ]; then
+  green="" yellow="" cyan="" end=""
+  if [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then green=$'\e[32m' yellow=$'\e[33m' cyan=$'\e[36m' end=$'\e[0m'; fi
+  printf '\n  Volchan code needs more than what is here.\n\n'
+  need git "$git_how"
+  need "$node_is" "$node_how"
+  need "Claude Code$inside" "$claude_how"
+  printf '\nACTION: install what is marked ✗, then run %s again. Nothing was written.\n' "$again"; exit 2
+fi
+if [ -n "$action" ]; then echo "ACTION: $action, then run $again again"; exit 2; fi
 
 # Windows node wants Windows paths. Only bash knows a Git Bash window is a terminal.
 winpath() { if [ "$os" = windows ]; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
-terminal=""; if [ -t 0 ]; then terminal=1; if [ -t 1 ]; then terminal=2; fi; fi
 exec "$node" "$(winpath "$repo/setup/install.mjs")" "$(winpath "${CLAUDE_CONFIG_DIR:-$HOME/.claude}")" "$found" "$inside" "$terminal" "$on_path" "$@"
