@@ -1280,9 +1280,10 @@ at_home() { (unset CLAUDE_CONFIG_DIR HC_SESSION HC_TERMINAL_ID CLAUDECODE ANTHRO
 asked() { local given=$1; shift; at_home answer "$given" node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" "$@"; }
 # install.sh itself, on a real terminal, which adds a last line "exit <code>".
 on_terminal() {
-  local given=$1; shift
-  if script --version > /dev/null 2>&1; then set -- script -qec "bash install.sh $*" /dev/null; else set -- script -q /dev/null bash install.sh "$@"; fi
-  at_home answer "$given" sh -c 'cat | { "$@"; echo "exit $?"; } | cat' sh "$@"
+  local given=$1 pipe=""; shift
+  # On macOS, script refuses the socket that node gives as input. On Alpine, cat would hold the answers back.
+  if script --version > /dev/null 2>&1; then set -- script -qec "bash install.sh $*" /dev/null; else pipe="cat | "; set -- script -q /dev/null bash install.sh "$@"; fi
+  at_home answer "$given" sh -c "$pipe"'{ "$@"; echo "exit $?"; } | cat' sh "$@"
 }
 # An own config with four differences: two files, model and theme. On Windows, node does not find this git.
 own_config() {
