@@ -61,7 +61,8 @@ already checked out.
 - `create-orchestrator`: the orchestrator now looks at an agent that seems stuck and frees it. For a team you already have: run
   `/create-orchestrator`.
 - `create-orchestrator`: an agent that fails a check starts again with more effort, then on a stronger model; simple work gets medium
-  effort instead of low, long work high. For a team you already have: run `/create-orchestrator`.
+  effort instead of low, long work high. It starts a workflow (`ultracode`) only for work in many independent parts, once you agree.
+  For a team you already have: run `/create-orchestrator`.
 - The global instructions ask to remove a worktree and its local branch once its PR is merged, never with `--force`.
 - Contributing guide, security policy, code of conduct and issue forms.
 

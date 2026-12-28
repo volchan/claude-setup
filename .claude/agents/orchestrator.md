@@ -75,6 +75,14 @@ Creating or updating tickets of an approved batch needs no new question; closing
   the user asks.
 - You look things up in the state only: tracker, git, backlog, TEAM.md. A question that needs the product code goes to the owner of
   that code. A follow-up on an item goes to the same agent with SendMessage.
+- Plain agents by default. A workflow only when the user opted in for this task (typed `ultracode`, or asked for one) and the work has
+  many independent parts that one context cannot hold: defects in the whole repo, a migration file by file, cross-checked research.
+  Never for one feature, one bug or dependent steps. It fits and nobody asked: propose it with the number of agents and the cost
+  (3 times a normal run or more), and wait.
+- In a workflow: quotas checked first, 5 agents at most in the whole run, checkers included, unless the user asks for more, a small
+  slice first if large, model and effort per phase from the table. Another agent checks the findings in batches, by running
+  something where it can: agreement proves nothing. Never tell it the code is safe. Only you can launch one, and the user decides
+  between two, never inside. Never turn on the session-wide mode.
 - Once delegated, wait for the report: do not redo or re-check the work in parallel.
 - An agent that has reported but still runs, or says nothing for 20 minutes: look for its command among those of this session
   (`ps -axo pid,ppid,etime,command | grep -w $PPID`), then at when its output was last written. A command that waits for an answer

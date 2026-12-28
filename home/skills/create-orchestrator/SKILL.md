@@ -32,7 +32,7 @@ Read the manifests, README, CLAUDE.md, CONTRIBUTING, CI workflows, `git log --on
   orchestrator, whose "You look things up" line replaces "A lookup of a few calls"; for a developer, update "Work only on the ticket"
   and "Found on the way" too. No line in the orchestrator on an agent that has reported but still runs: add it from the template.
   A model table with haiku at low: take the table and the two paragraphs under it from the template, keep the rows of the project, and
-  update step 1 of the review loop.
+  update step 1 of the review loop. No line on workflows: add it too.
   No task runner is not a question either, unless the request is about it: then follow
   `${CLAUDE_SKILL_DIR}/references/task-runner.md`. Go to step 5 after the edit. A team shared by colleagues, when the person wants their
   own: ongoing project instead.
