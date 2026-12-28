@@ -83,7 +83,7 @@ them only if the person asks. `--skip-plugins` does everything but the marketpla
 
 Then, by exit code:
 
-- Exit 0: go on. Lines starting with `warn:`, `note:`, `kept:` or `remove:` are things to report, not failures.
+- Exit 0: go on. Lines starting with `warn:`, `note:`, `kept:`, `move:` or `remove:` are things to report, not failures.
 - Exit 2: relay the `ACTION:` line, then run it again. When it says that the setup is in another account, ask which one they
   mean (step 3). Never use sudo: the installer refuses it. When Node.js is missing or older than 18, the line gives
   the command for this system when there is one: the installer never runs it.
