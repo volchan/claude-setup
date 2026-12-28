@@ -1,5 +1,6 @@
 name: Feature request
 description: An idea or a missing piece.
+type: Feature
 labels: [enhancement]
 body:
   - type: markdown
