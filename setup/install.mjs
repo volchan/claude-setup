@@ -20,12 +20,15 @@ for (let at; (at = options.findIndex(o => /^--account(=|$)/.test(o))) !== -1;) {
 }
 const NAME = /^[a-z0-9][a-z0-9_-]*$/, claudeDir = account === undefined ? firstDir : `${home}/.claude-${account}`, envDir = process.env.CLAUDE_CONFIG_DIR;
 const print = console.log;
-if (account) {
-  // For the programs started from here too.
-  process.env.CLAUDE_CONFIG_DIR = claudeDir;
+// For the programs started from here too.
+if (account) process.env.CLAUDE_CONFIG_DIR = claudeDir;
+// started: the command that updates this account, in a run that startFor() began.
+const started = process.env.VOLCHAN_CODE_STARTED, self = account ? `./install.sh --account ${account}` : started;
+if (self) {
   // The commands it tells the person to run would otherwise change the first account.
-  const forAccount = text => (typeof text !== 'string' ? text : text.replaceAll('./install.sh', `./install.sh --account ${account}`)
-    .replace(/\bclaude plugin (?=[a-z])/g, () => `CLAUDE_CONFIG_DIR=${quoted(claudeDir)} claude plugin `));
+  const variable = account ? `CLAUDE_CONFIG_DIR=${quoted(claudeDir)} ` : self.replace('./install.sh', '');
+  const forAccount = text => (typeof text !== 'string' ? text : text.replaceAll('./install.sh', () => self)
+    .replace(/\bclaude plugin (?=[a-z])/g, () => `${variable}claude plugin `));
   for (const out of ['log', 'error']) { const write = console[out]; console[out] = text => write(forAccount(text)); }
 }
 const again = 'then run ./install.sh again';
@@ -187,7 +190,7 @@ function accountsWithSetup() {
 }
 // The lines that name them, but not in a run that startFor() began: it is one of several.
 function otherAccounts() {
-  const lines = process.env.VOLCHAN_CODE_STARTED ? [] : accountsWithSetup().map(({ dir, update }) => `  ${dir}: ${update}`);
+  const lines = started ? [] : accountsWithSetup().map(({ dir, update }) => `  ${dir}: ${update}`);
   return lines.length ? ['note: this setup is also in other accounts, which this run does not change. To update them:', ...lines] : [];
 }
 
@@ -762,13 +765,13 @@ async function separate() {
     const { taken } = accountCommands(name);
     if (taken) return `${taken} is not from this setup, which needs that name for its command: choose another name.`;
   });
-  return startFor(name);
+  return startFor({ name, update: `./install.sh --account ${name}` });
 }
 
-// Starts again with the same options, for an account, or for the Claude dir `dir` without a name. Gives the exit code.
-function startFor(name, dir) {
+// Starts again with the same options, for one of accountsWithSetup(). Gives the exit code.
+function startFor({ name, dir, update }) {
   stopAsking();
-  const [script, , ...programs] = process.argv.slice(1, 7), env = { ...process.env, VOLCHAN_CODE_STARTED: '1' };
+  const [script, , ...programs] = process.argv.slice(1, 7), env = { ...process.env, VOLCHAN_CODE_STARTED: update };
   if (!name && dir === `${home}/.claude`) delete env.CLAUDE_CONFIG_DIR;
   else if (!name) env.CLAUDE_CONFIG_DIR = dir;
   const args = [script, name ? firstDir : dir, ...programs, ...given.filter(o => o !== '--here'), ...(name ? ['--account', name] : [])];
@@ -779,9 +782,9 @@ function startFor(name, dir) {
 // A plugin that failed does not stop the others. What the person must do does: it stays the last line.
 async function updateAll(accounts) {
   let code = 0;
-  for (const { dir, name } of accounts) {
-    console.log(`\nUpdating ${short(dir)}`);
-    code = startFor(name, dir) || code;
+  for (const one of accounts) {
+    console.log(`\nUpdating ${short(one.dir)}`);
+    code = startFor(one) || code;
     if (code > 1) break;
     // A signal waits while an account is updated: it is handled here, before the next one.
     await breathe(); await breathe();

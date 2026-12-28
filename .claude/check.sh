@@ -1149,8 +1149,8 @@ names_upper_case() {
   new_home upper claude git; local first="$c" work="$h/.claude-Work" how; account="$work" run --lang en --skip-plugins || return 1
   how="CLAUDE_CONFIG_DIR='$(cygpath -m "$h" 2>/dev/null || echo "$h")/.claude-Work' ./install.sh"; [ ! -e "$h/.claude-work" ] || how="./install.sh --account work"
   refuses "in another account, so nothing was written. To update that one, run $how --lang en --skip-plugins. To" || return 1
-  # The update of the question reaches it, and so does the command.
-  rm "$work/statusline/statusline.sh"; asked - --skip-plugins > "$tmp/out" 2>&1 && [ -e "$work/statusline/statusline.sh" ] && [ ! -e "$first/statusline" ] && [ "$(find "$h" -maxdepth 1 -iname '.claude-work' | wc -l | tr -d ' ')" = 1 ] || { cat "$tmp/out"; return 1; }
+  # The update of the question reaches it, and so do the commands that this one names.
+  rm "$work/statusline/statusline.sh"; asked - --skip-plugins > "$tmp/out" 2>&1 && grep -qF "note: $how --restore undoes" "$tmp/out" && [ -e "$work/statusline/statusline.sh" ] && [ ! -e "$first/statusline" ] && [ "$(find "$h" -maxdepth 1 -iname '.claude-work' | wc -l | tr -d ' ')" = 1 ] || { cat "$tmp/out"; return 1; }
   run --here --lang en --skip-plugins && run --skip-plugins > "$tmp/out" && [ "$(grep -ci 'claude-work' "$tmp/out")" = 1 ] && grep -qF "/.claude-Work: $how" "$tmp/out" || { cat "$tmp/out"; return 1; }
 }
 # CLAUDE_CONFIG_DIR leads to an account without the setup, and ~/.claude has it.
