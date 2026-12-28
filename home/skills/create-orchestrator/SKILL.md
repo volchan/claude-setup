@@ -35,7 +35,7 @@ Read the manifests, README, CLAUDE.md, CONTRIBUTING, CI workflows, `git log --on
   low to medium, add the "Long item" row, delete "Bug that survived two attempts", keep what the project chose itself, and update step 1
   of the review loop. No line on workflows: add it too.
   No task runner is not a question either, unless the request is about it: then follow
-  `${CLAUDE_SKILL_DIR}/references/task-runner.md`. Go to step 5 after the edit. A team shared by colleagues, when the person wants their
+  `${CLAUDE_SKILL_DIR}/references/task-runner.md`. Go to steps 5 to 7 after the edit. A team shared by colleagues, when the person wants their
   own: ongoing project instead.
 - **Ongoing project**: code and history exist. Conventions come from what the repo does, not from the templates: commit
   style, branches, test commands, languages. Keep existing agents and include them in the team when they fit.
@@ -44,7 +44,7 @@ Read the manifests, README, CLAUDE.md, CONTRIBUTING, CI workflows, `git log --on
 
 ## 2. Ask only what the repo cannot answer
 
-One round, 4 questions at most, each with a recommendation; only the task runner, below, may come after. Skip one that the
+One round, 4 questions at most, each with a recommendation; only the task runner, below, and GitHub, step 6, may come after. Skip one that the
 request answers. No question tool: ask them as a numbered list in one message, and wait.
 
 1. **Your role on this project?** *Lead*: the team fills the board, creates tickets and publishes as agreed. *Developer*: someone
@@ -112,15 +112,15 @@ that alone?
 
 ## 6. Set up GitHub, for a lead
 
-Never proposed to a developer, nor for a repository hosted elsewhere. `TEAM.md` has a `GitHub setup:` line: ask nothing, unless
-the request is about it.
+Never proposed to a developer, for a repository hosted elsewhere, or without a remote when the tracker is not GitHub. `TEAM.md` has
+a `GitHub setup:` line: ask nothing, unless the request is about it.
 
-- No remote and the tracker is GitHub: ask whether to create the repository, with its owner, name, and public or private
-  (private when not said). No: write `GitHub setup: declined` under `Tracker:`, and stop. Only after an explicit yes: `git init`
-  if needed, then `gh repo create <owner>/<name> --private --source . --remote origin` (`--public` if chosen), without `--push`.
-  Public: apply step 4's public repo line.
-- `gh repo view --json viewerPermission` must say `ADMIN`. It does not, or `gh` is missing or signed out: say so in the report.
-- Otherwise read `${CLAUDE_SKILL_DIR}/references/github-setup.md` and follow it: a look that changes nothing, then one question
+- `gh` is missing or signed out: say so in the report, and go to step 7.
+- No remote: ask whether to create the repository, with its owner, name, and public or private (private when not said). No: write
+  `- GitHub setup: declined` under `Tracker:`, and go to step 7. Only after an explicit yes: `git init` if needed, then
+  `gh repo create <owner>/<name> --private --source . --remote origin` (`--public` if chosen), without `--push`. Public: apply step 4's public repo line.
+- `gh repo view --json viewerPermission` does not say `ADMIN`: say so in the report, and go to step 7.
+- Then read `${CLAUDE_SKILL_DIR}/references/github-setup.md` and follow it: a look that changes nothing, then one question
   (all that is missing, chosen groups, nothing), apart from those of step 2. Change nothing there before the answer. It records
   the answer on the `GitHub setup:` line of `TEAM.md`. Run step 5's check again.
 
