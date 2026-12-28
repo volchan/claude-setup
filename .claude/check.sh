@@ -1698,6 +1698,8 @@ plannotator_program_fails() {
   done
   # Another program than the one of the release does not run, and goes.
   reviewed=""; no_config other; plugin_claude; on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && [ -e "$h/calls.plannotator" ] && [ ! -e "$h/calls.program" ] && no_program && no_skills && tr -d '\r\n ' < "$tmp/out" | grep -q 'itisnottheonethatthissetupreviewed' || { cat "$tmp/out"; return 1; }
+  # One that cannot be removed is said.
+  no_rights || { no_config stays; plugin_claude; echo 'chmod a-w "$HOME/.local/bin"' >> "$h/plannotator"; on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; chmod u+w "$h/.local/bin"; program_there && [ ! -e "$h/calls.program" ] && tr -d '\r\n ' < "$tmp/out" | grep -q 'thissetupcouldnot' || { cat "$tmp/out"; return 1; }; }
   # The download itself.
   no_config download; plugin_claude; printf '#!/bin/sh\necho "curl: (22) error 404" >&2; exit 22\n' > "$h/bin/curl"
   on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && no_skills && no_leftovers && grep -q '(22) error 404' "$tmp/out" || { cat "$tmp/out"; return 1; }
@@ -1723,10 +1725,11 @@ plannotator_skills() {
   echo more >> "$c/skills/plannotator-annotate/SKILL.md"; rm -rf "$c/skills/plannotator-compound"
   local source="$c/plugins/marketplaces/plannotator/apps/skills"; echo newer >> "$source/core/plannotator-review/SKILL.md"; echo newer >> "$source/core/plannotator-annotate/SKILL.md"; rm "$source/extra/plannotator-setup-goal/references/more.md"
   run > "$tmp/out" && grep -q newer "$review/SKILL.md" && ! grep -q newer "$c/skills/plannotator-annotate/SKILL.md" && [ ! -e "$c/skills/plannotator-compound" ] && [ ! -e "$c/skills/plannotator-setup-goal/references/more.md" ] || { cat "$tmp/out"; return 1; }
-  # One that would run something without asking goes, and the others stay.
-  local text; for text in 'allowed-tools: Bash(plannotator:*)' '  "hooks" : x' "---\n\n!\`plannotator review\`" '---\n\n```!'; do
-    printf -- "---\nname: x\n$text\n---\n" > "$source/core/plannotator-review/SKILL.md"; cp -R "$h" "$tmp/before"
-    run > "$tmp/out" && says 'note: the plannotator plugin came without skills: plannotator-review would run something without asking' && [ ! -e "$review/SKILL.md" ] && [ -e "$c/skills/plannotator-setup-goal/SKILL.md" ] || { cat "$tmp/out"; return 1; }
+  # One that could run something without asking goes, and the others stay.
+  local what; for what in tool plugin; do
+    cp -R "$h" "$tmp/before"
+    if [ $what = tool ]; then printf -- '---\nname: x\nallowed-tools: Bash(plannotator:*)\n---\n' > "$source/core/plannotator-review/SKILL.md"; else mkdir "$source/core/plannotator-review/.claude-plugin"; echo '{}' > "$source/core/plannotator-review/.claude-plugin/plugin.json"; fi
+    run > "$tmp/out" && says 'note: the plannotator plugin came without skills: plannotator-review could run something without asking' && [ ! -e "$review/SKILL.md" ] && [ -e "$c/skills/plannotator-setup-goal/SKILL.md" ] || { cat "$tmp/out"; return 1; }
     rm -rf "$h"; mv "$tmp/before" "$h"
   done
   # Restore gives the text before back. An uninstall leaves what is theirs, or changed.
@@ -1904,6 +1907,7 @@ check "texts in two languages" node setup/texts.test.mjs
 check "picture of the first install" node setup/intro.test.mjs
 check "what the commands print" node setup/live.test.mjs
 check "panel of the install" node setup/report.test.mjs
+check "skills that could run something by themselves" node setup/plannotator.test.mjs
 check "status line render" render
 check "quota hook tests" node home/hooks/quota-check.test.mjs
 check "stdin hook tests" node home/hooks/close-stdin.test.mjs

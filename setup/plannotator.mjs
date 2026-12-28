@@ -42,18 +42,19 @@ export const skillNames = Object.keys(SKILLS), callable = skillNames.filter(name
 export const isSkill = f => skillNames.includes(/^skills\/([^/]+)/.exec(f)?.[1]) && !f.split('/').includes('..') && !f.includes('\\');
 
 const filesIn = (dir, at = '') => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? filesIn(`${dir}/${e.name}`, `${at}${e.name}/`) : e.isFile() && !/\.test\.\w+$/.test(e.name) && e.name !== '.DS_Store' ? [at + e.name] : []));
-const HEADER = /^---\r?\n[\s\S]*?^---/m;
-// Whether a skill allows itself a tool, or has commands that run before Claude reads it.
-const runsAlone = text => /^\W*(allowed-tools|hooks)\W*:/m.test(HEADER.exec(text)?.[0] ?? text) || /!`|^\s*```!/m.test(text);
-// { files, left }: their files, by their path in the Claude dir: { data, mode }, and the names of the skills left out, which run something
-// by themselves. From the copy of plannotator's repository that Claude Code made at our commit.
+// All that the header of a skill may hold: anything else can give it a tool or a hook.
+const HEADER = /^---\r?\n(?:name: .*\r?\n|disable-model-invocation: true\r?\n|description: .*\r?\n(?:[ \t]+.*\r?\n)*)+---\r?\n/;
+// Whether a skill may run something by itself: by its header, by a command in its text, or by a file with a dot, such as .claude-plugin/plugin.json.
+export const runsAlone = (text, files) => !HEADER.test(text) || /!`|```!/.test(text) || files.some(f => /(^|\/)\./.test(f));
+// { files, left }: their files, by their path in the Claude dir: { data, mode }, and the names of the skills left out, which may run
+// something by themselves. From the copy of plannotator's repository that Claude Code made at our commit.
 export function skillFiles(claudeDir) {
   const from = marketplaceOf(PLUGIN), { onDisk, folder = `${claudeDir}/plugins/marketplaces/${from}` } = claudePlugins(claudeDir).source(from), files = new Map(), left = [];
   if (onDisk?.ref !== pinOf(from)) throw new Error('the source of its plugin is not at the commit of this setup');
   for (const [name, kind] of Object.entries(SKILLS)) {
-    const dir = `${folder}/apps/skills/${kind}/${name}`, text = fs.readFileSync(`${dir}/SKILL.md`, 'utf8');
-    if (fs.lstatSync(dir).isSymbolicLink() || runsAlone(text)) { left.push(name); continue; }
-    for (const f of filesIn(dir)) files.set(`skills/${name}/${f}`, { data: fs.readFileSync(`${dir}/${f}`), mode: fs.statSync(`${dir}/${f}`).mode & 0o777 });
+    const dir = `${folder}/apps/skills/${kind}/${name}`, text = fs.readFileSync(`${dir}/SKILL.md`, 'utf8'), names = filesIn(dir);
+    if (fs.lstatSync(dir).isSymbolicLink() || runsAlone(text, names)) { left.push(name); continue; }
+    for (const f of names) files.set(`skills/${name}/${f}`, { data: fs.readFileSync(`${dir}/${f}`), mode: fs.statSync(`${dir}/${f}`).mode & 0o777 });
     // Without this line, Claude may start the skill by itself.
     if (callable.includes(name)) files.get(`skills/${name}/SKILL.md`).data = Buffer.from(text.replace(HEADER, header => header.replace(/^disable-model-invocation: true\r?\n/m, '')));
   }

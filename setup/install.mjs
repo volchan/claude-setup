@@ -413,7 +413,7 @@ async function installProgram() {
     }
   } catch (e) { reason ??= e.message; }
   // It was not there before: a later run would take it for one that works.
-  if (reason) try { fs.rmSync(programFile, { force: true }); } catch {}
+  if (reason) try { fs.rmSync(programFile, { force: true }); } catch { reason += `. Delete ${programFile}: this setup could not, and the next run would use it`; }
   isAdding = false;
   progress?.program(reason ? 'failed' : 'done');
   return reason;
@@ -1241,7 +1241,7 @@ async function install(options) {
       actions.push(...skills.actions);
       hasNewSkills = skills.actions.length > 0;
       if (isDue && !addsProgram) plannotator.skills = unitsOf(skills.actions, 'add').length;
-      if (skills.left.length) plannotator.noSkills = `${skills.left.join(', ')} would run something without asking`;
+      if (skills.left.length) plannotator.noSkills = `${skills.left.join(', ')} could run something without asking`;
     }
   }
   saveManifest();
