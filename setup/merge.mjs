@@ -188,12 +188,13 @@ export function doctor(claudeDir, claude) {
     statusline_lang: lang,
     design_gate_hook: hooks.includes('herdr-design-gate.sh'),
     quota_hook: hooks.includes('quota-check.mjs'),
+    stdin_hook: hooks.includes('close-stdin.mjs'),
     plugins_enabled: plugins.filter(p => cur.enabledPlugins?.[p]).length + '/' + plugins.length,
     missing_plugins: plugins.filter(p => !cur.enabledPlugins?.[p]),
   };
 }
 
-const GATE = 'hooks/herdr-design-gate.sh', QUOTA = 'hooks/quota-check.mjs', LINE = 'statusline/statusline.sh';
+const GATE = 'hooks/herdr-design-gate.sh', QUOTA = 'hooks/quota-check.mjs', STDIN = 'hooks/close-stdin.mjs', LINE = 'statusline/statusline.sh';
 // Whether a command only runs this script of this setup: the one of this Claude dir, or of another one that moved or was
 // copied here. A script of the person with the same name is still there, without this setup next to it.
 function runs(dir, command, script) {
@@ -210,8 +211,8 @@ const expand = (dir, command) => slash(String(command ?? '')).replace(/["']/g, '
 // Between double quotes, as in the commands below, a shell expands these characters of a path or ends the quotes there.
 export const breaksQuotes = p => /[$`"]/.test(p);
 const scriptOf = (dir, command) => expand(dir, command).replace(/^(ba)?sh /, '');
-// The script that a quota hook runs, as written there, and the word after it.
-const quotaRun = h => /^(?:PATH="[^"]*" )?node (.+) (prompt|agent)(?: \|\| exit 0)?$/.exec(h.command)?.slice(1) ?? [];
+// The script that a hook runs with node, as written there, and the word after it.
+const nodeRun = h => /^(?:PATH="[^"]*" )?node (.+?)(?: (prompt|agent))?(?: \|\| exit 0)?$/.exec(h.command)?.slice(1) ?? [];
 
 // What this setup sets on this machine: [path in settings.json, value].
 const leaves = (o, at = []) => Object.entries(o).flatMap(([k, v]) => (isObject(v) ? leaves(v, [...at, k]) : [[[...at, k], v]]));
@@ -230,9 +231,13 @@ const ourHooks = (dir, all) => [
   // The last word tells the two apart: a hook is found by its command, whatever its event. PATH can be minimal on macOS: the
   // folders are those of the status line, in its order. An empty one must not add the current folder. Without node or the script, the
   // prompt or the agent goes on.
-  ...[['prompt', 'UserPromptSubmit'], ['agent', 'PreToolUse', 'Agent']].map(([when, event, matcher]) => ({ name: `quota-check.${when}`, script: QUOTA, run: h => quotaRun(h)[0], event, matcher,
+  ...[['prompt', 'UserPromptSubmit'], ['agent', 'PreToolUse', 'Agent']].map(([when, event, matcher]) => ({ name: `quota-check.${when}`, script: QUOTA, run: h => nodeRun(h)[0], event, matcher,
     hook: { type: 'command', command: `PATH="${win ? '/c/Program Files/nodejs:' : ''}\${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/${QUOTA}" ${when} || exit 0`, timeout: 5 },
-    is: h => { const [script, word] = quotaRun(h); return word === when && runs(dir, script, QUOTA); } })),
+    is: h => { const [script, word] = nodeRun(h); return word === when && runs(dir, script, QUOTA); } })),
+  // Not on Windows: there, PowerShell would lose the variables that the hooks of the person keep for its commands.
+  (all || !win) && { name: 'close-stdin', script: STDIN, run: h => nodeRun(h)[0], event: 'SessionStart',
+    hook: { type: 'command', command: `PATH="\${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/${STDIN}" || exit 0`, timeout: 5 },
+    is: h => { const [script, word] = nodeRun(h); return !word && runs(dir, script, STDIN); } },
 ].filter(Boolean);
 
 // Takes hooks out of the lists of settings.json. Gives the events it changed, or nothing.
@@ -355,7 +360,7 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
   // The quota hook reads what the status line of this setup writes: it only comes with it.
   const measures = ourScript(LINE) && ourScript(QUOTA) && runs(dir, out.statusLine?.command, LINE);
   if (!measures && take.some(name => name.startsWith('hooks.quota-check'))) said.push('note: the quota hook only comes with the status line of this setup, which writes what it reads: take statusLine too');
-  for (const { name, script, run, event, matcher, hook, is } of ourHooks(dir).filter(({ script }) => script !== QUOTA || measures)) {
+  for (const { name, script, run, event, matcher, hook, is } of ourHooks(dir).filter(({ script }) => (script === QUOTA ? measures : script !== STDIN || ourScript(STDIN)))) {
     const seen = new Set();
     // Older installs could leave several that only differ in how the command is written: the first one stays.
     drop((h, m, ev) => {
@@ -365,7 +370,7 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
     });
     const found = Object.values(H).flat().flatMap(m => m.hooks).find(is);
     // The person can have changed the command, such as its PATH. For the gate, it is how an older version wrote it.
-    const theirEdit = found && script === QUOTA && scriptOf(dir, run(found)) === `${dir}/${script}`;
+    const theirEdit = found && [QUOTA, STDIN].includes(script) && scriptOf(dir, run(found)) === `${dir}/${script}`;
     settle(`hooks.${name}`, cur.hooks === null ? null : found?.command, hook.command, command => {
       if (found) found.command = command;
       else (H[event] ??= []).push({ matcher, hooks: [hook] });

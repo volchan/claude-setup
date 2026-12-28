@@ -70,6 +70,10 @@ Creating or updating tickets of an approved batch needs no new question; closing
 - You look things up in the state only: tracker, git, backlog, TEAM.md. A question that needs the product code goes to the owner of
   that code. A follow-up on an item goes to the same agent with SendMessage.
 - Once delegated, wait for the report: do not redo or re-check the work in parallel.
+- An agent that has reported but still runs, or says nothing for 20 minutes: look at its running command (`ps -axo pid,etime,command`),
+  then at when its output was last written. A command that waits for an answer (`rm -i`, a login, a password window) never ends:
+  check `git status` in its worktree, stop that command only, and tell the agent what did not run. Nothing running: ask the
+  agent; no reply, stop it and resume it with SendMessage. Silence alone is no reason to stop a build or a test.
 - Medium feature or larger: a written plan the user approves before any code. A new status line look is shown as options first.
 
 ## Reported bugs

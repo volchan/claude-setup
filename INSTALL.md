@@ -46,9 +46,9 @@ first.
 Then, by `state`:
 
 - `installed`: ask nothing, it is an update. Go on with `./install.sh`.
-- `new`: say what it adds (global instructions, commands, skills, a status line, a hook that warns about high quotas,
-  `missing_plugins`, and the settings, as below), then ask whether to install it and the language of the status line, English
-  (`en`, the default) or French (`fr`).
+- `new`: say what it adds (global instructions, commands, skills, a status line, a hook that warns about high quotas, one that keeps
+  commands from waiting for an answer, `missing_plugins`, and the settings, as below), then ask whether to install it and the
+  language of the status line, English (`en`, the default) or French (`fr`).
 - `own_config`: say what is only theirs, name what differs, the plugins and the settings it adds, as below. Ask for the language, and
   which of these they want:
 
@@ -70,7 +70,8 @@ person, the default model first when it is there (`model=opus`). Do the same wit
 Claude will ask about, also when an allow rule covers it, and the files it is refused the usual ways of reading. When the first line
 names `hooks.quota-check`, on an update too, say what that hook does: from 85% of a quota, Claude gives the value and waits for their
 go-ahead, and they are asked before an agent starts on a model whose own quota is that high. To remove it, they delete its two
-entries under `hooks` in `settings.json`.
+entries under `hooks` in `settings.json`. For `hooks.close-stdin`: a command that Claude runs and that asks a question gets no answer
+instead of waiting for ever. It has one entry there.
 
 Merge is the choice to suggest, not an answer: until they say yes to one, install nothing. To show how a file differs:
 `git diff --no-index <claude_dir>/<file> home/<file>`.
@@ -125,8 +126,8 @@ Exit 2 is the same as above. After `error: … stopped before the end`, the same
 ## 5. Verify
 
 `./install.sh --doctor`: `statusline` true (false when the person kept their own), `statusline_lang` the chosen
-language, `quota_hook` true when `statusline` is, `design_gate_hook` true when `herdr_app` is, `missing_plugins` empty. What the
-person deleted, turned off or uninstalled is not an error.
+language, `quota_hook` true when `statusline` is, `stdin_hook` true except on Windows, `design_gate_hook` true when
+`herdr_app` is, `missing_plugins` empty. What the person deleted, turned off or uninstalled is not an error.
 
 ## 6. Left to the person
 

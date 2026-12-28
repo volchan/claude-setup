@@ -44,6 +44,7 @@ In a terminal, the first install shows what it found and asks before it writes a
 | `home/skills/` | `create-orchestrator` (a team of agents for a project, new or under way, for its lead or for one developer of a team), `tech-debt-audit`, `herdr-showcase` (macOS only) |
 | `home/hooks/herdr-design-gate.sh` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` (only with herdr) |
 | `home/hooks/quota-check.mjs` | Warns when a quota or the context runs high: see [Quota warnings](#quota-warnings) (only with this status line) |
+| `home/hooks/close-stdin.mjs` | Commands that Claude runs no longer wait for ever for an answer: see [Commands that ask a question](#commands-that-ask-a-question) (not on Windows) |
 | `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents and the quota hook can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line and the quota hook run it in the background, at most every 5 minutes and never with Haiku, for old measures and the weekly quota of one model (for example Fable), which Claude Code does not send it. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
 | `setup/settings.json` | Settings, permission rules, marketplaces and plugins, and the permission rules of older versions to remove |
 | `install.sh`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
@@ -102,6 +103,17 @@ measure: the hook is not added.
 
 **To remove it**, delete the two entries with `quota-check.mjs` under `hooks` in `settings.json`: updates leave it that way.
 `./install.sh --take hooks.quota-check` brings them back.
+
+## Commands that ask a question
+
+A command that Claude runs can ask something that nobody sees, for example `rm` when your shell makes it `rm -i`. An agent could then
+wait for ever. A hook now gives these commands an empty input, so the question ends without an answer: `rm -i` keeps the file.
+Pipes, `< file` and heredocs still work.
+
+It does nothing for a question in a window (Touch ID, a password), nor on Windows, where the hook is not installed.
+
+**To remove it**, delete the entry with `close-stdin.mjs` under `hooks` in `settings.json`: updates leave it that way.
+`./install.sh --take hooks.close-stdin` brings it back.
 
 ## Permissions
 

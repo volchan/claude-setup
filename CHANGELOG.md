@@ -53,6 +53,12 @@ already checked out.
 - The first install says how many plugins it adds and from whom, and lists their names on demand.
 - The status line shows the weekly quota of one model, for example Fable, when your plan has one. Claude Code does not send it
   to the status line, so it is asked for in the background, at most every 5 minutes, without calling a model.
+- **A command that asks a question no longer blocks an agent for ever**, for example `rm` when your shell makes it `rm -i`. A new hook
+  gives the commands Claude runs an empty input: the question ends without an answer, and `rm -i` keeps the file. Not on Windows, and
+  not for a question in a window (Touch ID, a password). To remove it, delete the entry with `close-stdin.mjs` under `hooks` in
+  `settings.json`: updates do not bring it back.
+- `create-orchestrator`: the orchestrator now looks at an agent that seems stuck and frees it. For a team you already have: run
+  `/create-orchestrator`.
 - The global instructions ask to remove a worktree and its local branch once its PR is merged, never with `--force`.
 - Contributing guide, security policy, code of conduct and issue forms.
 
