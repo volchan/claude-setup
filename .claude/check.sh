@@ -314,12 +314,6 @@ lang_errors() {
     run_with_fault "$others process.getuid = () => 2;" > "$tmp/out"; [ $? = 2 ] && ! grep chown "$tmp/out" || return 1
     mkdir "$h/closed" "$tmp/closed"; chmod 500 "$h/closed" "$tmp/closed"; for option in "$h/closed/dir" "$tmp/closed"; do account=$option run_with_fault "$others" > "$tmp/out"; [ $? = 2 ] && ! grep chown "$tmp/out" || return 1; done; }
 }
-# On a terminal, a typo asks again.
-asks_language_again() {
-  new_home ask claude git
-  printf 'francais\nfr\n' | env -u CLAUDE_CONFIG_DIR HOME="$h" USERPROFILE="$(cygpath -m "$h" 2>/dev/null || echo "$h")" PATH="$h/bin:/usr/bin:/bin" node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" --skip-plugins 2> "$tmp/asked" &&
-    [ "$(cat "$c/statusline/lang") $(grep -o 'en/fr' "$tmp/asked" | wc -l | tr -d ' ')" = "fr 2" ]
-}
 # A run that writes stops before it looks for anything. One that only reads goes on, and so does root without sudo.
 refuses_sudo() {
   new_home sudo claude git; printf '#!/bin/sh\necho 0\n' > "$h/bin/id"; chmod +x "$h/bin/id"; files > "$tmp/before"; local o
@@ -942,6 +936,97 @@ uninstalls_with_links() {
   local note="$c/claude-setup/backups/restoring"; echo original > "$h/out.md"; ln -sf "$h/out.md" "$note"; run --restore > "$tmp/out" && grep -q '^restore: the state saved in .*/backups/2[0-9-]*$' "$tmp/out" && [ "$(cat "$h/out.md")" = original ] && [ ! -e "$note" ] || return 1
   mkdir "$note" && echo mine > "$note/own" && run --restore && run --lang en --skip-plugins && run --uninstall && [ "$(cat "$note/own")" = mine ]
 }
+# Runs a program and answers its questions, $1, one per line, each once it is asked, then ends the input. ^C and ^D are the keys.
+answer() {
+  GIVEN=$1 node -e '
+    const left = process.env.GIVEN ? process.env.GIVEN.split("\n") : [], [program, ...args] = process.argv.slice(1); let seen = "";
+    const p = require("child_process").spawn(program === "node" ? process.execPath : program, args), keys = { "^C": "\x03", "^D": "\x04", "-": "\n" };
+    const read = d => {
+      process.stdout.write(d); seen += d;
+      if (/^exit \d/m.test(seen)) p.stdin.end();
+      if (!/(\): |\]: |\] )$/.test(seen)) return;
+      seen = ""; const a = left.shift(); if (a === undefined) p.stdin.end(); else p.stdin.write(keys[a] ?? a + "\n");
+    };
+    for (const out of [p.stdout, p.stderr]) out.setEncoding("utf8").on("data", read);
+    p.stdin.on("error", () => {}); p.on("close", code => process.exit(code ?? 1));
+    setTimeout(() => { console.log("still running after a minute"); process.exit(9); }, 60000).unref()' "${@:2}"
+}
+at_home() { (unset CLAUDE_CONFIG_DIR HC_SESSION HC_TERMINAL_ID CLAUDECODE ANTHROPIC_DEFAULT_MODEL; export HOME="$h" USERPROFILE="$(cygpath -m "$h" 2>/dev/null || echo "$h")" PATH="$h/bin:/usr/bin:/bin"; "$@"); }
+# The installer as install.sh starts it on a terminal, on every system. $1: the answers, "-" for an empty one, then options.
+asked() { local given=$1; shift; at_home answer "$given" node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" "$@"; }
+# install.sh itself, on a real terminal, which adds a last line "exit <code>".
+on_terminal() {
+  local given=$1; shift
+  if script --version > /dev/null 2>&1; then set -- script -qec "bash install.sh $*" /dev/null; else set -- script -q /dev/null bash install.sh "$@"; fi
+  at_home answer "$given" sh -c 'cat | { "$@"; echo "exit $?"; } | cat' sh "$@"
+}
+# An own config with four differences: two files, model and theme.
+own_config() {
+  new_home "$1" claude; printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v git)" > "$h/bin/git"; chmod +x "$h/bin/git"
+  put CLAUDE.md mine; put commands/own.md mine; put commands/tutor.md mine; put skills/own/SKILL.md mine; put skills/create-orchestrator/SKILL.md mine
+  put settings.json '{"model":"secret-value","theme":"secret-value","apiKeyHelper":"secret-value"}'
+}
+# $1: a home, $2: answers, then the options that do the same.
+same_as_options() {
+  local new=$1 given=$2; shift 2; rm -rf "${tmp:?}/asked home" "${tmp:?}/options home"
+  $new asked; asked "$given" --skip-plugins > "$tmp/out" 2>&1 && state asked || { cat "$tmp/out"; return 1; }
+  ! grep secret-value "$tmp/out" && $new options && run --skip-plugins "$@" && state options || return 1
+  # The two homes only differ by their name.
+  sed 's/options home/asked home/g' "$tmp/options" > "$tmp/expected"; same "$tmp/expected" "$tmp/asked" || { echo "answers: $given"; diff "$tmp/expected" "$tmp/asked" | cut -c1-300; return 1; }
+}
+no_config() { new_home "$1" claude git; }
+menu_like_options() {
+  same_as_options no_config $'francais\nfr\n-' --lang fr && [ "$(grep -o 'en/fr' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] && grep -qx '  settings  12 settings (model: opus, theme: auto, …)' "$tmp/out" && grep -q '^  add       global instructions, 3 commands, [23] skills, the status line$' "$tmp/out" || return 1
+  same_as_options own_config $'-\n-' && same_as_options own_config $'9\n5\n1\nfr' --lang fr && grep -q 'dry run: nothing is written' "$tmp/out" && same_as_options own_config $'3\nEN' --replace || return 1
+  # One file and one setting taken, one of each kept, then an update.
+  same_as_options own_config $'2\nx\nd\nt\nk\nd\nt\n-\n-' --take commands/tutor.md,model && grep -q '^-mine$' "$tmp/out" || return 1
+  run --skip-plugins && same_state options && same home/commands/tutor.md "$c/commands/tutor.md" && [ "$(cat "$c/skills/create-orchestrator/SKILL.md")" = mine ] && settings 'assert.deepEqual([s.model, s.theme], ["opus", "secret-value"])' || return 1
+  # A folder is taken whole, by its name or by one of its files.
+  local name; for name in skills/create-orchestrator skills/create-orchestrator/SKILL.md; do own_config "folder ${#name}"; run --skip-plugins --take $name && same home/skills/create-orchestrator/SKILL.md "$c/skills/create-orchestrator/SKILL.md" && [ -d "$c/skills/create-orchestrator/references" ] && [ "$(cat "$c/commands/tutor.md")" = mine ] || return 1; done
+}
+# The second account from the menu, then one that has a config already: it gets the menu too, without a third account.
+menu_second_account() {
+  own_config asked; files > "$tmp/before"; mkdir "$h/.claude-other"; touch "$h/.claude-other/file"; others others
+  asked $'4\nWork\n../x\nother\n-\nwork\nfr\ny' --skip-plugins > "$tmp/out" 2>&1 && same_others && [ "$(grep -o 'Name for this account' "$tmp/out" | wc -l | tr -d ' ')" = 5 ] || { cat "$tmp/out"; return 1; }
+  c="$h/.claude-work"; state asked; own_config options; run --skip-plugins --account work --lang fr && c="$h/.claude-work" && state options && sed 's/options home/asked home/g' "$tmp/options" > "$tmp/expected" && same "$tmp/expected" "$tmp/asked" || return 1
+  c="$h/.claude"; asked $'4\nwork' --skip-plugins > "$tmp/out" 2>&1; [ $? = 130 ] && grep -q 'The account work already has this setup' "$tmp/out" || return 1
+  c="$h/.claude-pro"; put .claude.json '{}'; put commands/tutor.md mine
+  asked $'2\nt\n-' --skip-plugins --account pro > "$tmp/out" 2>&1 && ! grep Separate "$tmp/out" && same home/commands/tutor.md "$c/commands/tutor.md" || { cat "$tmp/out"; return 1; }
+}
+# Neither an update, whatever it lacks, nor an option that already says what to do.
+no_question() {
+  local o; for o in "--take model" --replace --dry-run; do own_config "none ${#o}"; asked "" --lang en --skip-plugins $o > "$tmp/out" 2>&1 && ! grep -E 'Choice|\?' "$tmp/out" || { cat "$tmp/out"; return 1; }; done
+  run --skip-plugins > "$tmp/out" 2>&1 && ! grep Choice "$tmp/out" && rm "$c/statusline/lang" || return 1
+  asked "" --skip-plugins > "$tmp/out" 2>&1 && ! grep -E 'Choice|\[en/fr\]|Cancelled' "$tmp/out" && [ "$(cat "$c/statusline/lang")" = en ]
+}
+# $1: a home, then the answers before each of its questions.
+cancels() {
+  local new=$1 given end run code; shift; $new cancel; files > "$tmp/before"
+  for given; do for end in "" q ^D ^C; do
+    # Without a real terminal, these two are only characters.
+    run=asked; case "$end" in ^*) [ -n "$has_script" ] || continue; run=on_terminal ;; esac
+    $run "$given${given:+${end:+$'\n'}}$end" > "$tmp/out" 2>&1; code=$?; [ $run = asked ] || code=$(sed -n 's/^exit \([0-9]*\).*/\1/p' "$tmp/out")
+    [ "$code" = 130 ] && unchanged before && [ "$(grep -c 'Cancelled: nothing was written\.' "$tmp/out")" = 1 ] || { echo "answers: $given, then: ${end:-end of input}"; cat "$tmp/out"; return 1; }
+  done; done
+}
+has_script=$(command -v script)
+cancelled_questions() { cancels no_config "" fr && cancels own_config "" 1 3 5 2 $'2\nk' $'2\nd' $'2\nt\nt\nt\nt' 4 $'4\nwork' $'4\nwork\nfr'; }
+real_terminal() {
+  no_config asked; on_terminal $'fr\ny' --skip-plugins > "$tmp/out" 2>&1 && grep -q '^exit 0' "$tmp/out" && state asked && no_config options && run --skip-plugins --lang fr && state options && sed 's/options home/asked home/g' "$tmp/options" > "$tmp/expected" && same "$tmp/expected" "$tmp/asked" || { cat "$tmp/out"; return 1; }
+}
+# What --doctor says of the three states, without a value, and that the install agrees.
+doctor() { run --doctor > "$tmp/doctor" && ! grep secret-value "$tmp/doctor" && node -e 'const assert = require("assert"), d = JSON.parse(require("fs").readFileSync(0, "utf8")); eval(process.argv[1])' "$1" < "$tmp/doctor" || { cat "$tmp/doctor"; return 1; }; }
+doctor_states() {
+  no_config new; files > "$tmp/before"; doctor 'assert.deepEqual([d.state, d.files_differ, d.settings_differ, d.yours, d.other_accounts, d.statusline], ["new", [], [], {}, [], false])' && unchanged before || return 1
+  own_config own; mkdir "$h/.claude-pro"; echo '{}' > "$h/.claude-pro/.claude.json"; files > "$tmp/before"
+  local differ='assert.deepEqual([d.files_differ, d.settings_differ, d.yours], [["commands/tutor.md", "skills/create-orchestrator/"], ["model", "theme"], { "CLAUDE.md": 1, commands: 1, skills: 1, settings: 1 }]);'
+  doctor "$differ"'assert.equal(d.state, "own_config"); assert.deepEqual(d.other_accounts.map(a => [a.claude_dir.split("/").pop(), a.installed]), [[".claude-pro", false]])' && unchanged before || return 1
+  run --lang en --skip-plugins > "$tmp/out" && says "kept: commands/tutor.md, yours or changed by you" && says "kept: skills/create-orchestrator/SKILL.md, yours or changed by you" && grep -q '^kept: your own model, theme\. ' "$tmp/out" && doctor "$differ"'assert.equal(d.state, "installed")' || return 1
+  # A choice kept in .claude.json differs too: --replace would hide it.
+  no_config older; echo '{"theme":"secret-value"}' > "$h/.claude.json"; doctor 'assert.deepEqual([d.state, d.settings_differ], ["own_config", ["theme"]])' || return 1
+  # Reading needs no right to write.
+  no_rights || { put settings.json '{"model":"secret-value"}'; chmod 400 "$c/settings.json"; doctor 'assert.deepEqual(d.settings_differ, ["model", "theme"])'; }
+}
 # Everything but the account "work" and its command: the other accounts, their login and their plugins.
 others() { (cd "$h" && find . -type f ! -path './.claude-work/*' ! -path './.local/bin/claude-work*' ! -path ./calls -exec cksum {} + | sort) > "$tmp/$1"; }
 same_others() { others now_others; same "$tmp/others" "$tmp/now_others"; }
@@ -1071,7 +1156,12 @@ check "install tries a failed plugin again and lists it" retries_plugins
 check "install without network does not insist" stops_plugins_offline
 check "install removes caveman's old hooks at once" removes_caveman_copies
 check "install explains a missing or unreadable language" lang_errors
-check "install asks for the language again after a typo" asks_language_again
+check "each answer of the menu does the same as the options" menu_like_options
+check "the menu makes a second account" menu_second_account
+check "an update asks nothing, nor an option that decides" no_question
+check "a cancelled question changes nothing" cancelled_questions
+if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
+check "doctor tells the three states apart" doctor_states
 check "install runs no third-party script" no_third_party_script
 check "install refuses a bad settings.json" refuses_bad_settings
 check "install saves what it replaces" saves_replaced_files

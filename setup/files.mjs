@@ -74,9 +74,17 @@ export function manifestText({ files, settings, plugins, marketplaces }) {
   return JSON.stringify({ format: FORMAT, files: sorted(files), settings: sorted(settings), plugins: sorted(plugins), marketplaces }, null, 2) + '\n';
 }
 
-// before: the files of the manifest. made: the folders of theirs.json. Gives what to do, what to tell the person, and the files
-// and folders of the next record.
-export function planFiles({ claudeDir, lang, replace, before, made }) {
+// herdr-showcase drives the macOS window capture: other systems do not get it.
+const forHere = f => (f.startsWith('skills/herdr-showcase/') ? process.platform === 'darwin' : f === 'hooks/herdr-design-gate.sh' ? hasHerdr : f !== RTK_RULES || has('rtk'));
+// The names --take knows here for the files: a file, or a folder whose files work together, with its last slash.
+export const fileNames = () => [...new Set(walk(home).filter(forHere).map(unit))];
+export const fileName = name => fileNames().find(u => u === unit(name) || u === `${name}/`);
+export const shippedFile = f => `${home}/${f}`;
+
+// before: the files of the manifest. made: the folders of theirs.json. take: names, those of fileNames among them. Gives what to
+// do, what to tell the person, the files and folders of the next record, and in `differ` the files of the person that stay where
+// this setup has its own: { name: [files] }.
+export function planFiles({ claudeDir, lang, replace, take = [], before, made }) {
   const { exists, read, inside } = disk(claudeDir);
   const ours = (f, data) => [before.get(f), ...(known.get(f) ?? [])].includes(hash(data));
 
@@ -88,12 +96,7 @@ export function planFiles({ claudeDir, lang, replace, before, made }) {
   // rtk's own installer sets this up too: their import works as it is, and ours next to it would load the text twice.
   const importsRtk = /@\S*\bRTK\.md/.test(theirRules) && exists('RTK.md');
 
-  const shipped = walk(home).filter(f => {
-    // herdr-showcase drives the macOS window capture: other systems do not get it.
-    if (f.startsWith('skills/herdr-showcase/')) return process.platform === 'darwin';
-    if (f === 'hooks/herdr-design-gate.sh') return hasHerdr;
-    return f !== RTK_RULES || (has('rtk') && !importsRtk);
-  });
+  const shipped = walk(home).filter(f => forHere(f) && !(f === RTK_RULES && importsRtk));
   const retired = [...new Set([...before.keys(), ...known.keys()])].filter(f =>
     places.test(f) && !shipped.includes(f) && f !== LANG && !(f === 'RTK.md' && importsRtk) && inside(f) && read(f));
 
@@ -112,12 +115,12 @@ export function planFiles({ claudeDir, lang, replace, before, made }) {
     units.set(unit(item.f), [...(units.get(unit(item.f)) ?? []), item]);
   }
 
-  const actions = [], lines = [], files = new Map();
+  const actions = [], lines = [], files = new Map(), differ = new Map();
   let hint = false;
   for (const [name, all] of units) {
     const current = all.filter(i => i.next);
     const stays = (current.length ? current : all).filter(i => ['changed', 'theirs', 'deleted'].includes(i.state));
-    const frozen = stays.length > 0 && !(replace && current.length);
+    const frozen = stays.length > 0 && !((replace || take.includes(name)) && current.length);
     for (const { f, data, next, state } of all) {
       if (frozen) {
         const was = ['changed', 'deleted'].includes(state) ? before.get(f) : data && state !== 'theirs' && hash(data);
@@ -134,6 +137,8 @@ export function planFiles({ claudeDir, lang, replace, before, made }) {
       if (state === 'theirs' && next && frozen) lines.push(`kept: ${f}, yours or changed by you`);
     }
     if (!frozen) continue;
+    const theirs = stays.filter(i => i.next && i.state !== 'deleted').map(i => i.f);
+    if (theirs.length) differ.set(name, theirs);
     const gone = stays.filter(i => i.state === 'deleted').map(i => i.f);
     if (gone.length) lines.push(`note: ${gone.length === all.length ? name : gone.join(', ')} stays deleted`);
     if (current.length > stays.length) lines.push(`note: the other files of ${name} are not updated either, they work together`);
@@ -160,7 +165,21 @@ export function planFiles({ claudeDir, lang, replace, before, made }) {
   // An install from before theirs.json: the folders that hold its files are taken for its own, and only go when empty.
   const folders = [...new Set([...(made ?? ownFiles(claudeDir, before).flatMap(parents)),
     ...actions.filter(a => a.next).flatMap(a => parents(a.f)).filter(d => !exists(d))])].sort();
-  return { actions, lines, files, folders };
+  return { actions, lines, files, folders, differ };
+}
+
+// How many commands, skills… the person has beside those of this setup. own: from ownFiles. differ: from planFiles.
+export function countTheirs(claudeDir, own, differ) {
+  const list = (dir, deep) => {
+    let all = [];
+    try { all = fs.readdirSync(`${claudeDir}/${dir}`, { withFileTypes: true }).filter(e => !e.name.startsWith('.')); } catch {}
+    // A link counts for one: it could lead back here.
+    return all.flatMap(e => (deep && e.isDirectory() ? list(`${dir}/${e.name}`, deep) : (deep ? dir === 'hooks' || /\.md$/.test(e.name) || e.isSymbolicLink() : !e.isFile()) ? [`${dir}/${e.name}`] : []));
+  };
+  const known = [...own, ...differ.keys()], isKnown = f => known.some(k => k === f || k.startsWith(`${f}/`) || (k.endsWith('/') && f.startsWith(k)));
+  const all = { 'CLAUDE.md': isFile(`${claudeDir}/CLAUDE.md`) ? ['CLAUDE.md'] : [] };
+  for (const dir of ['commands', 'skills', 'agents', 'hooks', 'rules', 'output-styles']) all[dir] = list(dir, dir !== 'skills');
+  return Object.fromEntries(Object.entries(all).map(([what, files]) => [what, files.filter(f => !isKnown(f)).length]).filter(([, n]) => n));
 }
 
 // Uninstall, or restore with `to`: { dir: the backup, files: those of its manifest, find(f): the copy to put back,

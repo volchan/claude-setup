@@ -1,17 +1,17 @@
 // Installs this setup in the person's Claude dir. install.sh finds the programs, then starts it:
 // node install.mjs <claude dir> <claude program or ""> <" inside WSL" or ""> <1 on a terminal, or "">
 //   <1 when ~/.local/bin is on PATH, or ""> [options]
-// Exit codes: 0 done, 1 error, 2 the person must act (last line starts with "ACTION:").
+// Exit codes: 0 done, 1 error, 2 the person must act (last line starts with "ACTION:"), 130 cancelled at a question.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { isDeepStrictEqual, promisify, stripVTControlCharacters } from 'node:util';
-import { createInterface } from 'node:readline';
-import { accountCommands, manifestText, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, snapshots } from './files.mjs';
-import { Action, claudePlugins, covers, doctor, has, herdr, home, plan, plannotatorFiles, planPlugins, pluginsToRemove, quoted, readTheirs,
+import { accountCommands, countTheirs, fileName, fileNames, manifestText, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, shippedFile, snapshots } from './files.mjs';
+import { asking, askLanguage, askMenu, askName, Cancelled, CANCELLED, choose, confirm, showAccount, showNew, stopAsking } from './menu.mjs';
+import { Action, claudePlugins, covers, doctor, has, herdr, home, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginsToRemove, quoted, readTheirs,
   refuseOthers, removeSettings, restoreSettings, settingKeys, slash, theirSettings, theirsFromBackups } from './merge.mjs';
 
-const [firstDir, claude, inside, terminal, onPath, ...options] = process.argv.slice(2);
+const [firstDir, claude, inside, terminal, onPath, ...options] = process.argv.slice(2), given = [...options];
 // Read before the other options: all the rest is about its Claude dir.
 let account;
 for (let at; (at = options.findIndex(o => /^--account(=|$)/.test(o))) !== -1;) {
@@ -37,10 +37,12 @@ const restoring = `${backups}/restoring`;
 const { R_OK, W_OK } = fs.constants;
 const MINUTE = 60_000;
 const usage = `Usage: ./install.sh [options]
-Installs this setup, or updates it. What is yours is kept.
+Installs this setup, or updates it. What is yours is kept. In a terminal, the first install asks what to do, unless
+--take, --replace or --dry-run already says it.
   --dry-run        show what would change, write nothing
   --take <names>   take this setup's value for these settings, deleted ones included, after a backup:
-                   model,theme or env.PLANNOTATOR_PORT or modelSettings or all
+                   model,theme or env.PLANNOTATOR_PORT or modelSettings or all. Also for the files you name:
+                   commands/tutor.md or skills/create-orchestrator
   --replace        --take all, and the same for the files you also have, changed or deleted; your CLAUDE.md is kept
   --lang en|fr     language of the status line
   --skip-plugins   leave the marketplaces and plugins alone
@@ -70,7 +72,7 @@ function realPath(p) {
 }
 // The Claude dirs of the other accounts, with this setup or not. One made by hand can be a link, or have a name such as ~/.claude2.
 function otherDirs(...more) {
-  const all = fs.readdirSync(home).filter(n => n.startsWith('.claude')).sort().map(n => `${home}/${n}`);
+  const all = (fs.existsSync(home) ? fs.readdirSync(home) : []).filter(n => n.startsWith('.claude')).sort().map(n => `${home}/${n}`);
   const used = all.filter(dir => dir === `${home}/.claude` || ['.claude.json', 'claude-setup'].some(f => fs.existsSync(`${dir}/${f}`)));
   return [...more, ...used].filter(dir => realPath(dir) !== realPath(claudeDir));
 }
@@ -106,22 +108,6 @@ function copy(from, to) {
   fs.utimesSync(to, s.atime, s.mtime);
 }
 
-// Asks again until the answer is one of these, or nothing.
-function ask(question, answers) {
-  // Without readline's own terminal mode, Ctrl-C stays a signal.
-  const input = createInterface({ input: process.stdin, terminal: false });
-  process.stderr.write(question);
-  return new Promise(resolve => {
-    input.on('line', line => {
-      const answer = line.trim();
-      if (answer && !answers.includes(answer)) { process.stderr.write(question); return; }
-      resolve(answer);
-      input.close();
-    });
-    input.once('close', () => resolve(''));
-  });
-}
-
 // New files are made next to the old ones, then renamed: a full disk or Ctrl-C before that leaves the person's files as
 // they were.
 const staged = [], newFolders = [];
@@ -153,11 +139,11 @@ function cleanUp() {
   if (stopped) console.error(`error: the ${task} stopped before the end, ${stopped}`);
 }
 for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
-  process.on(signal, () => { cleanUp(); process.exit(code); });
+  process.on(signal, () => { if (asking()) console.error(`\n${CANCELLED}`); cleanUp(); process.exit(code); });
 }
 
 // A link could lead to another account, and a folder may belong to another program, such as ~/.claude-mem.
-function checkAccountDir() {
+function checkAccountDir(claudeDir) {
   const stat = fs.lstatSync(claudeDir, { throwIfNoEntry: false }), other = 'choose another name for the account';
   if (!stat) return;
   if (!stat.isDirectory()) throw new Action(`${claudeDir} is a ${stat.isSymbolicLink() ? 'link' : 'file'}, and an account needs a folder of its own: ${other}, or move it away and run the same command again`);
@@ -167,12 +153,12 @@ function checkAccountDir() {
   }
 }
 
+const hasSetup = dir => { let files = new Map(); try { ({ files } = readManifest(`${dir}/claude-setup/manifest.json`)); } catch {} return ownFiles(dir, files).length > 0; };
 // The lines that name the other accounts with this setup, each with the command that updates it.
 function otherAccounts() {
-  const installed = dir => { let files = new Map(); try { ({ files } = readManifest(`${dir}/claude-setup/manifest.json`)); } catch {} return ownFiles(dir, files).length > 0; };
   const update = name => (name ? `./install.sh --account ${name}` : `${envDir ? 'env -u CLAUDE_CONFIG_DIR ' : ''}./install.sh`);
   // --account takes no link and no other name.
-  const lines = otherDirs().map(dir => [dir, dir.slice(`${home}/.claude`.length)]).filter(([dir, end]) => (!end || (end[0] === '-' && NAME.test(end.slice(1)) && !isLink(dir))) && installed(dir)).map(([dir, end]) => `  ${dir}: ${update(end.slice(1))}`);
+  const lines = otherDirs().map(dir => [dir, dir.slice(`${home}/.claude`.length)]).filter(([dir, end]) => (!end || (end[0] === '-' && NAME.test(end.slice(1)) && !isLink(dir))) && hasSetup(dir)).map(([dir, end]) => `  ${dir}: ${update(end.slice(1))}`);
   return lines.length ? ['note: this setup is also in other accounts, which this run does not change. To update them:', ...lines] : [];
 }
 
@@ -579,10 +565,10 @@ async function main() {
       lang = option === '--lang' ? options.shift() : option.slice('--lang='.length);
       if (!lang) { console.error('--lang needs a value: en or fr'); return 1; }
     } else if (option === '--take' || option.startsWith('--take=')) {
-      const names = (option === '--take' ? options.shift() : option.slice('--take='.length))?.split(',') ?? [''];
-      const keys = settingKeys(), unknown = names.filter(name => !keys.some(key => covers(name, key)));
+      const names = ((option === '--take' ? options.shift() : option.slice('--take='.length))?.split(',') ?? ['']).map(name => fileName(name) ?? name);
+      const keys = settingKeys(), files = fileNames(), unknown = names.filter(name => !files.includes(name) && !keys.some(key => covers(name, key)));
       if (unknown.length) {
-        console.error(`--take does not know "${unknown.join(', ')}". It takes all, or some of: ${keys.join(', ')}. A name such as env takes all that starts with it.`);
+        console.error(`--take does not know "${unknown.join(', ')}". It takes all, or some of: ${keys.join(', ')}. A name such as env takes all that starts with it. It also takes these files, which all leaves alone: ${files.join(', ')}`);
         return 1;
       }
       take.push(...names);
@@ -590,9 +576,9 @@ async function main() {
   }
   if (account !== undefined) {
     if (!NAME.test(account)) { console.error('--account needs a name made of a-z, 0-9, - and _, which starts with a letter or a digit. For example: --account work'); return 1; }
-    checkAccountDir();
+    checkAccountDir(claudeDir);
   }
-  if (onlyDoctor) { console.log(JSON.stringify(doctor(claudeDir, claude), null, 2)); return 0; }
+  if (onlyDoctor) { console.log(JSON.stringify({ ...doctor(claudeDir, claude), ...whatIsHere() }, null, 2)); return 0; }
   // The record can be written before the other checks, and Claude Code writes in plugins/ when it adds or removes some.
   const inPlugins = skipPlugins || restore !== undefined ? [] : ['installed_plugins.json', 'known_marketplaces.json', 'cache', 'marketplaces'].map(f => `plugins/${f}`);
   for (const f of ['settings.json', ...['manifest.json', 'theirs.json', 'backups/original/settings.json'].map(f => `claude-setup/${f}`), ...inPlugins]) refuseShared(`${claudeDir}/${f}`);
@@ -605,6 +591,95 @@ async function main() {
     command = `./install.sh ${chosen[0]}${restore ? ` ${restore}` : ''}`;
     return goBack({ restore, dryRun, skipPlugins });
   }
+  const wanted = { lang, take, replace, skipPlugins, dryRun };
+  if (terminal && !dryRun) {
+    let code;
+    try { code = await questions(wanted); } finally { stopAsking(); }
+    if (code !== undefined) return code;
+  }
+  return install(wanted);
+}
+
+// The record of this Claude dir. updating: files of this setup are there.
+function readState(dryRun) {
+  const past = history(), manifest = manifestNow(past, dryRun);
+  // The first install saves the state before this setup, which stays until an uninstall. That one can leave plugins in the manifest.
+  const first = !past.original && !manifest.broken && !manifest.files.size && !manifest.settings.size;
+  return { past, manifest, first, ...readRecord(first, manifest), updating: ownFiles(claudeDir, manifest.files).length > 0 };
+}
+
+// What an install finds here, for --doctor and for the questions: names and counts, never a value.
+function whatIsHere() {
+  const { manifest, first, theirs, updating } = readState(true);
+  const { differ } = planFiles({ claudeDir, lang: 'en', before: manifest.files, made: theirs.folders });
+  // As if the files were all taken: the status line of this setup is one of them.
+  const settings = plan(claudeDir, { ourScript: true, take: [], before: manifest.settings, first, wrote: theirs.wrote, reading: true });
+  const yours = { ...countTheirs(claudeDir, ownFiles(claudeDir, manifest.files), differ), ...Object.fromEntries(Object.entries(settings.theirs).filter(([, n]) => n)) };
+  const installed = updating || manifest.files.size + manifest.settings.size > 0 || !!manifest.broken;
+  return {
+    state: installed ? 'installed' : Object.keys(yours).length || differ.size || settings.differ.length || !settings.empty ? 'own_config' : 'new',
+    files_differ: [...differ.keys()],
+    settings_differ: settings.differ,
+    yours,
+    other_accounts: otherDirs().map(dir => ({ claude_dir: dir, installed: hasSetup(dir) })),
+  };
+}
+
+// The difference between a file of the person, or those of a folder, and the ones of this setup.
+function showDifference(name) {
+  const { manifest, theirs } = readState(true);
+  for (const f of planFiles({ claudeDir, lang: 'en', before: manifest.files, made: theirs.folders }).differ.get(name)) {
+    const files = [fs.realpathSync(`${claudeDir}/${f}`), shippedFile(f)];
+    const { stdout } = spawnSync('git', ['diff', '--no-index', '--no-ext-diff', '--no-textconv', '--no-color', '--ignore-cr-at-eol', '--', ...files], { encoding: 'utf8' });
+    const at = stdout?.indexOf('\n@@') ?? -1;
+    process.stderr.write(`\n--- ${f}, yours\n+++ ${f}, the setup's\n${at < 0 ? `Compare ${files.join('\nwith ')}\n` : stripVTControlCharacters(stdout.slice(at + 1))}\n`);
+  }
+}
+
+// Asks what the options do not say, on a first install only, and adds the answers to `wanted`. Gives an exit code when there is
+// nothing left to do.
+async function questions(wanted) {
+  // What stops an install stops it before the first question.
+  const { asksLang, actions, settings, wanted: { todo }, signedIn } = prepare({ ...wanted, dryRun: true });
+  const here = whatIsHere(), folder = claudeDir.startsWith(`${home}/`) ? `~${claudeDir.slice(home.length)}` : claudeDir;
+  if (here.state === 'installed') return;
+  const asksWhat = !wanted.take.length && !wanted.replace, isNew = here.state === 'new';
+  if (asksWhat && !isNew) {
+    let choice;
+    while ((choice = await askMenu(folder, here, account === undefined)) === 'details') await install({ ...wanted, dryRun: true });
+    if (choice === 'separate') return separate();
+    if (choice === 'replace') wanted.replace = true;
+    if (choice === 'choose') wanted.take = await choose(here, showDifference);
+  }
+  if (asksWhat && isNew) {
+    const all = todo.length === allPlugins.length, none = wanted.skipPlugins ? 'left alone, as --skip-plugins says' : 'none to install';
+    // Measured with all of them, in a container.
+    if (account) showAccount(folder, { command: `claude-${account}`, signedIn, plugins: todo.length ? `${todo.length} installed again for this account${all ? ', about 0.5 GB' : ''}` : none });
+    else showNew(folder, { files: actions.map(a => a.f), settings: settings.added, plugins: todo.length ? `${todo.length} to install${all ? ', about a minute' : ''}` : none });
+  }
+  if (asksLang) wanted.lang = await askLanguage();
+  if (asksWhat && isNew) await confirm(account ? 'Create it?' : 'Install?');
+}
+
+// Asks for the name of a second account, then starts again for it: that run asks the rest.
+async function separate() {
+  const name = await askName(name => {
+    if (!NAME.test(name)) return 'Use a-z, 0-9, - and _, with a letter or a digit first.';
+    const dir = `${home}/.claude-${name}`;
+    if (realPath(dir) === realPath(claudeDir)) return `${dir} is the config to leave alone: choose another name.`;
+    try { checkAccountDir(dir); } catch (e) { if (e instanceof Action) return e.message; throw e; }
+    if (hasSetup(dir)) return `The account ${name} already has this setup: choose another name, or update it with ./install.sh --account ${name}`;
+    const { taken } = accountCommands(name);
+    if (taken) return `${taken} is not from this setup, which needs that name for its command: choose another name.`;
+  });
+  stopAsking();
+  const { status, signal, error } = spawnSync(process.execPath, [...process.argv.slice(1, 7), ...given, '--account', name], { stdio: 'inherit' });
+  if (error) throw error;
+  return status ?? { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 }[signal] ?? 1;
+}
+
+// What an install would do. All that could stop it midway is checked here, before the first write.
+function prepare({ lang, take, replace, skipPlugins, dryRun }) {
   if (!has('git')) throw new Action(`install git, ${again}`);
   if (!claude) throw new Action(`install Claude Code${inside} (https://code.claude.com), ${again}`);
 
@@ -613,39 +688,38 @@ async function main() {
   const newCommands = commands.filter(c => c.verb), signedIn = fs.existsSync(`${claudeDir}/.claude.json`);
   for (const { file } of newCommands) mustBeWritable(file);
 
-  // Status line language: --lang, else keep the previous choice, else ask on a terminal, else English.
-  const langFile = `${claudeDir}/statusline/lang`, langs = ['en', 'fr'];
+  // Status line language: --lang, else keep the previous choice, else English.
+  const langFile = `${claudeDir}/statusline/lang`;
   mustBeWritable(langFile);
-  if (!lang) {
-    if (fs.existsSync(langFile)) lang = fs.readFileSync(langFile, 'utf8').replace(/\s/g, '');
-    else if (terminal && !dryRun) lang = await ask('Status line language [en/fr] (en): ', langs);
-    lang ||= 'en';
-  }
-  if (!langs.includes(lang)) { console.error('--lang must be en or fr'); return 1; }
+  const asksLang = !lang && !fs.existsSync(langFile);
+  if (!lang && !asksLang) lang = fs.readFileSync(langFile, 'utf8').replace(/\s/g, '');
+  lang ||= 'en';
+  if (!['en', 'fr'].includes(lang)) throw Object.assign(new Error('--lang must be en or fr'), { code: 'LANG' });
 
   const revive = `${herdr}/mods/revive/revive.mjs`;
   // For Grok, that one writes in ~/.claude, whatever the account.
   const revivesGrok = account && fs.existsSync(revive) && (has('grok') || fs.existsSync(`${home}/.local/bin/grok`));
 
-  // Everything that could stop the install midway is checked before the first write.
   mustBeWritable(manifestFile);
   mustBeWritable(theirsFile);
-  const past = history(), manifest = manifestNow(past, dryRun), id = newId(past);
-  // The first install saves the state before this setup, which stays until an uninstall. That one can leave plugins in the manifest.
-  const first = !past.original && !manifest.broken && !manifest.files.size && !manifest.settings.size;
+  const { past, manifest, first, theirs, updating } = readState(dryRun), id = newId(past);
   const backup = first ? original : `${backups}/${id}`;
   mustBeWritable(`${backup}/settings.json`);
-  const { theirs, how } = readRecord(first, manifest);
-  const updating = ownFiles(claudeDir, manifest.files).length > 0;
-  const { actions, lines, files, folders } = planFiles({ claudeDir, lang, replace, before: manifest.files, made: theirs.folders });
+  const { actions, lines, files, folders } = planFiles({ claudeDir, lang, replace, take, before: manifest.files, made: theirs.folders });
   const ownLine = files.has('statusline/statusline.sh');
-  if (replace) take.push('all');
-  let settings = plan(claudeDir, { ourScript: ownLine, take, before: manifest.settings, first, wrote: theirs.wrote });
+  if (replace) take = [...take, 'all'];
+  const settings = plan(claudeDir, { ourScript: ownLine, take, before: manifest.settings, first, wrote: theirs.wrote });
   const was = claudePlugins(claudeDir);
   const wanted = skipPlugins ? { record: was.exists ? manifest.plugins : new Map(), todo: [], sources: {} } : planPlugins(was, manifest.plugins);
   const record = { files, settings: settings.record, plugins: wanted.record, marketplaces: manifest.marketplaces.filter(was.knows) };
   for (const { f } of actions) mustBeWritable(`${claudeDir}/${f}`);
+  return { commands, newCommands, signedIn, asksLang, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownLine, take, settings, was, wanted, record };
+}
 
+async function install(options) {
+  const { skipPlugins, dryRun } = options, ready = prepare(options);
+  const { commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownLine, take, was, wanted, record } = ready;
+  let { settings } = ready;
   const say = sayer();
   const saved = actions.filter(a => fs.existsSync(`${claudeDir}/${a.f}`));
   const changing = first || actions.length > 0 || settings.changed || !!manifest.broken;
@@ -789,6 +863,6 @@ try {
   cleanUp();
   if (['EACCES', 'EPERM'].includes(e.code) && e.path) try { refuseOthers(claudeDir, e.path); } catch (action) { e = action; }
   if (e instanceof Action) console.log(`ACTION: ${e.message.replace('./install.sh again', `${command} again`)}`);
-  else console.error(e.code ? e.message : e);
-  process.exitCode = e instanceof Action ? 2 : 1;
+  else console.error(e.code || e instanceof Cancelled ? e.message : e);
+  process.exitCode = e instanceof Action ? 2 : e instanceof Cancelled ? 130 : 1;
 }
