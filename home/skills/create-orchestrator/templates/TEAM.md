@@ -38,6 +38,9 @@ Paths do not overlap.
 
 ## Checks
 
+Every useful dev command is a {{just | task | make | npm script…}} recipe: `{{just}}` lists them. Agents and docs use the recipe. A new
+or changed command goes there first, not in a README paragraph or a brief. CI and git hooks may call it only if they install it.
+
 Run the targeted check while working, all of them once before the commit:
 
 ```sh

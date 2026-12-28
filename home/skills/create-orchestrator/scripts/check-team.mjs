@@ -40,6 +40,7 @@ for (const a of agents) {
   if (!description) err('no description');
   else if (!/^["'>|]/.test(description) && /: /.test(description)) err('description contains ": ", quote it');
   if (model && !MODELS.test(model)) err(`unknown model "${model}"`);
+  else if (/fable/i.test(model ?? '')) warns.push(`agents/${a}.md: model is Fable, set another: the orchestrator asks before each run on Fable`);
   if (effort && !EFFORTS.test(effort)) err(`unknown effort "${effort}"`);
   if (/\{\{/.test(text)) err('{{placeholder}} left');
   if (!slash(text).includes(apart ? here + 'TEAM.md' : 'TEAM.md')) err(`does not read ${apart ? path.join(claude, 'TEAM.md') : 'TEAM.md'}`);
