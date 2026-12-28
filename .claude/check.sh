@@ -36,9 +36,9 @@ render() { local out; out=$(echo '{"model":{"display_name":"Opus"},"context_wind
   env -u HC_TERMINAL_ID CLAUDE_CONFIG_DIR="$tmp/render" HOME="$tmp" COLUMNS=100 bash home/statusline/statusline.sh) && grep -q Opus <<<"$out"; }
 # How a stub answers --version: with the file "version" of the HOME, or nothing. It is not in "calls".
 says_version='[ "$*" != --version ] || { echo asked >> "$HOME/calls.version"; [ ! -e "$HOME/version" ] || cat "$HOME/version"; exit 0; }'
-# A scratch HOME with a space, a stub for each command given, and `c`, its Claude dir. No network, no real plugin.
+# A scratch HOME with a space, or $odd in its name, a stub for each command given, and `c`, its Claude dir. No network, no real plugin.
 new_home() {
-  h="$tmp/$1 home" c="$tmp/$1 home/.claude"; shift
+  h="$tmp/$1 ${odd-home}" c="$tmp/$1 ${odd-home}/.claude"; shift
   mkdir -p "$h/bin" "$c"
   local s; for s in "$@"; do printf '#!/bin/sh\n%s\necho "%s $*" >> "$HOME/calls"\n' "$says_version" "$s" > "$h/bin/$s"; chmod +x "$h/bin/$s"; done
   printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v node)" > "$h/bin/node"; chmod +x "$h/bin/node"
@@ -301,20 +301,24 @@ gate_only_with_herdr() {
   run --skip-plugins && settings 'assert.deepEqual(others("PreToolUse").flatMap(m => m.hooks.map(line)), ["mine", "sh ~/mine/herdr-design-gate.sh", "node /srv/mine.mjs", "node /srv/mine 2.mjs"])' || return 1
   mkdir -p "$h/.config/herdr-app"; cp "$tmp/gates.json" "$c/settings.json"
   run --skip-plugins && [ -e "$c/hooks/herdr-design-gate.mjs" ] && settings 'assert.deepEqual(others("PreToolUse").flatMap(m => m.hooks.map(line)), [gate, "mine", "sh ~/mine/herdr-design-gate.sh", "node /srv/mine.mjs", "node /srv/mine 2.mjs"])' || return 1
-  rm "$c/settings.json"; run --skip-plugins && settings 'assert.deepEqual(others("PreToolUse"), [{ matcher: "Agent", hooks: [win ? { type: "command", command: "node", args: [`${dir}/hooks/herdr-design-gate.mjs`], onFailure: "continue" } : { type: "command", command: gate }] }])'
+  rm "$c/settings.json"; run --skip-plugins && settings 'assert.deepEqual(others("PreToolUse"), [{ matcher: "Agent", hooks: [win ? { type: "command", command: "node", args: [`${dir}/hooks/herdr-design-gate.mjs`] } : { type: "command", command: gate }] }])'
 }
 # An update from the last version with the shell gate, and on Windows with a status line and hooks that need bash: the new forms take the
-# place of the old ones, a restore and an uninstall give back what was there.
+# place of the old ones, a restore and an uninstall give back what was there. Whatever the folder is called.
 moves_to_node() {
-  new_home tonode claude git; mkdir -p "$h/.config/herdr-app/bin"; touch "$h/.config/herdr-app/bin/herdr-open-url"
+  local odd="O'Brien é 5% & co"; new_home tonode claude git; mkdir -p "$h/.config/herdr-app/bin"; touch "$h/.config/herdr-app/bin/herdr-open-url"
   echo '{"hooks":{"PreToolUse":[{"matcher":"Agent","hooks":[{"type":"command","command":"node","args":["/srv/mine.mjs"],"onFailure":"block"}]}],"PostToolUse":[{"hooks":[{"type":"command","command":"mine"}]}]}}' > "$c/settings.json"; tree start
-  past b218231 --lang en --skip-plugins && [ -e "$c/hooks/herdr-design-gate.sh" ] && state shell && cp -R "$h" "$tmp/shell gate" || return 1
+  past b218231 --lang en --skip-plugins && [ -e "$c/hooks/herdr-design-gate.sh" ] || return 1
+  # A PATH that they changed stays, except on Windows: the line only works in Git Bash. Its old value is in the backup.
+  [ -z "$win_home" ] || edit_settings 'const [h] = s.hooks.UserPromptSubmit[0].hooks; h.command = h.command.replace("PATH=\"", "PATH=\"/mine:")' || return 1
+  state shell && cp -R "$h" "$tmp/shell gate" || return 1
   settings 'assert.match(s.statusLine.command, /^bash "/); assert.equal(others("PreToolUse")[1].hooks[0].command, `sh "${dir}/hooks/herdr-design-gate.sh"`)' || return 1
   run --skip-plugins > "$tmp/out" && says "remove: hooks/herdr-design-gate.sh" && [ ! -e "$c/hooks/herdr-design-gate.sh" ] && ! grep '^kept' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  [ -z "$win_home" ] || { grep -q '^note: settings updated.*hooks.quota-check.prompt' "$tmp/out" && grep -q '/mine:' "$c/volchan-code/backups/2"*/settings.json; } || { cat "$tmp/out"; return 1; }
   settings 'assert.equal(s.statusLine.command, bar); const { PreToolUse: pre, PostToolUse: post, UserPromptSubmit: prompt } = s.hooks, path = dir.replace(/\.claude$/, ".config/herdr-app/bin/herdr-open-url");
     assert.deepEqual(pre.map(m => m.hooks.map(line)), [["node /srv/mine.mjs"], [gate], [quota("agent")]]); assert.deepEqual(prompt.map(m => m.hooks.map(line)), [[quota("prompt")]]);
     assert.equal(pre[0].hooks[0].onFailure, "block"); assert.deepEqual(post.map(m => m.hooks.map(line)), [["mine"], [win ? `node ${path} --hook` : `"${path}" --hook`]]);
-    const ours = [...pre.slice(1), ...prompt, post[1]].flatMap(m => m.hooks); assert(ours.every(h => win ? h.args && h.onFailure === "continue" : !("args" in h) && !("onFailure" in h))); assert.deepEqual(ours.map(h => h.timeout), [undefined, 5, 5, 5])' || return 1
+    const ours = [...pre.slice(1), ...prompt, post[1]].flatMap(m => m.hooks); assert(ours.every(h => win === "args" in h && !("onFailure" in h))); assert.deepEqual(ours.map(h => h.timeout), [undefined, 5, 5, 5])' || return 1
   # As Claude Code runs it, exit code 2 blocks, and nothing else.
   settings 'const { command, args } = s.hooks.PreToolUse[1].hooks[0], says = prompt => require("child_process").spawnSync(...(args ? [command, args] : ["sh", ["-c", command]]), { input: JSON.stringify({ tool_input: { prompt } }) }).status;
     assert.deepEqual([says("Fix the herdr button"), says("Fix the button")], [2, 0]); fs.renameSync(dir + "/hooks", dir + "/away"); const without = says("Fix the herdr button"); fs.renameSync(dir + "/away", dir + "/hooks"); assert.equal(without, 1)' || return 1
@@ -688,7 +692,7 @@ keeps_deleted_settings() {
   new_home deleted claude git; mkdir -p "$h/.config/herdr-app/bin"; touch "$h/.config/herdr-app/bin/herdr-open-url"
   run --lang en --skip-plugins && cp "$c/settings.json" "$tmp/all.json" || return 1
   edit_settings 'delete s.model; delete s.theme; delete s.env.PLANNOTATOR_PORT; delete s.modelSettings["claude-opus-5-5"].effortLevel; delete s.statusLine; delete s.hooks' && stays_after_updates || return 1
-  run --skip-plugins --take theme,env --take=hooks.herdr-design-gate > "$tmp/out" && settings 'assert(s.theme === "auto" && s.env.PLANNOTATOR_PORT === "0" && !("model" in s) && !("statusLine" in s)); assert.deepEqual(s.hooks, { PreToolUse: [{ matcher: "Agent", hooks: [{ type: "command", ...(win ? { command: "node", args: [`${dir}/hooks/herdr-design-gate.mjs`], onFailure: "continue" } : { command: gate }) }] }] })' || return 1
+  run --skip-plugins --take theme,env --take=hooks.herdr-design-gate > "$tmp/out" && settings 'assert(s.theme === "auto" && s.env.PLANNOTATOR_PORT === "0" && !("model" in s) && !("statusLine" in s)); assert.deepEqual(s.hooks, { PreToolUse: [{ matcher: "Agent", hooks: [{ type: "command", ...(win ? { command: "node", args: [`${dir}/hooks/herdr-design-gate.mjs`] } : { command: gate }) }] }] })' || return 1
   run --skip-plugins --replace && ALL="$tmp/all.json" node -e 'const load = f => JSON.parse(require("fs").readFileSync(f, "utf8")); require("assert").deepEqual(load(process.argv[1]), load(process.env.ALL))' "$c/settings.json" || return 1
   # Whole groups, and a file that is gone altogether: that one starts again.
   edit_settings 'delete s.env; delete s.modelSettings; s.hooks = {}; delete s.permissions' && stays_after_updates || return 1
@@ -807,7 +811,7 @@ quota_hook() {
     # Without node, or without the script, nothing is said and nothing waits.
     for when in prompt agent; do measures && [ -z "$(quota_says $shell $when no-such-node 2>/dev/null)" ] && quota_says $shell $when no-such-node 2>/dev/null || { echo "$shell, $when without node"; return 1; }; done
   done
-  # On Windows, Claude Code goes on after a failure: onFailure says so.
+  # On Windows, Claude Code itself goes on after a failure.
   [ -n "$win_home" ] || { mv "$c/hooks/quota-check.mjs" "$tmp/away"; for when in prompt agent; do quota_says sh $when > "$tmp/said" 2>/dev/null && [ ! -s "$tmp/said" ] || return 1; done; mv "$tmp/away" "$c/hooks/quota-check.mjs"; }
   # The command they changed stays, and goes with this setup.
   rm -rf "$h"; cp -R "$tmp/quota kept" "$h"

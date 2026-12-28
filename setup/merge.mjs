@@ -234,8 +234,8 @@ function runsLine(dir, command) {
   const [direct] = nodeRun({ command });
   return runs(dir, command, LINE) || (runs(dir, direct, DRAWS) && (win || /^[a-z]:/i.test(scriptOf(dir, direct))));
 }
-// The quotes of the command go first: a home can hold one.
-const expand = (dir, command) => slash(String(command ?? '')).replace(/["']/g, '').replace(/\$(CLAUDE_CONFIG_DIR|\{CLAUDE_CONFIG_DIR(:-[^}]*)?\})/g, () => dir)
+// The quotes of the command go first, not one of a folder: a home can hold one.
+const expand = (dir, command) => slash(String(command ?? '')).replace(/"([^"]*)"|'([^']*)'/g, (_, a, b) => a ?? b).replace(/\$(CLAUDE_CONFIG_DIR|\{CLAUDE_CONFIG_DIR(:-[^}]*)?\})/g, () => dir)
   .replace(/\$\{?HOME\}?|~(?=\/)/g, () => home);
 // Between double quotes, as in the commands below, a shell expands these characters of a path or ends the quotes there.
 export const breaksQuotes = p => /[$`"]/.test(p);
@@ -244,9 +244,9 @@ const scriptOf = (dir, command) => expand(dir, command).replace(/^(ba)?sh /, '')
 const lineOf = h => [h.command, ...(Array.isArray(h.args) ? h.args.map(a => (/^[\w./:-]+$/.test(a) ? a : `"${a}"`)) : [])].join(' ');
 // The same to compare and to record: a hook with args is never equal to one without.
 const formOf = h => (h?.args === undefined ? h?.command : JSON.stringify([h.command, h.args]));
-// Makes h run what `from` runs. On Windows, onFailure goes with it.
+// Makes h run what `from` runs.
 function setForm(h, from) {
-  for (const k of ['command', 'args', ...(win ? ['onFailure'] : [])]) if (from[k] === undefined) delete h[k]; else h[k] = structuredClone(from[k]);
+  for (const k of ['command', 'args']) if (from[k] === undefined) delete h[k]; else h[k] = structuredClone(from[k]);
 }
 // The script that a hook runs with node, as written there, and the word after it.
 const nodeRun = h => /^(?:PATH="[^"]*" )?node (.+?)(?: (prompt|agent))?(?: \|\| exit 0)?$/.exec(lineOf(h))?.slice(1) ?? [];
@@ -257,10 +257,9 @@ const { permissions, ...values } = setup.settings;
 // all: also what only other machines get.
 const ours = all => leaves({ ...values, env: { ...values.env, ...(all || fs.existsSync(openUrl) ? { PLANNOTATOR_BROWSER: win ? openUrl + '.vbs' : openUrl } : {}) } });
 // A hook that runs this script with node. On Windows without a shell: Claude Code takes PowerShell there when Git Bash is missing, and
-// no line does the same in both. onFailure: without node or the script, the agent goes on. Claude Code already does that for a hook
-// without a shell, and versions before 2.1.295 can erase the field. Elsewhere PATH can be minimal (macOS): the folders are those of the
-// status line, in its order. An empty one must not add the current folder.
-const withNode = (script, words = [], end = '') => ({ type: 'command', ...(win ? { command: 'node', args: [script, ...words], onFailure: 'continue' }
+// no line does the same in both. Elsewhere PATH can be minimal (macOS): the folders are those of the status line, in its order. An
+// empty one must not add the current folder.
+const withNode = (script, words = [], end = '') => ({ type: 'command', ...(win ? { command: 'node', args: [script, ...words] }
   : { command: [`PATH="\${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${script}"`, ...words].join(' ') + end }) });
 // Its hooks. `is` recognises one that does the same job, however it is written. script: the one of this setup that it runs, and `ran`
 // gives, from the hook, the command and the script it can be: [[command, script]]. all: also the retired one.
@@ -270,8 +269,9 @@ const ourHooks = (dir, all) => [
   (all || hasHerdr) && { name: 'herdr-design-gate', script: GATE, event: 'PreToolUse', matcher: 'Agent', hook: withNode(`${dir}/${GATE}`),
     ran: h => [[lineOf(h), OLD_GATE], [nodeRun(h)[0], GATE]] },
   (all || (fs.existsSync(openUrl) && !breaksQuotes(openUrl))) && { name: 'herdr-open-url', event: 'PostToolUse', matcher: 'Artifact|mcp__.*artifacts.*__(publish_version|publish_files|edit_version|create_from_type)',
-    hook: { type: 'command', ...(win ? { command: 'node', args: [openUrl, '--hook'], onFailure: 'continue' } : { command: `"${openUrl}" --hook` }), timeout: 5 },
-    is: h => /^([^;&|]*[/ ])?herdr-open-url --hook$/.test(expand(dir, lineOf(h))) },
+    hook: { type: 'command', ...(win ? { command: 'node', args: [openUrl, '--hook'] } : { command: `"${openUrl}" --hook` }), timeout: 5 },
+    // Ours goes first: its folder can hold a & or a ;.
+    is: h => /^([^;&|]*[/ ])?herdr-open-url --hook$/.test(expand(dir, lineOf(h)).replace(openUrl, 'herdr-open-url')) },
   // The last word tells the two apart: a hook is found by its command, whatever its event. Without node or the script, the prompt or
   // the agent goes on.
   ...[['prompt', 'UserPromptSubmit'], ['agent', 'PreToolUse', 'Agent']].map(([when, event, matcher]) => ({ name: `quota-check.${when}`, script: QUOTA, event, matcher,
@@ -425,7 +425,7 @@ export function plan(claudeDir, { ourScript, keeps, take, before, first, wrote: 
     // Older installs could leave several that only differ in how the command is written: the first one stays.
     drop((h, m, ev) => {
       if (!is(h)) return false;
-      const job = script ?? JSON.stringify([ev, { ...m, hooks: 0 }, { ...h, command: 0, args: 0, onFailure: 0 }]);
+      const job = script ?? JSON.stringify([ev, { ...m, hooks: 0 }, { ...h, command: 0, args: 0 }]);
       return seen.has(job) || !seen.add(job);
     });
     const found = Object.values(H).flat().flatMap(m => m.hooks).find(is);
@@ -437,7 +437,7 @@ export function plan(claudeDir, { ourScript, keeps, take, before, first, wrote: 
       else if (!here(script) || (win && /^PATH=/.test(found.command))) isOurs = true;
     } else if (found && win && found.command === oldOpenUrl) isOurs = true;
     settle(`hooks.${name}`, cur.hooks === null ? null : formOf(found), formOf(hook), () => {
-      if (found) setForm(found, { ...hook, onFailure: found.onFailure ?? hook.onFailure });
+      if (found) setForm(found, hook);
       else (H[event] ??= []).push({ matcher, hooks: [hook] });
     }, { isOurs, quiet: !!found });
   }

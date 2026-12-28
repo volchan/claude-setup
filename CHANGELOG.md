@@ -90,9 +90,10 @@ already checked out.
 
 - **On Windows, the status line and the hooks no longer need Git Bash**, only Node.js on your `PATH`. Without Git Bash, Claude Code uses
   PowerShell: the status line stayed empty and every agent was refused. An update puts the new commands in place of the old ones in
-  `settings.json`, also where you had changed the `PATH` in one. The installer itself still runs in Git Bash.
-- The herdr design hook is now `hooks/herdr-design-gate.mjs`, on every system, and no longer uses `jq`. An update replaces the hook and
-  removes `herdr-design-gate.sh`. If you changed that file, the file and its hook stay:
+  `settings.json`, also where you had changed the `PATH` in one: it says so, and yours is in the backup. The installer itself still runs
+  in Git Bash.
+- The herdr design hook is now `hooks/herdr-design-gate.mjs`, on every system, and no longer uses `jq`. It also knows `mods\`, the Windows
+  spelling. An update replaces the hook and removes `herdr-design-gate.sh`. If you changed that file, the file and its hook stay:
   `./install.sh --take hooks.herdr-design-gate` takes the new one. `--doctor` no longer looks for `jq`.
 - If your own status line command runs `statusline/e-cadre.mjs` with node, without `statusline.sh`, it is now 4 columns narrower:
   Claude Code was cutting its right border.
@@ -193,6 +194,8 @@ Update if you installed before 2026-12-28: `git pull && ./install.sh`. No use of
 
 ### Fixed
 
+- With a `'` or a `&` in the path of your home, an update replaced a hook of this setup that you had changed, and an uninstall left one
+  behind.
 - `--uninstall` also gives back your own file when this setup had replaced it, on `--replace`, and has stopped shipping it since.
 - Status line: an agent in the background shows as running until it ends, and a finished tool no longer shows as running.
 - On Windows, when another program, such as an antivirus, holds a file or a folder that the installer renames, it tries again for a
