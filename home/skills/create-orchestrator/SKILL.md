@@ -63,8 +63,8 @@ Otherwise assume the strictest and say so in the report. Do not ask about stack,
 
 **Task runner**: a justfile, Taskfile, Makefile, mise tasks, or package.json scripts that cover the daily commands (Turborepo or Nx
 on top changes nothing) is used as it is, without a question. Two of them: the one the README or CI uses. Its program is missing
-here: install nothing, the report says so. None: read `${CLAUDE_SKILL_DIR}/references/task-runner.md` and ask its question, in the
-place of a skipped one, else alone after the answers.
+here: show the install command of `${CLAUDE_SKILL_DIR}/references/task-runner.md`, and run it once the person agrees. None: read that
+file and ask its question, in the place of a skipped one, else alone after the answers.
 
 ## 3. Pick the team
 
