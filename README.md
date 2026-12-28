@@ -91,10 +91,12 @@ waits for that too. `claude-plugins-official` cannot have a commit: it follows A
   prompt, the project, the cost and the tokens. Nothing is sent unless you set a webhook. Its `ledger` option turns this off.
   An uninstall leaves the folder. Its band above the prompt starts hidden: `/ponytail band` shows it.
 - **plannotator** needs its own CLI. On a terminal, a first install offers it: Enter runs plannotator's official installer, at the
-  release that goes with the plugin. It is 70 to 110 MB to download, 200 to 225 MB on disk. In any other case, a `note:` gives the command.
-  Six skills of plannotator come with the CLI. Claude can start five by itself: review, annotate, last, setup-goal and visual-explainer.
-  Only you start compound, which reads the sessions of all your projects. If the CLI came later, `./install.sh` adds them. An uninstall leaves the CLI, `plannotator uninstall` removes it. The CLI sends
-  usage counts to its author: `NO_ANON_PING=1` in your environment stops them.
+  release that goes with the plugin, and checks the program against the hash in [`setup/settings.json`](setup/settings.json). It is 70 to
+  110 MB to download, 200 to 225 MB on disk. In any other case, a `note:` gives the command. If the CLI came later, `./install.sh` adds
+  its skills. An uninstall leaves the CLI, `plannotator uninstall` removes it.
+  - Six skills of plannotator come with the CLI. Claude can start five by itself: review, annotate, last, setup-goal and
+    visual-explainer. Only you start compound, which reads the sessions of all your projects.
+  - The CLI sends usage counts to its author: `NO_ANON_PING=1` in your environment stops them.
 - **coderabbit** sends your code to CodeRabbit once you sign in and ask for a review.
 - **The language plugins** run a server that you install yourself: `typescript-language-server`, `pyright-langserver`, `ruby-lsp`,
   `rust-analyzer`.

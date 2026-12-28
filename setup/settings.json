@@ -62,7 +62,16 @@
     "claude-code-workflows": "wshobson/agents#6bd882757248cbe78282d8625b61fec169bf3045",
     "i-have-adhd": "ayghri/i-have-adhd#658a9d0ff51e087300d864d8fa3569426337f997"
   },
-  "plannotatorCli": "v0.29.58",
+  "plannotatorCli": {
+    "v0.29.58": {
+      "darwin-arm64": "67be0e15e86ff2046f3ebed91954e68564248fa1bcfdd3c68d2a8e96e7b1d7e8",
+      "darwin-x64": "e6995b8496bca8f127c00e4e4ee9553094ffc7c852b381ad391a6a6527696551",
+      "linux-arm64": "426d009a6c9697a36a5bd78a7d0bcbe493a8e37e87794cb95f550ce1e8c21758",
+      "linux-x64": "e5633fc1c6511090cd492ed62f1d4e387fe26435e32316079afeb9cf5a0a390a",
+      "win32-arm64.exe": "758f6ab13cfef9b7a0068bc444b3da6d3ac7e9c2ee06899f1d0e5ba5090d10bf",
+      "win32-x64.exe": "9914429d3422c5be28b4ac771168b973d2bf78177c2cb4ed5b7a179058d99f43"
+    }
+  },
   "plugins": [
     "caveman@caveman",
     "ponytail@ponytail",

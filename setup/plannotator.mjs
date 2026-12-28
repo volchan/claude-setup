@@ -1,7 +1,8 @@
 // The program of plannotator, which its plugin cannot work without, and the skills that come with it.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { claudePlugins, home, marketplaceOf, pinOf, plannotatorCli, plannotatorInstaller, slash, whereIs } from './merge.mjs';
+import { claudePlugins, home, marketplaceOf, pinOf, plannotatorCli, plannotatorHashes, plannotatorInstaller, slash, whereIs } from './merge.mjs';
 
 const win = process.platform === 'win32', script = `${plannotatorInstaller}.${win ? 'ps1' : 'sh'}`;
 export const PLUGIN = 'plannotator@plannotator', release = plannotatorCli;
@@ -27,6 +28,10 @@ const powershell = `${process.env.SystemRoot ?? 'C:/Windows'}/System32/WindowsPo
 export const start = file => (win ? [powershell, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file, '-Minimal', '-NonInteractive', '-Version', release]
   : ['bash', file, '--minimal', '--non-interactive', '--version', release]);
 export const scriptName = path.basename(script);
+// For that script: what it checks before it puts the program there, on macOS and Linux, and no other address than the one of the release.
+export const startEnv = { PLANNOTATOR_EXPECTED_SHA256: Object.entries(plannotatorHashes).map(([system, hash]) => `plannotator-${system}=${hash}`).join(' '), PLANNOTATOR_RELEASE_DOWNLOAD_URL: '' };
+// Whether the program there is one of the release that this setup reviewed.
+export const isReviewed = () => Object.values(plannotatorHashes).includes(crypto.createHash('sha256').update(fs.readFileSync(programFile)).digest('hex'));
 
 // The skills that plannotator's own questions are about, and their folder in its repository. Those of "core" tell Claude to run the program,
 // so the permissions of the person apply. TYPED: only the person starts it, since it reads the sessions of all projects.

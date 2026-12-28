@@ -12,7 +12,7 @@ import { accountCommands, BAND, countTheirs, fileName, fileNames, hash, hasState
 import { aboutAccount, ask, askMenu, askName, askProgram, askUpdate, Cancelled, choose, goThrough, languages, lineFact, planOf, reading, stopAsking, table } from './menu.mjs';
 import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadRtk, has, herdr, home, ID, languageName, LANGUAGE_SIGNS, marketplaceOf, nodeDir, OLD_ID, pinOf, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginSources,
   pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, rename, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups } from './merge.mjs';
-import { callable, command as programCommand, download, isSkill, pathLine, PLUGIN as PLANNOTATOR, programFile, programState, release, scriptName, skillFiles, skillNames, start as startProgram } from './plannotator.mjs';
+import { callable, command as programCommand, download, isReviewed, isSkill, pathLine, PLUGIN as PLANNOTATOR, programFile, programState, release, scriptName, skillFiles, skillNames, start as startProgram, startEnv } from './plannotator.mjs';
 import { follow, restored, stoppedAt, theEnd, title, uninstalled, updated } from './report.mjs';
 import { liveLog, REASON, withoutSecrets } from './live.mjs';
 import { askGround, closeStage, coloured, openStage, plain, showBelow, up, useTerminal } from './stage.mjs';
@@ -404,13 +404,16 @@ async function installProgram() {
     ownTemp = fs.mkdtempSync(path.join(os.tmpdir(), `${ID}-`));
     const file = path.join(ownTemp, scriptName), get = download(file), [program, ...args] = startProgram(file);
     reason = await tryRun('bash', [...THROUGH_BASH, ...get], { alone: true, limit: 3 * MINUTE, shown: get })
-      ?? await tryRun(program, args, { alone: true, limit: 15 * MINUTE, env: { TMPDIR: ownTemp, TEMP: ownTemp, TMP: ownTemp } });
+      ?? await tryRun(program, args, { alone: true, limit: 15 * MINUTE, env: { ...startEnv, TMPDIR: ownTemp, TEMP: ownTemp, TMP: ownTemp } });
+    if (!reason && !isReviewed()) reason = 'it is not the one that this setup reviewed';
     if (!reason) {
       // One that is there and cannot start, on a Linux without glibc for example, is no program.
       const broken = await tryRun(programFile, ['--version'], { alone: true, limit: MINUTE });
       reason = broken && `${programFile} does not start: ${broken}`;
     }
   } catch (e) { reason ??= e.message; }
+  // It was not there before: a later run would take it for one that works.
+  if (reason) try { fs.rmSync(programFile, { force: true }); } catch {}
   isAdding = false;
   progress?.program(reason ? 'failed' : 'done');
   return reason;

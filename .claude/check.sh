@@ -45,16 +45,21 @@ new_home() {
 }
 # What curl downloads in this home: an installer of plannotator that notes its arguments, runs $1, then puts a program there. On Windows
 # that program is node, which has --version too, and it runs nothing.
+program_text='#!/bin/sh\necho "$*" >> "$HOME/calls.program"\necho plannotator 1.0.0\n'
+sha_of() { node -p 'require("crypto").createHash("sha256").update(process.argv[1] ? process.argv[1].replaceAll("\\n", "\n") : require("fs").readFileSync(process.execPath)).digest("hex")' "$1"; }
 plannotator_script() {
   if [ -n "$win_home" ]; then
     printf '%s\n' 'Set-Content "$env:USERPROFILE/calls.plannotator" "$args"' 'New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/plannotator" | Out-Null' "Copy-Item '$(node -p process.execPath)' \"\$env:LOCALAPPDATA/plannotator/plannotator.exe\"" > "$h/plannotator"
   else
-    printf '%s\n' 'echo "$*" >> "$HOME/calls.plannotator"' "${1:-:}" 'mkdir -p "$HOME/.local/bin"; printf "#!/bin/sh\\necho plannotator 1.0.0\\n" > "$HOME/.local/bin/plannotator"; chmod +x "$HOME/.local/bin/plannotator"' > "$h/plannotator"
+    printf '%s\n' 'echo "$*" >> "$HOME/calls.plannotator"; echo "$PLANNOTATOR_EXPECTED_SHA256 from=$PLANNOTATOR_RELEASE_DOWNLOAD_URL" >> "$HOME/calls.env"' "${1:-:}" 'mkdir -p "$HOME/.local/bin"; printf %b '"'$program_text'"' > "$HOME/.local/bin/plannotator"; chmod +x "$HOME/.local/bin/plannotator"' > "$h/plannotator"
   fi
   printf '%s\n' '#!/bin/sh' 'echo "curl $*" >> "$HOME/calls.curl"' 'while [ $# -gt 0 ]; do [ "$1" != -o ] || to=$2; shift; done' 'cp "$HOME/plannotator" "$to"' > "$h/bin/curl"; chmod +x "$h/bin/curl"
 }
 # Node on Windows takes its home from USERPROFILE, not HOME.
 win_home=$(command -v cygpath || true)
+# The program of that stub counts as reviewed, or the one whose sha256 is in $reviewed.
+if [ -n "$win_home" ]; then reviewed=$(sha_of ""); else reviewed=$(sha_of "$program_text"); fi
+printf '%s\n' 'const fs = require("fs"), read = fs.readFileSync, { REVIEWED } = process.env;' 'fs.readFileSync = (f, ...how) => { const data = read(f, ...how); return REVIEWED && /setup[\\/]settings\.json$/.test(String(f)) ? data.replace(/("linux-x64": ")\w+/, "$1" + REVIEWED) : data; };' > "$all/reviewed.cjs"
 home_as_node() { cygpath -m "$h" 2>/dev/null || echo "$h"; }
 run_with_path() { local p=$1; shift; env -u CLAUDE_CONFIG_DIR -u HC_SESSION -u HC_TERMINAL_ID -u CLAUDECODE -u ANTHROPIC_DEFAULT_MODEL ${account:+CLAUDE_CONFIG_DIR="$account"} HOME="$h" USERPROFILE="$(home_as_node)" LOCALAPPDATA="$(home_as_node)/AppData/Local" PATH="$p" bash install.sh "$@" </dev/null; }
 # An earlier version $1 in the folder $2. No pipe: tar can end before git, which then fails with SIGPIPE.
@@ -1007,7 +1012,9 @@ plugin_state() { settings 'const load = f => JSON.parse(fs.readFileSync(`${dir}/
 all_pinned='for (const m in pins) assert.equal(ref(m), pins[m], m); for (const p of [...shipped.plugins, "conductor@claude-code-workflows"]) { const m = p.split("@")[1]; assert(i[p].length === 1 && (!pins[m] || at(p) === pins[m]), p); }'
 shipped_pins() { node -e 'const assert = require("assert"), s = JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8"));
   for (const [m, from] of Object.entries(s.marketplaces)) assert.equal(/^[\w.-]+\/[\w.-]+#[0-9a-f]{40}$/.test(from), m !== "claude-plugins-official", from);
-  assert(/^v\d+\.\d+\.\d+$/.test(s.plannotatorCli)); assert.equal(s.plugins.length, 34)'; }
+  const [[release, hashes], ...more] = Object.entries(s.plannotatorCli), all = Object.values(hashes);
+  assert(/^v\d+\.\d+\.\d+$/.test(release) && !more.length); assert.equal(Object.keys(hashes).join(), ["darwin", "linux"].flatMap(os => ["arm64", "x64"].map(cpu => `${os}-${cpu}`)).concat("win32-arm64.exe", "win32-x64.exe").join());
+  assert(new Set(all).size === 6 && all.every(hash => /^[0-9a-f]{64}$/.test(hash))); assert.equal(s.plugins.length, 34)'; }
 updates_to_pins() {
   unpinned_install pins || return 1
   run --dry-run > "$tmp/out" && grep -q '^plugins to bring to the commits this setup reviewed: caveman@caveman, ponytail@ponytail, ' "$tmp/out" && [ ! -e "$h/calls" ] && plugins_as "$tmp/now" && same "$tmp/unpinned" "$tmp/now" || return 1
@@ -1466,7 +1473,7 @@ answer() {
     setTimeout(() => { console.log("still running after a minute"); process.exit(9); }, 60000).unref()' "${@:2}"
 }
 # In English, whatever this machine speaks.
-at_home() { (unset CLAUDE_CONFIG_DIR HC_SESSION HC_TERMINAL_ID CLAUDECODE ANTHROPIC_DEFAULT_MODEL; export LC_ALL=C; USERPROFILE=$(home_as_node) LOCALAPPDATA="$(home_as_node)/AppData/Local" HOME=$h PATH="$h/bin:/usr/bin:/bin"; export USERPROFILE LOCALAPPDATA HOME PATH; "$@"); }
+at_home() { (unset CLAUDE_CONFIG_DIR HC_SESSION HC_TERMINAL_ID CLAUDECODE ANTHROPIC_DEFAULT_MODEL; export LC_ALL=C REVIEWED="$reviewed" NODE_OPTIONS="${NODE_OPTIONS:-} --require \"$(cygpath -m "$all" 2>/dev/null || echo "$all")/reviewed.cjs\""; USERPROFILE=$(home_as_node) LOCALAPPDATA="$(home_as_node)/AppData/Local" HOME=$h PATH="$h/bin:/usr/bin:/bin"; export USERPROFILE LOCALAPPDATA HOME PATH; "$@"); }
 # The installer as install.sh starts it on a terminal, on every system. $1: the answers, "-" for an empty one, then options.
 asked() { local given=$1; shift; at_home answer "$given" node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" "$@"; }
 # install.sh itself, on a real terminal, which adds a last line "exit <code>".
@@ -1656,12 +1663,14 @@ no_skills() { [ -z "$(skills_there)" ] || { echo "skills: $(skills_there)"; retu
 # Nothing of the download stays, in the temp folder that at_home and run give.
 no_leftovers() { ! ls -d "${TMPDIR:-/tmp}"/volchan-code-* 2>/dev/null; }
 program_there() { if [ -n "$win_home" ]; then [ -e "$h/AppData/Local/plannotator/plannotator.exe" ]; else [ -x "$h/.local/bin/plannotator" ]; fi; }
+no_program() { ! program_there || { echo "its program is there"; return 1; }; }
 # One that is on the machine already: on PATH, as for most people.
 has_program() { printf '#!/bin/sh\necho plannotator 0.1\n' > "$h/bin/plannotator"; chmod +x "$h/bin/plannotator"; }
 downloads() { grep -c . "$h/calls.curl" 2>/dev/null || true; }
 plannotator_program() {
   # Yes is the answer of Enter. The pinned script runs, as a file, for the program alone.
-  no_config yes; plugin_claude; asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && program_there && has_skills && no_leftovers && [ "$(downloads)" = 1 ] && grep -q "/plannotator/$(pin_of plannotator)/scripts/install\." "$h/calls.curl" || { cat "$tmp/out"; return 1; }
+  no_config yes; plugin_claude; PLANNOTATOR_RELEASE_DOWNLOAD_URL=https://example.org asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && program_there && has_skills && no_leftovers && [ "$(downloads)" = 1 ] && grep -q "/plannotator/$(pin_of plannotator)/scripts/install\." "$h/calls.curl" || { cat "$tmp/out"; return 1; }
+  if [ -z "$win_home" ]; then grep -qE "^plannotator-darwin-arm64=[0-9a-f]{64} .* from=$" "$h/calls.env" || { cat "$h/calls.env"; return 1; }; fi
   tr '\r\n' '  ' < "$h/calls.plannotator" | grep -qiE -- '^-?-minimal +-?-non-?interactive +-?-version +v[0-9.]+ *$' && ! grep 'needs its CLI' "$tmp/out" || { cat "$h/calls.plannotator"; return 1; }
   grep -q 'Plannotator: its program and 6 skills' "$tmp/out" || { cat "$tmp/out"; return 1; }
   # An update asks nothing and downloads nothing. An uninstall keeps the program and takes the skills.
@@ -1681,10 +1690,13 @@ plannotator_program() {
 }
 # A program that fails is no failure of the install.
 plannotator_program_fails() {
-  local what; for what in 'echo "error: no such release" >&2; exit 3' 'mkdir -p "$HOME/.local/bin"; printf "#!/bin/sh\necho error: no such libc >&2; exit 1\n" > "$HOME/.local/bin/plannotator"; chmod +x "$HOME/.local/bin/plannotator"'; do
-    no_config "fails ${#what}"; plugin_claude; echo "$what" > "$h/plannotator"
-    on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && no_skills && no_leftovers && tr -d '\r\n' < "$tmp/out" | grep -q 'error: no such' && grep -q -- '--minimal --version' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  local what broken='#!/bin/sh\necho error: no such libc >&2; exit 1\n' reviewed=$reviewed
+  for what in 'echo "error: no such release" >&2; exit 3' 'mkdir -p "$HOME/.local/bin"; printf %b '"'$broken'"' > "$HOME/.local/bin/plannotator"; chmod +x "$HOME/.local/bin/plannotator"'; do
+    no_config "fails ${#what}"; plugin_claude; echo "$what" > "$h/plannotator"; reviewed=$(sha_of "$broken")
+    on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && no_program && no_skills && no_leftovers && tr -d '\r\n' < "$tmp/out" | grep -q 'error: no such' && grep -q -- '--minimal --version' "$tmp/out" || { cat "$tmp/out"; return 1; }
   done
+  # Another program than the one of the release does not run, and goes.
+  reviewed=""; no_config other; plugin_claude; on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && [ -e "$h/calls.plannotator" ] && [ ! -e "$h/calls.program" ] && no_program && no_skills && tr -d '\r\n ' < "$tmp/out" | grep -q 'itisnottheonethatthissetupreviewed' || { cat "$tmp/out"; return 1; }
   # The download itself.
   no_config download; plugin_claude; printf '#!/bin/sh\necho "curl: (22) error 404" >&2; exit 22\n' > "$h/bin/curl"
   on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && no_skills && no_leftovers && grep -q '(22) error 404' "$tmp/out" || { cat "$tmp/out"; return 1; }

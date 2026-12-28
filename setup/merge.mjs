@@ -65,8 +65,9 @@ const split = source => { const [, repo, commit] = /^(.*?)(?:#([0-9a-f]{40}))?$/
 export const marketplaceOf = plugin => plugin.slice(plugin.lastIndexOf('@') + 1);
 export const pinOf = marketplace => split(marketplaces[marketplace] ?? '').commit;
 const isRepo = repo => /^\w[\w.-]*\/[\w.-]+$/.test(repo);
-// The release of the plannotator CLI that goes with the pin of its plugin, and its installer at that commit, without .sh or .ps1.
-export const plannotatorCli = setup.plannotatorCli;
+// The release of the plannotator CLI that goes with the pin of its plugin, with the sha256 of its program for each system, and its installer
+// at that commit, without .sh or .ps1.
+export const [plannotatorCli, plannotatorHashes] = Object.entries(setup.plannotatorCli)[0];
 export const plannotatorInstaller = `https://raw.githubusercontent.com/${setup.marketplaces.plannotator.replace('#', '/')}/scripts/install`;
 // The CLI of plannotator and its installer add this one.
 const COMPANION = 'plannotator-run@plannotator';

@@ -52,6 +52,10 @@ claude plugin list --json > "$HOME/plugins.json"
 verify 'const list = input(), on = list.filter(p => p.enabled).map(p => p.id); assert.deepEqual(setup.plugins.filter(p => !on.includes(p)), []);
   assert.deepEqual(list.filter(p => p.errors?.length).map(p => [p.id, p.errors]), [])' < "$HOME/plugins.json"
 
+step "The program of plannotator that this setup reviewed is the one of its release"
+verify 'for (const [release, all] of Object.entries(setup.plannotatorCli)) for (const [system, hash] of Object.entries(all)) console.log(`${release}/plannotator-${system}.sha256 ${hash}`)' | tr -d '\r' |
+  while read -r file hash; do [ "$(curl -fsSL "https://github.com/backnotprop/plannotator/releases/download/$file" | cut -d' ' -f1)" = "$hash" ] || { echo "$file: not $hash"; exit 1; }; done
+
 step "Second install, which changes nothing"
 files > "$HOME/before"
 ./install.sh </dev/null
