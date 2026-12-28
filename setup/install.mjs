@@ -7,7 +7,7 @@ import path from 'node:path';
 import { execFile, spawnSync } from 'node:child_process';
 import { isDeepStrictEqual, promisify, stripVTControlCharacters } from 'node:util';
 import { accountCommands, countTheirs, fileName, fileNames, isInstalled, manifestText, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, shippedFile, snapshots } from './files.mjs';
-import { asking, askLanguage, askMenu, askName, Cancelled, CANCELLED, choose, confirm, showAccount, showNew, stopAsking } from './menu.mjs';
+import { asking, askLanguage, askMenu, askName, askUpdate, Cancelled, CANCELLED, choose, confirm, showAccount, showDetails, showNew, stopAsking } from './menu.mjs';
 import { Action, claudePlugins, covers, doctor, has, herdr, home, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginsToRemove, quoted, readTheirs,
   refuseOthers, removeSettings, restoreSettings, settingKeys, slash, theirSettings, theirsFromBackups } from './merge.mjs';
 
@@ -38,12 +38,14 @@ const { R_OK, W_OK } = fs.constants;
 const MINUTE = 60_000;
 const usage = `Usage: ./install.sh [options]
 Installs this setup, or updates it. What is yours is kept. In a terminal, the first install asks what to do, unless
---take, --replace or --dry-run already says it.
+--take, --replace or --dry-run already says it. When only other accounts have this setup, it asks whether to update them
+instead. Without a terminal, it then writes nothing and gives the commands, exit code 2.
   --dry-run        show what would change, write nothing
   --take <names>   take this setup's value for these settings, deleted ones included, after a backup:
                    model,theme or env.PLANNOTATOR_PORT or modelSettings or all. Also for the files you name:
                    commands/tutor.md or skills/create-orchestrator
   --replace        --take all, and the same for the files you also have, changed or deleted; your CLAUDE.md is kept
+  --here           install in this config, even when another account has this setup and this one does not
   --lang en|fr     language of the status line
   --skip-plugins   leave the marketplaces and plugins alone
   --restore [id]   go back to the files and settings as they were before the last change, or to this backup:
@@ -154,11 +156,16 @@ function checkAccountDir(claudeDir) {
 }
 
 const hasSetup = dir => { let files = new Map(); try { ({ files } = readManifest(`${dir}/claude-setup/manifest.json`)); } catch {} return isInstalled(dir, files); };
-// The lines that name the other accounts with this setup, each with the command that updates it.
-function otherAccounts() {
+// The other accounts with this setup, each with the command that updates it. The name of ~/.claude is empty.
+function accountsWithSetup() {
   const update = name => (name ? `./install.sh --account ${name}` : `${envDir ? 'env -u CLAUDE_CONFIG_DIR ' : ''}./install.sh`);
   // --account takes no link and no other name.
-  const lines = otherDirs().map(dir => [dir, dir.slice(`${home}/.claude`.length)]).filter(([dir, end]) => (!end || (end[0] === '-' && NAME.test(end.slice(1)) && !isLink(dir))) && hasSetup(dir)).map(([dir, end]) => `  ${dir}: ${update(end.slice(1))}`);
+  return otherDirs().map(dir => [dir, dir.slice(`${home}/.claude`.length)]).filter(([dir, end]) => (!end || (end[0] === '-' && NAME.test(end.slice(1)) && !isLink(dir))) && hasSetup(dir))
+    .map(([dir, end]) => ({ dir, name: end.slice(1), update: update(end.slice(1)) }));
+}
+// The lines that name them, but not in a run that startFor() began: it is one of several.
+function otherAccounts() {
+  const lines = process.env.CLAUDE_SETUP_STARTED ? [] : accountsWithSetup().map(({ dir, update }) => `  ${dir}: ${update}`);
   return lines.length ? ['note: this setup is also in other accounts, which this run does not change. To update them:', ...lines] : [];
 }
 
@@ -549,7 +556,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
 }
 
 async function main() {
-  let lang, onlyDoctor = false, skipPlugins = false, dryRun = false, replace = false, uninstall = false, restore;
+  let lang, onlyDoctor = false, skipPlugins = false, dryRun = false, replace = false, uninstall = false, here = false, restore;
   const take = [];
   while (options.length) {
     const option = options.shift();
@@ -558,6 +565,7 @@ async function main() {
     else if (option === '--dry-run') dryRun = true;
     else if (option === '--replace') replace = true;
     else if (option === '--skip-plugins') skipPlugins = true;
+    else if (option === '--here') here = true;
     else if (option === '--uninstall') uninstall = true;
     else if (option === '--restore') restore = options[0] && !options[0].startsWith('-') ? options.shift() : '';
     else if (option.startsWith('--restore=')) restore = option.slice('--restore='.length);
@@ -574,6 +582,8 @@ async function main() {
       take.push(...names);
     } else { console.error(`Unknown option: ${option}`); return 1; }
   }
+  const notHere = here && [account !== undefined && '--account', uninstall && '--uninstall', restore !== undefined && '--restore', onlyDoctor && '--doctor'].find(Boolean);
+  if (notHere) { console.error(`${notHere} and --here cannot be used together`); return 1; }
   if (account !== undefined) {
     if (!NAME.test(account)) { console.error('--account needs a name made of a-z, 0-9, - and _, which starts with a letter or a digit. For example: --account work'); return 1; }
     checkAccountDir(claudeDir);
@@ -592,9 +602,19 @@ async function main() {
     return goBack({ restore, dryRun, skipPlugins });
   }
   const wanted = { lang, take, replace, skipPlugins, dryRun };
-  if (terminal && !dryRun) {
+  if (here) command = './install.sh --here';
+  // A config left alone, by Separate for example, stays so unless the person asks: what they update is the other account.
+  const elsewhere = account !== undefined || here || take.length || replace || startedHere() ? [] : accountsWithSetup();
+  if (elsewhere.length && !terminal) {
+    const one = elsewhere.length === 1, same = given.map(o => ` ${o}`).join('');
+    throw new Action(`this setup is not in ${claudeDir}, but in ${one ? 'another account' : 'other accounts'}, so nothing was written. To update ${one ? 'that one' : 'them'}, run ${elsewhere.map(a => a.update + same).join(', then ')}. To install in ${claudeDir} too, run ./install.sh --here${same}`);
+  }
+  if (terminal) {
     let code;
-    try { code = await questions(wanted); } finally { stopAsking(); }
+    try {
+      if (elsewhere.length && await askUpdate(short(claudeDir), elsewhere.map(a => short(a.dir)))) return await updateAll(elsewhere);
+      if (!dryRun) code = await questions(wanted);
+    } finally { stopAsking(); }
     if (code !== undefined) return code;
   }
   return install(wanted);
@@ -608,16 +628,24 @@ function readState(dryRun) {
   return { past, manifest, first, ...readRecord(first, manifest), updating: isInstalled(claudeDir, manifest.files) };
 }
 
+const isHere = manifest => isInstalled(claudeDir, manifest.files) || manifest.files.size + manifest.settings.size > 0 || !!manifest.broken;
+// Also after a first install that stopped: its backup is there before its manifest. Does not read settings.json, which only an
+// install here needs.
+function startedHere() {
+  const past = history();
+  return past.original || isHere(manifestNow(past, true));
+}
+const short = dir => (dir.startsWith(`${home}/`) ? `~${dir.slice(home.length)}` : dir);
+
 // What an install finds here, for --doctor and for the questions: names and counts, never a value.
 function whatIsHere() {
-  const { manifest, first, theirs, updating } = readState(true);
+  const { manifest, first, theirs } = readState(true);
   const { differ } = planFiles({ claudeDir, lang: 'en', before: manifest.files, made: theirs.folders });
   // As if the files were all taken: the status line of this setup is one of them.
   const settings = plan(claudeDir, { ourScript: true, take: [], before: manifest.settings, first, wrote: theirs.wrote, reading: true });
   const yours = { ...countTheirs(claudeDir, ownFiles(claudeDir, manifest.files), differ), ...Object.fromEntries(Object.entries(settings.theirs).filter(([, n]) => n)) };
-  const installed = updating || manifest.files.size + manifest.settings.size > 0 || !!manifest.broken;
   return {
-    state: installed ? 'installed' : Object.keys(yours).length || differ.size || settings.differ.length || !settings.empty ? 'own_config' : 'new',
+    state: isHere(manifest) ? 'installed' : Object.keys(yours).length || differ.size || settings.differ.length || !settings.empty ? 'own_config' : 'new',
     files_differ: [...differ.keys()],
     settings_differ: settings.differ,
     yours,
@@ -640,24 +668,22 @@ function showDifference(name) {
 // nothing left to do.
 async function questions(wanted) {
   // What stops an install stops it before the first question.
-  const { asksLang, actions, settings, wanted: { todo }, signedIn } = prepare({ ...wanted, dryRun: true });
-  const here = whatIsHere(), folder = claudeDir.startsWith(`${home}/`) ? `~${claudeDir.slice(home.length)}` : claudeDir;
+  const { asksLang, actions, settings, wanted: { todo }, signedIn, newCommands, revive, revivesGrok } = prepare({ ...wanted, dryRun: true });
+  const here = whatIsHere(), folder = short(claudeDir), none = wanted.skipPlugins ? 'left alone, as --skip-plugins says' : 'none to install';
   if (here.state === 'installed') return;
   const asksWhat = !wanted.take.length && !wanted.replace, isNew = here.state === 'new';
   if (asksWhat && !isNew) {
     let choice;
-    const { log } = console;
     while ((choice = await askMenu(folder, here, account === undefined)) === 'details') {
-      // On the screen, like the questions, when the output goes to a file.
-      console.log = console.error;
-      try { await install({ ...wanted, dryRun: true }); } finally { console.log = log; }
+      showDetails(here, { actions, settings, plugins: todo.length ? `${todo.length} to install` : none,
+        others: [newCommands.length && `the command claude-${account}`, fs.existsSync(revive) && !revivesGrok && "the hooks of herdr's revive mod"].filter(Boolean) });
     }
     if (choice === 'separate') return separate();
     if (choice === 'replace') wanted.replace = true;
     if (choice === 'choose') wanted.take = await choose(here, showDifference);
   }
   if (asksWhat && isNew) {
-    const all = todo.length === allPlugins.length, none = wanted.skipPlugins ? 'left alone, as --skip-plugins says' : 'none to install';
+    const all = todo.length === allPlugins.length;
     // Measured with all of them, in a container.
     if (account) showAccount(folder, { command: `claude-${account}`, signedIn, plugins: todo.length ? `${todo.length} installed again for this account${all ? ', about 0.5 GB' : ''}` : none });
     else showNew(folder, { files: actions.map(a => a.f), settings: settings.added, plugins: todo.length ? `${todo.length} to install${all ? ', about a minute' : ''}` : none });
@@ -677,10 +703,30 @@ async function separate() {
     const { taken } = accountCommands(name);
     if (taken) return `${taken} is not from this setup, which needs that name for its command: choose another name.`;
   });
+  return startFor(name);
+}
+
+// Starts again with the same options, for an account, or for ~/.claude without a name. Gives the exit code.
+function startFor(name) {
   stopAsking();
-  const { status, signal, error } = spawnSync(process.execPath, [...process.argv.slice(1, 7), ...given, '--account', name], { stdio: 'inherit' });
+  const [script, , ...programs] = process.argv.slice(1, 7), env = { ...process.env, CLAUDE_SETUP_STARTED: '1' };
+  if (!name) delete env.CLAUDE_CONFIG_DIR;
+  const args = [script, name ? firstDir : `${home}/.claude`, ...programs, ...given.filter(o => o !== '--here'), ...(name ? ['--account', name] : [])];
+  const { status, signal, error } = spawnSync(process.execPath, args, { stdio: 'inherit', env });
   if (error) throw error;
   return status ?? { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 }[signal] ?? 1;
+}
+// A plugin that failed does not stop the others. What the person must do does: it stays the last line.
+async function updateAll(accounts) {
+  let code = 0;
+  for (const { dir, name } of accounts) {
+    console.log(`\nUpdating ${short(dir)}`);
+    code = startFor(name) || code;
+    if (code > 1) break;
+    // A signal waits while an account is updated: it is handled here, before the next one.
+    await breathe(); await breathe();
+  }
+  return code;
 }
 
 // What an install would do. All that could stop it midway is checked here, before the first write.
@@ -850,7 +896,7 @@ async function install(options) {
   if (account) {
     const command = `claude-${account}`;
     if (!updating || newCommands.some(c => c.verb === 'add')) {
-      console.log(`The account ${account} is ready:\n  command  ${command}\n  folder   ${claudeDir}\n  login    ${signedIn ? 'as before' : `the first ${command} asks you to sign in`}`);
+      console.log(`The account ${account} is ready:\n  command  ${command}\n  folder   ${claudeDir}\n  login    ${signedIn ? 'as before' : `the first ${command} asks you to sign in`}\n  update   git pull && ./install.sh`);
     }
     if (!onPath) {
       console.log(`note: ~/.local/bin is not on your PATH. To have the command, add this line to the startup file of your shell, such as ~/.zshrc or ~/.bashrc:\n  alias ${command}='"$HOME/.local/bin/${command}"'`);

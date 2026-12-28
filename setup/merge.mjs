@@ -343,6 +343,8 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
     said,
     record,
     added,
+    updated,
+    removed: oldRules,
     // The names of the values of the person that stay where this setup has its own, and how many settings and plugins it has nothing about.
     differ,
     theirs: { settings: Object.keys(cur).filter(k => same(k) && !roots.includes(k) && !['enabledPlugins', 'extraKnownMarketplaces'].includes(k)).length, plugins: theirPlugins },

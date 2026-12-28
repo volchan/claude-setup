@@ -41,7 +41,9 @@ already checked out.
 - `./install.sh --account work` installs this setup in a second account: the folder `~/.claude-work`, and the command
   `claude-work` that starts it. Your other accounts are not changed. It works with the other options, and with a
   `~/.claude-<name>` you already use: what is yours there is kept.
-- An update names the other accounts that have this setup, with the command that updates each one.
+- An update names the other accounts that have this setup, with the command that updates each one. The end of the first install
+  in a second account gives its own.
+- `./install.sh --here` installs in this config when only another account has this setup.
 - The status line shows the weekly quota of one model, for example Fable, when your plan has one. Claude Code does not send it
   to the status line, so it is asked for in the background, at most every 5 minutes, without calling a model. The quota check
   of the global instructions reads it too, when the session or an agent about to start runs on that model.
@@ -50,6 +52,13 @@ already checked out.
 
 ### Changed
 
+- **When this config lacks the setup and another account has it**, `./install.sh` no longer goes straight to an install here. In a
+  terminal it asks whether to update that account, the default, or to install here too. Without one it writes nothing, gives both
+  commands and stops with exit code 2, also with `--dry-run`. A script that installs in a further config, for example with
+  `CLAUDE_CONFIG_DIR`, now needs `--here`.
+- **Details**, in the menu of the first install, is a short list of what each choice changes.
+- On Windows, `claude-work.cmd` follows the order of your `PATH` after `~/.local/bin/claude.exe`: an old npm `claude` that comes
+  later no longer wins. An update of that account brings it.
 - The account badge of the status line follows the name of the Claude dir (`~/.claude-work` shows `Work`), shows `Personal`
   for `~/.claude` with English labels, and a second account keeps its snapshots and MCP count in its own folder.
 - **The global instructions move from `CLAUDE.md` to `rules/claude-setup.md`**, which Claude Code loads the same way. Your

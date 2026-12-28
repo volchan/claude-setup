@@ -24,35 +24,58 @@ the clone and keep it: updates go through it (`git pull`, then install again).
 - `files_differ`, `settings_differ`: what the person has and this setup too, with something else in it. A name that ends with
   `/` is a folder whose files go together. Names only: never show the values of `settings.json`, it may hold tokens.
 - `yours`: how many files, settings and plugins only they have. An install leaves them alone.
-- `other_accounts`: their other Claude dirs, and whether this setup is in them.
+- `other_accounts`: their other Claude dirs (`claude_dir`), and whether this setup is in them (`installed`).
 - The tools found, the status line and its language, the hooks, `herdr_app`, `herdr_setup_clone` and `missing_plugins`.
 
 ## 3. Ask, in one round
 
+First, when `state` is not `installed` and one of the `other_accounts` is: they may have left this config alone on purpose. Ask
+which they want.
+
+- Update the account that has the setup: `./install.sh --account <name>` for `~/.claude-<name>`,
+  `env -u CLAUDE_CONFIG_DIR ./install.sh` for `~/.claude`, `CLAUDE_CONFIG_DIR=<claude_dir> ./install.sh` for another folder or a
+  link. Write every later `./install.sh` command that way too. Nothing else to ask: go on with step 4.
+- Install in this config too: add `--here` to the install commands of step 4, `--dry-run` included, and go on below. A second
+  account takes `--account <name>` instead: the two together give exit 1, and so does `--here` with `--restore`,
+  `--uninstall` or `--doctor`.
+
+Without `--account`, `--here`, `--take` or `--replace`, `./install.sh` then writes nothing: exit 2, and the `ACTION:` line gives
+both commands. Only for an account in `~/.claude` or `~/.claude-<name>`: for another folder or a link it would install here, so ask
+first.
+
+Then, by `state`:
+
 - `installed`: ask nothing, it is an update. Go on with `./install.sh`.
-- `new`: say what it adds (global instructions, commands, skills, a status line, settings, `missing_plugins`), then ask whether to
-  install it and the language of the status line, English (`en`, the default) or French (`fr`).
-- `own_config`: say what is only theirs and name what differs. Ask for the language, and which of these they want:
+- `new`: say what it adds (global instructions, commands, skills, a status line, `missing_plugins`, and the settings, as below),
+  then ask whether to install it and the language of the status line, English (`en`, the default) or French (`fr`).
+- `own_config`: say what is only theirs, name what differs and the settings it adds, as below. Ask for the language, and which
+  of these they want:
 
 | Choice | Options |
 |--------|---------|
-| Merge (recommended, and the default): add what is missing, keep everything of theirs | none |
+| Merge (recommended): add what is missing, keep everything of theirs | none |
 | Choose: keep theirs or take the setup's, for each name that differs | `--take <names>`, those to take: `--take commands/tutor.md,theme` |
 | Replace: take the setup's version of all that differs, after a backup | `--replace` |
 | Separate: leave this config alone, install in a second account | `--account <name>`, made of `a-z`, `0-9`, `-` and `_` |
 | Cancel | run nothing |
 
-Without a clear answer, merge. To show how a file differs: `git diff --no-index <claude_dir>/<file> home/<file>`.
+**The settings it adds**: before you ask, run `./install.sh --dry-run`, with `--here` or `--account <name>` when it applies. It writes
+nothing, and its line `note: settings of this setup added where you had none: …` gives each one with its value. Name them to the
+person, the default model first when it is there (`model=opus`).
+
+Merge is the choice to suggest, not an answer: until they say yes to one, install nothing. To show how a file differs:
+`git diff --no-index <claude_dir>/<file> home/<file>`.
 
 A second account uses the folder `~/.claude-<name>` and the command `claude-<name>`, and downloads the plugins again. The other
 accounts are not changed. Add `--account <name>` to every command, starting with `--doctor`: if its `state` is `own_config`, ask
-again for that folder, without Separate. At the end, relay the command, the sign-in, and the alias when there is one.
+again for that folder, without Separate. At the end, relay the command, the sign-in, how to update it, and the
+alias when there is one.
 
 ## 4. Install
 
 Run the command with `--dry-run` first, for example `./install.sh --lang en --take theme --dry-run`: it writes nothing and lists
-what would be added, updated, replaced, removed and kept. Tell the person what is replaced and kept, then run it without
-`--dry-run`.
+what would be added, updated, replaced, removed and kept. Tell the person what is added, settings included, what is replaced and
+what is kept, then run it without `--dry-run`.
 
 `--take` also brings back what they deleted. It takes groups such as `env` or `hooks`, and `all` for every setting. An unknown
 name writes nothing, exit 1, and the error lists the names. `--replace` never touches their `CLAUDE.md`. On an update, add one of
@@ -61,8 +84,9 @@ them only if the person asks. `--skip-plugins` does everything but the marketpla
 Then, by exit code:
 
 - Exit 0: go on. Lines starting with `warn:`, `note:`, `kept:` or `remove:` are things to report, not failures.
-- Exit 2: relay the `ACTION:` line, then run it again. Never use sudo: the installer refuses it. When Node.js
-  is missing or older than 18, the line gives the command for this system when there is one: the installer never runs it.
+- Exit 2: relay the `ACTION:` line, then run it again. When it says that the setup is in another account, ask which one they
+  mean (step 3). Never use sudo: the installer refuses it. When Node.js is missing or older than 18, the line gives
+  the command for this system when there is one: the installer never runs it.
 - Exit 1: read the error; fix it if it is yours to fix (network, folder rights), otherwise report it as is.
   A line `error: the install stopped before the end, …` says whether the person's files were changed.
   A line starting with `not installed:` means that only marketplaces or plugins failed: everything else is installed. The

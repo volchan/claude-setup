@@ -27,11 +27,12 @@ In a terminal, the first install shows what it found and asks before it writes a
 - **Choose**: keep yours or take this setup's, one difference at a time. It can show how a file differs.
 - **Replace**: takes this setup's version of what differs, after a backup.
 - **Separate**: leaves this config alone and installs in [a second account](#a-second-account).
-- **Details**: shows every change, writes nothing, then asks again.
+- **Details**: lists what each choice changes, writes nothing, then asks again.
 
 `q`, Ctrl-C or Ctrl-D cancels: nothing is written, exit code 130. An update asks nothing. A first install with
 `--take` or `--replace` only asks for the language of the status line, unless `--lang` gives it. Without a terminal
-(`./install.sh --lang en </dev/null`), it asks nothing and merges.
+(`./install.sh --lang en </dev/null`), it asks nothing and merges, unless
+[only another account has this setup](#a-second-account).
 
 ## Contents
 
@@ -90,12 +91,16 @@ are not changed.
   else already has that name, nothing is installed. If you change the file, it is kept. Your shell files are never changed: when
   `~/.local/bin` is not on your `PATH`, the installer prints the alias to add.
 - **To update**, run `git pull`, then the installer once per account: it names the others that have this setup.
+- **A config you left alone stays alone.** When it lacks this setup and another account has it, `./install.sh` asks: update that
+  account (Enter), or install here too. Without a terminal it writes nothing, gives both commands and stops with exit code 2.
+  `./install.sh --here` installs here without that question; `--take` and `--replace` do too.
 - **`./install.sh --account work --uninstall`** removes the setup and the command. The folder, its history and its login stay.
   `--restore` does not bring the command back: an install does.
 
 ## Update
 
-`git pull && ./install.sh`. Add `--dry-run` to see what would change without writing anything.
+`git pull && ./install.sh`, or `git pull && ./install.sh --account work` for [a second account](#a-second-account). Add
+`--dry-run` to see what would change without writing anything.
 
 - **Your files stay.** A file that was yours before, or that you changed, is kept, with a `kept:` line. In `statusline/`
   and in each skill, files work together: when one is kept, the others are not updated either.
