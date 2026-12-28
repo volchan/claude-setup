@@ -19,7 +19,7 @@ one_check() {
   rm -rf "$tmp"
 }
 
-shell_syntax() { local f rc=0; for f in install.sh .claude/check.sh home/statusline/statusline.sh; do bash -n "$f" || rc=1; done
+shell_syntax() { local f rc=0; for f in install.sh .claude/*.sh home/statusline/statusline.sh; do bash -n "$f" || rc=1; done
   for f in home/hooks/*.sh home/skills/*/scripts/*.sh; do sh -n "$f" || rc=1; done; return $rc; }
 node_syntax() { find setup home \( -name '*.mjs' -o -name '*.js' \) -print0 | xargs -0 -n1 node --check; }
 settings_json() { node -e 'JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8"))'; }
@@ -681,10 +681,11 @@ removes_old_rtk() {
     stays_after_updates && run --uninstall > "$tmp/out" && settings 'assert.equal(s.hooks.PreToolUse[0].hooks[0].command, "rtk hook claude")' && [ -e "$c/RTK.md" ] && [ "$(cat "$c/CLAUDE.md")" = @RTK.md ] || { echo "$v $gone, then theirs"; cat "$tmp/out"; return 1; }
   done; done
 }
-# Updated or not, an uninstall gives the starting folder back.
+# Updated or not, an uninstall gives the starting folder back. These versions name a backup to the second: two in the same one
+# would write over the first.
 uninstalls_old_rtk() {
   local v update; for v in fbdcf1f 574d8b3 1326d5b; do for update in "" 1; do
-    new_home "oldhook $v$update" claude git rtk; echo '{"theme":"dark"}' > "$c/settings.json"; tree start; past $v --lang en --skip-plugins && past $v --lang fr --skip-plugins || return 1
+    new_home "oldhook $v$update" claude git rtk; echo '{"theme":"dark"}' > "$c/settings.json"; tree start; past $v --lang en --skip-plugins && sleep 1 && past $v --lang fr --skip-plugins || return 1
     [ -z "$update" ] || run --skip-plugins || return 1
     state installed; as_announced --uninstall && same_tree start && run --restore && same_state installed || { echo "$v $update"; cat "$tmp/out"; return 1; }
   done; done
@@ -721,7 +722,7 @@ CASES
   # An older install without a record, where a copy of the first settings.json says that it was theirs.
   for v in 23fd41e b289531; do
     new_home "theirolder $v" claude git rtk; echo '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"rtk hook claude"}]}]}}' > "$c/settings.json"
-    past $v --lang en --skip-plugins && past $v --lang fr --skip-plugins && keep_home older && run --uninstall && settings "$first" && back_home older && run --skip-plugins && settings "$first" && run --skip-plugins && settings "$first" && run --uninstall && settings "$first" || { echo "$v: theirs before"; return 1; }
+    past $v --lang en --skip-plugins && sleep 1 && past $v --lang fr --skip-plugins && keep_home older && run --uninstall && settings "$first" && back_home older && run --skip-plugins && settings "$first" && run --skip-plugins && settings "$first" && run --uninstall && settings "$first" || { echo "$v: theirs before"; return 1; }
   done
   # Theirs next to the one of this setup.
   old_install 1326d5b && edit_settings 's.hooks.PreToolUse.push({ matcher: "Bash", hooks: [{ type: "command", command: "/opt/rtk hook claude" }, { type: "command", command: "rtk hook claude | tee log" }] })' && run --skip-plugins &&
@@ -1491,7 +1492,7 @@ check "a second account leaves the others alone" second_account
 check "a second account takes no name or folder of others" refuses_other_owners
 check "quota rule" quota_rule
 check "documented address" documented_address
-if command -v shellcheck >/dev/null; then check "shellcheck" shellcheck -S warning install.sh .claude/check.sh home/statusline/statusline.sh home/hooks/*.sh; else echo "skip  shellcheck (not installed)"; fi
+if command -v shellcheck >/dev/null; then check "shellcheck" shellcheck -S warning install.sh .claude/*.sh home/statusline/statusline.sh home/hooks/*.sh; else echo "skip  shellcheck (not installed)"; fi
 wait
 # A check that was killed says nothing itself.
 failed=""; for n in "${!names[@]}"; do [ -e "$all/$n.passed" ] || failed="$failed, ${names[n]}"; done
