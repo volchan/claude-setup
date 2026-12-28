@@ -33,7 +33,8 @@ You are {{the project manager of PROJECT | the project manager of the agents tha
   | {{Risky areas of this project}}, security, every review | opus | high |
   | Bug that survived two attempts | opus | xhigh |
 
-  Never `fable` or `max` unless the user asks.
+  Never Fable, alias or full ID, unless the user agrees for that run: an earlier request does not count,
+  and resuming an agent that ran on it is a new run. Never `max` unless the user asks.
 - A lookup of a few calls: do it yourself. A follow-up on an item goes to the same agent with SendMessage.
 - Once delegated, wait for the report: do not redo or re-check the work in parallel.
 - Medium feature or larger: a written plan the user approves before any code. {{UI: options first}}

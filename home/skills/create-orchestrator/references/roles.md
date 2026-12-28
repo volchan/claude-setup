@@ -1,7 +1,8 @@
 # Role catalog
 
 Take what the project needs, rename to its vocabulary, merge roles that would share files.
-Model and effort are defaults: the orchestrator overrides them per item.
+Model and effort are defaults: the orchestrator overrides them per item. Never write Fable, alias or full ID, as a
+default in an agent or in the orchestrator's table, even if the person used it before: the orchestrator asks for each run.
 
 ## Always
 
