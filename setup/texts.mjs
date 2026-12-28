@@ -32,7 +32,7 @@ export const TEXT = {
   line: ['Status line', "Barre d'état"],
   lineFact: ['quotas, context and branch under the prompt, in {0}', 'quotas, contexte et branche sous le prompt, en {0}'],
   instructions: ['Instructions', 'Consignes'],
-  instructionsFact: ['English in files, Conventional Commits, a review per task', 'fichiers en anglais, une revue de code par tâche'],
+  instructionsFact: ['English in files, Conventional Commits, a review per task', 'fichiers en anglais, Conventional Commits, revue par tâche'],
   answersIn: ['Claude answers in {0}', 'Claude te répond en {0}'],
   fullScreen: ['full screen', 'plein écran'],
   safety: ['Safety', 'Sécurité'],

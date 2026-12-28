@@ -40,7 +40,7 @@ remove. An update asks nothing, and neither does a first install with `--lang`, 
 [only another account has this setup](#a-second-account).
 
 With a screen reader, use `./install.sh --plain`: no picture and no moving text, one question per line. The installer does the same
-by itself in a window under 80 columns or 24 rows. `NO_COLOR` removes the colours.
+by itself in a window under 80 columns or 24 rows. `NO_COLOR` removes the picture and the colours.
 
 ## Contents
 
