@@ -147,6 +147,8 @@ already checked out.
 - Scripts and text files are checked out with LF line endings, also on Windows.
 - `/fix-code` uses your project's lint and format commands, `/tutor` answers in your language, and `/improve-comments` cleans up
   existing comments instead of adding some. `tech-debt-audit` no longer loads its install and usage notes on each run.
+- The status line shows the branch only, no longer the number of changed files and of unpushed and unpulled commits. It no
+  longer runs `git status`, so it costs less in a large repository.
 
 ### Fixed
 

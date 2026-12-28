@@ -7,7 +7,7 @@ at install time.
 
 ![A Claude Code session with this setup, sample data](docs/claude-code.svg)
 
-*A Claude Code session with this setup (sample data). The framed status line under the prompt shows the account, model, permission mode and effort; the repo, branch, uncommitted files and unpushed commits; context and quota gauges colored by value with a burn-rate warning, and one more gauge for a model with its own weekly quota (not on this image); running and finished tools, background agents still running; duration, API share, lines changed and prompt cache; mode badges and session name.*
+*A Claude Code session with this setup (sample data). The framed status line under the prompt shows the account, model, permission mode and effort; the repo and branch; context and quota gauges colored by value with a burn-rate warning, and one more gauge for a model with its own weekly quota (not on this image); running and finished tools, background agents still running; duration, API share, lines changed and prompt cache; mode badges and session name.*
 
 ## Install
 
