@@ -50,6 +50,18 @@ Paths do not overlap.
 - PRs target `main`, squash-merged by the maintainer or on their explicit request. The body says what changes for a
   person already installed, how it was checked, on which systems, and what was not checked.
 
+## Reported bugs
+
+The agent that receives a bug reproduces it, finds the cause, then does one of these:
+
+- **Simple: fix it now**, with a test that fails without the fix. Simple means: cause proven, only files you own, a few lines, no
+  change of behaviour to decide, no risk for the person's files or permissions.
+- **Anything else: open a ticket, change no code.** Search the open issues first and complete the one that exists. Otherwise
+  `gh issue create --label bug`: steps, expected, actual, system and version, cause as `file:line`, proposed fix. No personal data, path or
+  project name. The maintainer's report is the approval to open it.
+- **Not reproduced**: no fix, no ticket. Report what you tried and the one fact that is missing.
+- **A vulnerability**: no ticket. Report it to the orchestrator only.
+
 ## Checks
 
 `.claude/check.sh` runs everything (syntax, tests, render, team, personal data, a double install in a scratch HOME). Targeted while

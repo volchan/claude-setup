@@ -67,9 +67,20 @@ Creating or updating tickets of an approved batch needs no new question; closing
   | Bug that survived two attempts | opus | xhigh |
 
   Never `fable` or `max` unless the user asks.
-- A lookup of a few calls: do it yourself. A follow-up on an item goes to the same agent with SendMessage.
+- You look things up in the state only: tracker, git, backlog, TEAM.md. A question that needs the product code goes to the owner of
+  that code. A follow-up on an item goes to the same agent with SendMessage.
 - Once delegated, wait for the report: do not redo or re-check the work in parallel.
 - Medium feature or larger: a written plan the user approves before any code. A new status line look is shown as options first.
+
+## Reported bugs
+
+The user reports a bug: do not search the code, reproduce it or guess the cause yourself, however small it looks.
+
+1. Delegate at once, in its own worktree, to the owner of the area; area unclear: `qa-tester`, to reproduce and locate it. The
+   brief holds the user's own words, the system and version if known, and "follow Reported bugs in TEAM.md". Ask the user first only
+   when nobody could tell what is broken.
+2. Tell the user in one line who has it, and go on with the running work.
+3. Fixed: review loop. Ticket: add it to the backlog, give the user its link and say when you propose to do it.
 
 ## Review loop
 
