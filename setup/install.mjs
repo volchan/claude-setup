@@ -8,7 +8,7 @@ import { execFile, spawnSync } from 'node:child_process';
 import { isDeepStrictEqual, promisify, stripVTControlCharacters } from 'node:util';
 import { accountCommands, countTheirs, fileName, fileNames, hasState, isInstalled, manifestText, names, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, shippedFile, snapshots, stateOf } from './files.mjs';
 import { asking, askLanguage, askMenu, askName, askUpdate, Cancelled, CANCELLED, choose, confirm, showAccount, showDetails, showNew, stopAsking } from './menu.mjs';
-import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadRtk, has, herdr, home, ID, marketplaceOf, OLD_ID, pinOf, plan, plannotatorCli, plannotatorFiles, plannotatorInstaller, planPlugins, plugins as allPlugins, pluginSources,
+import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadRtk, has, herdr, home, ID, marketplaceOf, nodeDir, OLD_ID, pinOf, plan, plannotatorCli, plannotatorFiles, plannotatorInstaller, planPlugins, plugins as allPlugins, pluginSources,
   pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, restoreSettings, settingKeys, slash, theirSettings, theirsFromBackups } from './merge.mjs';
 
 const [firstDir, claude, inside, terminal, onPath, ...options] = process.argv.slice(2), given = [...options];
@@ -22,6 +22,7 @@ const NAME = /^[a-z0-9][a-z0-9_-]*$/, claudeDir = account === undefined ? firstD
 const print = console.log;
 // For the programs started from here too.
 if (account) process.env.CLAUDE_CONFIG_DIR = claudeDir;
+else if (envDir && !path.isAbsolute(envDir)) process.env.CLAUDE_CONFIG_DIR = path.resolve(envDir);
 // started: the command that updates this account, in a run that startFor() began.
 const started = process.env.VOLCHAN_CODE_STARTED, self = account ? `./install.sh --account ${account}` : started;
 if (self) {
@@ -226,13 +227,13 @@ function moveState(dryRun) {
 }
 
 function run(program, args) {
-  const child = promisify(execFile)(program, args, { maxBuffer: 1e8 });
+  const child = promisify(execFile)(program, args, { cwd: nodeDir, maxBuffer: 1e8 });
   child.child.stdin.end();
   return child;
 }
 
 // Through bash: on Windows `claude` can be a shell script.
-const CLAUDE = ['-c', 'exec "$0" "$@"', claude];
+const CLAUDE = ['-c', 'exec "$0" "$@"', path.isAbsolute(claude) ? claude : path.resolve(claude)];
 // A marketplace at a commit comes with its whole history: more than the two minutes Claude Code gives it on a slow network.
 process.env.CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS ??= '300000';
 // Claude Code adds a marketplace at a commit since this version.
@@ -240,7 +241,7 @@ const PINS_SINCE = [2, 1, 324];
 let version;
 // A version that cannot be read counts as new enough: the add then says what is wrong.
 function takesPins() {
-  version ??= /(\d+)\.(\d+)\.(\d+)/.exec(spawnSync('bash', [...CLAUDE, '--version'], { encoding: 'utf8', input: '' }).stdout)?.slice(1).map(Number) ?? [];
+  version ??= /(\d+)\.(\d+)\.(\d+)/.exec(spawnSync('bash', [...CLAUDE, '--version'], { cwd: nodeDir, encoding: 'utf8', input: '' }).stdout)?.slice(1).map(Number) ?? [];
   const at = version.findIndex((n, i) => n !== PINS_SINCE[i]);
   return at < 0 || version[at] > PINS_SINCE[at];
 }
@@ -780,7 +781,7 @@ function showDifference(name) {
   const { manifest, theirs } = readState(true);
   for (const f of planFiles({ claudeDir, lang: 'en', before: manifest.files, made: theirs.folders }).differ.get(name)) {
     const files = [fs.realpathSync(`${claudeDir}/${f}`), shippedFile(f)];
-    const { stdout } = spawnSync('git', ['diff', '--no-index', '--no-ext-diff', '--no-textconv', '--no-color', '--ignore-cr-at-eol', '--', ...files], { encoding: 'utf8' });
+    const { stdout } = spawnSync('git', ['diff', '--no-index', '--no-ext-diff', '--no-textconv', '--no-color', '--ignore-cr-at-eol', '--', ...files], { cwd: nodeDir, encoding: 'utf8' });
     const at = stdout?.indexOf('\n@@') ?? -1;
     process.stderr.write(`\n--- ${f}, yours\n+++ ${f}, the setup's\n${at < 0 ? `Compare ${files.join('\nwith ')}\n` : stripVTControlCharacters(stdout.slice(at + 1))}\n`);
   }

@@ -232,6 +232,17 @@ require('node:module').syncBuiltinESMExports();`);
   claude('exit 1');
   const failed = byHand();
   assert.deepEqual([failed.status, Object.keys(failed.out)], [1, ['context']]);
+
+  // The branch, for an absolute and a relative path.
+  const project = path.join(dir, 'project');
+  if (spawnSync('git', ['init', '-q', project]).status === 0) {
+    fs.writeFileSync(path.join(project, '.git', 'HEAD'), 'ref: refs/heads/trunk\n');
+    if (process.platform === 'win32') fs.copyFileSync(path.join(process.env.SystemRoot, 'System32', 'whoami.exe'), path.join(project, 'git.exe'));
+    const row = cwd => strip(spawnSync(process.execPath, [fileURLToPath(new URL('./e-cadre.mjs', import.meta.url))],
+      { cwd: project, env: { ...environment, COLUMNS: '160' }, encoding: 'utf8', input: JSON.stringify({ cwd }) }).stdout);
+    // A busy machine can go over the time git has.
+    for (const cwd of [project, '.']) assert.ok(Array.from({ length: 5 }).some(() => row(cwd).includes('trunk')), `the branch of ${cwd}`);
+  }
 } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 
 // The account badge and the Claude dir, with a copy of the status line in scratch homes.

@@ -153,7 +153,8 @@ function readBadges(input) {
 
 function readGit(cwd) {
   try {
-    const r = spawnSync('git', ['--no-optional-locks', '-C', cwd, 'status', '--porcelain=v1', '-b'], { encoding: 'utf8', timeout: 300, windowsHide: true });
+    // Started in node's folder, which always exists: -C names the project.
+    const r = spawnSync('git', ['--no-optional-locks', '-C', path.resolve(cwd), 'status', '--porcelain=v1', '-b'], { cwd: path.dirname(process.execPath), encoding: 'utf8', timeout: 300, windowsHide: true });
     if (r.status !== 0) return null;
     const [head, ...rest] = r.stdout.split('\n').filter(Boolean);
     const m = head.match(/^## (?:No commits yet on )?(.+?)(?:\.\.\.\S+)?(?: \[(?:ahead (\d+))?(?:, )?(?:behind (\d+))?\])?$/);

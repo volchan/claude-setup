@@ -37,9 +37,11 @@ const setup = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(im
 const win = process.platform === 'win32';
 export const slash = p => p.replace(/\\/g, '/');
 export const home = slash(os.homedir());
+// Where the programs start: it always exists. What they are given is absolute.
+export const nodeDir = path.dirname(process.execPath);
 const found = new Map();
 const onPath = cmd => (found.has(cmd) ? found : found.set(cmd, search(cmd))).get(cmd);
-const search = cmd => spawnSync('sh', ['-c', `p=$(command -v ${cmd}) && ${win ? 'cygpath -m "$p"' : 'echo "$p"'}`], { encoding: 'utf8' }).stdout?.trim() || null;
+const search = cmd => spawnSync('sh', ['-c', `p=$(command -v ${cmd}) && ${win ? 'cygpath -m "$p"' : 'echo "$p"'}`], { cwd: nodeDir, encoding: 'utf8' }).stdout?.trim() || null;
 export const has = cmd => !!onPath(cmd);
 
 // Optional pieces that only exist on some machines (herdr desktop app, herdr-setup clone).
