@@ -23,8 +23,13 @@ shell_syntax() { local f rc=0; for f in install.sh .claude/*.sh home/statusline/
   for f in home/hooks/*.sh home/skills/*/scripts/*.sh; do sh -n "$f" || rc=1; done; return $rc; }
 node_syntax() { find setup home \( -name '*.mjs' -o -name '*.js' \) -print0 | xargs -0 -n1 node --check; }
 settings_json() { node -e 'JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8"))'; }
-# Tracked and new files. Fixtures use ~ or $HOME, never a real-looking home path.
-personal_data() { ! git grep --untracked -nIE '/Users/[a-z]|/home/[a-z]|sk-ant-[A-Za-z0-9]|gh[pousr]_[A-Za-z0-9]{20}|BEGIN [A-Z ]*PRIVATE KEY' -- . ':!.claude/backlog.md'; }
+# Tracked and new files. Fixtures use ~ or $HOME, never a real-looking home path. .claude/private-terms of the main worktree, not in git,
+# holds the maintainer's own words to keep out, one regular expression per line.
+personal_data() {
+  local terms; terms=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.claude/private-terms
+  ! git grep --untracked -nIE '/Users/[a-z]|/home/[a-z]|sk-ant-[A-Za-z0-9]|gh[pousr]_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9]|glpat-[A-Za-z0-9]|xox[a-z]-[0-9]|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY|@(gmail|hotmail|outlook|yahoo|icloud|proton(mail)?)\.' || return 1
+  [ ! -f "$terms" ] || ! git grep --untracked -nIiE -f "$terms"
+}
 # No pipe into grep -q: under pipefail its early exit can fail the writer.
 render() { local out; out=$(echo '{"model":{"display_name":"Opus"},"context_window":{"used_percentage":40}}' |
   env -u HC_TERMINAL_ID CLAUDE_CONFIG_DIR="$tmp/render" HOME="$tmp" COLUMNS=100 bash home/statusline/statusline.sh) && grep -q Opus <<<"$out"; }
