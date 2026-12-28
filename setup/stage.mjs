@@ -128,12 +128,13 @@ function release() {
   // The terminal can be gone.
   try { out.write('\x1b[?2004l'); input.setRawMode(false); } catch {}
 }
-// Asks for the colour of the background. Every terminal answers the second question, so none makes the person wait.
+// Asks for the colour of the background. Every terminal answers the second question, so none makes the person wait. An answer that comes
+// once the keys are given back would be printed there, and typed in their shell.
 export async function askGround() {
   if (ground || depth === 1) return;
   hold();
   out.write('\x1b]11;?\x1b\\\x1b[c');
-  for (let i = 0; i < 15 && !/\x1b\[\?[\d;]*c/.test(heard); i++) await sleep(20);
+  for (let i = 0; i < 50 && !/\x1b\[\?[\d;]*c/.test(heard); i++) await sleep(20);
   if (!up) release();
 }
 // Also when the answer comes late, over a slow line: all is drawn again.
@@ -204,7 +205,7 @@ export function closeStage() {
   if (!up) return;
   frame = END; still = true; page = () => [];
   const top = picture ? above() + ROWS : 0;
-  draw();
+  try { draw(); } catch {}
   up = false; indent = side(); picture = undefined;
   clearInterval(timer);
   out.off('resize', resized);

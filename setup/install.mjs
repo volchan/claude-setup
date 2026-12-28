@@ -13,7 +13,7 @@ import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadR
   pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, rename, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups } from './merge.mjs';
 import { follow, meter, restored, stoppedAt, theEnd, title, uninstalled, updated } from './report.mjs';
 import { liveLog, withoutSecrets } from './live.mjs';
-import { askGround, closeStage, coloured, openStage, showBelow, up, useTerminal } from './stage.mjs';
+import { askGround, closeStage, coloured, openStage, plain, showBelow, up, useTerminal } from './stage.mjs';
 import { speak, spoken, t } from './texts.mjs';
 
 const [firstDir, claude, inside, terminal, onPath, ...options] = process.argv.slice(2), given = [...options];
@@ -40,13 +40,15 @@ if (self) {
 }
 const again = 'then run ./install.sh again';
 // On a terminal, report.mjs says it, in the language of the person. The lines that it does not cover are kept for its end: they show in full.
-const COVERED = new RegExp(['(add|update|remove|replace|restore|backup|backups|done|plugin|plugins|marketplaces|settings): ', 'plugin \\S+$', 'settings merged into', 'kept: your own .* run .*--take', 'kept: .*(yours or changed by you|which you changed)$', 'kept: plugins/claude-hud/',
+const COVERED = new RegExp(['(add|update|remove|replace|restore|backup|backups|done|plugin|plugins|marketplaces|settings): ', 'plugin \\S+$', 'settings merged into', 'kept: your own .* run .*--take', 'kept: plugins/claude-hud/',
   "note: (settings of this setup added|settings updated|permission rules added|to take this setup's version|plugins and marketplaces are not touched|.*install.sh.* --restore undoes|the plannotator plugin)", 'The account '].map(start => `^${start}`).join('|'));
+// An install names them too. An uninstall and a restore only count: a file that stays there must be named.
+const KEPT = /^kept: .*(yours or changed by you|which you changed)$/;
 let onScreen = false, notes = [];
 const { log } = console;
 function useScreen() {
   onScreen = true;
-  console.log = line => { if (!COVERED.test(line)) notes.push(forAccount(line)); };
+  console.log = line => { if (!COVERED.test(line) && !(task === 'install' && KEPT.test(line))) notes.push(forAccount(line)); };
 }
 const takeNotes = () => notes.splice(0);
 // Back to plain lines: for an error, or when nothing else said them.
@@ -153,8 +155,8 @@ function copy(from, to) {
 const staged = [], newFolders = [];
 let stopped = '', unfinishedBackup = '', task = 'install', command = './install.sh';
 const UNCHANGED = 'your files are unchanged, so no backup is kept';
-const ONLY_PLUGINS = 'but your files and settings are in place, only plugins are missing: run ./install.sh again to finish';
-// For a run that a signal stops. asks: while there are questions. progress: from follow(). isNew: an install that asked.
+// For a run that a signal stops. asks: while there are questions. progress: from follow(), once the files are there. isNew: an install
+// that asked.
 let asks = false, progress, isNew = false;
 // exact: the file gets these rights, whatever those of the file it replaces and the umask.
 function stage(dest, data, mode, exact) {
@@ -188,21 +190,21 @@ function stageText(file, text) {
 let undo = () => {};
 function cleanUp() {
   try { undo(); } catch {}
-  for (const { tmp } of staged) fs.rmSync(tmp, { force: true });
-  if (unfinishedBackup) fs.rmSync(unfinishedBackup, { recursive: true, force: true, maxRetries: 5 });
+  for (const { tmp } of staged) try { fs.rmSync(tmp, { force: true }); } catch {}
+  if (unfinishedBackup) try { fs.rmSync(unfinishedBackup, { recursive: true, force: true, maxRetries: 5 }); } catch {}
   // Those that got no file.
   for (const d of newFolders.sort((a, b) => b.length - a.length)) try { fs.rmdirSync(d); } catch {}
 }
+// On every way out. First the program, which writes in the same files.
+process.on('exit', () => { stopChild(); cleanUp(); });
 const sayStopped = () => { if (stopped) console.error(`error: the ${task} stopped before the end, ${stopped}`); };
 for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
   process.on(signal, () => {
-    stopChild();
     closeStage();
     showBelow();
-    cleanUp();
     if (!asks && !onScreen) sayStopped();
     // Before the first change, nothing is written, whatever this run was about to do.
-    else stoppedAt({ run: forAccount, ...(stopped && stopped !== UNCHANGED && { command, progress: stopped === ONLY_PLUGINS && isNew && progress }) });
+    else stoppedAt({ run: forAccount, ...((progress || (stopped && stopped !== UNCHANGED)) && { command, progress: isNew && progress }) });
     process.exit(code);
   });
 }
@@ -266,11 +268,11 @@ function moveState(dryRun) {
   return now;
 }
 
-// Under the picture, a program gets no terminal: it cannot ask, nor print there, and Ctrl-C does not reach it.
+// Where this run draws, a program gets no terminal: it cannot ask, nor print there, and Ctrl-C does not reach it.
 let child, apart;
 const live = liveLog();
 const run = (program, args) => new Promise((resolve, reject) => {
-  apart = up && process.platform !== 'win32';
+  apart = !plain && process.platform !== 'win32';
   child = spawn(program, args, { cwd: nodeDir, stdio: ['ignore', 'pipe', 'pipe'], detached: apart, ...(coloured && { env: { ...process.env, FORCE_COLOR: '1' } }) });
   live.begin((program === 'bash' ? ['claude', ...args.slice(CLAUDE.length)] : [path.basename(program), ...args]).map(a => (/\s/.test(a) ? quoted(a) : a)).join(' '));
   const said = { stdout: '', stderr: '' };
@@ -280,8 +282,9 @@ const run = (program, args) => new Promise((resolve, reject) => {
 function stopChild() {
   if (!child?.pid) return;
   try {
-    if (apart) process.kill(-child.pid, 'SIGINT');
-    else if (process.platform === 'win32') spawnSync('taskkill', ['/T', '/F', '/PID', `${child.pid}`], { cwd: nodeDir });
+    if (process.platform === 'win32') spawnSync('taskkill', ['/T', '/F', '/PID', `${child.pid}`], { cwd: nodeDir });
+    // What a shell starts with & ignores SIGINT.
+    else process.kill(apart ? -child.pid : child.pid, 'SIGTERM');
   } catch {}
 }
 
@@ -1105,7 +1108,7 @@ async function install(options) {
   for (const f of removed) fs.rmSync(`${claudeDir}/${f}`, { force: true });
   // The manifest is the last one.
   for (const s of staged) if (s !== ahead && !moved.includes(s)) put(s);
-  stopped = ONLY_PLUGINS;
+  stopped = 'but your files and settings are in place, only plugins are missing: run ./install.sh again to finish';
 
   if (onScreen) progress = follow(wanted, isNew, live);
   // Time to read what is done.
@@ -1191,7 +1194,6 @@ try {
   // Ctrl-C during the search for a program looks like a missing program: let the signal be handled first.
   await breathe(); await breathe();
   leaveScreen();
-  cleanUp();
   sayStopped();
   if (['EACCES', 'EPERM'].includes(e.code) && e.path) try { refuseOthers(claudeDir, e.path); } catch (action) { e = action; }
   if (e instanceof Action) console.log(`ACTION: ${e.message.replace('./install.sh again', `${command} again`)}`);

@@ -1552,17 +1552,19 @@ cancelled_questions() {
 }
 real_terminal() {
   no_config asked; on_terminal $'fr\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1 && grep -q '^exit 0' "$tmp/out" && state asked && no_config options && run --skip-plugins --lang fr --claude-lang fr && state options && sed 's/options home/asked home/g' "$tmp/options" > "$tmp/expected" && same "$tmp/expected" "$tmp/asked" || { cat "$tmp/out"; return 1; }
+  # The summary of an uninstall names what stays of this setup.
+  echo mine >> "$c/commands/tutor.md"; on_terminal "" --uninstall --skip-plugins > "$tmp/out" 2>&1; grep -q 'kept: commands/tutor.md, which you changed' "$tmp/out" && [ -e "$c/commands/tutor.md" ] || { cat "$tmp/out"; return 1; }
 }
-# The window of a first install, in a terminal of a size that holds it. $1: how many times Enter, then ^C if $2. Leaves $tmp/out, and
-# $tmp/end: what stays on the screen, without colours. The terminal must get back its cursor, its keys and its settings.
+# The window of a first install, in a terminal of a size that holds it. Enter, again and again. $1: the text that gets a ^C. Leaves
+# $tmp/out, and $tmp/end: what stays on the screen, without colours. The terminal must get back its cursor, its keys and its settings.
 in_window() {
   local line='stty cols 100 rows 44; a=$(stty -g); bash install.sh; code=$?; [ "$a" = "$(stty -g)" ] && echo "same settings"; echo "exit $code"' pipe=""
-  if script --version > /dev/null 2>&1; then set -- "$1" "${2:-}" script -qec "$line" /dev/null; else pipe="cat | "; set -- "$1" "${2:-}" script -q /dev/null bash -c "$line"; fi
+  if script --version > /dev/null 2>&1; then set -- "${1:-}" script -qec "$line" /dev/null; else pipe="cat | "; set -- "${1:-}" script -q /dev/null bash -c "$line"; fi
   (unset CI NO_COLOR FORCE_COLOR; export TERM=xterm COLORTERM=truecolor PIPE="$pipe"; at_home node -e '
-    const [enters, stop, ...args] = process.argv.slice(1), p = require("child_process").spawn("sh", ["-c", process.env.PIPE + "\"$@\" | cat", "sh", ...args]); let seen = "", left = Number(enters);
+    let [stop, ...args] = process.argv.slice(1), p = require("child_process").spawn("sh", ["-c", process.env.PIPE + "\"$@\" | cat", "sh", ...args]); let seen = "";
     p.stdin.on("error", () => {}); p.stderr.pipe(process.stderr);
-    p.stdout.setEncoding("utf8").on("data", d => { process.stdout.write(d); seen += d; if (/^exit \d/m.test(seen)) { p.stdin.end(); clearInterval(timer); } });
-    const timer = setInterval(() => { if (!seen.includes("\x1b[?25l")) return; if (left-- > 0) p.stdin.write("\r"); else if (left === -3 && stop) p.stdin.write("\x03"); }, 600);
+    p.stdout.setEncoding("utf8").on("data", d => { process.stdout.write(d); seen += d; const stops = stop && seen.includes(stop), ends = /^exit \d/m.test(seen); if (stops || ends) clearInterval(timer); if (ends) p.stdin.end(); else if (stops) { stop = ""; p.stdin.write("\x03"); } });
+    const timer = setInterval(() => { if (seen.includes("\x1b[?25l")) p.stdin.write("\r"); }, 200);
     setTimeout(() => { console.log("still running after a minute"); process.exit(9); }, 60000).unref()' "$@") > "$tmp/out" 2>&1
   node -e 'const all = require("fs").readFileSync(0, "utf8"), at = all.lastIndexOf("\x1b[?25h"), back = at > all.lastIndexOf("\x1b[?25l") && all.lastIndexOf("\x1b[?2004l") > all.lastIndexOf("\x1b[?2004h");
     console.log(require("util").stripVTControlCharacters(all.slice(at)).replace(/\r/g, "") + (back ? "\nterminal given back" : "\nthe terminal keeps the mode of the window"))' < "$tmp/out" > "$tmp/end"
@@ -1570,20 +1572,21 @@ in_window() {
 }
 end_says() { local i; for i; do grep -q -- "$i" "$tmp/end" || { echo "no $i"; cat "$tmp/end"; return 1; }; done; }
 full_window() {
-  no_config window; in_window 5 && end_says '^exit 0$' '✓ Volchan code is installed in ~/.claude' 'Added  .*3 commands' 'Claude: English. Status line: English' && ! grep -E '^(plugin |settings merged|ACTION)' "$tmp/end" && settings 'assert.equal(s.language, "english")' || return 1
+  no_config window; in_window && end_says '^exit 0$' '✓ Volchan code is installed in ~/.claude' 'Added  .*3 commands' 'Claude: English. Status line: English' && ! grep -E '^(plugin |settings merged|ACTION)' "$tmp/end" && settings 'assert.equal(s.language, "english")' || return 1
   # A plugin that fails is named with its reason, and so is the way to finish.
   # The commands show while they run, with what they print: slowly, with codes, a secret, a line written over and a very long one.
   no_config failed; printf '%s\n' '#!/bin/sh' 'case "$*" in *install*unit-testing*) sleep 0.3; printf "\033[31m✘ no such plugin, colours: ${FORCE_COLOR:-no}\033[0m\n" >&2; exit 1 ;; *add*caveman*) ;; *) exit ;; esac' \
     'printf "Adding…"; sleep 0.3; printf "from https://me:secret@host \033[31mred\033[2J\033[0m\n10%%\r"; sleep 0.3; printf "90%%\r"; sleep 0.3; printf "%0999d\n" 7; echo "careful" >&2; sleep 0.3' > "$h/bin/claude"
-  in_window 5 && end_says '^exit 1$' '! Volchan code is installed in ~/.claude, without 1 plugin' 'Missing     unit-testing: no such plugin, colours: 1$' 'for what is missing' || return 1
+  in_window && end_says '^exit 1$' '! Volchan code is installed in ~/.claude, without 1 plugin' 'Missing     unit-testing: no such plugin, colours: 1$' 'for what is missing' || return 1
   node -e 'const all = require("util").stripVTControlCharacters(require("fs").readFileSync(0, "utf8")), assert = require("assert");
     for (const text of ["$ claude plugin marketplace add JuliusBrussee/caveman", "Adding…  ", "from https://host red  ", "10%  ", "90%  ", "0000…", "careful  ", "$ claude plugin install unit-testing@claude-code-workflows"]) assert(all.includes(text), text);
     assert(!all.includes("secret"));' < "$tmp/out" || return 1
-  # Ctrl-C at a question, then during the plugins: `claude` stops too.
-  no_config early; files > "$tmp/before"; in_window 2 stop && end_says '^exit 130$' 'Cancelled. Nothing was written.' && unchanged before || return 1
-  no_config late; printf '#!/bin/sh\ncase "$*" in *marketplace*) ;; *install*) echo "$$" >> "$HOME/calls.pid"; exec sleep 30 ;; esac\n' > "$h/bin/claude"
-  in_window 5 stop && end_says '^exit 130$' 'Stopped. 0 of 34 plugins are in' && [ -e "$c/rules/volchan-code.md" ] && [ -s "$h/calls.pid" ] || return 1
-  local p; while read -r p; do ! kill -0 "$p" 2>/dev/null || { echo "claude goes on alone"; return 1; }; done < "$h/calls.pid"
+  # Ctrl-C at a question, during the plugins, where all that `claude` started stops too, and once all is there.
+  no_config early; files > "$tmp/before"; in_window 'Claude answers you in' && end_says '^exit 130$' 'Cancelled. Nothing was written.' && unchanged before || return 1
+  no_config late; printf '#!/bin/sh\ncase "$*" in *marketplace*) ;; *install*) sleep 30 & echo "$$ $!" >> "$HOME/calls.pid"; echo started; wait ;; esac\n' > "$h/bin/claude"
+  in_window started && end_says '^exit 130$' 'Stopped. 0 of 34 plugins are in' && [ -e "$c/rules/volchan-code.md" ] && [ -s "$h/calls.pid" ] || return 1
+  local p; for p in $(cat "$h/calls.pid"); do ! kill -0 "$p" 2>/dev/null || { echo "claude goes on alone"; return 1; }; done
+  no_config last; in_window 'Everything is in.' && end_says '^exit 130$' 'Stopped. 34 of 34 plugins are in' && ! grep 'Nothing was written' "$tmp/end"
 }
 # `language`, a setting like the others: only from the option, theirs kept, given back, and never put again once deleted.
 claude_language() {
