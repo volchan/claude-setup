@@ -2027,6 +2027,7 @@ check "line for the PATH" node setup/startup.test.mjs
 check "status line render" render
 check "quota hook tests" node home/hooks/quota-check.test.mjs
 check "stdin hook tests" node home/hooks/close-stdin.test.mjs
+check "design hook tests" node home/hooks/herdr-design-gate.test.mjs
 check "agent team" node home/skills/create-orchestrator/scripts/check-team.mjs .
 check "github-steering stays apart" steering_apart
 check "no personal data" personal_data
