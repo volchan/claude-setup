@@ -141,8 +141,9 @@ an error.
 ## 6. Left to the person
 
 - Restart running Claude Code sessions.
-- plannotator CLI missing: a `note:` gives the command. It downloads and runs plannotator's own installer: relay it, do
-  not run it yourself unless the person asks. Say that this CLI sends usage counts to its author, and that `NO_ANON_PING=1` in
-  their environment stops them.
+- plannotator CLI missing: a `note:` gives the command. The plugin does not work without it. Ask the person first: it downloads and
+  runs plannotator's own installer, 70 to 110 MB, and this CLI sends usage counts to its author, which `NO_ANON_PING=1` in their
+  environment stops. After their yes, run it, then `./install.sh` again: it adds the six skills of plannotator, which Claude can also start by
+  itself.
 - `typescript-lsp`, `pyright-lsp`, `ruby-lsp` and `rust-analyzer-lsp` need their language server on `PATH`, for the languages they use.
 - CodeRabbit plugin: sign in with its `/coderabbit:setup` command when first used.

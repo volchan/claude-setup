@@ -155,13 +155,14 @@ export function adds({ actions, settings, wanted: { todo } }) {
   return { of, words: (...keys) => keys.filter(key => n[key]).map(key => t(key, n[key])) };
 }
 export const lineFact = lang => [t('line'), t('lineFact', bold(named(lang)))];
-// What the setup is for a new config: { sources, all: whether all its plugins are to install }.
-export function planOf(ready, { claudeLang, sources, all }) {
+// What the setup is for a new config: { sources, all: whether all its plugins are to install, program: the answer about that of plannotator,
+// skills: how many come with it }.
+export function planOf(ready, { claudeLang, sources, all, program, skills }) {
   const { lang, settings, wanted: { todo } } = ready, { of } = adds(ready), some = [['model=opus', 'Opus'], ['tui=fullscreen', t('fullScreen')]].filter(([name]) => settings.added.includes(name)).map(([, text]) => text);
   return [
     lineFact(lang), [t('setting_', settings.added.length), [t('answersIn', bold(named(claudeLang))), ...some, '…'].join(', ')], [t('instructions'), t('instructionsFact')], [t('safety'), t('safetyFact')],
     [t('command_', of('commands').length), of('commands').map(f => `/${f.slice('commands/'.length, -'.md'.length)}`).join('  ')], [t('skill_', of('skills').length), of('skills').map(f => f.split('/')[1]).join('  ')],
-    ...(todo.length ? [[t('plugin_', todo.length), `${t('pluginsFact', t('source_', sources.length))}${all ? `. ${t('cost')}` : ''}`]] : []),
+    ...(todo.length ? [[t('plugin_', todo.length), `${t('pluginsFact', t('source_', sources.length))}${all ? `. ${t('cost')}` : ''}`]] : []), ...(program === undefined ? [] : [['Plannotator', program ? t('programPlan', skills) : t('programNot')]]),
   ];
 }
 // What only the person has, in words: from whatIsHere().
@@ -228,6 +229,13 @@ export async function askName(refuse, { folder, plugins }) {
     if (next !== name) { name = next; why = refuse(name || 'work'); }
   });
 }
+
+// Whether to install the program that the plugin of plannotator needs. wants: the answer it had before. skills: how many come with it.
+export const askProgram = ({ release, folder, skills, wants, canGoBack }) => ask(() => ({
+  step: 'plannotator', title: t('programTitle'), start: wants === false ? 1 : 0, keys: canGoBack && { left: 'back' },
+  facts: [[null, t('programWhy')], [t('programRuns'), t('programRunsFact', release)], [t('programSize'), t('programSizeFact')], [t('programFolder'), folder], [t('programBrings'), t('programBringsFact', skills)], [t('programSends'), t('programSendsFact')]],
+  options: [{ name: t('yes'), text: t('programYes') }, { name: t('no'), text: t('programNo') }],
+}));
 
 // This config lacks the setup and the accounts in these folders have it. Says whether to update those, and not to install here.
 export async function askUpdate(folder, folders) {

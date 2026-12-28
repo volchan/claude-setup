@@ -31,6 +31,9 @@ already checked out.
   the commands that install them and what they print, then a short summary with what to do next. Enter accepts each step. With a config of yours,
   it merges and keeps everything of yours; you can also choose one by one, replace, or install in a second account. An update asks nothing, and neither does an
   install without a terminal. A script that runs a first install in a terminal is now asked: add `</dev/null`.
+- On a terminal, a first install offers the program that the plannotator plugin needs, Yes by default: it runs plannotator's official
+  installer, at the release that goes with the plugin. Six skills of plannotator come with it, and Claude can start them by itself. An
+  uninstall removes the skills and leaves the program. If you installed before, nothing is added.
 - `./install.sh --claude-lang fr`, or any other language, sets `language` in `settings.json`: Claude and its agents answer in it. A first
   install in a terminal asks for it. If you installed before, nothing changes until you use the option. `--doctor` gives it
   as `claude_lang`.
@@ -143,7 +146,7 @@ already checked out.
   works. If you used sudo before and your files belong to root, the installer gives the `chown` command that takes them back.
 - The installer now runs on Node.js, started by the same `./install.sh` with the same options.
 - An install that stops while it saves or prepares files (full disk, Ctrl-C) leaves your files as they were, and says so.
-- The installer no longer installs the Plannotator CLI: when its plugin needs it, a `note:` gives the command.
+- The installer no longer installs the Plannotator CLI without asking: when its plugin needs it, a `note:` gives the command.
 - `claude` is found in `~/.local/bin` even when that folder is not on your `PATH` yet. In WSL, the Windows `claude` is no
   longer used: install Claude Code inside WSL. If you installed from WSL before, plugins may have gone to your Windows
   setup.

@@ -41,9 +41,22 @@ new_home() {
   mkdir -p "$h/bin" "$c"
   local s; for s in "$@"; do printf '#!/bin/sh\n%s\necho "%s $*" >> "$HOME/calls"\n' "$says_version" "$s" > "$h/bin/$s"; chmod +x "$h/bin/$s"; done
   printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v node)" > "$h/bin/node"; chmod +x "$h/bin/node"
+  [ -e "$h/bin/curl" ] || plannotator_script
+}
+# What curl downloads in this home: an installer of plannotator that notes its arguments, runs $1, then puts a program there. On Windows
+# that program is node, which has --version too, and it runs nothing.
+plannotator_script() {
+  if [ -n "$win_home" ]; then
+    printf '%s\n' 'Set-Content "$env:USERPROFILE/calls.plannotator" "$args"' 'New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/plannotator" | Out-Null' "Copy-Item '$(node -p process.execPath)' \"\$env:LOCALAPPDATA/plannotator/plannotator.exe\"" > "$h/plannotator"
+  else
+    printf '%s\n' 'echo "$*" >> "$HOME/calls.plannotator"' "${1:-:}" 'mkdir -p "$HOME/.local/bin"; printf "#!/bin/sh\\necho plannotator 1.0.0\\n" > "$HOME/.local/bin/plannotator"; chmod +x "$HOME/.local/bin/plannotator"' > "$h/plannotator"
+  fi
+  printf '%s\n' '#!/bin/sh' 'echo "curl $*" >> "$HOME/calls.curl"' 'while [ $# -gt 0 ]; do [ "$1" != -o ] || to=$2; shift; done' 'cp "$HOME/plannotator" "$to"' > "$h/bin/curl"; chmod +x "$h/bin/curl"
 }
 # Node on Windows takes its home from USERPROFILE, not HOME.
-run_with_path() { local p=$1; shift; env -u CLAUDE_CONFIG_DIR -u HC_SESSION -u HC_TERMINAL_ID -u CLAUDECODE -u ANTHROPIC_DEFAULT_MODEL ${account:+CLAUDE_CONFIG_DIR="$account"} HOME="$h" USERPROFILE="$(cygpath -m "$h" 2>/dev/null || echo "$h")" PATH="$p" bash install.sh "$@" </dev/null; }
+win_home=$(command -v cygpath || true)
+home_as_node() { cygpath -m "$h" 2>/dev/null || echo "$h"; }
+run_with_path() { local p=$1; shift; env -u CLAUDE_CONFIG_DIR -u HC_SESSION -u HC_TERMINAL_ID -u CLAUDECODE -u ANTHROPIC_DEFAULT_MODEL ${account:+CLAUDE_CONFIG_DIR="$account"} HOME="$h" USERPROFILE="$(home_as_node)" LOCALAPPDATA="$(home_as_node)/AppData/Local" PATH="$p" bash install.sh "$@" </dev/null; }
 # An earlier version $1 in the folder $2. No pipe: tar can end before git, which then fails with SIGPIPE.
 unpack() { git -c core.autocrlf=false archive -o "$tmp/$1.tar" "$1" install.sh setup home && tar -x -C "$2" -f - < "$tmp/$1.tar"; }
 # Only the stubs and the system tools: what this machine has installed does not count.
@@ -929,7 +942,14 @@ if (verb === "marketplace" && name === "remove") { delete k[source]; delete s.ex
 else if (verb === "marketplace" && name === "add") {
   const [repo, ref] = source.split("#"), n = Object.keys(sources).find(n => sources[n].split("#")[0] === repo), was = s.extraKnownMarketplaces?.[n]?.source, now = { source: "github", repo, ...(ref ? { ref } : {}) };
   if (was && was.ref !== ref) { console.error('Cannot add marketplace "' + n + '": its source doesn\'t match its extraKnownMarketplaces entry in user or managed settings'); process.exit(1); }
-  k[n] = { source: now }; s.extraKnownMarketplaces = { ...s.extraKnownMarketplaces, [n]: { source: now } };
+  k[n] = { source: now, installLocation: dir + "/plugins/marketplaces/" + n }; s.extraKnownMarketplaces = { ...s.extraKnownMarketplaces, [n]: { source: now } };
+  // The skills of plannotator, as in its repository: their text says the commit.
+  if (n === "plannotator") for (const [folder, names] of [["claude", ["review", "annotate", "last", "inbox"]], ["extra", ["compound", "setup-goal", "visual-explainer"]]]) for (const name of names) {
+    const to = k[n].installLocation + "/apps/skills/" + folder + "/plannotator-" + name;
+    fs.mkdirSync(to + "/references", { recursive: true });
+    fs.writeFileSync(to + "/SKILL.md", "---\\nname: plannotator-" + name + "\\ndisable-model-invocation: true\\n---\\n\\n" + ref + "\\ndisable-model-invocation: true\\n");
+    fs.writeFileSync(to + "/SKILL.test.ts", "test"); fs.writeFileSync(to + "/references/more.md", "more");
+  }
 }
 // Before 2.1.358, an update leaves alone a plugin whose version did not change: here, that is ponytail.
 const at = { scope: "user", gitCommitSha: k[marketplace]?.source?.ref ?? "head" };
@@ -1443,7 +1463,7 @@ answer() {
     setTimeout(() => { console.log("still running after a minute"); process.exit(9); }, 60000).unref()' "${@:2}"
 }
 # In English, whatever this machine speaks.
-at_home() { (unset CLAUDE_CONFIG_DIR HC_SESSION HC_TERMINAL_ID CLAUDECODE ANTHROPIC_DEFAULT_MODEL; export LC_ALL=C; USERPROFILE=$(cygpath -m "$h" 2>/dev/null || echo "$h") HOME=$h PATH="$h/bin:/usr/bin:/bin"; export USERPROFILE HOME PATH; "$@"); }
+at_home() { (unset CLAUDE_CONFIG_DIR HC_SESSION HC_TERMINAL_ID CLAUDECODE ANTHROPIC_DEFAULT_MODEL; export LC_ALL=C; USERPROFILE=$(home_as_node) LOCALAPPDATA="$(home_as_node)/AppData/Local" HOME=$h PATH="$h/bin:/usr/bin:/bin"; export USERPROFILE LOCALAPPDATA HOME PATH; "$@"); }
 # The installer as install.sh starts it on a terminal, on every system. $1: the answers, "-" for an empty one, then options.
 asked() { local given=$1; shift; at_home answer "$given" node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" "$@"; }
 # install.sh itself, on a real terminal, which adds a last line "exit <code>".
@@ -1491,8 +1511,8 @@ details_on_screen() {
 # How many plugins, from how many sources, before anything is installed. Their names and commits on demand, next to a config. Enter accepts.
 plugins_on_screen() {
   new_home new claude git; plugin_claude; files > "$tmp/before"
-  asked $'-\n-\n-\nn' > "$tmp/out" 2>&1; [ $? = 130 ] && unchanged before && [ ! -e "$h/calls" ] && grep -qx '  34 plugins: from 7 sources, made by others. 0.5 GB, 2 to 5 minutes' "$tmp/out" && [ "$(grep -o 'Press Enter to install' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] || { cat "$tmp/out"; return 1; }
-  asked $'-\n-\n-\n-' > "$tmp/out" 2>&1 && [ "$(calls install)" = 34 ] && grep -q "^note: the plannotator plugin needs its CLI.* https://raw.githubusercontent.com/backnotprop/plannotator/$(pin_of plannotator)/scripts/install\." "$tmp/out" || { cat "$tmp/out"; return 1; }
+  asked $'-\n-\n-\n-\nn' > "$tmp/out" 2>&1; [ $? = 130 ] && unchanged before && [ ! -e "$h/calls" ] && [ ! -e "$h/calls.curl" ] && grep -qx '  34 plugins: from 7 sources, made by others. 0.5 GB, 2 to 5 minutes' "$tmp/out" && [ "$(grep -o 'Press Enter to install' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] || { cat "$tmp/out"; return 1; }
+  asked $'-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && [ "$(calls install)" = 34 ] && grep -q "^note: the plannotator plugin needs its CLI.* https://raw.githubusercontent.com/backnotprop/plannotator/$(pin_of plannotator)/scripts/install\." "$tmp/out" || { cat "$tmp/out"; return 1; }
   own_config own; asked $'-\n-\n-\nd' > "$tmp/out" 2>&1; grep -q '^  Plugins .*coderabbit' "$tmp/out" && tr '\n' ' ' < "$tmp/out" | grep -qF "ayghri/i-have-adhd#$(pin_of i-have-adhd | cut -c1-7)" && grep -qF 'web-scripting' "$tmp/out" || { cat "$tmp/out"; return 1; }
   # From a marketplace of the person, no commit is promised.
   put settings.json '{"enabledPlugins":{"ponytail@ponytail":true},"extraKnownMarketplaces":{"ponytail":{"source":{"source":"github","repo":"DietrichGebert/ponytail"}}}}'
@@ -1618,11 +1638,80 @@ full_window() {
   local p; for p in $(cat "$h/calls.pid"); do ! kill -0 "$p" 2>/dev/null || { echo "claude goes on alone"; return 1; }; done
   no_config last; in_window 'Everything is in.' && end_says '^exit 130$' 'Stopped. 34 of 34 plugins are in' && ! grep 'Nothing was written' "$tmp/end"
 }
-# Without the program of plannotator, the end gives the command of the note, on one line however long it is.
+# When the program of plannotator could not be installed, the end gives the command of the note, on one line however long it is.
 gives_plannotator_command() {
   no_config note; plugin_claude; run --lang en > "$tmp/out" || return 1
   local command; command=$(sed -n 's/^note: the plannotator plugin needs its CLI\. Run: //p' "$tmp/out")
-  no_config end; plugin_claude; in_window && [ -n "$command" ] && grep -qxF "$command" "$tmp/end" && end_says 'plannotator needs its own program' || { cat "$tmp/end"; return 1; }
+  no_config end; plugin_claude; echo 'echo "error: no such release" >&2; exit 3' > "$h/plannotator"
+  in_window && [ -n "$command" ] && grep -qxF "$command" "$tmp/end" && end_says '^exit 0$' 'was not installed. error: no such release' 'does not work without its program' && no_skills && no_leftovers || { cat "$tmp/end"; return 1; }
+}
+# The program of plannotator: $program is where its stub installer puts it, and $skills the skills that come with it.
+SKILLS='plannotator-annotate plannotator-compound plannotator-last plannotator-review plannotator-setup-goal plannotator-visual-explainer'
+skills_there() { (cd "$c/skills" 2>/dev/null && find . -maxdepth 1 -name 'plannotator*' | cut -c3- | sort | paste -sd ' ' -) || true; }
+has_skills() { [ "$(skills_there)" = "$SKILLS" ] || { echo "skills: $(skills_there)"; return 1; }; }
+no_skills() { [ -z "$(skills_there)" ] || { echo "skills: $(skills_there)"; return 1; }; }
+# Nothing of the download stays, in the temp folder that at_home and run give.
+no_leftovers() { ! ls -d "${TMPDIR:-/tmp}"/volchan-code-* 2>/dev/null; }
+program_there() { if [ -n "$win_home" ]; then [ -e "$h/AppData/Local/plannotator/plannotator.exe" ]; else [ -x "$h/.local/bin/plannotator" ]; fi; }
+# One that is on the machine already: on PATH, as for most people.
+has_program() { printf '#!/bin/sh\necho plannotator 0.1\n' > "$h/bin/plannotator"; chmod +x "$h/bin/plannotator"; }
+downloads() { grep -c . "$h/calls.curl" 2>/dev/null || true; }
+plannotator_program() {
+  # Yes is the answer of Enter. The pinned script runs, as a file, for the program alone.
+  no_config yes; plugin_claude; asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && program_there && has_skills && no_leftovers && [ "$(downloads)" = 1 ] && grep -q "/plannotator/$(pin_of plannotator)/scripts/install\." "$h/calls.curl" || { cat "$tmp/out"; return 1; }
+  tr '\r\n' '  ' < "$h/calls.plannotator" | grep -qiE -- '^-?-minimal +-?-non-?interactive +-?-version +v[0-9.]+ *$' && ! grep 'needs its CLI' "$tmp/out" || { cat "$h/calls.plannotator"; return 1; }
+  grep -q 'Plannotator: its program and 6 skills' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  # An update asks nothing and downloads nothing. An uninstall keeps the program and takes the skills.
+  run > "$tmp/out" && [ "$(downloads)" = 1 ] && has_skills && run --uninstall > "$tmp/out" && grep -q '^kept: .*plannotator uninstall$' "$tmp/out" && program_there && no_skills && [ ! -e "$c/skills" ] || { cat "$tmp/out"; return 1; }
+  # No: nothing is downloaded, and the install succeeds. The skills come with a later run, once the program is there.
+  no_config no; plugin_claude; asked $'-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && [ ! -e "$h/calls.curl" ] && no_skills && grep -q 'needs its CLI' "$tmp/out" && grep -q 'Plannotator: without its program' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  run > "$tmp/out" && no_skills && [ ! -e "$h/calls.curl" ] && has_program && run > "$tmp/out" && has_skills || { cat "$tmp/out"; return 1; }
+  # Back from the summary, the question starts at the answer it had.
+  no_config back; plugin_claude; asked $'-\n-\n-\n2\nb\n-\n-' > "$tmp/out" 2>&1 && [ ! -e "$h/calls.curl" ] || { cat "$tmp/out"; return 1; }
+  # Without a terminal, with the program there already, or without the plugin: no question. Nothing is written by a dry run.
+  no_config none; plugin_claude; run --lang en > "$tmp/out" && [ ! -e "$h/calls.curl" ] && no_skills && grep -q 'needs its CLI' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  no_config there; plugin_claude; has_program; files > "$tmp/before"; run --lang en --dry-run > "$tmp/out" && unchanged before && says 'add: skills/plannotator-review/' || return 1
+  asked $'-\n-\n-\n-' > "$tmp/out" 2>&1 && ! grep -q 'needs its program' "$tmp/out" && [ ! -e "$h/calls.curl" ] && has_skills || { cat "$tmp/out"; return 1; }
+  no_config skipped; asked $'-\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1 && ! grep -q 'needs its program' "$tmp/out" && no_skills || { cat "$tmp/out"; return 1; }
+  # In a config of their own, after the choice.
+  own_config merge; plugin_claude; asked $'-\n-\n-\n1\n-' > "$tmp/out" 2>&1 && program_there && has_skills && [ -e "$c/skills/own/SKILL.md" ] || { cat "$tmp/out"; return 1; }
+}
+# A program that fails is no failure of the install.
+plannotator_program_fails() {
+  local what; for what in 'echo "error: no such release" >&2; exit 3' 'mkdir -p "$HOME/.local/bin"; printf "#!/bin/sh\necho error: no such libc >&2; exit 1\n" > "$HOME/.local/bin/plannotator"; chmod +x "$HOME/.local/bin/plannotator"'; do
+    no_config "fails ${#what}"; plugin_claude; echo "$what" > "$h/plannotator"
+    on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && no_skills && no_leftovers && tr -d '\r\n' < "$tmp/out" | grep -q 'error: no such' && grep -q -- '--minimal --version' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  done
+  # The download itself.
+  no_config download; plugin_claude; printf '#!/bin/sh\necho "curl: (22) error 404" >&2; exit 22\n' > "$h/bin/curl"
+  on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && no_skills && no_leftovers && grep -q '(22) error 404' "$tmp/out" || { cat "$tmp/out"; return 1; }
+}
+# In the window: an installer that asks reaches no terminal, the end says what ~/.local/bin off PATH needs, and ^C stops the download.
+plannotator_program_in_window() {
+  no_config window; plugin_claude; plannotator_script 'if (read -r x < /dev/tty) 2>/dev/null; then echo asked > "$HOME/asked"; fi; echo question > /dev/tty'
+  in_window && end_says '^exit 0$' '^export PATH="$HOME/.local/bin:$PATH"$' 'not on your PATH' && [ ! -e "$h/asked" ] && [ -x "$h/.local/bin/plannotator" ] && has_skills && ! grep '^question' "$tmp/out" || return 1
+  no_config stopped; plugin_claude; echo 'echo $$ > "$HOME/calls.pid"; echo downloading; sleep 30' > "$h/plannotator"
+  in_window '  downloading' && end_says '^exit 130$' 'Stopped. 34 of 34 plugins are in' 'does not work without its program' && [ -s "$h/calls.pid" ] && ! kill -0 "$(cat "$h/calls.pid")" 2>/dev/null && no_leftovers && no_skills || return 1
+  # The next run finishes: with the program there, the skills come.
+  has_program; run > "$tmp/out" && has_skills || { cat "$tmp/out"; return 1; }
+}
+# Its skills: Claude can start them, the files of the person stay, and they follow the commit of the plugin.
+plannotator_skills() {
+  no_config skills; plugin_claude; has_program; put skills/plannotator-last/SKILL.md mine; put skills/plannotator-other/SKILL.md mine; 
+  local review="$c/skills/plannotator-review"
+  run --lang en > "$tmp/out" && [ "$(cat "$c/skills/plannotator-last/SKILL.md")" = mine ] && [ ! -e "$c/skills/plannotator-last/references" ] && [ ! -e "$review/SKILL.test.ts" ] && [ -e "$review/references/more.md" ] && [ ! -e "$c/skills/plannotator-inbox" ] || { cat "$tmp/out"; return 1; }
+  # Only the header loses the line.
+  [ "$(grep -c 'disable-model-invocation' "$review/SKILL.md")" = 1 ] && [ "$(sed -n 3p "$review/SKILL.md")" = --- ] || { cat "$review/SKILL.md"; return 1; }
+  files > "$tmp/first"; run > "$tmp/out" && unchanged first || return 1
+  # The commit moves: ours follow, but not one that is changed or deleted.
+  echo more >> "$c/skills/plannotator-annotate/SKILL.md"; command rm -rf "$c/skills/plannotator-compound"
+  local source="$c/plugins/marketplaces/plannotator/apps/skills"; echo newer >> "$source/claude/plannotator-review/SKILL.md"; echo newer >> "$source/claude/plannotator-annotate/SKILL.md"; command rm "$source/extra/plannotator-setup-goal/references/more.md"
+  run > "$tmp/out" && grep -q newer "$review/SKILL.md" && ! grep -q newer "$c/skills/plannotator-annotate/SKILL.md" && [ ! -e "$c/skills/plannotator-compound" ] && [ ! -e "$c/skills/plannotator-setup-goal/references/more.md" ] || { cat "$tmp/out"; return 1; }
+  # Restore gives the text before back. An uninstall leaves what is theirs, or changed.
+  run --restore > "$tmp/out" && ! grep -q newer "$review/SKILL.md" && [ -e "$c/skills/plannotator-setup-goal/references/more.md" ] || { cat "$tmp/out"; return 1; }
+  run --uninstall > "$tmp/out" && [ "$(skills_there)" = 'plannotator-annotate plannotator-last plannotator-other' ] || { cat "$tmp/out"; skills_there; return 1; }
+  # Without their source, the install succeeds and says so.
+  no_config source; plugin_claude; has_program; echo 'fs.rmSync(dir + "/plugins/marketplaces/plannotator/apps", { recursive: true, force: true });' >> "$h/claude.js"; run --lang en > "$tmp/out" && no_skills && grep -q '^note: the plannotator plugin came without its skills: ' "$tmp/out" || { cat "$tmp/out"; return 1; }
 }
 # `language`, a setting like the others: only from the option, theirs kept, given back, and never put again once deleted.
 claude_language() {
@@ -1818,6 +1907,8 @@ check "install explains a missing or unreadable language" lang_errors
 check "each answer of the menu does the same as the options" menu_like_options
 check "the details show on the screen" details_on_screen
 check "the plugins show before an install" plugins_on_screen
+check "the program of plannotator comes when the person says so" plannotator_program
+check "the skills of plannotator come with its program and follow its commit" plannotator_skills
 check "the menu makes a second account" menu_second_account
 check "an update leaves alone the config without the setup" update_after_separate
 check "an install beside another account is asked for" install_beside_another
@@ -1825,7 +1916,7 @@ check "an update from another folder leaves it alone" update_from_another_dir
 check "an update names an account in upper case" names_upper_case
 check "an update asks nothing, nor an option that decides" no_question
 check "a cancelled question changes nothing" cancelled_questions
-if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; check "the window of a first install gives the terminal back" full_window; check "the end gives the command of plannotator whole" gives_plannotator_command; check "an install names all that is missing" names_all_missing; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
+if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; check "the window of a first install gives the terminal back" full_window; check "the end gives the command of plannotator whole" gives_plannotator_command; check "the program of plannotator can fail" plannotator_program_fails; check "the installer of plannotator cannot ask, and stops with ours" plannotator_program_in_window; check "an install names all that is missing" names_all_missing; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
 check "the language of the answers is a setting like the others" claude_language
 check "doctor tells the three states apart" doctor_states
 check "install runs no third-party script" no_third_party_script

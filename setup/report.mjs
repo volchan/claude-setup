@@ -37,6 +37,8 @@ export function follow({ sources, todo, updates }, isNew, live, removes) {
       set(name, 'runs');
       if (plain && isNew && !isAgain && (item.isSource ? n === 1 : n % 10 === 1)) say(`  ${t(`${kind}Of`, n, all[kind].length)}`);
     },
+    // The program of plannotator, after the plugins: it counts for none of them.
+    program: state => Object.assign(run, { program: state }),
     end: name => set(name, 'done'),
     fail: name => set(name, 'failed'),
     close() { Object.assign(run, { isOver: true, ended: past() }); if (!up) showBelow(); },
@@ -58,20 +60,21 @@ const mark = state => ({ failed: () => bad('×'), done: () => bold(ink.green('�
 // The progress of an install: two bars, the sources over the plugins, each under how many are done. Then a table about the stage of now, in
 // words, then in numbers. The log is next to it, or takes the width of a narrow window. What it says is what is done, never what runs.
 function panel(run, room, width) {
-  const { items, source, plugin, now, isAgain, isOver, removes, live } = run, side = width >= PANES && items.length ? TABLE : 0, states = list => list.map(i => stateOf(run, i)), count = (list, state) => states(list).filter(s => s === state).length;
+  const { items, source, plugin, now, program, isAgain, isOver, removes, live } = run, side = width >= PANES && items.length ? TABLE : 0, states = list => list.map(i => stateOf(run, i)), count = (list, state) => states(list).filter(s => s === state).length;
   const lost = count(plugin, 'failed'), loading = !!source.length && !isOver && !isAgain && (!now || now.isSource);
   const stages = [[source, 'sourcesIn'], [plugin, removes ? 'pluginsOut' : 'pluginsIn']].filter(([list]) => list.length).map(([list, what]) => {
     const all = states(list), done = count(list, 'done'), begun = all.some(s => s !== 'waits');
     return { all, name: t(what), pen: begun ? same : ink.quiet, number: (begun ? bold : ink.quiet)(`${done} / ${list.length}`),
       sign: all.includes('runs') ? alive() : done === list.length ? ink.green('✓') : all.includes('waits') ? line.violet('·') : bad('!') };
   });
-  const [verb, name] = !now ? ['yourFiles'] : isAgain ? ['again', now.name] : [now.isSource ? 'downloading' : removes ? 'removing' : 'adding', now.name];
+  if (program) stages.push({ all: [], name: t('programStep'), pen: same, number: '', sign: mark(program) });
+  const [verb, name] = program === 'runs' ? ['adding', 'plannotator'] : !now ? ['yourFiles'] : isAgain ? ['again', now.name] : [now.isSource ? 'downloading' : removes ? 'removing' : 'adding', now.name];
   const missing = lost ? t('plugin_', lost) : count(source, 'failed') ? t('source_', count(source, 'failed')) : '';
   const title = isOver ? label(missing ? '!' : '✓', missing ? t('doneWithout', missing) : t('allIn')) : label(dot(), t(verb), ...(name ? [bare(name)] : []));
   const time = bold(clock(run.ended ?? run.past())), lacks = [t('lacks', lost), lost].map(text => (lost && !isOver && !removes ? `${bad(`× ${text}`)} ${line.orchid('──')} ` : '') + time);
-  const above = side ? [] : stages.flatMap(({ sign, number, name, pen, all }, i) => [...(i ? [''] : []), fill(`${sign} ${number} ${pen(name[0].toLowerCase() + name.slice(1))}`, 32) + blocks(all, width - 36)]);
+  const above = side ? [] : stages.flatMap(({ sign, number, name, pen, all }, i) => [...(i ? [''] : []), number ? fill(`${sign} ${number} ${pen(name[0].toLowerCase() + name.slice(1))}`, 32) + blocks(all, width - 36) : `${sign} ${pen(name)}`]);
   const height = room - 2 - (above.length && above.length + 1);
-  const left = side ? [...stages.flatMap(({ sign, name, number, pen, all }) => [cells(ends(`${sign} ${pen(name)}`, number, TABLE)), cells(blocks(all, TABLE)), '']), ...[...new Set(items.map(i => i.of))].map(name => tableRow(run, name, loading)), ''] : [];
+  const left = side ? [...stages.flatMap(({ sign, name, number, pen, all }) => [cells(ends(`${sign} ${pen(name)}`, number, TABLE)), ...(all.length ? [cells(blocks(all, TABLE))] : []), '']), ...[...new Set(items.map(i => i.of))].map(name => tableRow(run, name, loading)), ''] : [];
   return frame({ title, right: width - wide(title) - wide(lacks[0]) > 9 ? lacks[0] : lacks[1], above, side, left: [...left, ...under(run, loading, height - left.length).map(cells)], width,
     height, rows: live.rows(height, width - 4 - (side && side + 3)), foot: ink.quiet(removes ? '' : t(tipOf(run))) });
 }
@@ -117,12 +120,22 @@ const missingOf = ({ failed }, waiting) => [...failed.keys()].filter(name => nam
 // What a run took the place of: files and settings of the person.
 const replacedBy = ({ actions, settings }) => [...['replace', 'remove'].flatMap(verb => unitsOf(actions.filter(a => a.theirs), verb)), ...keys(settings.updated)];
 
+// What is wrong with the program of plannotator: { reason: why it was not installed, state: 'offPath' when it is there, noSkills: why they are
+// missing, command: what the person has to run or to write }.
+const aboutProgram = ({ reason, state, noSkills, command }, run) => [
+  ...(reason ? [t('programFailed', reason)] : []), ...(noSkills ? [t('programNoSkills', noSkills)] : []),
+  ...(command ? [state === 'offPath' ? t('programOffPath') : t(process.platform === 'win32' ? 'programNeededWindows' : 'programNeeded', run('./install.sh'))] : []),
+];
+// From the first column and never folded by us: copied from the screen, it is one line.
+const commandOf = ({ command }) => (command ? [ink.cyan(command)] : []);
+
 // A first install. Normal text, which stays in the terminal. What to do next is last: it is the closest to the prompt.
-// result: from installPlugins. command: what starts Claude Code. plannotator: the command that installs its program, when it is missing. run(text): the commands of this account.
-export function theEnd({ ready, result, seconds, installed, folder, backup, command, signIn, lang, kept, notes, run, caveman, plannotator }) {
+// result: from installPlugins. command: what starts Claude Code. program: about that of plannotator, see aboutProgram(). run(text): the commands of this account.
+export function theEnd({ ready, result, seconds, installed, folder, backup, command, signIn, lang, kept, notes, run, caveman, program }) {
   const { settings, wanted: { sources, waiting } } = ready, missing = missingOf(result, waiting), time = seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
   const things = adds(ready).words('command_', 'skill_', 'hook_', 'line_', 'instructions_', 'setting_', 'rule_'), took = replacedBy(ready);
   if (installed) things.push(t('from', t('plugin_', installed), t('source_', Object.keys(sources).filter(name => !result.failed.has(name)).length)));
+  if (program.isAdded) things.push(t('programAdded'));
   const next = [
     ...(signIn ? [] : [[t('close')]]), [t(signIn ? 'inProject' : 'thenInProject'), command], ...(signIn ? [[t('signIn')]] : []), [t('askIt'), t('tutor')], ...(missing ? [[t('forMissing'), run('./install.sh')]] : []),
   ].map(([text, cmd], i) => `${bold(ink.pink(i + 1))}  ${cmd ? fill(text, 33) + bold(ink.cyan(cmd)) : text}`);
@@ -130,32 +143,34 @@ export function theEnd({ ready, result, seconds, installed, folder, backup, comm
     ...reasons(result, missing).map(text => [t('missing'), text, 'amber']), [t('Added'), things.join(', ')], took.length && [t('replaced'), t('yoursIn', took.join(', '), backup)], kept.length && [t('kept'), kept.join(', ')],
     [t('languages'), t('languagesFact', named(settings.language), named(lang))],
     installed && [t('refuse'), t('onePlugin', ink.cyan(run('claude plugin uninstall <name>')))], [t('undo'), t('allUndo', ink.cyan(run('./install.sh --uninstall')))],
-    plannotator && [t('optional'), t(process.platform === 'win32' ? 'optionalWindows' : 'optionalFact')],
+    ...aboutProgram(program, run).map(text => ['Plannotator', text, 'amber']),
   ].filter(Boolean);
   say(
     '', `  ${ends(`${missing ? bold('!') : ink.green('✓')} ${bold(t('installed', folder) + (missing ? t('without', t('plugin_', missing)) : ''))}`, ink.quiet(time))}`, '',
     ...facts.flatMap(([label, text, name]) => wrap(text, Math.min(PROSE, flow() - 14)).map((l, i) => `    ${fill(i ? '' : name === 'amber' ? bold(ink.amber(label)) : ink.quiet(label), 12)}${l}`)),
-    // From the first column and never folded by us: copied from the screen, it is one line.
-    ...(plannotator ? [ink.cyan(plannotator)] : []), ...(notes.length ? ['', ...told(notes)] : []),
+    ...commandOf(program), ...(notes.length ? ['', ...told(notes)] : []),
     ...(plain ? [''] : ['', `  ${rule()}`]), `  ${bold(t('now'))}`, ...next.map(l => `  ${l}`), '', ...(caveman ? [`  ${ink.quiet(t('headsUp'))}`, ''] : []),
   );
 }
 
 // An update. changed: it did something. canUndo: something that a restore puts back.
-export function updated({ ready, result, changed, canUndo, notes, run }) {
+export function updated({ ready, result, changed, canUndo, notes, run, program }) {
   const { actions, settings, differ, wanted: { todo, updates, waiting } } = ready, missing = missingOf(result, waiting);
   const files = verb => unitsOf(actions, verb), names = all => (all.length > 5 ? '' : `${t('colon')}${all.join(', ')}`), isIn = p => !result.failed.has(p);
   const some = (key, all) => (all.length ? [t(key, all.length) + names(all)] : []), plugins = todo.filter(isIn), kept = [...differ.keys(), ...settings.kept];
+  const needs = aboutProgram(program, run).map(text => ['Plannotator', text]);
   if (!changed && !missing && !result.failed.size) {
     if (notes.length) say(...told(notes), '');
+    if (needs.length) { rows(needs); say(...commandOf(program), ''); }
     return say(`  ${ink.green('✓')} ${bold(t('upToDate'))} ${t('nothing')}`, '', `  ${ink.quiet(t('newer'))} git pull && ${run('./install.sh')}`, '');
   }
   rows([
     ...reasons(result, missing).map(text => [t('missing'), text]),
     [t('updated'), [...files('update'), ...files('replace'), ...keys(settings.updated), ...some('plugin_', updates.filter(isIn).map(bare))].join(', ')], [t('removed'), files('remove').join(', ')],
     [t('Added'), [...files('add'), ...some('setting_', keys(settings.added)), ...some('rule_', Object.values(settings.rules).flat()), ...some('plugin_', plugins.map(bare))].join(', ')],
-    [t('kept'), kept.length && t('youChanged', kept.join(', '))], ['', kept.length && t('takeIt', ink.cyan(run(`./install.sh --take ${kept.join(',')}`)))], [t('undo'), canUndo && ink.cyan(run('./install.sh --restore'))],
+    [t('kept'), kept.length && t('youChanged', kept.join(', '))], ['', kept.length && t('takeIt', ink.cyan(run(`./install.sh --take ${kept.join(',')}`)))], [t('undo'), canUndo && ink.cyan(run('./install.sh --restore'))], ...needs,
   ]);
+  if (program.command) say(...commandOf(program));
   if (notes.length) say('', ...told(notes));
   if (missing) say('', `  ${bold('!')} ${t('forMissing')} ${ink.cyan(run('./install.sh'))}`, '');
   else finished(t('updateDone'), t('restart'));
@@ -187,12 +202,12 @@ export function restored({ actions, settings, from: { isFirst, isLast, time }, b
   finished(t('restoreDone'), t('restart'), later(t('toUndo'), run('./install.sh --restore')));
 }
 
-// Ctrl-C. progress: from follow(), while a first install gets its plugins. command: what finishes another run that stopped.
-export function stoppedAt({ progress, command, run }) {
+// Ctrl-C. program: the command that installs that of plannotator, when it was on its way. progress: from follow(), while a first install gets its plugins. command: what finishes another run that stopped.
+export function stoppedAt({ progress, program, command, run }) {
   if (progress) {
     say('', `  ${ink.amber('■')} ${bold(t('stopped', progress.installed(), progress.total))}`, '');
-    rows([[t('finish'), ink.cyan(run('./install.sh'))], [t('remove'), ink.cyan(run('./install.sh --uninstall'))]]);
-    say('');
+    rows([[t('finish'), ink.cyan(run('./install.sh'))], [t('remove'), ink.cyan(run('./install.sh --uninstall'))], ...(program ? aboutProgram({ command: program }, run).map(text => ['Plannotator', text]) : [])]);
+    say(...commandOf({ command: program }), '');
   } else if (command) say('', `  ${ink.amber('■')} ${bold(t('stoppedBefore'))} ${t('toFinish')} ${ink.cyan(run(command))}`, '');
   else say('', `  ${t('cancelled')}`, '');
 }

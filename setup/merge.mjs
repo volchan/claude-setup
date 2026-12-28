@@ -50,14 +50,14 @@ export const home = slash(os.homedir());
 // Where the programs start: it always exists. What they are given is absolute.
 export const nodeDir = path.dirname(process.execPath);
 const found = new Map();
-const onPath = cmd => (found.has(cmd) ? found : found.set(cmd, search(cmd))).get(cmd);
+export const whereIs = cmd => (found.has(cmd) ? found : found.set(cmd, search(cmd))).get(cmd);
 const search = cmd => spawnSync('sh', ['-c', `p=$(command -v ${cmd}) && ${win ? 'cygpath -m "$p"' : 'echo "$p"'}`], { cwd: nodeDir, encoding: 'utf8' }).stdout?.trim() || null;
-export const has = cmd => !!onPath(cmd);
+export const has = cmd => !!whereIs(cmd);
 
 // Optional pieces that only exist on some machines (herdr desktop app, herdr-setup clone).
 export const herdr = home + '/.config/herdr-app';
 export const hasHerdr = fs.existsSync(herdr);
-const openUrl = fs.existsSync(herdr + '/bin/herdr-open-url') ? herdr + '/bin/herdr-open-url' : slash(onPath('herdr-open-url') ?? herdr + '/bin/herdr-open-url');
+const openUrl = fs.existsSync(herdr + '/bin/herdr-open-url') ? herdr + '/bin/herdr-open-url' : slash(whereIs('herdr-open-url') ?? herdr + '/bin/herdr-open-url');
 const herdrPlugins = home + '/herdr-setup/claude-plugins';
 const marketplaces = { ...setup.marketplaces, ...(fs.existsSync(herdrPlugins) ? { 'herdr-setup': herdrPlugins } : {}) };
 // owner/repo#commit, as `claude plugin marketplace add` takes it. Only a whole commit is a pin: a tag or a branch can move.
@@ -66,10 +66,8 @@ export const marketplaceOf = plugin => plugin.slice(plugin.lastIndexOf('@') + 1)
 export const pinOf = marketplace => split(marketplaces[marketplace] ?? '').commit;
 const isRepo = repo => /^\w[\w.-]*\/[\w.-]+$/.test(repo);
 // The release of the plannotator CLI that goes with the pin of its plugin, and its installer at that commit, without .sh or .ps1.
-const plannotatorInstaller = `https://raw.githubusercontent.com/${setup.marketplaces.plannotator.replace('#', '/')}/scripts/install`;
-export const plannotatorCommand = process.platform === 'win32'
-  ? `& ([scriptblock]::Create((irm ${plannotatorInstaller}.ps1))) -Minimal -Version ${setup.plannotatorCli}`
-  : `curl -fsSL ${plannotatorInstaller}.sh | bash -s -- --minimal --version ${setup.plannotatorCli}`;
+export const plannotatorCli = setup.plannotatorCli;
+export const plannotatorInstaller = `https://raw.githubusercontent.com/${setup.marketplaces.plannotator.replace('#', '/')}/scripts/install`;
 // The CLI of plannotator and its installer add this one.
 const COMPANION = 'plannotator-run@plannotator';
 // What earlier versions added, and this one no longer does: without a record, an uninstall can only list it.
@@ -654,7 +652,7 @@ export function claudePlugins(claudeDir) {
     commit: p => user(p)?.gitCommitSha,
     knows: marketplace => Object.hasOwn(known, marketplace),
     // Where it comes from, for settings.json and for the copy on this machine.
-    source: marketplace => ({ declared: extraKnownMarketplaces?.[marketplace]?.source, onDisk: onDisk[marketplace]?.source }),
+    source: marketplace => ({ declared: extraKnownMarketplaces?.[marketplace]?.source, onDisk: onDisk[marketplace]?.source, folder: onDisk[marketplace]?.installLocation }),
     // Whether something else than these plugins, or than this account, needs the marketplace.
     needs: (marketplace, leaving) => Object.keys({ ...installed, ...enabledPlugins }).some(p => p.endsWith(`@${marketplace}`) &&
       !(leaving.includes(p) && [installed[p] ?? []].flat().every(isUser))),
@@ -672,11 +670,12 @@ export function pluginsToRemove({ installed, knows, needs }, { plugins: before, 
   return { plugins: todo, others: here.filter(p => !todo.includes(p)), otherMarketplaces: known.filter(m => !added.includes(m)), marketplaces: ours.filter(m => !needs(m, todo)), needed: ours.filter(m => needs(m, todo)) };
 }
 
-// What plannotator's own installer adds on this machine. Versions before the backups ran it.
-export function plannotatorFiles(claudeDir, { installed }) {
+// What plannotator's own installer added on this machine: not the skills in `ours`, files that this setup put there. Versions before
+// the backups ran it.
+export function plannotatorFiles(claudeDir, { installed }, ours) {
   let skills = [];
   try { skills = fs.readdirSync(path.join(claudeDir, 'skills')); } catch {}
-  return [...skills.filter(s => /^plannotator/.test(s) || (s === 'diagram' && fs.existsSync(path.join(claudeDir, 'skills/diagram/.plannotator-installed')))).map(s => `skills/${s}`),
+  return [...skills.filter(s => (/^plannotator/.test(s) && !ours.some(f => f.startsWith(`skills/${s}/`))) || (s === 'diagram' && fs.existsSync(path.join(claudeDir, 'skills/diagram/.plannotator-installed')))).map(s => `skills/${s}`),
     ...[COMPANION].filter(installed), ...(fs.existsSync(`${home}/.local/bin/plannotator`) ? ['~/.local/bin/plannotator'] : [])];
 }
 
