@@ -1565,7 +1565,7 @@ in_window() {
     const timer = setInterval(() => { if (!seen.includes("\x1b[?25l")) return; if (left-- > 0) p.stdin.write("\r"); else if (left === -3 && stop) p.stdin.write("\x03"); }, 600);
     setTimeout(() => { console.log("still running after a minute"); process.exit(9); }, 60000).unref()' "$@") > "$tmp/out" 2>&1
   node -e 'const all = require("fs").readFileSync(0, "utf8"), at = all.lastIndexOf("\x1b[?25h"), back = at > all.lastIndexOf("\x1b[?25l") && all.lastIndexOf("\x1b[?2004l") > all.lastIndexOf("\x1b[?2004h");
-    console.log(require("util").stripVTControlCharacters(all.slice(at)).replace(/\r/g, "") + (back ? "terminal given back" : "the terminal keeps the mode of the window"))' < "$tmp/out" > "$tmp/end"
+    console.log(require("util").stripVTControlCharacters(all.slice(at)).replace(/\r/g, "") + (back ? "\nterminal given back" : "\nthe terminal keeps the mode of the window"))' < "$tmp/out" > "$tmp/end"
   local i; for i in 'terminal given back' 'same settings'; do grep -qx "$i" "$tmp/end" || { echo "no $i"; cat "$tmp/end"; return 1; }; done
 }
 end_says() { local i; for i; do grep -q -- "$i" "$tmp/end" || { echo "no $i"; cat "$tmp/end"; return 1; }; done; }
