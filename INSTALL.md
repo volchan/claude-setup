@@ -114,13 +114,12 @@ Exit 2 is the same as above. After `error: … stopped before the end`, the same
 ## 5. Verify
 
 `./install.sh --doctor`: `statusline` true (false when the person kept their own), `statusline_lang` the chosen
-language, `design_gate_hook` true when `herdr_app` is, `rtk_hook` true when `rtk` is installed, `missing_plugins` empty. What
-the person deleted, turned off or uninstalled is not an error.
+language, `design_gate_hook` true when `herdr_app` is, `missing_plugins` empty. What the person deleted, turned off
+or uninstalled is not an error.
 
 ## 6. Left to the person
 
 - Restart running Claude Code sessions.
-- `rtk` missing: install it (https://github.com/rtk-ai/rtk), then run `./install.sh` again to add its hook and its guide.
 - plannotator CLI missing: a `note:` gives the command. It downloads and runs plannotator's own installer: relay it, do
   not run it yourself unless the person asks.
 - CodeRabbit plugin: sign in with its `/coderabbit:setup` command when first used.

@@ -8,7 +8,7 @@ import { execFile, spawnSync } from 'node:child_process';
 import { isDeepStrictEqual, promisify, stripVTControlCharacters } from 'node:util';
 import { accountCommands, countTheirs, fileName, fileNames, hasState, isInstalled, manifestText, names, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, shippedFile, snapshots, stateOf } from './files.mjs';
 import { asking, askLanguage, askMenu, askName, askUpdate, Cancelled, CANCELLED, choose, confirm, showAccount, showDetails, showNew, stopAsking } from './menu.mjs';
-import { Action, claudePlugins, covers, doctor, has, herdr, home, ID, OLD_ID, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginsToRemove, quoted, readTheirs,
+import { Action, claudePlugins, covers, doctor, hadRtk, has, herdr, home, ID, OLD_ID, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginsToRemove, quoted, readTheirs,
   refuseOthers, removeSettings, restoreSettings, settingKeys, slash, theirSettings, theirsFromBackups } from './merge.mjs';
 
 const [firstDir, claude, inside, terminal, onPath, ...options] = process.argv.slice(2), given = [...options];
@@ -307,6 +307,8 @@ function history() {
   const ended = all.filter(id => /^original-/.test(id) && DATED.test(id.slice(9)));
   return { all, dated, ended, original: all.includes('original'), made: madeOf('original') };
 }
+// The dated ones that have no record.
+const looseOf = (all, dated) => all.filter(id => DATED.test(id) && !dated.includes(id));
 // Gives a backup another name. A container refuses to rename a folder of its image: it is copied, then removed. This file in it
 // says that the copy is complete: from then on the folder counts for nothing, also once empty, and only has to go.
 const [MOVED, OLD_MOVED] = [ID, OLD_ID].map(name => `${name}-moved`);
@@ -372,9 +374,10 @@ const theirsText = ({ settings, hooks, wrote, folders, made }) => JSON.stringify
 
 // What this setup wrote and what was there before, from its record, or from the backups for an install without theirs.json.
 function readRecord(fresh, manifest) {
-  const { dated, original: hasOriginal } = history();
+  const { all, dated, original: hasOriginal } = history();
   const own = ourScript(claudeDir, manifest.files);
-  const how = { ourScript: own, untracked: !fs.existsSync(manifestFile), plugins: [...manifest.plugins].filter(([, p]) => p?.added).map(([p]) => p), marketplaces: manifest.marketplaces };
+  const how = { ourScript: own, untracked: !fs.existsSync(manifestFile), theirRtk: hadRtk(claudeDir, looseOf(all, dated).map(id => `${backups}/${id}`)),
+    plugins: [...manifest.plugins].filter(([, p]) => p?.added).map(([p]) => p), marketplaces: manifest.marketplaces };
   let theirs = fresh ? {} : readTheirs(theirsFile);
   if (!theirs) {
     const saved = (id, files, before, untracked) => ({ before, untracked, file: holds(id, 'settings.json') ? `${backups}/${id}/settings.json` : null,
@@ -480,7 +483,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
     if (!to.clean && !(past.original && past.made === madeOf(from))) own = past.ended.find(id => madeOf(id) === madeOf(from));
   }
 
-  const loose = past.all.filter(d => DATED.test(d) && !past.dated.includes(d));
+  const loose = looseOf(past.all, past.dated);
   const { actions, lines } = planBack({ claudeDir, before: manifest.files, originals: ['original', ...loose].map(d => `${backups}/${d}`), to });
   const start = past.original ? 'original' : past.ended[past.ended.length - 1], older = !start || olderFiles(start), recorded = !older && madeOf(start) !== '';
   const planSettings = (plugins, marketplaces) => (uninstall
@@ -704,7 +707,7 @@ function whatIsHere() {
   const { manifest, first, theirs } = readState(true);
   const { differ } = planFiles({ claudeDir, lang: 'en', before: manifest.files, made: theirs.folders });
   // As if the files were all taken: the status line of this setup is one of them.
-  const settings = plan(claudeDir, { ourScript: true, take: [], before: manifest.settings, first, wrote: theirs.wrote, reading: true });
+  const settings = plan(claudeDir, { ourScript: true, take: [], before: manifest.settings, first, wrote: theirs.wrote, theirs: theirs.settings, reading: true });
   const yours = { ...countTheirs(claudeDir, ownFiles(claudeDir, manifest.files), differ), ...Object.fromEntries(Object.entries(settings.theirs).filter(([, n]) => n)) };
   return {
     state: isHere(manifest) ? 'installed' : Object.keys(yours).length || differ.size || settings.differ.length || !settings.empty ? 'own_config' : 'new',
@@ -822,7 +825,7 @@ function prepare({ lang, take, replace, skipPlugins, dryRun }) {
   const { actions, lines, files, folders } = planFiles({ claudeDir, lang, replace, take, before: manifest.files, made: theirs.folders });
   const ownLine = files.has('statusline/statusline.sh');
   if (replace) take = [...take, 'all'];
-  const settings = plan(claudeDir, { ourScript: ownLine, take, before: manifest.settings, first, wrote: theirs.wrote });
+  const settings = plan(claudeDir, { ourScript: ownLine, take, before: manifest.settings, first, wrote: theirs.wrote, theirs: theirs.settings });
   const was = claudePlugins(claudeDir);
   const wanted = skipPlugins ? { record: was.exists ? manifest.plugins : new Map(), todo: [], sources: {} } : planPlugins(was, manifest.plugins);
   const record = { files, settings: settings.record, plugins: wanted.record, marketplaces: manifest.marketplaces.filter(was.knows) };
@@ -848,6 +851,8 @@ async function install(options) {
   for (const { state, file } of commands) if (state === 'changed') say(`kept: ${file}, which you changed. To take the one of this setup, delete it, then run ./install.sh again`);
   say(manifest.broken);
   lines.forEach(say);
+  const oldRtk = [settings.dropsRtk && 'hook', actions.some(a => a.verb === 'remove' && /\brtk\.md$/i.test(a.f)) && 'guide'].filter(Boolean);
+  if (oldRtk.length) say(`note: this setup no longer adds rtk, so the ${oldRtk.join(' and ')} it had added ${oldRtk.length > 1 ? 'are' : 'is'} removed. An rtk you set up yourself stays`);
   say(wanted.said);
   const hadSettings = settings.exists, savesSettings = settings.changed && hadSettings;
   if (dryRun) {
@@ -951,10 +956,6 @@ async function install(options) {
   if (revivesGrok) console.log("note: the hooks of herdr's revive mod are not added to this account: with Grok, its installer also writes in ~/.claude");
   else if (fs.existsSync(revive)) {
     await run(process.execPath, [revive, 'install', '--no-shell']).catch(() => console.log('warn: revive hooks not installed'));
-  }
-  if (!has('rtk')) {
-    console.log(settings.rtkHook ? 'note: rtk not found, its rules were skipped. Its hook in settings.json stays, since nothing says that this setup added it: delete it if you no longer use rtk'
-      : 'note: rtk not found, its hook and rules were skipped (https://github.com/rtk-ai/rtk)');
   }
   console.log('note: ./install.sh --restore undoes the last change, ./install.sh --uninstall removes this setup');
   for (const l of missing) console.log(l);

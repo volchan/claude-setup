@@ -55,8 +55,8 @@ already checked out.
 - **The project is now called Volchan code**, `volchan-code` in file names. You have nothing to do: `git pull && ./install.sh`, as
   before. The old GitHub address leads to the new one, and your clone keeps the name of its folder. In each Claude dir you update:
   - `claude-setup/` becomes `volchan-code/`, with its backups. `--restore` and `--uninstall` work with them, also before an update.
-  - `rules/claude-setup.md` and `rules/claude-setup-rtk.md` become `rules/volchan-code.md` and `rules/volchan-code-rtk.md`. One you
-    changed stays under its old name, with a `kept:` line, and the new one is not added. One you deleted stays deleted.
+  - `rules/claude-setup.md` becomes `rules/volchan-code.md`. If you changed it, it stays under its old name, with a `kept:` line,
+    and the new one is not added. If you deleted it, it stays deleted.
   - `claude-setup/` keeps its name when your clone of this setup is that folder, when you have a `volchan-code/` folder of your own there,
     or when the system refuses to rename it. A `note:` says so.
   - Do not run an older copy of this setup afterwards: it does not see the new folder, and starts another record.
@@ -74,8 +74,6 @@ already checked out.
   or changed it, it stays as it is, and a `note:` tells you when it repeats the new file. If an install replaced your own
   `CLAUDE.md`, a copy is in `claude-setup/backups/<date>/` only if that version made such backups, from
   [#36](https://github.com/volchan/claude-setup/pull/36) on. Older versions saved `settings.json` alone: they kept no copy.
-- The rtk guide moves from `RTK.md` to `rules/claude-setup-rtk.md`, only when `rtk` is installed. If your own `CLAUDE.md`
-  imports `RTK.md`, that file stays and the new one is not added.
 - Files that are yours or that you changed are kept, with a `kept:` line; until now an update replaced them. When you
   changed a file of `statusline/` or of a skill, the other files of that folder are not updated either.
 - A file of this setup you delete stays deleted, except in `statusline/` and `hooks/`. This starts with the first install
@@ -103,8 +101,6 @@ already checked out.
 - When Node.js is missing or older than 18, the installer gives the command that installs it on your system.
 - `sudo ./install.sh` now stops before it writes anything: run it without sudo. Root without sudo, as in a container, still
   works. If you used sudo before and your files belong to root, the installer gives the `chown` command that takes them back.
-- When `rtk` is no longer on your machine, an update also removes the hook this setup added for it. One that was yours, or
-  that a version before the record added, stays, and a `note:` says so.
 - The installer now runs on Node.js, started by the same `./install.sh` with the same options.
 - An install that stops while it saves or prepares files (full disk, Ctrl-C) leaves your files as they were, and says so.
 - The installer no longer installs the Plannotator CLI: when its plugin needs it, a `note:` gives the command.
@@ -139,6 +135,10 @@ already checked out.
 
 ### Removed
 
+- **This setup no longer adds rtk**, its hook and its guide: independent tests show no solid saving on the bill. If you installed
+  before, an update removes the hook and the guide it had added, and says so. A guide you changed stays, with a `kept:` line. An
+  rtk you set up yourself stays, and your own hook comes back if this setup had replaced it. To keep using rtk, set it up with
+  its own installer: `rtk init -g`. `--take hooks.rtk` and the `rtk` lines of `--doctor` are gone.
 - If you installed before, this update removes the permission rules earlier versions added to your `settings.json`, and
   lists them. Claude Code may ask you again for those commands. To keep one, add it again with `/permissions`: later updates
   leave it.
