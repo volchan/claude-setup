@@ -1564,9 +1564,9 @@ full_window() {
   no_config window; in_window 5 && end_says '^exit 0$' '✓ Volchan code is installed in ~/.claude' 'Added  .*3 commands' 'Claude: English. Status line: English' && ! grep -E '^(plugin |settings merged|ACTION)' "$tmp/end" && settings 'assert.equal(s.language, "english")' || return 1
   # A plugin that fails is named with its reason, and so is the way to finish.
   # The commands show while they run, with what they print: slowly, with codes, a secret, a line written over and a very long one.
-  no_config failed; printf '%s\n' '#!/bin/sh' 'case "$*" in *install*unit-testing*) sleep 0.3; echo "no such plugin"; exit 1 ;; *add*caveman*) ;; *) exit ;; esac' \
+  no_config failed; printf '%s\n' '#!/bin/sh' 'case "$*" in *install*unit-testing*) sleep 0.3; printf "\033[31m✘ no such plugin, colours: ${FORCE_COLOR:-no}\033[0m\n" >&2; exit 1 ;; *add*caveman*) ;; *) exit ;; esac' \
     'printf "Adding…"; sleep 0.3; printf "from https://me:secret@host \033[31mred\033[2J\033[0m\n10%%\r"; sleep 0.3; printf "90%%\r"; sleep 0.3; printf "%0999d\n" 7; echo "careful" >&2; sleep 0.3' > "$h/bin/claude"
-  in_window 5 && end_says '^exit 1$' '! Volchan code is installed in ~/.claude, without 1 plugin' 'Missing .*unit-testing.*no such plugin' 'for what is missing' || return 1
+  in_window 5 && end_says '^exit 1$' '! Volchan code is installed in ~/.claude, without 1 plugin' 'Missing     unit-testing: no such plugin, colours: 1$' 'for what is missing' || return 1
   node -e 'const all = require("util").stripVTControlCharacters(require("fs").readFileSync(0, "utf8")), assert = require("assert");
     for (const text of ["$ claude plugin marketplace add JuliusBrussee/caveman", "Adding…  ", "from https://host red  ", "10%  ", "90%  ", "0000…", "careful  ", "$ claude plugin install unit-testing@claude-code-workflows"]) assert(all.includes(text), text);
     assert(!all.includes("secret"));' < "$tmp/out" || return 1

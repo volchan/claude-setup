@@ -13,6 +13,8 @@ let out = process.stderr;
 // Without colour nor keys: one line after the other.
 export let plain = true;
 let depth = 1, ground, tone = 2;
+// Whether the terminal has colours, if only its own 16.
+export let coloured = false;
 // both: the input and the output are a terminal, for bash. Windows can hide it from Node.js.
 export function useTerminal({ both, asLines }) {
   if (!both) return;
@@ -21,6 +23,7 @@ export function useTerminal({ both, asLines }) {
   plain = asLines || !(out.isTTY && input.isTTY) || ['dumb', 'linux'].includes(env.TERM) || !!env.CI || out.columns < W || out.rows < 24;
   const bits = plain || env.NO_COLOR ? 1 : out.getColorDepth(env);
   if (bits >= 8) depth = bits;
+  coloured = bits > 1;
 }
 
 // Each ink on a dark background, on a light one, and on one that is not known. In 24 bits, then in 256 colours.
@@ -32,6 +35,8 @@ const INKS = {
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 const paint = (all, text, at = tone) => (depth === 1 ? text : `\x1b[38;${depth < 24 ? `5;${all[at + 3]}` : `2;${rgb(all[at]).join(';')}`}m${text}\x1b[39m`);
 export const ink = Object.fromEntries(Object.entries(INKS).map(([name, all]) => [name, text => paint(all, text)]));
+// A colour that the theme of the terminal decides: 31 red, 32 green, 33 yellow, 36 cyan, 2 dim. 0: only ends those of the text.
+export const tint = (code, text) => (!coloured ? stripVTControlCharacters(text) : `${code ? `\x1b[${code}m` : ''}${text}\x1b[${{ 0: 0, 2: 22 }[code] ?? 39}m`);
 export const bold = text => (plain ? text : `\x1b[1m${text}\x1b[22m`);
 const SIGN = ['sand', 'sand', 'sand', 'amber', 'amber', 'orange', 'orange', 'pink', 'pink', 'pink', 'magenta', 'magenta'];
 export const sign = (text = 'VOLCHAN CODE') => bold([...text].map((c, i) => ink[SIGN[Math.floor((i * SIGN.length) / text.length)]](c)).join(''));

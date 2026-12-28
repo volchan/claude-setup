@@ -13,7 +13,7 @@ import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadR
   pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups } from './merge.mjs';
 import { follow, meter, restored, stoppedAt, theEnd, title, uninstalled, updated } from './report.mjs';
 import { liveLog, withoutSecrets } from './live.mjs';
-import { askGround, closeStage, openStage, showBelow, up, useTerminal } from './stage.mjs';
+import { askGround, closeStage, coloured, openStage, showBelow, up, useTerminal } from './stage.mjs';
 import { speak, spoken, t } from './texts.mjs';
 
 const [firstDir, claude, inside, terminal, onPath, ...options] = process.argv.slice(2), given = [...options];
@@ -271,11 +271,11 @@ let child, apart;
 const live = liveLog();
 const run = (program, args) => new Promise((resolve, reject) => {
   apart = up && process.platform !== 'win32';
-  child = spawn(program, args, { cwd: nodeDir, stdio: ['ignore', 'pipe', 'pipe'], detached: apart });
-  live.begin((program === 'bash' ? ['claude', ...args.slice(CLAUDE.length)] : [path.basename(program), ...args]).join(' '));
+  child = spawn(program, args, { cwd: nodeDir, stdio: ['ignore', 'pipe', 'pipe'], detached: apart, ...(coloured && { env: { ...process.env, FORCE_COLOR: '1' } }) });
+  live.begin((program === 'bash' ? ['claude', ...args.slice(CLAUDE.length)] : [path.basename(program), ...args]).map(a => (/\s/.test(a) ? quoted(a) : a)).join(' '));
   const said = { stdout: '', stderr: '' };
   for (const name of ['stdout', 'stderr']) child[name].setEncoding('utf8').on('data', data => { live.print(name, data); if (said[name].length < 1e6) said[name] += data; });
-  child.on('error', reject).on('close', code => { child = undefined; live.end(); if (code === 0) resolve(); else reject(Object.assign(new Error(`exit code ${code}`), { code, ...said })); });
+  child.on('error', reject).on('close', code => { child = undefined; live.end(code !== 0); if (code === 0) resolve(); else reject(Object.assign(new Error(`exit code ${code}`), { code, ...said })); });
 });
 function stopChild() {
   if (!child?.pid) return;
