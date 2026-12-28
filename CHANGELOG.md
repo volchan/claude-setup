@@ -150,6 +150,17 @@ already checked out.
 - From git, the status line shows only the name of the branch, no longer the number of changed files and of unpushed and unpulled
   commits. It no longer runs `git status`, so it costs less in a large repository.
 
+### Security
+
+Update if you installed before 2026-12-28: `git pull && ./install.sh`. No use of these flaws is known.
+
+- Every system: on each render, the status line ran `git status` in your project, and the settings in the `.git` folder of a project can
+  make that command start a program. A project received with its `.git` folder, in an archive for example, could so run code when you
+  opened it in Claude Code. We found no way to do it with a plain `git clone`. The status line no longer runs `git status`.
+- Windows: a `git.exe` placed in a project could be started instead of the real one by the status line, seen with Node.js 18. Node.js 24
+  was protected by Claude Code; 20 and 22 were not tested. The installer could do the same with a program in the folder it was started
+  from, with any Node.js. Both now start programs from the folder of Node.js.
+
 ### Fixed
 
 - The herdr design hook is installed only with the herdr desktop app. Without it, an update removes the hook from your
