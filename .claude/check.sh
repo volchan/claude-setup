@@ -1745,10 +1745,10 @@ plannotator_skills() {
 # `language`, a setting like the others: only from the option, theirs kept, given back, and never put again once deleted.
 claude_language() {
   local says='assert.equal(s.language, '
-  no_config none; run --lang en --skip-plugins && settings 'assert(!("language" in s))' && run --skip-plugins --claude-lang fr && settings "$says\"french\")" && doctor 'assert.equal(d.claude_lang, "french")' && files > "$tmp/first" && run --skip-plugins && run --skip-plugins --claude-lang French && unchanged first || return 1
+  no_config none; run --lang en --skip-plugins && settings 'assert(!("language" in s))' && run --skip-plugins --claude-lang fr && settings "$says\"french\")" && doctor 'assert.equal(d.claude_lang, "french"); assert.deepEqual(d.yours, {})' && files > "$tmp/first" && run --skip-plugins && run --skip-plugins --claude-lang French && unchanged first || return 1
   run --skip-plugins --claude-lang=italian && settings "$says\"italian\")" && edit_settings 'delete s.language' && run --skip-plugins && settings 'assert(!("language" in s))' && run --skip-plugins --claude-lang en && settings "$says\"english\")" && run --uninstall && [ ! -e "$c/settings.json" ] || return 1
   # Theirs stays, unless they ask, and comes back.
-  no_config theirs; put settings.json '{"language":"german"}'; run --lang en --skip-plugins && settings "$says\"german\")" && run --skip-plugins --claude-lang fr && settings "$says\"french\")" && run --restore && settings "$says\"german\")" || return 1
+  no_config theirs; put settings.json '{"language":"german"}'; run --lang en --skip-plugins && settings "$says\"german\")" && doctor 'assert.deepEqual(d.yours, { settings: 1 })' && run --skip-plugins --claude-lang fr && settings "$says\"french\")" && run --restore && settings "$says\"german\")" || return 1
   run --skip-plugins --claude-lang fr && settings "$says\"french\")" && run --uninstall && settings 'assert.deepEqual(s, { language: "german" })' || return 1
   no_config changed; run --lang en --claude-lang fr --skip-plugins && edit_settings 's.language = "dutch"' && run --skip-plugins && settings "$says\"dutch\")" && run --uninstall && settings "$says\"dutch\")" || return 1
   # Free text, from the option or from their settings.

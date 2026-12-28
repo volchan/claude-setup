@@ -434,7 +434,7 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
   const settings = change(source, JSON.stringify(out) === JSON.stringify(cur) ? source.raw : json(out), reading);
   if (settings.changed) said.push(`settings merged into ${slash(source.file)}`);
 
-  const same = k => JSON.stringify(cur[k]) === JSON.stringify(out[k]), roots = [...ours().map(([at]) => at[0]), 'statusLine', ...differ.map(key => key.split('.')[0])];
+  const same = k => JSON.stringify(cur[k]) === JSON.stringify(out[k]), roots = [...ours().map(([at]) => at[0]), 'statusLine', ...(cur.language === last ? ['language'] : []), ...differ.map(key => key.split('.')[0])];
   const theirPlugins = Object.keys(cur.enabledPlugins ?? {}).filter(p => !plugins.includes(p)).length;
   return {
     ...settings,
