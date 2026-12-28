@@ -411,7 +411,7 @@ function manifestNow(past, dryRun) {
   return manifest;
 }
 // Whether this backup was made over an install from before the manifest: it then holds files of this setup.
-const olderFiles = id => ownFiles(`${backups}/${id}`, new Map()).length > 0;
+const olderFiles = id => isInstalled(`${backups}/${id}`, new Map());
 
 // Keeps the 5 newest dated backups, the one of this run included. Those without a record are older than it and may hold
 // the only copy of a file of the person: they stay, like `original`, the one that --restore goes to and anything else.

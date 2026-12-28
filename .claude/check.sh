@@ -726,8 +726,19 @@ CASES
   # Theirs next to the one of this setup.
   old_install 1326d5b && edit_settings 's.hooks.PreToolUse.push({ matcher: "Bash", hooks: [{ type: "command", command: "/opt/rtk hook claude" }, { type: "command", command: "rtk hook claude | tee log" }] })' && run --skip-plugins &&
     settings 'assert.deepEqual(s.hooks.PreToolUse.flatMap(m => m.hooks.map(h => h.command)), ["/opt/rtk hook claude", "rtk hook claude | tee log"])' || return 1
-  # The RTK.md of rtk's own installer, alone.
-  new_home theirguide claude git; git show b9fef33:home/RTK.md > "$c/RTK.md"; run --lang en --skip-plugins && run --skip-plugins && [ -e "$c/RTK.md" ] && run --uninstall && [ -e "$c/RTK.md" ]
+  # The RTK.md of rtk's own installer, alone: also without this setup, and once its record is gone.
+  new_home theirguide claude git; git show b9fef33:home/RTK.md > "$c/RTK.md"; tree start
+  for v in --uninstall "--lang en" --skip-plugins --uninstall --uninstall --skip-plugins --restore --restore --restore; do
+    # shellcheck disable=SC2086 # An option and its value.
+    case $v in --lang*) run $v --skip-plugins ;; *) run $v ;; esac > "$tmp/out" && [ -e "$c/RTK.md" ] && ! grep 'earlier version' "$tmp/out" || { echo "RTK.md after $v"; cat "$tmp/out"; return 1; }
+  done
+  run --uninstall && same_tree start || return 1
+  # An older version replaced the CLAUDE.md that imports it: both are back after an uninstall, updated or not.
+  local update; for update in "" 1; do
+    new_home "theirimport $update" claude git rtk; git show b9fef33:home/RTK.md > "$c/RTK.md"; put CLAUDE.md '@RTK.md'; past b9fef33 --lang en --skip-plugins && [ "$(cat "$c/CLAUDE.md")" != @RTK.md ] || return 1
+    [ -z "$update" ] || run --skip-plugins || return 1
+    run --uninstall && [ "$(cat "$c/CLAUDE.md")" = @RTK.md ] && [ -e "$c/RTK.md" ] || { echo "import, $update"; return 1; }
+  done
 }
 # What a manifest claims about something this setup does not write, or that is not there, changes nothing.
 ignores_false_claims() {
