@@ -24,6 +24,10 @@ already checked out.
   only to look for defects when the stakes are high.
 - `create-orchestrator` uses the project's task runner. Without one, it offers `just` or `task`, installs your choice, and the team runs
   the development commands through it. For a team you already have: `/create-orchestrator add a task runner`.
+- `github-steering` skill: sets up GitHub for a repository you lead (board, branch protection, security, traffic history), with
+  or without a team. Only you can start it, with `/github-steering`. It looks first and changes only what you accept.
+  `create-orchestrator` changes nothing on GitHub: it ends by naming that command.
+- `/create-orchestrator` on a team you already have lists what a newer version would add, and applies only what you accept.
 - Global instructions: a Plannotator workflow for plans and diffs, and port rules for background agents.
 - `./install.sh --dry-run` shows what would change and writes nothing. `--help` lists the options.
 - `./install.sh --take model,theme` takes this setup's value for these settings, after a backup. `--take all` takes them all.

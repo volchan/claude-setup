@@ -1,5 +1,7 @@
 # Task runner
 
+Contents: The question · Install · Write the recipes · Where the file goes · The rule
+
 Read this once `SKILL.md` finds no runner, or when the request is about one.
 
 ## The question

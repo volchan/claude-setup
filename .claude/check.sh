@@ -1899,6 +1899,11 @@ account_in_cmd() {
     remove(h + "\\npm\\claude.cmd"); deepEqual(run("-p 1+1", 850).stdout.trim(), "2"); remove(h + "\\WindowsApps\\claude.exe"); const { status, stderr } = run("", 850); deepEqual(status, 127); match(stderr, /Claude Code was not found/)'
 }
 quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/volchan-code.md); grep -q 'A hook reports a high quota' <<<"$s" && grep -q 'refresh-usage.mjs' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
+# GitHub writes stay behind a command the person types, and a skill folder is updated whole or not at all: each may be older or missing.
+steering_apart() {
+  [ "$(sed -n '2,/^---$/p' home/skills/github-steering/SKILL.md | grep -cx 'disable-model-invocation: true')" = 1 ] &&
+    ! grep -rnE 'create-orchestrator/|\.\./' home/skills/github-steering && ! grep -rn 'github-steering/' home/skills/create-orchestrator
+}
 documented_address() { grep -q 'git clone https://github.com/volchan/volchan-code.git' README.md && grep -q 'git clone https://github.com/volchan/volchan-code.git' INSTALL.md && ! grep -n '<url>' README.md INSTALL.md; }
 
 check "shell syntax" shell_syntax
@@ -1914,6 +1919,7 @@ check "status line render" render
 check "quota hook tests" node home/hooks/quota-check.test.mjs
 check "stdin hook tests" node home/hooks/close-stdin.test.mjs
 check "agent team" node home/skills/create-orchestrator/scripts/check-team.mjs .
+check "github-steering stays apart" steering_apart
 check "no personal data" personal_data
 check "scratch install, twice" scratch_install
 check "shipped settings" shipped_settings

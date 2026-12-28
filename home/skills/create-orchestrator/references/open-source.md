@@ -38,8 +38,8 @@ the licence, support promises and governance belong to the maintainer.
 
 ## Repository settings
 
-Protected `main` (PR and green CI), secret scanning with push protection, Dependabot alerts, private vulnerability
-reporting, branches deleted on merge. Changing them is the maintainer's decision.
+Protection of `main`, secret scanning, Dependabot alerts and private vulnerability reporting: `/github-steering`, which the
+maintainer types. Also worth it: branches deleted on merge. Changing a setting is their decision.
 
 ## Working with outside contributions
 
