@@ -38,7 +38,7 @@ export const TEXT = {
   safety: ['Safety', 'Sécurité'],
   safetyFact: ['asks before a force push, a hard reset, git clean, sudo', 'demande avant push --force, reset --hard, git clean, sudo'],
   pluginsFact: ['from {0}, made by others', "de {0}, faits par d'autres"],
-  cost: ['0.5 GB, 1 to 3 minutes', '0,5 Go, 1 à 3 minutes'],
+  cost: ['0.5 GB, 2 to 5 minutes', '0,5 Go, 2 à 5 minutes'],
   // a config of their own
   own: ['You already have a config in {0}', 'Tu as déjà une config dans {0}'],
   untouched: ['nothing is changed yet', "rien n'est encore changé"],
@@ -113,7 +113,7 @@ export const TEXT = {
   again: ['Trying again', 'Nouvel essai'],
   allIn: ['Everything is in.', 'Tout est installé.'],
   stopping: ['Stopping there.', "L'installation s'arrête là."],
-  installing: ['Installing. This takes 1 to 3 minutes.', "J'installe. Cela prend 1 à 3 minutes."],
+  installing: ['Installing. This takes 2 to 5 minutes.', "J'installe. Cela prend 2 à 5 minutes."],
   filesDone: ['files and settings: done', 'fichiers et réglages : fait'],
   tip1: ['/tutor explains a concept with examples from your own project.', '/tutor explique un concept avec des exemples de ton projet.'],
   tip2: ['Claude now asks you before a force push, git reset --hard and sudo.', 'Claude te demande avant un push --force, un reset --hard ou un sudo.'],
