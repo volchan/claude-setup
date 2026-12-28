@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 
 const LINE = 'exec </dev/null', file = process.env.CLAUDE_ENV_FILE;
-try {
+if (file) try {
   const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   if (!text.split('\n').includes(LINE)) fs.appendFileSync(file, `${text && !text.endsWith('\n') ? '\n' : ''}${LINE}\n`);
 } catch {}
