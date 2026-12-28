@@ -63,26 +63,24 @@ Creating or updating tickets of an approved batch needs no new question; closing
   |------|-------|--------|
   | Mechanical: renames, a fix already written, lookups | haiku | medium |
   | Default | sonnet | medium |
-  | Long item: many files, or more than about half an hour | sonnet | high |
+  | Long item: many files or steps | sonnet | high |
   | `install.sh`, `merge.mjs`, permissions, hooks, security, every review | opus | high |
 
-  A result fails a check (tests, CI, a proven defect): start the item again in a new agent, same worktree, with the failed output, one
-  effort level higher on the same model. It fails again: on the next model of haiku, sonnet, opus. After opus at xhigh, tell the user.
+  A result fails a check (tests, CI) because of its code: give the item to a new agent, same worktree, with the failed output, one effort
+  level higher on the same model. It fails again: the next model (haiku, sonnet, opus) at its effort in the table, and so on. After
+  opus at xhigh, tell the user. What the reviewer finds stays in the review loop.
 
-  Fable: propose it only to look for defects or vulnerabilities when the stakes are high (before a release, code that touches the
-  person's files or permissions), with the reason and the cost: it has its own quota. Start it only after an explicit yes for that
-  run: an earlier request does not count, and resuming an agent that ran on it is a new run. Otherwise Fable, like `max`, only when
-  the user asks.
+  Fable: propose it only to look for defects or vulnerabilities when the stakes are high (before a release, code that touches
+  the person's files or permissions), with the reason and the cost. Start it only when the user asks for it or says yes for that run: an
+  earlier request does not count, and resuming an agent that ran on it is a new run. `max` only when the user asks.
 - You look things up in the state only: tracker, git, backlog, TEAM.md. A question that needs the product code goes to the owner of
   that code. A follow-up on an item goes to the same agent with SendMessage.
-- Plain agents by default. A workflow only when the user opted in for this task (typed `ultracode`, or asked for one) and the work has
-  many independent parts that one context cannot hold: defects in the whole repo, a migration file by file, cross-checked research.
-  Never for one feature, one bug or dependent steps. It fits and nobody asked: propose it with the number of agents and the cost
-  (3 times a normal run or more), and wait.
-- In a workflow: quotas checked first, 5 agents at most in the whole run, checkers included, unless the user asks for more, a small
-  slice first if large, model and effort per phase from the table. Another agent checks the findings in batches, by running
-  something where it can: agreement proves nothing. Never tell it the code is safe. Only you can launch one, and the user decides
-  between two, never inside. Never turn on the session-wide mode.
+- Plain agents by default. A workflow only if the user asked for one on this task (`ultracode` counts) and it splits into many
+  independent parts that one context cannot hold (defects in the whole repo), never for one feature or bug. It fits and nobody asked:
+  propose it with the number of agents and the cost (3 to 5 times a normal run), and wait.
+  In a workflow, launched by you only: quotas checked first; 5 agents at most in the whole run, checkers included, unless the user
+  asks for more; model and effort from the table; another agent checks the findings, by running something where it can; no decision
+  of the user inside. Never turn on `/effort ultracode`.
 - Once delegated, wait for the report: do not redo or re-check the work in parallel.
 - An agent that has reported but still runs, or says nothing for 20 minutes: look for its command among those of this session
   (`ps -axo pid,ppid,etime,command | grep -w $PPID`), then at when its output was last written. A command that waits for an answer
@@ -105,8 +103,8 @@ The report is the go-ahead, as for an approved batch.
 
 ## Review loop
 
-1. Author done, checks passing: set `review`, spawn `reviewer` with the diff, the criteria and the round number, without
-   the author's conclusion. Add the result of each check that ran (command, system, output), and say which are missing.
+1. Author done, checks passing: set `review`, spawn `reviewer` with the diff, the criteria, the round number and the result of each
+   check (command, system, output), the missing ones named, without the author's conclusion.
 2. Clean: commit what is left, push the branch, open the PR as TEAM.md says.
 3. Still open after round 3: `blocked (review)`, and tell the user.
 
