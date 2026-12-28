@@ -28,7 +28,8 @@ Read the manifests, README, CLAUDE.md, CONTRIBUTING, CI workflows, `git log --on
 - **Update**: the project, the folder given in the request or a folder added to this session holds a team, with
   `.claude/TEAM.md` and an orchestrator. Change only what the request or the drift calls for (moved paths, new area, dead
   command). Never regenerate files: they hold decisions and lessons. Ask nothing that `TEAM.md` answers; no `Role:` line means
-  lead, and the files stay where they are. No task runner is not a question either, unless the request is about it: then follow
+  lead, and the files stay where they are. No "Reported bugs" section: add it from the templates, to `TEAM.md` and to the
+  orchestrator, with its "look things up" line. No task runner is not a question either, unless the request is about it: then follow
   `${CLAUDE_SKILL_DIR}/references/task-runner.md`. Go to step 5 after the edit. A team shared by colleagues, when the person wants their
   own: ongoing project instead.
 - **Ongoing project**: code and history exist. Conventions come from what the repo does, not from the templates: commit

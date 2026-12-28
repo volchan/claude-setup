@@ -18,6 +18,8 @@ already checked out.
 - `create-orchestrator` skill: sets up a team of agents for a project.
 - `create-orchestrator` asks your role, lead or developer, and where its files go, in the repository or in a folder that is not
   committed. For a developer, the team works on their tickets up to the pull request and creates none by itself.
+- `create-orchestrator`: a bug you report goes at once to a specialist, who fixes it if simple and otherwise writes a ticket (as
+  a developer, none without your yes). For a team you already have: run `/create-orchestrator`.
 - `create-orchestrator` never sets Fable as the model of an agent. The orchestrator asks before each run on Fable.
 - `create-orchestrator` uses the project's task runner. Without one, it offers `just` or `task`, installs your choice, and the team runs
   the development commands through it. For a team you already have: `/create-orchestrator add a task runner`.

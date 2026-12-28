@@ -28,7 +28,7 @@ tickets. It says `undecided`? Ask before the first ticket, then write the answer
 ## Found on the way
 
 1. Report the bug or the debt to the user, with the facts TEAM.md asks for.
-2. Ask in one go: create a ticket or not, and who to tell.
+2. Search the board. No ticket for it yet? Ask in one go: create one or not, and who to tell.
 3. Ticket wanted: show the draft, with the team's own template and fields, and create it once approved.
 4. Someone to tell: draft the message. Send it only when a tool for it exists here and the user says so, else give it to paste.
 
