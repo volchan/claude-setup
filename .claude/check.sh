@@ -59,14 +59,16 @@ shipped_settings() { node -e '
   const assert = require("assert"), s = JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8"));
   assert.deepEqual(s.settings, { model: "opus", effortLevel: "medium", modelSettings: { "claude-opus-5-5": { effortLevel: "high" } },
     autoCompactWindow: 400000, enableWorkflows: true, switchModelsOnFlag: false, agentPushNotifEnabled: false, tui: "fullscreen", theme: "auto",
-    permissions: { allow: [] }, env: { CLAUDE_CODE_ARTIFACT_AUTO_OPEN: "0", PLANNOTATOR_PORT: "0" } });
+    permissions: {
+      ask: ["git push* --force*", "git push* -f*", "git push* -uf*", "git push* +*", "git -* push* --force*", "git -* push* -f*", "git reset* --hard*", "git -* reset* --hard*", "git clean *", "git -* clean -*", "sudo *"].map(r => `Bash(${r})`),
+      deny: ["Read(~/.ssh/**)", "Read(~/.aws/**)", "Read(~/.gnupg/**)", "Read(.env.production)"] }, env: { CLAUDE_CODE_ARTIFACT_AUTO_OPEN: "0", PLANNOTATOR_PORT: "0" } });
   assert(!/understand-anything|pluginOptions|skipWorkflowUsageWarning/i.test(JSON.stringify(s)));
   assert.deepEqual(s.plugins.filter(p => !s.marketplaces[p.split("@")[1]]), [], "plugins without their marketplace")'; }
 # A new install gets every setting of this setup and says which, once.
 adds_defaults() {
   new_home defaults claude git
   run --lang en --skip-plugins > "$tmp/out" && settings '
-    const { permissions, ...ours } = JSON.parse(fs.readFileSync("setup/settings.json", "utf8")).settings;
+    const ours = JSON.parse(fs.readFileSync("setup/settings.json", "utf8")).settings;
     const { hooks, statusLine, ...got } = s; assert.deepEqual(got, ours)' || return 1
   [ "$(grep -c '^note: settings of this setup added' "$tmp/out")" = 1 ] && grep -qF 'model=opus, effortLevel=medium, modelSettings.claude-opus-5-5.effortLevel=high, autoCompactWindow=400000, enableWorkflows=true, switchModelsOnFlag=false, agentPushNotifEnabled=false, tui=fullscreen, theme=auto, env.CLAUDE_CODE_ARTIFACT_AUTO_OPEN=0, env.PLANNOTATOR_PORT=0, statusLine. To refuse one, change it or delete it in' "$tmp/out" || return 1
   run --skip-plugins > "$tmp/out" && ! grep -i setting "$tmp/out"
@@ -128,15 +130,15 @@ keeps_choices() {
 JSON
   cp "$c/settings.json" "$tmp/before.json"
   run --lang en --skip-plugins > "$tmp/out" || return 1
-  ! grep -i 'permission' "$tmp/out" && grep -q '^kept: your own model, .*theme, .*statusLine\. .*run ./install.sh --take model,.*,statusLine$' "$tmp/out" && settings '
+  ! grep '^removed the permission' "$tmp/out" && grep -q '^kept: your own model, .*theme, .*statusLine\. .*run ./install.sh --take model,.*,statusLine$' "$tmp/out" && settings '
     const before = JSON.parse(fs.readFileSync(process.argv[1] + "/../../before.json", "utf8"));
     for (const k of ["model", "effortLevel", "enableWorkflows", "autoCompactWindow", "switchModelsOnFlag", "agentPushNotifEnabled", "tui", "theme", "env", "statusLine", "enabledPlugins"]) assert.deepEqual(s[k], before[k], k);
-    assert.deepEqual(s.permissions, before.permissions);
+    assert.deepEqual(s.permissions.allow, before.permissions.allow);
     assert.deepEqual(s.hooks.SessionStart[0].hooks, before.hooks.SessionStart[0].hooks.slice(0, 2))' || return 1
   # Also when the first install stopped after it wrote files that look like an earlier install.
   new_home choices claude git; cp "$tmp/before.json" "$c/settings.json"; rm -rf "$c/volchan-code" "$c/statusline"
   run_with_fault "const fs = require('fs'), rename = fs.renameSync; fs.renameSync = (...a) => { if (/manifest.json$/.test(a[1])) throw Object.assign(new Error('EIO'), { code: 'EIO' }); rename(...a); }" --lang en --skip-plugins > "$tmp/out" 2>&1
-  [ $? = 1 ] && [ -e "$c/statusline/e-cadre.mjs" ] && run --skip-plugins > "$tmp/out" && ! grep -i 'permission' "$tmp/out" && settings 'assert.equal(s.permissions.allow.length, 5)'
+  [ $? = 1 ] && [ -e "$c/statusline/e-cadre.mjs" ] && run --skip-plugins > "$tmp/out" && ! grep '^removed the permission' "$tmp/out" && settings 'assert.equal(s.permissions.allow.length, 5)'
 }
 # Settings copied from an older install, without its files: its hook tells where the rules come from.
 retires_copied_rules() {
@@ -192,6 +194,8 @@ hooks must be|{"hooks": []}
 hooks.Stop must be|{"hooks": {"Stop": {}}}
 hooks.Stop[0].hooks must be|{"hooks": {"Stop": [{"command": "x"}]}}
 permissions.allow must be|{"permissions": {"allow": "Bash(ls)"}}
+permissions.ask must be|{"permissions": {"ask": "Bash(ls)"}}
+permissions.deny must be|{"permissions": {"deny": {}}}
 env must be|{"env": "A=1"}
 modelSettings.x must be|{"modelSettings": {"x": "high"}}
 CASES
@@ -586,14 +590,14 @@ keeps_deleted_settings() {
   run --skip-plugins --take theme,env --take=hooks.herdr-design-gate > "$tmp/out" && settings 'assert(s.theme === "auto" && s.env.PLANNOTATOR_PORT === "0" && !("model" in s) && !("statusLine" in s)); assert.deepEqual(s.hooks, { PreToolUse: [{ matcher: "Agent", hooks: [{ type: "command", command: `sh "${dir}/hooks/herdr-design-gate.sh"` }] }] })' || return 1
   run --skip-plugins --replace && ALL="$tmp/all.json" node -e 'const load = f => JSON.parse(require("fs").readFileSync(f, "utf8")); require("assert").deepEqual(load(process.argv[1]), load(process.env.ALL))' "$c/settings.json" || return 1
   # Whole groups, and a file that is gone altogether: that one starts again.
-  edit_settings 'delete s.env; delete s.modelSettings; s.hooks = {}' && stays_after_updates || return 1
-  rm "$c/settings.json"; run --skip-plugins && settings 'assert(s.model === "opus" && s.statusLine && s.hooks.PreToolUse.length === 1)'
+  edit_settings 'delete s.env; delete s.modelSettings; s.hooks = {}; delete s.permissions' && stays_after_updates || return 1
+  rm "$c/settings.json"; run --skip-plugins && settings 'assert(s.model === "opus" && s.statusLine && s.hooks.PreToolUse.length === 1 && s.permissions.ask.length === 11)'
 }
 # A new value of this setup reaches what this setup wrote and nobody changed, and nothing else.
 updates_settings() {
   new_home shipped claude git; echo '{"tui":"fullscreen","permissions":{"deny":["Bash(no *)"],"ask":["Bash(ask *)"]}}' > "$c/settings.json"
   run --lang en --skip-plugins && edit_settings 's.theme = "secret-value"; delete s.effortLevel' || return 1
-  next_version 's.settings.model = "opus-6"; s.settings.theme = "dark"; s.settings.tui = "default"; s.settings.effortLevel = "low"; s.settings.env.PLANNOTATOR_PORT = "1"; s.settings.env.NEW = "x"; s.settings.permissions.allow = ["Bash(no *)", "Bash(ask *)", "Bash(yes *)"]'
+  edit_settings 's.permissions = { deny: ["Bash(no *)"], ask: ["Bash(ask *)"] }'; next_version 's.settings.model = "opus-6"; s.settings.theme = "dark"; s.settings.tui = "default"; s.settings.effortLevel = "low"; s.settings.env.PLANNOTATOR_PORT = "1"; s.settings.env.NEW = "x"; s.settings.permissions.allow = ["Bash(no *)", "Bash(ask *)", "Bash(yes *)"]'
   run_next --skip-plugins > "$tmp/out" && says "note: settings updated to the value of this setup: model=opus-6, env.PLANNOTATOR_PORT=1" && grep -q '^note: settings of this setup added where you had none: env.NEW=x\. ' "$tmp/out" &&
     says "kept: your own theme. To take the value of this setup, run ./install.sh --take theme" || { cat "$tmp/out"; return 1; }
   settings 'assert(s.model === "opus-6" && s.theme === "secret-value" && s.tui === "fullscreen" && !("effortLevel" in s) && s.env.PLANNOTATOR_PORT === "1" && s.env.NEW === "x"); assert.deepEqual(s.permissions, { deny: ["Bash(no *)"], ask: ["Bash(ask *)"], allow: ["Bash(yes *)"] })' || return 1
@@ -611,14 +615,15 @@ takes_settings() {
   done
   run --take > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged before || return 1
   run --lang en --skip-plugins > "$tmp/out" && settings 'const before = JSON.parse(fs.readFileSync(process.argv[1] + "/../../mine.json", "utf8"));
-    const { env, autoCompactWindow, switchModelsOnFlag, agentPushNotifEnabled, ...rest } = s, { env: theirs, ...wanted } = before; assert.deepEqual(rest, wanted); assert.equal(JSON.stringify(rest), JSON.stringify(wanted)); assert.deepEqual(env, { ...theirs, CLAUDE_CODE_ARTIFACT_AUTO_OPEN: "0" })' || return 1
+    const { env, autoCompactWindow, switchModelsOnFlag, agentPushNotifEnabled, ...rest } = s, { env: theirs, ...wanted } = before, { ask, deny } = JSON.parse(fs.readFileSync("setup/settings.json", "utf8")).settings.permissions;
+    wanted.permissions.deny.push(...deny); wanted.permissions.ask.push(...ask); assert.deepEqual(rest, wanted); assert.equal(JSON.stringify(rest), JSON.stringify(wanted)); assert.deepEqual(env, { ...theirs, CLAUDE_CODE_ARTIFACT_AUTO_OPEN: "0" })' || return 1
   cp "$c/settings.json" "$tmp/mine.json"; files > "$tmp/first"
   run --skip-plugins --take model --dry-run > "$tmp/out" && unchanged first && says "settings: model" && says "note: settings updated to the value of this setup: model=opus" || return 1
   run --skip-plugins --take model > "$tmp/out" && settings 'const before = JSON.parse(fs.readFileSync(process.argv[1] + "/../../mine.json", "utf8")); assert.equal(JSON.stringify(s), JSON.stringify({ ...before, model: "opus" }))' &&
     same "$tmp/mine.json" "$c/volchan-code/backups/2"*/settings.json || return 1
   cp "$c/settings.json" "$tmp/mine.json"
   run --skip-plugins --take all > "$tmp/out" && settings 'const ours = JSON.parse(fs.readFileSync("setup/settings.json", "utf8")).settings; for (const k of ["model", "effortLevel", "theme", "tui", "enableWorkflows", "modelSettings"]) assert.deepEqual(s[k], ours[k], k);
-    assert.equal(s.zeta, null); assert.deepEqual(s.env, { MINE: "", ...ours.env }); assert.deepEqual(s.permissions, { defaultMode: "plan", deny: ["a"], ask: ["b"] }); assert.deepEqual(s.statusLine, { type: "command", command: `bash "${dir}/statusline/statusline.sh"`, padding: 0 }); assert.equal(s.hooks.Stop.length, 1)' || return 1
+    assert.equal(s.zeta, null); assert.deepEqual(s.env, { MINE: "", ...ours.env }); assert.deepEqual(s.permissions, { defaultMode: "plan", deny: ["a", ...ours.permissions.deny], ask: ["b", ...ours.permissions.ask] }); assert.deepEqual(s.statusLine, { type: "command", command: `bash "${dir}/statusline/statusline.sh"`, padding: 0 }); assert.equal(s.hooks.Stop.length, 1)' || return 1
   local b; b=$(sed -n 's/^backup: .* are in //p' "$tmp/out"); cp "$b/settings.json" "$c/settings.json"; same "$tmp/mine.json" "$c/settings.json"
 }
 # One hook for each job, however it is written, also when the Claude dir was moved or copied. One that only looks like it stays.
@@ -764,11 +769,11 @@ updates_older_settings() {
     settings 'assert(s.model === "secret-value" && s.env.MINE === "x" && s.effortLevel === "medium"); assert(!s.hooks)' && manifest 'const { deepEqual } = require("assert"); deepEqual([m.settings.model, m.settings.effortLevel, m.settings.statusLine, m.settings["hooks.rtk"], m.settings.theme], [{}, {}, {}, undefined, { wrote: "auto" }])' || return 1
     if [ $v = ea3b65e ]; then same "$tmp/mine.json" "$c/volchan-code/backups/2"*/settings.json && OLD="$tmp/old-manifest.json" manifest 'for (const f in JSON.parse(fs.readFileSync(process.env.OLD, "utf8")).files) { if (f.includes("rtk")) continue; const now = f.replace("claude-setup", "volchan-code"); require("assert").equal(m.files[now], hash(fs.readFileSync(dir + "/" + now)), f); }'; else same "$tmp/mine.json" "$c/volchan-code/backups/original/settings.json"; fi || return 1
     # The rules of the older versions go once. ea3b65e had removed them: there, and later on, they are the person's.
-    if [ $v = ea3b65e ]; then ! grep permission "$tmp/out"; else grep -q "^removed the permission rules .*$rule" "$tmp/out" && settings 'assert.deepEqual(s.permissions.allow, ["Bash(mine *)"])'; fi || return 1
-    edit_settings "delete s.theme; delete s.effortLevel; delete s.statusLine; delete s.hooks; s.permissions.allow = ['$rule']" && stays_after_updates || return 1
+    if [ $v = ea3b65e ]; then ! grep '^removed the permission' "$tmp/out"; else grep -q "^removed the permission rules .*$rule" "$tmp/out" && settings 'assert.deepEqual(s.permissions.allow, ["Bash(mine *)"])'; fi || return 1
+    edit_settings "delete s.theme; delete s.effortLevel; delete s.statusLine; delete s.hooks; s.permissions = { allow: ['$rule'] }" && stays_after_updates || return 1
   done
   # The original state is saved whole, even when only files change.
-  old_install b9fef33 && edit_settings 'delete s.hooks' && cp "$c/settings.json" "$tmp/mine.json" && run --skip-plugins && same "$tmp/mine.json" "$c/settings.json" && same "$tmp/mine.json" "$c/volchan-code/backups/original/settings.json"
+  old_install b9fef33 && edit_settings 'delete s.hooks' && cp "$c/settings.json" "$tmp/mine.json" && run --skip-plugins && edit_settings 'delete s.permissions' && MINE="$tmp/mine.json" settings 'assert.deepEqual(s, JSON.parse(fs.readFileSync(process.env.MINE, "utf8")))' && same "$tmp/mine.json" "$c/volchan-code/backups/original/settings.json"
 }
 # A claude that keeps the state of its plugins in the same files as the real one. Git Bash does not convert a path with a quote for
 # node, which takes its home from USERPROFILE: some checks call this with HOME only.
@@ -853,6 +858,47 @@ uninstall_gives_back() {
 same_but_caveman() {
   settings 'const want = JSON.parse(fs.readFileSync(process.argv[1] + "/../../start", "utf8").split("\n").find(l => l.startsWith("settings.json ")).replace(/^\S+ \d+ /, "")), before = JSON.parse(want.slice(3)); delete before.hooks.SessionStart; assert.deepEqual(s, before)' &&
     grep -v '^settings.json ' "$tmp/start" > "$tmp/want" && tree now && grep -v '^settings.json ' "$tmp/now" > "$tmp/got" && same "$tmp/want" "$tmp/got"
+}
+# Which commands the ask rules stop. Matches as Claude Code documents it: * is any text, and a single one at the end after a
+# space also matches the bare command.
+ask_rules() { node -e '
+  const { deepEqual } = require("assert"), rules = JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8")).settings.permissions.ask.map(r => r.slice(5, -1));
+  const re = r => new RegExp("^" + r.split("*").map(t => t.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*").replace(/^([^*]*) \.\*$/, (all, bare) => (bare.includes(".*") ? all : `${bare}( .*)?`)) + "$", "s");
+  const asks = c => rules.some(r => re(r).test(c));
+  deepEqual(["git push --force", "git push -f", "git push -f origin x", "git push origin --force", "git push origin x -f", "git push --force-with-lease", "git -C x push -f", "git -C x push origin x --force", "git -c a=b push --force",
+    "git push -uf origin x", "git push origin +main", "git reset HEAD --hard", "git reset -q --hard", "git -C x reset HEAD --hard", "git reset --hard", "git reset --hard HEAD~1", "git -C x reset --hard", "git clean", "git clean -fd", "git -C x clean -fd", "sudo", "sudo ls"].filter(c => !asks(c)), []);
+  deepEqual(["git push", "git push origin main", "git push -u origin my-feature", "git push --follow-tags", "git -C x push origin my-fix", "git reset HEAD x", "git status", "git commit -m clean", "git -C . commit -m '\''chore: clean up'\''", "git -C . checkout clean ok", "git -C x status", "sudoku", "ls"].filter(asks), [])'; }
+# Theirs come first and stay where they are.
+adds_rules() {
+  new_home rules claude git
+  echo '{"theme":"dark","permissions":{"defaultMode":"plan","deny":["Read(.env)","Bash(sudo *)"],"allow":["Bash(git clean *)","Bash(b *)"],"ask":["Bash(npm publish *)","Bash(git reset* --hard*)","Bash(a *)"]}}' > "$c/settings.json"; tree start
+  run --lang en --skip-plugins --dry-run > "$tmp/out" && grep '^note: permission rules' "$tmp/out" > "$tmp/line" && same_tree start && run --lang en --skip-plugins > "$tmp/out" && says "$(cat "$tmp/line")" &&
+    says "note: permission rules added: ask before git push* --force*, git push* -f*, git push* -uf*, git push* +*, git -* push* --force*, git -* push* -f*, git -* reset* --hard*, git -* clean -*; refuse the usual ways of reading ~/.ssh/**, ~/.aws/**, ~/.gnupg/**, .env.production. To remove one, delete it in settings.json: it stays that way" || return 1
+  settings 'assert.deepEqual(s.permissions, { defaultMode: "plan", deny: ["Read(.env)", "Bash(sudo *)", "Read(~/.ssh/**)", "Read(~/.aws/**)", "Read(~/.gnupg/**)", "Read(.env.production)"], allow: ["Bash(git clean *)", "Bash(b *)"],
+    ask: ["npm publish *", "git reset* --hard*", "a *", "git push* --force*", "git push* -f*", "git push* -uf*", "git push* +*", "git -* push* --force*", "git -* push* -f*", "git -* reset* --hard*", "git -* clean -*"].map(r => `Bash(${r})`) })' || return 1
+  files > "$tmp/first"; run --skip-plugins && unchanged first && cp -R "$h" "$tmp/rules kept" && as_announced --uninstall && grep -q '^settings: removed.* permissions.ask, permissions.deny$' "$tmp/out" && same_tree start || return 1
+  run --restore && settings 'assert.equal(s.permissions.ask.length, 11)' && run --restore && same_tree start || return 1
+  # Deleted, or moved to another list: it stays that way, also after an uninstall.
+  rm -rf "$h"; cp -R "$tmp/rules kept" "$h"
+  edit_settings 'const p = s.permissions; p.ask = p.ask.filter(r => r !== "Bash(git push* -f*)" && r !== "Bash(git push* --force*)"); p.allow.push("Bash(git push* --force*)"); p.deny = p.deny.filter(r => !r.includes("aws"))' && stays_after_updates && run --skip-plugins --replace && settings 'assert(!JSON.stringify(s.permissions).includes("aws"))' && run --uninstall --skip-plugins &&
+    settings 'assert.deepEqual(s.permissions, { defaultMode: "plan", deny: ["Read(.env)", "Bash(sudo *)"], allow: ["Bash(git clean *)", "Bash(b *)", "Bash(git push* --force*)"], ask: ["Bash(npm publish *)", "Bash(git reset* --hard*)", "Bash(a *)"] })' || return 1
+  # Without the record, an uninstall can only list them.
+  rm -rf "$h"; cp -R "$tmp/rules kept" "$h"; rm -r "$c/volchan-code"; run --uninstall > "$tmp/out" && grep -qF 'may have added: ' "$tmp/out" && grep -qF ', permissions.ask Bash(git push* --force*), ' "$tmp/out" && grep -qF ', permissions.deny Read(.env.production). ' "$tmp/out" && ! grep -F 'Read(.env),' "$tmp/out" || return 1
+  # A run that stops before its record: what it added is known all the same.
+  new_home rulesstop claude git; echo '{"permissions":{"ask":["Bash(a *)"]}}' > "$c/settings.json"; tree start
+  run_with_fault "const fs = require('fs'), rename = fs.renameSync; fs.renameSync = (...a) => { if (/manifest.json$/.test(a[1])) throw Object.assign(new Error('EIO'), { code: 'EIO' }); rename(...a); }" --lang en --skip-plugins > "$tmp/out" 2>&1; [ $? = 1 ] && settings 'assert.equal(s.permissions.ask.length, 12)' && run --skip-plugins && run --uninstall && same_tree start || return 1
+  # null is a value of theirs.
+  local text; for text in '{"permissions":null}' '{"permissions":{"ask":null,"deny":null}}'; do
+    new_home nullrules claude git; echo "$text" > "$c/settings.json"; run --lang en --skip-plugins && TEXT=$text settings 'assert.deepEqual(s.permissions, JSON.parse(process.env.TEXT).permissions)' && run --uninstall && TEXT=$text settings 'assert.deepEqual(s, JSON.parse(process.env.TEXT))' || return 1
+  done
+}
+# The versions before these rules, updated: they come once, and go with an uninstall.
+updates_to_rules() {
+  local v; for v in 1326d5b 39afcfc; do
+    new_home "torules $v" claude git; echo '{"permissions":{"allow":["Bash(x *)"],"ask":["Bash(y *)"]}}' > "$c/settings.json"; tree start
+    past $v --lang en --skip-plugins && settings 'assert.deepEqual(s.permissions.ask, ["Bash(y *)"])' && run --skip-plugins > "$tmp/out" && grep -q '^note: permission rules added: .*sudo \*; refuse the usual ways of reading ' "$tmp/out" && settings 'assert.deepEqual([s.permissions.allow, s.permissions.ask.length, s.permissions.deny.length], [["Bash(x *)"], 12, 4])' &&
+      files > "$tmp/first" && run --skip-plugins > "$tmp/out" && unchanged first && ! grep 'permission rules' "$tmp/out" && grep -q '"state": "installed"' <<<"$(run --doctor)" && run --uninstall && same_tree start || { echo "$v"; return 1; }
+  done
 }
 # What the person did since the install stays, whatever the record says of it.
 uninstall_keeps_changes() {
@@ -1163,7 +1209,7 @@ same_as_options() {
 }
 no_config() { new_home "$1" claude git; }
 menu_like_options() {
-  same_as_options no_config $'francais\nfr\n-' --lang fr && [ "$(grep -o 'en/fr' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] && grep -qx '  settings  12 settings (model: opus, theme: auto, …)' "$tmp/out" && grep -q '^  add       global instructions, 3 commands, [23] skills, the status line$' "$tmp/out" || return 1
+  same_as_options no_config $'francais\nfr\n-' --lang fr && [ "$(grep -o 'en/fr' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] && grep -qx '  settings     12 settings (model: opus, theme: auto, …)' "$tmp/out" && grep -qx '  asks before  git push\* --force\*, … (11 rules)' "$tmp/out" && grep -qx '  refuses      the usual ways of reading ~/.ssh/\*\*, ~/.aws/\*\*, ~/.gnupg/\*\*,' "$tmp/out" && grep -q '^  add          global instructions, 3 commands, [23] skills, the status line$' "$tmp/out" || return 1
   same_as_options own_config $'-\n-' && same_as_options own_config $'9\n5\n1\nfr' --lang fr && grep -q 'Merge keeps everything of yours' "$tmp/out" && same_as_options own_config $'3\nEN' --replace || return 1
   # One file and one setting taken, one of each kept, then an update.
   same_as_options own_config $'2\nx\nd\nt\nk\nd\nt\n-\n-' --take commands/tutor.md,model && { grep -q '^-mine$' "$tmp/out" || no_rights; } && grep -qxF "3/4  the setting model (the setup's: opus)" "$tmp/out" || return 1
@@ -1176,7 +1222,7 @@ details_on_screen() {
   own_config screen; printf '5\n' | at_home node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" --skip-plugins > "$tmp/out" 2> "$tmp/screen"
   [ ! -s "$tmp/out" ] && ! grep -E 'secret-value|install\.sh|backup:|dry run' "$tmp/screen" && [ "$(grep -cE '^(Merge|Choose|Replace) ' "$tmp/screen")" = 3 ] && grep -qxF "  settings  model (the setup's: opus), theme (the setup's: auto)" "$tmp/screen" &&
     grep -q '^  files .*commands/fix-code.md' "$tmp/screen" && grep -q autoCompactWindow=400000 "$tmp/screen" &&
-    node -e 'const lines = require("fs").readFileSync(0, "utf8").split("\n"), long = lines.filter(l => l.length > 79); if (long.length || lines.length > 55) { console.log(lines.length, long); process.exit(1); }' < "$tmp/screen" || { cat "$tmp/screen"; return 1; }
+    node -e 'const lines = require("fs").readFileSync(0, "utf8").split("\n"), long = lines.filter(l => l.length > 79); if (long.length || lines.length > 62) { console.log(lines.length, long); process.exit(1); }' < "$tmp/screen" || { cat "$tmp/screen"; return 1; }
   # Their own status line: the question says what the setup offers, without a path of this machine.
   put settings.json '{"statusLine":{"type":"command","command":"secret-value"}}'; asked $'2\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1; grep -qF "the setting statusLine (the setup's: the framed one in statusline/)" "$tmp/out" || { cat "$tmp/out"; return 1; }
 }
@@ -1460,6 +1506,9 @@ check "install stopped while writing finishes next time" finishes_next_time
 check "install does not bring back deleted settings" keeps_deleted_settings
 check "update brings new values where nobody changed them" updates_settings
 check "install takes the settings asked for" takes_settings
+check "the ask rules stop the usual forms" ask_rules
+check "install adds its permission rules to theirs" adds_rules
+check "update adds the permission rules" updates_to_rules
 check "install has one hook per job" one_hook_per_job
 check "the design hook follows herdr" hook_follows_herdr
 check "install adds nothing of rtk" adds_no_rtk

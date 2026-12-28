@@ -61,7 +61,8 @@ Then, by `state`:
 
 **The settings it adds**: before you ask, run `./install.sh --dry-run`, with `--here` or `--account <name>` when it applies. It writes
 nothing, and its line `note: settings of this setup added where you had none: …` gives each one with its value. Name them to the
-person, the default model first when it is there (`model=opus`).
+person, the default model first when it is there (`model=opus`). Do the same with the line `note: permission rules added: …`: what
+Claude will ask about, also when an allow rule covers it, and the files it is refused the usual ways of reading.
 
 Merge is the choice to suggest, not an answer: until they say yes to one, install nothing. To show how a file differs:
 `git diff --no-index <claude_dir>/<file> home/<file>`.
@@ -94,7 +95,8 @@ Then, by exit code:
   down. Solve the reason (network, proxy, access to GitHub), then run it again.
 
 It checks every destination first, and writes nothing if one is unusable (exit 2). Relay the `backup:` line, which says where
-the files it replaced are, and the `note:` that lists the settings it added or updated. It never writes in their `CLAUDE.md`: the
+the files it replaced are, and the `note:` lines that list the settings and permission rules it added or updated. To remove a
+rule, the person deletes it from `permissions` in `settings.json`: it does not come back. It never writes in their `CLAUDE.md`: the
 global instructions are in `rules/volchan-code.md`, which Claude Code loads next to it. If a `note:` says that `CLAUDE.md` holds
 the same paragraphs, show them, and remove them only if they agree. Same when a `note:` says that Claude loads two files of `rules/`.
 
