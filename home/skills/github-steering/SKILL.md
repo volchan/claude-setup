@@ -11,9 +11,9 @@ Request: $ARGUMENTS
 
 It changes a real repository with the person's token. Two rules hold until the end, after a compaction too:
 
-- Change nothing before the person answers the question of part 2, after they saw its table. A yes given earlier, or to another
-  skill, is not that answer. Nobody there to answer: report the table and stop. One exception, on its own yes: the missing
-  repository of part 0.
+- Change nothing before the person answers the question of part 2, after they saw its table. A yes given earlier, with the command
+  or to another skill, is not that answer. Nobody there to answer: report the table and stop. One exception: the missing
+  repository of part 0, whose own question follows the same rule.
 - Do only what the table named, and write the notes asked for here in the team's files and `~/github-setup/`. Anything else
   needs its own yes.
 
@@ -22,18 +22,17 @@ its owner (a new one: the repository's). Run from a clone of `R`: the look reads
 
 ## 0. Start
 
-`TEAM.md` is in `.claude/` of the repository, or of the folder given in the request.
+`TEAM.md` is in `.claude/` of the repository, or of a folder given in the request or added to this session.
 
-- Repository hosted elsewhere: say so and stop.
-- `gh` missing or signed out: say so and stop.
+- Repository hosted elsewhere, `gh` missing or signed out: say so and stop.
 - A developer (`Role: developer`), or `gh repo view R --json viewerPermission` not `ADMIN` on an existing remote: say that the
   lead decides, or which right is missing, draft the request to them, and stop.
 - No `TEAM.md`, and the repository does not say who leads it: ask whether they do. No: same as a developer.
-- No remote: ask whether to create the repository, with its owner, name, and public or private (private when not said). No: write
-  `- GitHub setup: declined` under `Tracker:` of `TEAM.md`, if any, and stop. Only after an explicit yes:
-  `gh repo create <owner>/<name> --private --source . --remote origin` (`--public` if chosen), without `--push`. Public: write
+- No remote: ask whether to create the repository, showing its owner, name, and public or private (private when not said). No:
+  write `- GitHub setup: declined` under `Tracker:` of `TEAM.md`, if any, and stop. Only after a yes to that question:
+  `gh repo create <owner>/<name> --private --source . --remote origin` (`--public` if chosen), without `--push`. Public:
   nothing personal in committed files, and say in the report that `/create-orchestrator` adds the open-source rules to a team.
-- `GitHub setup:` already `done`: look again, and propose only what is missing.
+- `GitHub setup:` is `done` or `declined`: look again, and propose only what is missing.
 
 ## 1. Look
 
@@ -74,7 +73,7 @@ Statistics: a job may exist under any name. Search the scheduled jobs (`~/Librar
 
 ## 2. Ask
 
-Show the table, filled from the look, then ask, in the person's language.
+Show the filled table, then ask, in the person's language.
 
 > **Set up GitHub so that you can steer R?**
 >
@@ -94,8 +93,8 @@ Show the table, filled from the look, then ask, in the person's language.
 > - **Nothing**
 
 - "Would add" names every change: the project, the status, how many items are added or moved, from and to which status, how many
-  issues get a type, the issue forms to edit, the checks to require, the CodeQL languages. A change that it does not name needs its own yes, and so does a
-  version milestone where milestones are themes: an issue holds only one.
+  issues get a type, the issue forms to edit, the checks to require, the CodeQL languages. A version milestone needs its own yes
+  where milestones are themes: an issue holds only one.
 - Under the table, name what would break: each workflow or script that pushes to `B`, and its unpushed commits, which will need a
   pull request.
 - Someone in `bypass_actors`: the first sentence becomes "<who> can still skip these rules, you and your agents included. I keep
@@ -110,7 +109,7 @@ Show the table, filled from the look, then ask, in the person's language.
 ## 3. Apply
 
 - First save the present values of what will change, item statuses included, and the table with the answer, to
-  `~/github-setup/<owner>-<repo>-<date>-<time>.json`. After a compaction, read it first, and never take a second one for the
+  `~/github-setup/<owner>-<repo>-<date>-<time>.json`. After a compaction, read it first; never take a second one for the
   original values.
 - Only add or turn on. Never delete, turn off or loosen what is there.
 - Read each setting back. A refusal: report its message, and go on with the rest.
@@ -155,7 +154,8 @@ EOF
 
 - Nothing pushed yet (`isEmpty`): a rule would block the first push. Backlog item:
   `after the first push: /github-steering`.
-- A workflow or script pushes straight to `B`: leave the `pull_request` and check rules out, backlog item, unless the person says to go on.
+- A workflow or script pushes straight to `B`: leave the `pull_request` and check rules out, backlog item, unless the person says
+  to go on.
 - Required checks: only jobs that report on **every** pull request, forks included; a missing one blocks the merge for ever. That
   is, workflows run by `pull_request`, with no `paths`, `paths-ignore` or `branches` filter that can skip one, and by `merge_group`
   too if `B` has a merge queue. Their `integration_id` keeps a status posted with the person's token from counting.
@@ -214,8 +214,8 @@ No `TEAM.md`: write nothing in a team or a backlog, the report holds it all.
 
 ## 6. Report
 
-In the person's language: what was set and read back, what was refused and why, where the earlier values are saved, the command that removes a scheduled
-job, and what only the person can do, with links.
+In the person's language: what was set and read back, what was refused and why, where the earlier values are saved, the command
+that removes a scheduled job, and what only the person can do, with links.
 
 - Files changed in the repository are not committed: with the protection on, they reach `B` through a pull request.
 - Nothing pushed yet: give the commands that commit and push, then `/github-steering` again for the protection.

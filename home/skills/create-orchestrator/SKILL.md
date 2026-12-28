@@ -40,8 +40,8 @@ Read the manifests, README, CLAUDE.md, CONTRIBUTING, CI workflows, `git log --on
 
 ## 2. Ask only what the repo cannot answer
 
-One round, 4 questions at most, each with a recommendation; only the task runner, below, may come after. Skip
-one that the request answers. No question tool: ask them as a numbered list in one message, and wait.
+One round, 4 questions at most, each with a recommendation; only the task runner, below, may come after. Skip one
+that the request answers. No question tool: ask them as a numbered list in one message, and wait.
 
 1. **Your role on this project?** *Lead*: the team fills the board, creates tickets and publishes as agreed. *Developer*: someone
    else runs the board; the team works on your tickets up to the pull request. Recommend from the owner, `git shortlog -sn HEAD`,
@@ -92,8 +92,8 @@ only the one chosen), and `specialist.md` once per agent.
   section in `TEAM.md`, and turn each missing piece into a backlog item (not the repository settings: `/github-steering`).
 - Tracker: write the answer on the `Tracker:` line of `TEAM.md`; no answer, write `undecided` and the orchestrator asks. In a file
   committed to a public repo, a private tool is named without its URL. Create no ticket, project or repository, and change no
-  GitHub setting: that is `/github-steering`. A lead with a repository on GitHub, or to create there: add
-  `- GitHub setup: not done` under `Tracker:`.
+  GitHub setting: that is `/github-steering`. A lead with a repository on GitHub, or no remote and a GitHub
+  tracker: add `- GitHub setup: not done` under `Tracker:`.
 - Backlog: real items only. Lead: from the request, failing checks, issues and TODOs, decisions as `blocked (user: …)`. Developer:
   the ticket they named, or empty.
 - Files committed: add `.claude/backlog.md`, `.claude/settings.local.json` and `.claude/worktrees/` to `.gitignore`.
@@ -120,9 +120,9 @@ Say it when it applies: team files that go in the repository must be on the main
 a protected branch: through a pull request), since a new worktree holds only committed files. If writes to `.claude/` were
 refused, give the draft's location and the command to install it. No commit yet: give the commands for the first one and its
 push, which the orchestrator branches from. Team files that go in the repository: give their commit and push before the line
-below, so before the branch gets protected.
+below, whose command protects the branch.
 
-A lead, a repository on GitHub or to create there, and `GitHub setup:` absent or `not done` in `TEAM.md`: end with one line, in their
-language: "To set up the board, the branch protection and the security settings on GitHub, type `/github-steering`" (custom
-folder: `/github-steering <folder>`). Do not ask it as a question, and do none of it here, even with a yes: a yes given to this skill is
-about the team.
+The lead of step 4's Tracker line, `GitHub setup:` absent or `not done`, and a `github-steering` folder next to
+`${CLAUDE_SKILL_DIR}`: end with one line, in their language: "To set up the board, the branch protection and the security settings
+on GitHub, type `/github-steering`" (custom folder: `/github-steering <folder>`). Not a question, and none of it here, even with a
+yes: that is for the team.
