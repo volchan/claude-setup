@@ -732,7 +732,8 @@ quota_says() {
   local sh command input='{"session_id":"a","hook_event_name":"UserPromptSubmit","prompt":"x"}'; sh=$(command -v "$1") || return 1
   [ "$2" = prompt ] || input='{"session_id":"a","hook_event_name":"PreToolUse","tool_name":"Agent","model":"claude-opus-5-6","tool_input":{"model":"fable"}}'
   command=$(WHEN=$2 settings 'process.stdout.write(Object.values(s.hooks).flat().flatMap(m => m.hooks).find(h => h.command.endsWith(process.env.WHEN + " || exit 0")).command)') || return 1
-  printf '%s' "$input" | HOME="$h" USERPROFILE="$(cygpath -m "$h" 2>/dev/null || echo "$h")" PATH="${from-/none}" CLAUDE_CODE_ENTRYPOINT=cli STATUSLINE_REFRESH=1 "$sh" -c "${command/ node / ${3:-node} }"
+  # Not a pipe: a hook that ends without reading, as without node, would fail the writer under pipefail. The status is the hook's.
+  HOME="$h" USERPROFILE="$(cygpath -m "$h" 2>/dev/null || echo "$h")" PATH="${from-/none}" CLAUDE_CODE_ENTRYPOINT=cli STATUSLINE_REFRESH=1 "$sh" -c "${command/ node / ${3:-node} }" <<<"$input"
 }
 # The status line of $h measures 90% of the 5-hour quota, and the last refresh 90% of Fable's. STATUSLINE_REFRESH: it starts none.
 measures() {
@@ -1524,7 +1525,7 @@ plugins_on_screen() {
   new_home new claude git; plugin_claude; files > "$tmp/before"
   asked $'-\n-\n-\n-\nn' > "$tmp/out" 2>&1; [ $? = 130 ] && unchanged before && [ ! -e "$h/calls" ] && [ ! -e "$h/calls.curl" ] && grep -qx '  34 plugins: from 7 sources, made by others. 0.5 GB, 2 to 5 minutes' "$tmp/out" && [ "$(grep -o 'Press Enter to install' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] || { cat "$tmp/out"; return 1; }
   asked $'-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && [ "$(calls install)" = 34 ] && grep -q "^note: the plannotator plugin needs its CLI.* https://raw.githubusercontent.com/backnotprop/plannotator/$(pin_of plannotator)/scripts/install\." "$tmp/out" || { cat "$tmp/out"; return 1; }
-  own_config own; asked $'-\n-\n-\nd' > "$tmp/out" 2>&1; grep -q '^  Plugins .*coderabbit' "$tmp/out" && tr '\n' ' ' < "$tmp/out" | grep -qF "ayghri/i-have-adhd#$(pin_of i-have-adhd | cut -c1-7)" && grep -qF 'web-scripting' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  own_config own; asked $'-\n-\n-\nd' > "$tmp/out" 2>&1; grep -q '^  Plugins .*coderabbit' "$tmp/out" && grep -qF "ayghri/i-have-adhd#$(pin_of i-have-adhd | cut -c1-7)" <(tr '\n' ' ' < "$tmp/out") && grep -qF 'web-scripting' "$tmp/out" || { cat "$tmp/out"; return 1; }
   # From a marketplace of the person, no commit is promised.
   put settings.json '{"enabledPlugins":{"ponytail@ponytail":true},"extraKnownMarketplaces":{"ponytail":{"source":{"source":"github","repo":"DietrichGebert/ponytail"}}}}'
   asked $'-\n-\n-\nd' > "$tmp/out" 2>&1; ! grep -F "ponytail#" "$tmp/out" && [ "$(grep -cF 'i-have-adhd#' "$tmp/out")" = 1 ] || { cat "$tmp/out"; return 1; }
@@ -1673,7 +1674,7 @@ plannotator_program() {
   # Yes is the answer of Enter. The pinned script runs, as a file, for the program alone.
   no_config yes; plugin_claude; PLANNOTATOR_RELEASE_DOWNLOAD_URL=https://example.org asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && program_there && has_skills && no_leftovers && [ "$(downloads)" = 1 ] && grep -q "/plannotator/$(pin_of plannotator)/scripts/install\." "$h/calls.curl" || { cat "$tmp/out"; return 1; }
   if [ -z "$win_home" ]; then grep -qE "^plannotator-darwin-arm64=[0-9a-f]{64} .* from=$" "$h/calls.env" || { cat "$h/calls.env"; return 1; }; fi
-  tr '\r\n' '  ' < "$h/calls.plannotator" | grep -qiE -- '^-?-minimal +-?-non-?interactive +-?-version +v[0-9.]+ *$' && ! grep 'needs its CLI' "$tmp/out" || { cat "$h/calls.plannotator"; return 1; }
+  grep -qiE -- '^-?-minimal +-?-non-?interactive +-?-version +v[0-9.]+ *$' <(tr '\r\n' '  ' < "$h/calls.plannotator") && ! grep 'needs its CLI' "$tmp/out" || { cat "$h/calls.plannotator"; return 1; }
   grep -q 'Plannotator: its program and 6 skills' "$tmp/out" || { cat "$tmp/out"; return 1; }
   # An update asks nothing and downloads nothing. An uninstall keeps the program and takes the skills.
   run > "$tmp/out" && [ "$(downloads)" = 1 ] && has_skills && run --uninstall > "$tmp/out" && grep -q '^kept: .*plannotator uninstall$' "$tmp/out" && program_there && no_skills && [ ! -e "$c/skills" ] || { cat "$tmp/out"; return 1; }
@@ -1695,7 +1696,7 @@ plannotator_program_fails() {
   local what broken='#!/bin/sh\necho error: no such libc >&2; exit 1\n' reviewed=$reviewed
   for what in 'echo "error: no such release" >&2; exit 3' 'mkdir -p "$HOME/.local/bin"; printf %b '"'$broken'"' > "$HOME/.local/bin/plannotator"; chmod +x "$HOME/.local/bin/plannotator"'; do
     no_config "fails ${#what}"; plugin_claude; echo "$what" > "$h/plannotator"; reviewed=$(sha_of "$broken")
-    on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && no_program && no_skills && no_leftovers && tr -d '\r\n' < "$tmp/out" | grep -q 'error: no such' && grep -q -- '--minimal --version' "$tmp/out" || { cat "$tmp/out"; return 1; }
+    on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && no_program && no_skills && no_leftovers && grep -q 'error: no such' <(tr -d '\r\n' < "$tmp/out") && grep -q -- '--minimal --version' "$tmp/out" || { cat "$tmp/out"; return 1; }
   done
   # Another program than the one of the release does not run, and goes.
   reviewed=""; no_config other; plugin_claude; on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && [ -e "$h/calls.plannotator" ] && [ ! -e "$h/calls.program" ] && no_program && no_skills && tr -d '\r\n ' < "$tmp/out" | grep -q 'itisnottheonethatthissetupreviewed' || { cat "$tmp/out"; return 1; }
@@ -1729,7 +1730,7 @@ line_there() { [ "$(tail -n 1 "$startup")" = "$LINE" ] && [ "$(grep -cF 'volchan
 # A missing file makes grep fail also when another one has the line.
 no_line() { local found; found=$(grep -F volchan-code "$h"/.zshrc "$h"/.zdot/.zshrc "$h"/.bash* "$h"/.profile 2>/dev/null); [ -z "$found" ] || { echo "$found"; return 1; }; }
 # What the shell $1 finds in a new terminal.
-finds_program() { (cd "$h" && env -i HOME="$h" PATH=/usr/bin:/bin "$@" 'command -v plannotator' 2>/dev/null) | grep -qx "$h/.local/bin/plannotator" || { echo "not found by: $*"; return 1; }; }
+finds_program() { grep -qx "$h/.local/bin/plannotator" <<<"$(cd "$h" && env -i HOME="$h" PATH=/usr/bin:/bin "$@" 'command -v plannotator' 2>/dev/null)" || { echo "not found by: $*"; return 1; }; }
 gone() { grep -qF "$1" "$tmp/out" || { echo "expected: $1"; cat "$tmp/out"; return 1; }; }
 path_line_added() {
   local file="" login="" startup
