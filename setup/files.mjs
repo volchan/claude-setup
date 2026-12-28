@@ -60,13 +60,7 @@ export const ourScript = (claudeDir, before) => {
   return script => (script.startsWith('statusline/') ? own.some(f => f.startsWith('statusline/') && f !== LANG) : own.includes(script) || !disk(claudeDir).exists(script));
 };
 
-// rtk's own installer writes the same RTK.md: it only goes with an install from before the record, not when a CLAUDE.md of the
-// person imports it.
 const importsRtk = text => /@\S*\bRTK\.md/.test(text ?? '');
-function keepsRtk(claudeDir, before) {
-  const { read, inside } = disk(claudeDir), text = read('CLAUDE.md');
-  return !isInstalled(claudeDir, before) || (importsRtk(text) && !(inside('CLAUDE.md') && isOurs(before, 'CLAUDE.md', text)));
-}
 
 // The folder of the record and the backups in this Claude dir, or of the record in this backup. It has its old name until the next
 // run that writes. With both, the one of an older copy of this setup that ran later is not read. A folder with neither is not ours.
@@ -117,10 +111,12 @@ export function planFiles({ claudeDir, lang, replace, take = [], before, made })
   const theirRules = claudeMd && !oldRules ? String(claudeMd) : '';
   // A deleted file comes back when settings.json runs it, or when it replaces the CLAUDE.md that goes.
   const needed = f => /^(statusline|hooks)\//.test(f) || (oldRules && f.startsWith('rules/'));
+  // rtk's own installer writes it too: it only goes with the CLAUDE.md of an older install, not when theirs imports it.
+  const keepsRtk = importsRtk(theirRules) || !isInstalled(claudeDir, before);
 
   const shipped = walk(home).filter(forHere);
   const retired = [...new Set([...before.keys(), ...known.keys(), ...renamed.keys()])].filter(f =>
-    places.test(f) && !shipped.includes(f) && f !== LANG && !(f === 'RTK.md' && keepsRtk(claudeDir, before)) && (inside(f) || f.startsWith('rules/')) && read(f));
+    places.test(f) && !shipped.includes(f) && f !== LANG && !(f === 'RTK.md' && keepsRtk) && (inside(f) || f.startsWith('rules/')) && read(f));
 
   // Changed under its old name, a file stands for the new one: Claude Code would load both.
   const stands = new Map(shipped.filter(f => !exists(f)).map(f => [f, oldName(f)]).filter(([, old]) => old && read(old) && !ours(old, read(old))));
@@ -220,8 +216,10 @@ export function planBack({ claudeDir, before, originals, to }) {
   const { exists, read, inside } = disk(claudeDir);
   const actions = [], lines = [];
   // Never an old text of this setup. RTK.md in a backup is one, unless the CLAUDE.md that comes back imports it.
-  const theirs = f => originals.map(dir => `${dir}/${f}`).find(p => isFile(p) && ((f === 'RTK.md' && needsRtk) || ![before, new Map()].some(files => isOurs(files, f, fs.readFileSync(p)))));
-  const oldClaudeMd = to ? undefined : theirs('CLAUDE.md'), needsRtk = !!oldClaudeMd && importsRtk(fs.readFileSync(oldClaudeMd));
+  const theirs = f => originals.map(dir => `${dir}/${f}`).find(p => isFile(p) && ((f === 'RTK.md' && importsRtk(newClaudeMd()?.next)) || ![before, new Map()].some(files => isOurs(files, f, fs.readFileSync(p)))));
+  // What this run does with CLAUDE.md, which comes before RTK.md in `names`.
+  const newClaudeMd = () => actions.find(a => a.f === 'CLAUDE.md');
+  const keepsRtk = () => !isInstalled(claudeDir, before) || importsRtk((newClaudeMd() ?? { next: read('CLAUDE.md') }).next);
   const put = (f, from) => actions.push({ verb: 'restore', f, next: fs.readFileSync(from), mode: fs.statSync(from).mode & 0o777, exact: true });
   for (const f of new Set([...names, ...(to ? walk(to.dir) : []).filter(f => places.test(f))])) {
     const data = read(f), copy = to?.find(f);
@@ -236,7 +234,7 @@ export function planBack({ claudeDir, before, originals, to }) {
     if (!data) {
       // Older versions removed it without giving theirs back. One replaced under its old name went with that name.
       if (!to && own && (/^\w+\.md$/.test(f) || f.startsWith(`rules/${OLD_ID}`)) && before.size && !exists(f)) put(f, own);
-    } else if (!isOurs(before, f, data) || (f === 'RTK.md' && (needsRtk || keepsRtk(claudeDir, before)))) {
+    } else if (!isOurs(before, f, data) || (f === 'RTK.md' && keepsRtk())) {
       if ((before.has(f) || !to) && !(own && data.equals(fs.readFileSync(own)))) lines.push(`kept: ${f}, ${before.has(f) ? 'which you changed' : 'yours or changed by you'}`);
     } else if (own) put(f, own);
     else if (inside(f)) actions.push({ verb: 'remove', f });

@@ -135,10 +135,10 @@ already checked out.
 
 ### Removed
 
-- **This setup no longer adds rtk**, its hook and its guide: independent tests show no solid saving on the bill. If you installed
-  before, an update removes the hook and the guide it had added, and says so. A guide you changed stays, with a `kept:` line. An
-  rtk you set up yourself stays, and your own hook comes back if this setup had replaced it. `--take hooks.rtk` and the `rtk`
-  lines of `--doctor` are gone.
+- **This setup no longer adds rtk**, its hook and its guide: independent tests show no solid saving on the bill
+  ([#65](https://github.com/volchan/volchan-code/issues/65)). If you installed before, an update removes the hook and the guide it
+  had added, and says so. A guide you changed stays, with a `kept:` line. An rtk you set up yourself stays, and your own hook
+  comes back if this setup had replaced it. `--take hooks.rtk` and the `rtk` lines of `--doctor` are gone.
 - If you installed before, this update removes the permission rules earlier versions added to your `settings.json`, and
   lists them. Claude Code may ask you again for those commands. To keep one, add it again with `/permissions`: later updates
   leave it.
