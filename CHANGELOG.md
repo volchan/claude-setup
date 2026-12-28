@@ -52,6 +52,13 @@ already checked out.
 
 ### Changed
 
+- **The project is now called Volchan code**, `volchan-code` in file names. You have nothing to do: `git pull && ./install.sh`, as
+  before. The old GitHub address leads to the new one, and your clone keeps the name of its folder. In each Claude dir you update:
+  - `claude-setup/` becomes `volchan-code/`, with its backups. `--restore` and `--uninstall` work with them, also before an update.
+  - `rules/claude-setup.md` and `rules/claude-setup-rtk.md` become `rules/volchan-code.md` and `rules/volchan-code-rtk.md`. One you
+    changed stays under its old name, with a `kept:` line, and the new one is not added. One you deleted stays deleted.
+  - `claude-setup/` keeps its name when your clone of this setup is that folder, or when the system refuses to rename it. A `note:` says so.
+  - Do not run an older copy of this setup afterwards: it does not see the new folder, and starts another record.
 - **When this config lacks the setup and another account has it**, `./install.sh` no longer goes straight to an install here. In a
   terminal it asks whether to update that account, the default, or to install here too. Without one it writes nothing, gives both
   commands and stops with exit code 2, also with `--dry-run`. A script that installs in a further config, for example with

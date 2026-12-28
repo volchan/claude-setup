@@ -3,18 +3,19 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Action, has, hasHerdr, home as userHome, slash } from './merge.mjs';
+import { Action, has, hasHerdr, home as userHome, ID, OLD_ID, slash } from './merge.mjs';
 
 const setup = path.dirname(fileURLToPath(import.meta.url)), win = process.platform === 'win32';
 const home = slash(path.join(setup, '../home'));
 // Hashes of every version shipped before the manifest existed, to recognise those installs. The list is complete: what came
 // later is in the manifest.
 const known = new Map(Object.entries(JSON.parse(fs.readFileSync(path.join(setup, 'known-files.json'), 'utf8'))));
-const LANG = 'statusline/lang', RULES = 'rules/claude-setup.md', RTK_RULES = 'rules/claude-setup-rtk.md';
+const LANG = 'statusline/lang', RULES = `rules/${ID}.md`, RTK_RULES = `rules/${ID}-rtk.md`;
+const oldName = f => ([RULES, RTK_RULES].includes(f) ? f.replace(ID, OLD_ID) : undefined), renamed = new Map([RULES, RTK_RULES].map(f => [oldName(f), f]));
 // The installer that wrote format 1 or 2 would not keep theirs.json up to date, so it must refuse this one.
 const FORMAT = 3;
-// The files of such a folder work together: they are all updated, or none is.
-export const unit = f => /^(statusline|skills\/[^/]+)\//.exec(f)?.[0] ?? f;
+// The files of such a folder work together: they are all updated, or none is. So does a file with the one of its old name.
+export const unit = f => /^(statusline|skills\/[^/]+)\//.exec(f)?.[0] ?? renamed.get(f) ?? f;
 // Nothing else is ever removed, whatever the manifest says.
 const places = /^((CLAUDE|RTK)\.md$|(commands|hooks|rules|skills|statusline)\/)/;
 
@@ -24,8 +25,9 @@ const walk = (dir, at = '') => fs.readdirSync(dir, { withFileTypes: true }).flat
   e.isDirectory() ? walk(`${dir}/${e.name}`, `${at}${e.name}/`) : e.isFile() && e.name !== '.DS_Store' ? [at + e.name] : []);
 
 // Every name this setup ever shipped, on any system. Uninstall and restore remove nothing else, whatever the manifest says.
-const names = [...new Set([...walk(home), ...known.keys(), LANG])];
-const shippedHash = f => (fs.existsSync(`${home}/${f}`) ? hash(fs.readFileSync(`${home}/${f}`)) : undefined);
+const names = [...new Set([...walk(home), ...known.keys(), ...renamed.keys(), LANG])];
+export const shippedFile = f => `${home}/${renamed.get(f) ?? f}`;
+const shippedHash = f => (fs.existsSync(shippedFile(f)) ? hash(fs.readFileSync(shippedFile(f))) : undefined);
 const isOurs = (before, f, data) => (f === LANG ? /^(en|fr)\s*$/.test(String(data)) : [before.get(f), shippedHash(f), ...(known.get(f) ?? [])].includes(hash(data)));
 const parents = f => f.split('/').slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join('/'));
 const isFile = p => { try { return fs.statSync(p).isFile(); } catch { return false; } };
@@ -53,6 +55,14 @@ export const ourScript = (claudeDir, before) => {
   const own = ownFiles(claudeDir, before);
   return script => (script.startsWith('statusline/') ? own.some(f => f.startsWith('statusline/') && f !== LANG) : own.includes(script) || !disk(claudeDir).exists(script));
 };
+
+// The folder of the record and the backups in this Claude dir, or of the record in this backup. It has its old name until the next
+// run that writes. With both, the one of an older copy of this setup that ran later is not read. A folder with neither is not ours.
+export const hasState = dir => ['manifest.json', 'theirs.json', 'backups'].some(f => fs.existsSync(`${dir}/${f}`));
+export function stateOf(dir) {
+  const now = `${dir}/${ID}`, old = `${dir}/${OLD_ID}`;
+  return hasState(old) && !hasState(now) ? old : now;
+}
 
 // manifest.json: { format,
 //   files: { "<path in the Claude dir>": "<hash of what was put there>" },
@@ -82,14 +92,13 @@ const forHere = f => (f.startsWith('skills/herdr-showcase/') ? process.platform 
 // The names --take knows here for the files: a file, or a folder whose files work together, with its last slash.
 export const fileNames = () => [...new Set(walk(home).filter(forHere).map(unit))];
 export const fileName = name => fileNames().find(u => u === unit(name) || u === `${name}/`);
-export const shippedFile = f => `${home}/${f}`;
 
 // before: the files of the manifest. made: the folders of theirs.json. take: names, those of fileNames among them. Gives what to
 // do, what to tell the person, the files and folders of the next record, and in `differ` the files of the person that stay where
 // this setup has its own: { name: [files] }.
 export function planFiles({ claudeDir, lang, replace, take = [], before, made }) {
   const { exists, read, inside } = disk(claudeDir);
-  const ours = (f, data) => [before.get(f), ...(known.get(f) ?? [])].includes(hash(data));
+  const ours = (f, data) => [before.get(f), renamed.has(f) && shippedHash(f), ...(known.get(f) ?? [])].includes(hash(data));
 
   const claudeMd = read('CLAUDE.md');
   const oldRules = claudeMd && inside('CLAUDE.md') && ours('CLAUDE.md', claudeMd);
@@ -100,21 +109,24 @@ export function planFiles({ claudeDir, lang, replace, take = [], before, made })
   const importsRtk = /@\S*\bRTK\.md/.test(theirRules) && exists('RTK.md');
 
   const shipped = walk(home).filter(f => forHere(f) && !(f === RTK_RULES && importsRtk));
-  const retired = [...new Set([...before.keys(), ...known.keys()])].filter(f =>
-    places.test(f) && !shipped.includes(f) && f !== LANG && !(f === 'RTK.md' && importsRtk) && inside(f) && read(f));
+  const retired = [...new Set([...before.keys(), ...known.keys(), ...renamed.keys()])].filter(f =>
+    places.test(f) && !shipped.includes(f) && f !== LANG && !(f === 'RTK.md' && importsRtk) && (inside(f) || renamed.has(f)) && read(f));
 
+  // Changed under its old name, a file stands for the new one: Claude Code would load both.
+  const stands = new Map(shipped.filter(f => !exists(f)).map(f => [f, oldName(f)]).filter(([, old]) => old && read(old) && !ours(old, read(old))));
   const look = (f, isShipped) => {
+    if (isShipped && stands.has(f)) return { ...look(stands.get(f)), next: fs.readFileSync(`${home}/${f}`), to: f };
     const data = read(f), next = isShipped ? fs.readFileSync(`${home}/${f}`) : null;
     let state;
     // One that exists but cannot be read is refused later, before the first write.
-    if (!data) state = exists(f) ? 'update' : before.has(f) && !needed(f) ? 'deleted' : 'add';
+    if (!data) state = exists(f) ? 'update' : [f, oldName(f)].some(n => before.has(n) && !exists(n)) && !needed(f) ? 'deleted' : 'add';
     else if (next?.equals(data)) state = 'same';
     else if (ours(f, data) || (next && hash(next) === hash(data))) state = next ? 'update' : 'remove';
     else state = before.has(f) ? 'changed' : 'theirs';
     return { f, data, next, state };
   };
   const units = new Map();
-  for (const item of [...shipped.map(f => look(f, true)), ...retired.map(f => look(f, false))]) {
+  for (const item of [...shipped.map(f => look(f, true)), ...retired.filter(f => ![...stands.values()].includes(f)).map(f => look(f, false))]) {
     units.set(unit(item.f), [...(units.get(unit(item.f)) ?? []), item]);
   }
 
@@ -124,14 +136,18 @@ export function planFiles({ claudeDir, lang, replace, take = [], before, made })
     const current = all.filter(i => i.next);
     const stays = (current.length ? current : all).filter(i => ['changed', 'theirs', 'deleted'].includes(i.state));
     const frozen = stays.length > 0 && !((replace || take.includes(name)) && current.length);
-    for (const { f, data, next, state } of all) {
+    for (const { f, data, next, state, to } of all) {
       if (frozen) {
-        const was = ['changed', 'deleted'].includes(state) ? before.get(f) : data && state !== 'theirs' && hash(data);
+        const was = ['changed', 'deleted'].includes(state) ? before.get(f) ?? before.get(oldName(f)) : data && state !== 'theirs' && hash(data);
         if (was) files.set(f, was);
       } else if (next) {
-        files.set(f, hash(next));
+        files.set(to ?? f, hash(next));
         const verb = { deleted: 'add', changed: 'replace', theirs: 'replace' }[state] ?? state;
-        if (verb !== 'same') actions.push({ verb, f, next, mode: fs.statSync(`${home}/${f}`).mode & 0o777, theirs: state === 'theirs' });
+        if (verb !== 'same') actions.push({ verb: to ? 'add' : verb, f: to ?? f, next, mode: fs.statSync(shippedFile(f)).mode & 0o777, theirs: state === 'theirs' });
+        if (to && inside(f)) actions.push({ verb: 'remove', f, theirs: state === 'theirs' });
+      } else if (state === 'remove' && !inside(f)) {
+        files.set(f, hash(data));
+        lines.push(`kept: ${f}, reached through a link: remove it yourself if you do not need it`);
       } else if (state === 'remove') {
         actions.push({ verb: 'remove', f });
         if (f === 'CLAUDE.md') lines.push(`note: the instructions of this setup are now in ${RULES}, CLAUDE.md is yours to write`);
@@ -150,6 +166,9 @@ export function planFiles({ claudeDir, lang, replace, take = [], before, made })
   if (hint) lines.push("note: to take this setup's version of these files, and all its settings, run ./install.sh --replace: yours are saved first");
 
   const removes = f => actions.some(a => a.verb === 'remove' && a.f === f);
+  for (const [old, f] of renamed) {
+    if (read(old) && !removes(old) && (exists(f) || actions.some(a => a.f === f))) lines.push(`note: Claude loads both ${f} and ${old}: delete the one you do not need`);
+  }
   if (removes('CLAUDE.md') && exists('RTK.md') && !removes('RTK.md')) {
     lines.push('note: your RTK.md is kept but was loaded by the CLAUDE.md that goes: to keep using it, write @RTK.md in a new CLAUDE.md');
   }
@@ -179,7 +198,7 @@ export function countTheirs(claudeDir, own, differ) {
     // A link counts for one: it could lead back here.
     return all.flatMap(e => (deep && e.isDirectory() ? list(`${dir}/${e.name}`, deep) : (deep ? dir === 'hooks' || /\.md$/.test(e.name) || e.isSymbolicLink() : !e.isFile()) ? [`${dir}/${e.name}`] : []));
   };
-  const known = [...own, ...differ.keys()], isKnown = f => known.some(k => k === f || k.startsWith(`${f}/`) || (k.endsWith('/') && f.startsWith(k)));
+  const known = [...own, ...differ.keys(), ...[...differ.values()].flat()], isKnown = f => known.some(k => k === f || k.startsWith(`${f}/`) || (k.endsWith('/') && f.startsWith(k)));
   const all = { 'CLAUDE.md': isFile(`${claudeDir}/CLAUDE.md`) ? ['CLAUDE.md'] : [] };
   for (const dir of ['commands', 'skills', 'agents', 'hooks', 'rules', 'output-styles']) all[dir] = list(dir, dir !== 'skills');
   return Object.fromEntries(Object.entries(all).map(([what, files]) => [what, files.filter(f => !isKnown(f)).length]).filter(([, n]) => n));
@@ -204,8 +223,8 @@ export function planBack({ claudeDir, before, originals, to }) {
     if (to?.leaves(f)) continue;
     const own = to?.files.has(f) ? undefined : theirs(f);
     if (!data) {
-      // Older versions removed it without giving theirs back.
-      if (!to && own && /^\w+\.md$/.test(f) && before.size && !exists(f)) put(f, own);
+      // Older versions removed it without giving theirs back. One replaced under its old name went with that name.
+      if (!to && own && (/^\w+\.md$/.test(f) || renamed.has(f)) && before.size && !exists(f)) put(f, own);
     } else if (!isOurs(before, f, data)) {
       if ((before.has(f) || !to) && !(own && data.equals(fs.readFileSync(own)))) lines.push(`kept: ${f}, ${before.has(f) ? 'which you changed' : 'yours or changed by you'}`);
     } else if (own) put(f, own);
@@ -241,7 +260,7 @@ export function snapshots(claudeDir) {
 // Windows console. Without the checksum of its mark, one that the person changed would look like one of an older version.
 const checksum = text => hash(Buffer.from(text)).slice(0, 16);
 function commandTexts(name) {
-  const mark = `claude-setup, account ${name}, CHECKSUM`, what = `Starts Claude Code with the account in ~/.claude-${name}. Made and removed by install.sh, with --account ${name}.`;
+  const mark = `${ID}, account ${name}, CHECKSUM`, what = `Starts Claude Code with the account in ~/.claude-${name}. Made and removed by install.sh, with --account ${name}.`;
   const missing = `claude-${name}: Claude Code was not found. Install it (https://code.claude.com), then run claude-${name} again`;
   // Claude Code itself is searched as install.sh does.
   const texts = { [`claude-${name}`]: `#!/bin/sh
@@ -287,7 +306,7 @@ exit /b %ERRORLEVEL%
 // taken: a program that has the name of the command and is not of this setup. files: { file, next, state, verb when it must be
 // written }. state is none, ours, changed by the person, or theirs.
 export function accountCommands(name) {
-  const bin = `${userHome}/.local/bin`, mark = new RegExp(`claude-setup, account ${name}, ([0-9a-f]{16})`);
+  const bin = `${userHome}/.local/bin`, mark = new RegExp(`(?:${ID}|${OLD_ID}), account ${name}, ([0-9a-f]{16})`);
   const look = file => {
     let plain, text = '';
     try { plain = fs.lstatSync(file).isFile(); } catch { return { state: 'none' }; }

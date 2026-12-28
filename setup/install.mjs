@@ -6,9 +6,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile, spawnSync } from 'node:child_process';
 import { isDeepStrictEqual, promisify, stripVTControlCharacters } from 'node:util';
-import { accountCommands, countTheirs, fileName, fileNames, isInstalled, manifestText, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, shippedFile, snapshots } from './files.mjs';
+import { accountCommands, countTheirs, fileName, fileNames, isInstalled, manifestText, ourScript, ownFiles, planBack, planFiles, readManifest, hasState, removeFolders, shippedFile, snapshots, stateOf } from './files.mjs';
 import { asking, askLanguage, askMenu, askName, askUpdate, Cancelled, CANCELLED, choose, confirm, showAccount, showDetails, showNew, stopAsking } from './menu.mjs';
-import { Action, claudePlugins, covers, doctor, has, herdr, home, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginsToRemove, quoted, readTheirs,
+import { Action, claudePlugins, covers, doctor, has, herdr, home, ID, OLD_ID, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginsToRemove, quoted, readTheirs,
   refuseOthers, removeSettings, restoreSettings, settingKeys, slash, theirSettings, theirsFromBackups } from './merge.mjs';
 
 const [firstDir, claude, inside, terminal, onPath, ...options] = process.argv.slice(2), given = [...options];
@@ -29,11 +29,14 @@ if (account) {
   for (const out of ['log', 'error']) { const write = console[out]; console[out] = text => write(forAccount(text)); }
 }
 const again = 'then run ./install.sh again';
-const state = `${claudeDir}/claude-setup`, manifestFile = `${state}/manifest.json`, theirsFile = `${state}/theirs.json`;
-const backups = `${state}/backups`, original = `${backups}/original`;
-// Names the backup that the next --restore goes to, when it is not the newest one: that of a restore that stopped, or,
+// restoring names the backup that the next --restore goes to, when it is not the newest one: that of a restore that stopped, or,
 // followed by " uninstall", the state before an uninstall, also when that one ran several times.
-const restoring = `${backups}/restoring`;
+let state, manifestFile, theirsFile, backups, original, restoring;
+function useState(dir) {
+  state = dir; manifestFile = `${state}/manifest.json`; theirsFile = `${state}/theirs.json`;
+  backups = `${state}/backups`; original = `${backups}/original`; restoring = `${backups}/restoring`;
+}
+useState(stateOf(claudeDir));
 const { R_OK, W_OK } = fs.constants;
 const MINUTE = 60_000;
 const usage = `Usage: ./install.sh [options]
@@ -75,7 +78,7 @@ function realPath(p) {
 // The Claude dirs of the other accounts, with this setup or not. One made by hand can be a link, or have a name such as ~/.claude2.
 function otherDirs(...more) {
   const all = (fs.existsSync(home) ? fs.readdirSync(home) : []).filter(n => n.startsWith('.claude')).sort().map(n => `${home}/${n}`);
-  const used = all.filter(dir => dir === `${home}/.claude` || ['.claude.json', 'claude-setup'].some(f => fs.existsSync(`${dir}/${f}`)));
+  const used = all.filter(dir => dir === `${home}/.claude` || ['.claude.json', ID, OLD_ID].some(f => fs.existsSync(`${dir}/${f}`)));
   return [...more, ...used].filter(dir => realPath(dir) !== realPath(claudeDir));
 }
 // Accounts made by hand can share files through links: a write in one would change the other.
@@ -116,7 +119,7 @@ const staged = [], newFolders = [];
 let stopped = '', unfinishedBackup = '', task = 'install', command = './install.sh';
 // exact: the file gets these rights, whatever those of the file it replaces and the umask.
 function stage(dest, data, mode, exact) {
-  const tmp = `${dest}.claude-setup-tmp`, isNew = !fs.existsSync(dest);
+  const tmp = `${dest}.${ID}-tmp`, isNew = !fs.existsSync(dest);
   staged.push({ tmp, dest, isNew });
   for (let d = path.dirname(dest); !fs.existsSync(d) && d !== path.dirname(d); d = path.dirname(d)) newFolders.push(d);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -150,12 +153,12 @@ function checkAccountDir(claudeDir) {
   if (!stat) return;
   if (!stat.isDirectory()) throw new Action(`${claudeDir} is a ${stat.isSymbolicLink() ? 'link' : 'file'}, and an account needs a folder of its own: ${other}, or move it away and run the same command again`);
   const files = fs.readdirSync(claudeDir).filter(f => f !== '.DS_Store');
-  if (files.length && !files.includes('.claude.json') && !files.includes('claude-setup')) {
+  if (files.length && !['.claude.json', ID, OLD_ID].some(f => files.includes(f))) {
     throw new Action(`${claudeDir} holds files, but nothing says that Claude Code uses it: ${other}. If it is an account of yours, start it once with CLAUDE_CONFIG_DIR=${quoted(claudeDir)} claude, then run the same command again`);
   }
 }
 
-const hasSetup = dir => { let files = new Map(); try { ({ files } = readManifest(`${dir}/claude-setup/manifest.json`)); } catch {} return isInstalled(dir, files); };
+const hasSetup = dir => { let files = new Map(); try { ({ files } = readManifest(`${stateOf(dir)}/manifest.json`)); } catch {} return isInstalled(dir, files); };
 // The other accounts with this setup, each with the command that updates it. The name of ~/.claude is empty.
 function accountsWithSetup() {
   const update = name => (name ? `./install.sh --account ${name}` : `${envDir ? 'env -u CLAUDE_CONFIG_DIR ' : ''}./install.sh`);
@@ -165,8 +168,29 @@ function accountsWithSetup() {
 }
 // The lines that name them, but not in a run that startFor() began: it is one of several.
 function otherAccounts() {
-  const lines = process.env.CLAUDE_SETUP_STARTED ? [] : accountsWithSetup().map(({ dir, update }) => `  ${dir}: ${update}`);
+  const lines = process.env.VOLCHAN_CODE_STARTED ? [] : accountsWithSetup().map(({ dir, update }) => `  ${dir}: ${update}`);
   return lines.length ? ['note: this setup is also in other accounts, which this run does not change. To update them:', ...lines] : [];
+}
+
+// Gives the folder of the record and the backups its new name, in one step: a stop leaves it whole, under one name or the other. Of a
+// link, only the link gets it. Returns the folder in use from then on.
+function moveState(dryRun) {
+  const now = `${claudeDir}/${ID}`, old = `${claudeDir}/${OLD_ID}`;
+  if (state === old) {
+    // Renamed, the files this run still has to read would be gone.
+    if (realPath(slash(process.argv[1])).startsWith(`${realPath(old)}/`)) {
+      console.log(`note: ${old} keeps its name, because this copy of the setup is in it`);
+      return old;
+    }
+    // A container refuses it for a folder of its image, Windows while a file of the folder is open.
+    try { if (!dryRun) fs.renameSync(old, now); } catch (e) {
+      console.log(`note: ${old} could not be renamed to ${ID} (${e.code}). It is used as it is, and the next run tries again`);
+      return old;
+    }
+    console.log(`move: ${OLD_ID}/ to ${ID}/, with your backups`);
+    if (!dryRun) useState(now);
+  } else if (hasState(old) && realPath(old) !== realPath(now)) console.log(`note: ${old} is not used, ${now} is. An older copy of this setup may have made it: delete it if you need none of its backups`);
+  return now;
 }
 
 function run(program, args) {
@@ -236,9 +260,9 @@ async function installPlugins(sources, plugins, done) {
 }
 
 const DATED = /^\d{8}-\d{6}-\d+$/;
-const holds = (id, f) => fs.existsSync(`${backups}/${id}/${f}`);
+const holds = (id, f) => fs.existsSync(`${backups}/${id}/${f}`), recordOf = (id, f) => `${stateOf(`${backups}/${id}`)}/${f}`;
 // The name that the `original` of the same install would have as a dated backup. Older versions did not write it.
-const madeOf = id => { try { return JSON.parse(fs.readFileSync(`${backups}/${id}/claude-setup/theirs.json`, 'utf8')).made ?? ''; } catch { return ''; } };
+const madeOf = id => { try { return JSON.parse(fs.readFileSync(recordOf(id, 'theirs.json'), 'utf8')).made ?? ''; } catch { return ''; } };
 // Only a plain file is ours: a link is not followed, and a folder of the person stays.
 const marked = () => { try { return fs.lstatSync(restoring).isFile() ? fs.readFileSync(restoring, 'utf8').trim().split(' ') : []; } catch { return []; } };
 function mark(text) {
@@ -250,18 +274,18 @@ function mark(text) {
 // install that ended with this backup. Dated ones from before the manifest only hold a part of what was there.
 function history() {
   const all = folders().filter(id => !isMoved(id)).sort();
-  const dated = all.filter(id => DATED.test(id) && (holds(id, 'claude-setup/manifest.json') || holds(id, 'claude-setup/theirs.json')));
+  const dated = all.filter(id => DATED.test(id) && ['manifest.json', 'theirs.json'].some(f => fs.existsSync(recordOf(id, f))));
   const ended = all.filter(id => /^original-/.test(id) && DATED.test(id.slice(9)));
   return { all, dated, ended, original: all.includes('original'), made: madeOf('original') };
 }
 // Gives a backup another name. A container refuses to rename a folder of its image: it is copied, then removed. This file in it
 // says that the copy is complete: from then on the folder counts for nothing, also once empty, and only has to go.
-const MOVED = 'claude-setup-moved';
+const [MOVED, OLD_MOVED] = [ID, OLD_ID].map(name => `${name}-moved`);
 const folders = () => (fs.existsSync(backups) ? fs.readdirSync(backups, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name) : []);
 function isMoved(id) {
   if (id !== 'original' && !(id.startsWith('original-') && DATED.test(id.slice(9)))) return false;
   const files = fs.readdirSync(`${backups}/${id}`);
-  return !files.length || files.includes(MOVED);
+  return !files.length || files.includes(MOVED) || files.includes(OLD_MOVED);
 }
 function move(a, b) {
   if (!fs.existsSync(`${backups}/${a}`) || fs.existsSync(`${backups}/${b}`)) return;
@@ -285,7 +309,7 @@ function copyTree(from, to) {
 }
 function removeMoved() {
   for (const id of folders().filter(isMoved)) {
-    for (const f of fs.readdirSync(`${backups}/${id}`)) if (f !== MOVED) fs.rmSync(`${backups}/${id}/${f}`, { recursive: true });
+    for (const f of fs.readdirSync(`${backups}/${id}`)) if (![MOVED, OLD_MOVED].includes(f)) fs.rmSync(`${backups}/${id}/${f}`, { recursive: true });
     fs.rmSync(`${backups}/${id}`, { recursive: true });
   }
 }
@@ -303,9 +327,9 @@ function newId({ all, made }) {
 // A backup gets its name once complete. It holds the state before this run: the files of this setup and those that change,
 // settings.json, and the record they go with.
 async function makeBackup(folder, { files, settings, theirs, made = madeOf('original') }) {
-  fs.mkdirSync(`${folder}/claude-setup`, { recursive: true, mode: 0o700 });
-  if (fs.existsSync(manifestFile)) copy(manifestFile, `${folder}/claude-setup/manifest.json`);
-  fs.writeFileSync(`${folder}/claude-setup/theirs.json`, theirsText({ ...theirs, made }), { mode: 0o600 });
+  fs.mkdirSync(`${folder}/${ID}`, { recursive: true, mode: 0o700 });
+  if (fs.existsSync(manifestFile)) copy(manifestFile, `${folder}/${ID}/manifest.json`);
+  fs.writeFileSync(`${folder}/${ID}/theirs.json`, theirsText({ ...theirs, made }), { mode: 0o600 });
   settings.backup(folder);
   for (const f of new Set(files)) {
     await breathe();
@@ -331,7 +355,7 @@ function readRecord(fresh, manifest) {
       // Without settings.json, `original` says that there was none, or, over an older install, that it did not change.
       ...(hasOriginal && (holds('original', 'settings.json') || !olderFiles('original')) ? [saved('original', new Map(), new Map(), true)] : []),
       ...dated.filter(id => holds(id, 'settings.json')).map(id => {
-        const { files, settings } = readManifest(`${backups}/${id}/claude-setup/manifest.json`);
+        const { files, settings } = readManifest(recordOf(id, 'manifest.json'));
         return saved(id, files, settings);
       }),
     ], how);
@@ -391,7 +415,7 @@ async function removePlugins({ plugins, marketplaces }) {
 // Uninstall, or restore when `restore` is a backup's name or "" for the newest one.
 async function goBack({ restore, dryRun, skipPlugins }) {
   const uninstall = restore === undefined, say = sayer();
-  const past = history(), manifest = uninstall ? readManifest(manifestFile) : manifestNow(past, dryRun), id = newId(past), backup = `${backups}/${id}`;
+  const past = history(), manifest = uninstall ? readManifest(manifestFile) : manifestNow(past, dryRun), id = newId(past);
   const { theirs, how } = readRecord(false, manifest);
   const [goal, byUninstall] = marked();
   const commands = uninstall && account ? accountCommands(account).files : [], ourCommands = commands.filter(c => c.state === 'ours');
@@ -410,16 +434,17 @@ async function goBack({ restore, dryRun, skipPlugins }) {
     const time = id => (DATED.test(id) ? id : madeOf(id));
     ids.sort((a, b) => (time(a) < time(b) ? 1 : time(a) > time(b) ? -1 : 0));
     if (!ids.includes(from)) { console.error(`There is no backup named "${from}". Those there are, newest first:\n${ids.map(i => `  ${i}`).join('\n')}`); return 1; }
-    const dir = `${backups}/${from}`, record = readManifest(`${dir}/claude-setup/manifest.json`);
-    const tracked = fs.existsSync(`${dir}/claude-setup/manifest.json`), full = fs.existsSync(`${dir}/claude-setup/theirs.json`);
+    const dir = `${backups}/${from}`, recorded = recordOf(from, 'manifest.json'), saved = recordOf(from, 'theirs.json'), record = readManifest(recorded);
+    const tracked = fs.existsSync(recorded), full = fs.existsSync(saved);
     const file = p => (fs.existsSync(p) && fs.statSync(p).isFile() ? p : undefined);
     // Backups made before theirs.json only hold what their run changed: the rest is in a later one, or did not change.
-    const was = f => !full && (tracked ? f === 'settings.json' || record.files.has(f) : olderFiles(from));
+    // No version without a manifest had rules/: with its CLAUDE.md, Claude Code would load the instructions twice.
+    const was = f => !full && (tracked ? f === 'settings.json' || record.files.has(f) : olderFiles(from) && !f.startsWith('rules/'));
     const later = full ? [] : past.dated.filter(d => !DATED.test(from) || d > from).map(d => `${backups}/${d}`);
     const find = f => file(`${dir}/${f}`) ?? (was(f) ? later.map(d => file(`${d}/${f}`)).find(Boolean) : undefined);
     to = { dir, files: record.files, settings: record.settings, find, leaves: was };
     fromSettings = find('settings.json') ?? (was('settings.json') ? undefined : null);
-    to.theirs = full ? readTheirs(`${dir}/claude-setup/theirs.json`) : null;
+    to.theirs = full ? readTheirs(saved) : null;
     // Before an install, or after an uninstall, whose manifest can still name plugins.
     to.clean = !record.files.size && !record.settings.size && !Object.keys(to.theirs?.wrote ?? {}).length;
     // Each install has its own `original`.
@@ -432,7 +457,8 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   const planSettings = (plugins, marketplaces) => (uninstall
     ? removeSettings(claudeDir, theirs, manifest.settings, { ...how, plugins, marketplaces }, `${backups}/${start}/settings.json`, { recorded, older }) : restoreSettings(claudeDir, fromSettings));
   let settings = planSettings([], []);
-  for (const f of [...actions.map(a => a.f), 'claude-setup/manifest.json', 'claude-setup/theirs.json', 'claude-setup/backups/original/settings.json', ...(settings.changed ? ['settings.json'] : [])]) mustBeWritable(`${claudeDir}/${f}`);
+  for (const f of [...actions.map(a => a.f), ...(settings.changed ? ['settings.json'] : [])]) mustBeWritable(`${claudeDir}/${f}`);
+  for (const file of [manifestFile, theirsFile, `${original}/settings.json`]) mustBeWritable(file);
   const written = uninstall ? snapshots(claudeDir) : [];
   const present = claudePlugins(claudeDir), leaving = pluginsToRemove(present, manifest), hasPlugins = leaving.plugins.length + leaving.marketplaces.length > 0;
   const removesPlugins = uninstall && !skipPlugins && hasPlugins, byHand = removesPlugins && !claude;
@@ -449,6 +475,8 @@ async function goBack({ restore, dryRun, skipPlugins }) {
 
   if (dryRun) console.log(`dry run: nothing is written. This is what the ${task} would do and say.`);
   if (!uninstall) say(`restore: the state saved in ${backups}/${from}`);
+  moveState(dryRun);
+  const backup = `${backups}/${id}`;
   for (const { verb, f } of actions) say(`${verb}: ${f}`);
   lines.forEach(say);
   sayCommands();
@@ -591,7 +619,11 @@ async function main() {
   if (onlyDoctor) { console.log(JSON.stringify({ ...doctor(claudeDir, claude), ...whatIsHere() }, null, 2)); return 0; }
   // The record can be written before the other checks, and Claude Code writes in plugins/ when it adds or removes some.
   const inPlugins = skipPlugins || restore !== undefined ? [] : ['installed_plugins.json', 'known_marketplaces.json', 'cache', 'marketplaces'].map(f => `plugins/${f}`);
-  for (const f of ['settings.json', ...['manifest.json', 'theirs.json', 'backups/original/settings.json'].map(f => `claude-setup/${f}`), ...inPlugins]) refuseShared(`${claudeDir}/${f}`);
+  for (const file of [...['settings.json', ...inPlugins].map(f => `${claudeDir}/${f}`), manifestFile, theirsFile, `${original}/settings.json`]) refuseShared(file);
+  for (const dir of [ID, OLD_ID].map(name => `${claudeDir}/${name}`)) {
+    // A link to a folder is fine.
+    if (fs.lstatSync(dir, { throwIfNoEntry: false }) && !fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new Action(`${dir} is not a folder, nor a link to one, and the record and backups of this setup go there: repair it or move it away, then run the same command again`);
+  }
   if (account && envDir && path.resolve(envDir) !== path.resolve(claudeDir)) console.log(`note: CLAUDE_CONFIG_DIR is set, but --account wins: this is about ${claudeDir}`);
   const chosen = [uninstall && '--uninstall', restore !== undefined && '--restore'].filter(Boolean);
   const others = [take.length && '--take', replace && '--replace', lang && '--lang'].filter(Boolean);
@@ -709,7 +741,7 @@ async function separate() {
 // Starts again with the same options, for an account, or for ~/.claude without a name. Gives the exit code.
 function startFor(name) {
   stopAsking();
-  const [script, , ...programs] = process.argv.slice(1, 7), env = { ...process.env, CLAUDE_SETUP_STARTED: '1' };
+  const [script, , ...programs] = process.argv.slice(1, 7), env = { ...process.env, VOLCHAN_CODE_STARTED: '1' };
   if (!name) delete env.CLAUDE_CONFIG_DIR;
   const args = [script, name ? firstDir : `${home}/.claude`, ...programs, ...given.filter(o => o !== '--here'), ...(name ? ['--account', name] : [])];
   const { status, signal, error } = spawnSync(process.execPath, args, { stdio: 'inherit', env });
@@ -768,14 +800,18 @@ function prepare({ lang, take, replace, skipPlugins, dryRun }) {
 }
 
 async function install(options) {
-  const { skipPlugins, dryRun } = options, ready = prepare(options);
+  const { skipPlugins, dryRun } = options;
+  if (dryRun) console.log('dry run: nothing is written. This is what the install would do and say.');
+  // What could stop the install is checked before the first write, which this is.
+  else prepare({ ...options, dryRun: true });
+  const folder = moveState(dryRun);
+  const ready = prepare(options);
   const { commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownLine, take, was, wanted, record } = ready;
   let { settings } = ready;
   const say = sayer();
   const saved = actions.filter(a => fs.existsSync(`${claudeDir}/${a.f}`));
   const changing = first || actions.length > 0 || settings.changed || !!manifest.broken;
-  const announceBackup = () => say(`backup: the files this install replaces are in ${dryRun && !first ? backups : backup}`);
-  if (dryRun) console.log('dry run: nothing is written. This is what the install would do and say.');
+  const announceBackup = () => say(`backup: the files this install replaces are in ${dryRun ? `${folder}/backups${first ? '/original' : ''}` : backup}`);
   for (const { verb, f } of actions) if (dryRun || verb === 'remove') say(`${verb}: ${f}`);
   for (const { verb, file } of newCommands) say(`${verb}: ${file}`);
   for (const { state, file } of commands) if (state === 'changed') say(`kept: ${file}, which you changed. To take the one of this setup, delete it, then run ./install.sh again`);
@@ -834,7 +870,7 @@ async function install(options) {
   settings.said.forEach(say);
   const removed = actions.filter(a => a.verb === 'remove').map(a => a.f);
   // The instructions move in one step: an error leaves them in CLAUDE.md, never in both places or in none.
-  const moved = removed.includes('CLAUDE.md') ? staged.filter(s => s.isNew && s.dest.startsWith(`${claudeDir}/rules/`)) : [];
+  const moved = removed.some(f => /^(CLAUDE\.md$|rules\/)/.test(f)) ? staged.filter(s => s.isNew && s.dest.startsWith(`${claudeDir}/rules/`)) : [];
   try {
     moved.forEach(put);
     if (removed.includes('CLAUDE.md')) fs.rmSync(`${claudeDir}/CLAUDE.md`);
