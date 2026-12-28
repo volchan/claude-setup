@@ -31,6 +31,7 @@ approved batches go to `Todo`; anyone else's ticket, and what you or an agent fo
   vulnerability. One line per item:
   `- [ ] <id> <title> — <agent> — <status>`, status `todo | doing | review | done | blocked (<why>)`.
 - Missing? Rebuild it from the tracker, open issues, PRs, branches and failing checks.
+- External tracker, a `todo` line that it lacks (left by the setup): offer it as a ticket in the first session, then remove it.
 - Order: {{blockers, security, CI, fixes, features}}.
 - Decisions go to the user with one recommendation each: {{licence, scope, what ships, what is deleted, versions}}. What only
   they can do stays `blocked (user: …)` with the exact step.
