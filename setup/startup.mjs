@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { home, ID } from './merge.mjs';
+import { home, ID, literal } from './merge.mjs';
 
 export const pathLine = 'export PATH="$HOME/.local/bin:$PATH"';
 const MARK = `# ${ID}`, LINE = `${pathLine} ${MARK}`;
@@ -23,7 +23,7 @@ export function startupFile() {
 }
 
 // A quoted ~ is no folder for the shell. The last form is the file that uv's installer writes.
-const HOME = `(?:\\$HOME|\\$\\{HOME\\}|${home.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})"?`, BIN = '/\\.local/bin', END = '/?(?![\\w./-])';
+const HOME = `(?:\\$HOME|\\$\\{HOME\\}|${literal(home)})"?`, BIN = '/\\.local/bin', END = '/?(?![\\w./-])';
 // What comes before it in the same value: no space nor end of a command, but between quotes.
 const BEFORE = `(?:[^\\s"';&|]|"[^"\\n]*")*`;
 const PUTS = new RegExp([`\\bPATH\\+?=${BEFORE}(?:~|(?:"[^"\\n]*)?${HOME})${BIN}${END}`, `\\bpath\\+?=\\((?:[^)"']*~|[^)]*${HOME})${BIN}${END}`, `(?:^|[\\s;&])(?:\\.|source)\\s+"?(?:~|${HOME})${BIN}/env\\b`].join('|'), 'm');

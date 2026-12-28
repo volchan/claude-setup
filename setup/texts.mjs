@@ -1,4 +1,6 @@
 // What the installer says on a terminal, English then French. {0}: a value. a|b: for one, for more, by the first value.
+import { literal } from './merge.mjs';
+
 export const TEXT = {
   // the languages
   tongue: ['Language of this installation', "Langue de l'installation"],
@@ -279,7 +281,7 @@ speak();
 // A line of STAYS in the language of the texts. Any other one stays as it is.
 export function stays(line) {
   for (const [english, french] of at ? STAYS : []) {
-    const found = new RegExp(`^${english.split(/\{\d\}/).map(part => part.replace(/[.()]/g, '\\$&')).join('(.+)')}$`).exec(line);
+    const found = new RegExp(`^${english.split(/\{\d\}/).map(literal).join('(.+)')}$`).exec(line);
     if (found) return filled(french, found.slice(1));
   }
   return line;

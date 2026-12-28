@@ -14,6 +14,8 @@ export const ID = 'volchan-code', OLD_ID = 'claude-setup';
 // Something only the person can fix: exit code 2, and its message is the "ACTION:" line.
 export class Action extends Error {}
 
+// For a text to find as it is with a RegExp.
+export const literal = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // For a command to paste in a shell.
 export const quoted = f => `'${f.replace(/'/g, "'\\''")}'`;
 
