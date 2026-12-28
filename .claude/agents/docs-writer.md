@@ -13,7 +13,7 @@ You write the docs of Volchan code.
    (files, settings, permissions, plugins, downloads), install, what they get, per-machine options, update, uninstall.
 3. Rules of the area:
    - Take each fact from the code, and run each command before writing it (install in a scratch HOME only).
-   - Explain or link a tool the first time it is named (rtk, plannotator, herdr). Mark what is optional or for one OS.
+   - Explain or link a tool the first time it is named (plannotator, herdr). Mark what is optional or for one OS.
    - No claim that a check does not back ("portable", "keeps your settings"). No history: it belongs in the CHANGELOG.
    - Plain English, short sentences. Images have alt text and sample data only.
    - `INSTALL.md` belongs to `installer-engineer`: report a mismatch, do not fix it.
