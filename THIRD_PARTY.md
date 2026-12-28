@@ -17,16 +17,9 @@ The [LICENSE](LICENSE) of this repository does not replace the licences below.
 - Licence: MIT, as stated in the upstream README and at the end of the skill. Upstream publishes no `LICENSE` file and
   no copyright line; the author is the GitHub user `ksimback`.
 
-## rtk
-
-- Files: `home/rules/volchan-code-rtk.md`
-- Origin: <https://github.com/rtk-ai/rtk>, `hooks/rtk-awareness.md`
-- Version: commit `9620f66cd6`, unchanged
-- Licence at that commit: MIT, `Copyright (c) 2024 Patrick Szymkowiak`. Upstream has since moved to Apache-2.0.
-
 ## MIT licence text
 
-For tech-debt-audit and rtk, with the copyright holders named above:
+For tech-debt-audit, by the author named above:
 
 ```text
 Permission is hereby granted, free of charge, to any person obtaining a copy

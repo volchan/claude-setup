@@ -38,7 +38,7 @@ In a terminal, the first install shows what it found and asks before it writes a
 
 | Path | What |
 |------|------|
-| `home/rules/` | Global instructions (English, Conventional Commits, DRY/SRP) and the rtk guide (only with rtk). Claude Code loads them next to your own `CLAUDE.md` |
+| `home/rules/` | Global instructions (English, Conventional Commits, DRY/SRP). Claude Code loads them next to your own `CLAUDE.md` |
 | `home/commands/` | `fix-code`, `improve-comments`, `tutor` |
 | `home/skills/` | `create-orchestrator` (a team of agents for a project, new or under way, for its lead or for one developer of a team), `tech-debt-audit`, `herdr-showcase` (macOS only) |
 | `home/hooks/herdr-design-gate.sh` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` (only with herdr) |
@@ -59,7 +59,7 @@ by themselves. What you already set is kept, and the installer lists what it add
 - **To refuse one**, change it or delete it in `settings.json`: updates leave it that way. The same goes for the hooks and
   the status line this setup adds. A setting the installer added and you leave alone is updated when its value changes here.
 - **To take some**, name them: `./install.sh --take model,theme` replaces your value, or brings back what you deleted.
-  `env.PLANNOTATOR_PORT` and `statusLine` are names too, a group such as `env` or `hooks` (with rtk or herdr) takes all that
+  `env.PLANNOTATOR_PORT` and `statusLine` are names too, a group such as `env` or `hooks` (with herdr) takes all that
   this setup sets in it, and `all` takes every setting. Add `--dry-run` to look first.
 - **Plugins** you turn off or uninstall are not installed again. `claude plugin install <name>` brings one back.
 
@@ -74,7 +74,6 @@ If you delete the whole `settings.json`, the next install starts again with ever
   without the leading dot and `claude-`: `~/.claude-work` shows `Work`.
 - **herdr**: with the herdr desktop app, the installer also adds the design hook, `herdr-open-url` (artifacts,
   plannotator) and the revive mod; with a `~/herdr-setup` clone, it installs `session-bar@herdr-setup`.
-- **rtk**: its Bash hook and its guide are added only when `rtk` is installed, and go when it is gone.
 
 ## A second account
 

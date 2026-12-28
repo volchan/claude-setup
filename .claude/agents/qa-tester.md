@@ -13,7 +13,7 @@ You test Volchan code and report. You do not fix product code: you write the fai
    - new machine, no Claude dir; HOME and `CLAUDE_CONFIG_DIR` with spaces;
    - own `CLAUDE.md`, commands, hooks, model, theme, permissions: compare every file before and after;
    - update: install an older commit, then the new one; then install again, nothing may change;
-   - broken `settings.json`; no node, git, claude, rtk or jq; no network; no terminal;
+   - broken `settings.json`; no node, git, claude or jq; no network; no terminal;
    - `--doctor` before and after; an unknown option;
    - Linux in Docker if it is running; Windows only through CI.
 3. After each run, make sure the real `~/.claude` was not written: `grep -c <scratch path> ~/.claude/settings.json` gives 0.

@@ -450,12 +450,8 @@ updates_older_installs() {
     run --skip-plugins > "$tmp/out" && ! grep '^kept' "$tmp/out" && says "remove: CLAUDE.md" && says "remove: RTK.md" && renders || return 1
     [ ! -e "$c/CLAUDE.md" ] && [ ! -e "$c/RTK.md" ] && [ ! -e "$c/hooks/herdr-design-gate.sh" ] && [ "$(cat "$c/statusline/lang")" = fr ] || return 1
     same "$tmp/old.md" "$c/volchan-code/backups/original/CLAUDE.md" && same home/statusline/lib.mjs "$c/statusline/lib.mjs" &&
-      same home/rules/volchan-code.md "$c/rules/volchan-code.md" && same home/rules/volchan-code-rtk.md "$c/rules/volchan-code-rtk.md" || return 1
+      same home/rules/volchan-code.md "$c/rules/volchan-code.md" || return 1
     files > "$tmp/first"; run --skip-plugins && unchanged first || return 1
-    # Without rtk, its rules go.
-    rm "$h/bin/rtk"; run --skip-plugins > "$tmp/out" && says "remove: rules/volchan-code-rtk.md" && [ ! -e "$c/rules/volchan-code-rtk.md" ] || return 1
-    # Its hook is not known to be of this setup: it stays, and the output says so.
-    grep -q 'rtk hook claude' "$c/settings.json" && grep -q '^note: rtk not found, its rules were skipped\. Its hook .* stays' "$tmp/out" || return 1
   done
 }
 # An error on the $n-th rename, or on the removal of CLAUDE.md, leaves the instructions in one place. The next install moves them.
@@ -466,7 +462,7 @@ moves_rules_at_once() {
       fs.renameSync = (...a) => { if (++n === Number('$n')) fail(); rename(...a); }; fs.rmSync = (f, o) => { if ('$n' === 'rm' && /CLAUDE.md$/.test(f)) fail(); rm(f, o); }" --skip-plugins > "$tmp/out" 2>&1; [ $? = 1 ] || return 1
     places=$(cd "$c" && ls CLAUDE.md rules/volchan-code.md 2>/dev/null) || true
     case "$places" in CLAUDE.md|rules/volchan-code.md) ;; *) echo "rename $n: $places"; return 1 ;; esac
-    run --skip-plugins && [ ! -e "$c/CLAUDE.md" ] && same home/rules/volchan-code.md "$c/rules/volchan-code.md" && same home/rules/volchan-code-rtk.md "$c/rules/volchan-code-rtk.md" || return 1
+    run --skip-plugins && [ ! -e "$c/CLAUDE.md" ] && same home/rules/volchan-code.md "$c/rules/volchan-code.md" || return 1
   done
   # The old CLAUDE.md is back, from a backup, without the rules that took its place: they are needed again.
   cp "$c/volchan-code/backups/original/CLAUDE.md" "$c/CLAUDE.md"; rm "$c/rules/volchan-code.md"
@@ -497,8 +493,8 @@ keeps_their_files() {
   local i; for i in 1 2; do
     run --lang en --skip-plugins > "$tmp/out" && says "kept: commands/tutor.md, yours or changed by you" && says "kept: skills/create-orchestrator/SKILL.md, yours or changed by you" || return 1
     (cd "$c" && while read -r sum size f; do [ "$(cksum < "$f")" = "$sum $size" ] || exit 1; done) < "$tmp/theirs" || return 1
-    # Nothing of ours in their skill, and rtk's own instructions are not loaded twice.
-    [ "$(find "$c/skills/create-orchestrator" -type f | wc -l | tr -d ' ')" = 1 ] && [ ! -e "$c/rules/volchan-code-rtk.md" ] && [ -e "$c/rules/volchan-code.md" ] || return 1
+    # Nothing of ours in their skill.
+    [ "$(find "$c/skills/create-orchestrator" -type f | wc -l | tr -d ' ')" = 1 ] && [ -e "$c/rules/volchan-code.md" ] || return 1
   done
   # Replaced later, their file stays in the original backup, and their CLAUDE.md is still theirs.
   run --skip-plugins --replace && same home/commands/tutor.md "$c/commands/tutor.md" && [ "$(cat "$c/volchan-code/backups/original/commands/tutor.md" "$c/CLAUDE.md")" = "$(printf 'mine\n@RTK.md')" ]
@@ -584,14 +580,14 @@ stays_after_updates() {
 }
 # What was deleted stays deleted, and --take or --replace brings it back.
 keeps_deleted_settings() {
-  new_home deleted claude git rtk; mkdir -p "$h/.config/herdr-app/bin"; touch "$h/.config/herdr-app/bin/herdr-open-url"
+  new_home deleted claude git; mkdir -p "$h/.config/herdr-app/bin"; touch "$h/.config/herdr-app/bin/herdr-open-url"
   run --lang en --skip-plugins && cp "$c/settings.json" "$tmp/all.json" || return 1
   edit_settings 'delete s.model; delete s.theme; delete s.env.PLANNOTATOR_PORT; delete s.modelSettings["claude-opus-5-5"].effortLevel; delete s.statusLine; delete s.hooks' && stays_after_updates || return 1
-  run --skip-plugins --take theme,env --take=hooks.rtk > "$tmp/out" && settings 'assert(s.theme === "auto" && s.env.PLANNOTATOR_PORT === "0" && !("model" in s) && !("statusLine" in s)); assert.deepEqual(s.hooks, { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "rtk hook claude" }] }] })' || return 1
+  run --skip-plugins --take theme,env --take=hooks.herdr-design-gate > "$tmp/out" && settings 'assert(s.theme === "auto" && s.env.PLANNOTATOR_PORT === "0" && !("model" in s) && !("statusLine" in s)); assert.deepEqual(s.hooks, { PreToolUse: [{ matcher: "Agent", hooks: [{ type: "command", command: `sh "${dir}/hooks/herdr-design-gate.sh"` }] }] })' || return 1
   run --skip-plugins --replace && ALL="$tmp/all.json" node -e 'const load = f => JSON.parse(require("fs").readFileSync(f, "utf8")); require("assert").deepEqual(load(process.argv[1]), load(process.env.ALL))' "$c/settings.json" || return 1
   # Whole groups, and a file that is gone altogether: that one starts again.
   edit_settings 'delete s.env; delete s.modelSettings; s.hooks = {}' && stays_after_updates || return 1
-  rm "$c/settings.json"; run --skip-plugins && settings 'assert(s.model === "opus" && s.statusLine && s.hooks.PreToolUse.length === 2)'
+  rm "$c/settings.json"; run --skip-plugins && settings 'assert(s.model === "opus" && s.statusLine && s.hooks.PreToolUse.length === 1)'
 }
 # A new value of this setup reaches what this setup wrote and nobody changed, and nothing else.
 updates_settings() {
@@ -627,16 +623,15 @@ takes_settings() {
 }
 # One hook for each job, however it is written, also when the Claude dir was moved or copied. One that only looks like it stays.
 one_hook_per_job() {
-  new_home onehook claude git rtk; mkdir -p "$h/.config/herdr-app/bin"; touch "$h/.config/herdr-app/bin/herdr-open-url"
+  new_home onehook claude git; mkdir -p "$h/.config/herdr-app/bin"; touch "$h/.config/herdr-app/bin/herdr-open-url"
   # Another Claude dir with this setup, a hook of theirs with the name of ours, and one Claude dir that is gone.
   mkdir -p "$h/work/hooks" "$h/work/statusline" "$h/mine/hooks"; touch "$h/work/hooks/herdr-design-gate.sh" "$h/work/statusline/e-cadre.mjs" "$h/mine/hooks/herdr-design-gate.sh"
   local text
   while IFS= read -r text; do
     printf '%s' "$text" > "$tmp/text"; node -e 'const [event, matcher, ...commands] = require("fs").readFileSync(0, "utf8").split("|"); console.log(JSON.stringify({ hooks: { [event]: commands.map(command => ({ matcher, hooks: [{ type: "command", command, ...(event === "PostToolUse" ? { timeout: 5 } : {}) }] })) } }))' < "$tmp/text" > "$c/settings.json"
     rm -rf "$c/volchan-code"; run --lang en --skip-plugins > "$tmp/out" && settings 'const all = Object.values(s.hooks).flat().flatMap(m => m.hooks.map(h => h.command)), count = r => all.filter(c => r.test(c)).length;
-      assert.deepEqual([count(/rtk"? hook claude/), count(/\/hooks\/herdr-design-gate.sh"$/), count(/herdr-open-url"? --hook/)], [1, 1, 1], all.join("\n")); assert(all.includes(`sh "${dir}/hooks/herdr-design-gate.sh"`))' && ! grep '^kept' "$tmp/out" || { echo "$text"; return 1; }
+      assert.deepEqual([count(/\/hooks\/herdr-design-gate.sh"$/), count(/herdr-open-url"? --hook/)], [1, 1], all.join("\n")); assert(all.includes(`sh "${dir}/hooks/herdr-design-gate.sh"`))' && ! grep '^kept' "$tmp/out" || { echo "$text"; return 1; }
   done <<'CASES'
-PreToolUse|Bash|rtk hook claude|/opt/bin/rtk hook claude|"/opt/my bin/rtk" hook claude
 PreToolUse|Agent|sh "$HOME/work/hooks/herdr-design-gate.sh"|sh ~/work/hooks/herdr-design-gate.sh
 PreToolUse|Agent|sh '/gone/.claude/hooks/herdr-design-gate.sh'|sh /gone/.claude/hooks/herdr-design-gate.sh|"$HOME"/.claude/hooks/herdr-design-gate.sh
 PreToolUse|Agent|bash "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/herdr-design-gate.sh"|sh "$CLAUDE_CONFIG_DIR/hooks/herdr-design-gate.sh"
@@ -649,20 +644,101 @@ sh "/srv/$TEAM/hooks/herdr-design-gate.sh"
 run.sh /gone/hooks/herdr-design-gate.sh
 true; sh /gone/hooks/herdr-design-gate.sh
 sh /gone/run.sh /gone/hooks/herdr-design-gate.sh
-rtk hook claude | tee log
 echo x; herdr-open-url --hook
 CASES
   node -e 'console.log(JSON.stringify({ hooks: { PreToolUse: require("fs").readFileSync(0, "utf8").trim().split("\n").map(command => ({ matcher: "Agent", hooks: [{ type: "command", command }] })) } }))' < "$tmp/text" > "$c/settings.json"
-  rm -rf "$c/volchan-code"; run --skip-plugins && run --skip-plugins --take all && settings 'const mine = fs.readFileSync(dir + "/../../text", "utf8").trim().split("\n"), all = Object.values(s.hooks).flat().flatMap(m => m.hooks.map(h => h.command)); assert.equal(all.length, 11, all.join("\n")); assert.deepEqual(all.slice(0, 8), mine)' || return 1
+  rm -rf "$c/volchan-code"; run --skip-plugins && run --skip-plugins --take all && settings 'const mine = fs.readFileSync(dir + "/../../text", "utf8").trim().split("\n"), all = Object.values(s.hooks).flat().flatMap(m => m.hooks.map(h => h.command)); assert.equal(all.length, 9, all.join("\n")); assert.deepEqual(all.slice(0, 7), mine)' || return 1
   # Dropping a double leaves the rest of the list, an empty group included.
-  echo '{"hooks":{"PreToolUse":[{"matcher":"X","hooks":[]},{"matcher":"Bash","hooks":[{"type":"command","command":"rtk hook claude"},{"type":"command","command":"rtk hook claude"},{"type":"command","command":"mine"}]}]}}' > "$c/settings.json"
-  run --skip-plugins && settings 'assert.deepEqual(s.hooks.PreToolUse.slice(0, 2).map(m => [m.matcher, m.hooks.map(h => h.command)]), [["X", []], ["Bash", ["rtk hook claude", "mine"]]])'
+  echo '{"hooks":{"PreToolUse":[{"matcher":"X","hooks":[]},{"matcher":"Agent","hooks":[{"type":"command","command":"sh ~/.claude/hooks/herdr-design-gate.sh"},{"type":"command","command":"sh ~/.claude/hooks/herdr-design-gate.sh"},{"type":"command","command":"mine"}]}]}}' > "$c/settings.json"
+  run --skip-plugins && settings 'assert.deepEqual(s.hooks.PreToolUse.slice(0, 2).map(m => [m.matcher, m.hooks.map(h => h.command)]), [["X", []], ["Agent", [`sh "${dir}/hooks/herdr-design-gate.sh"`, "mine"]]])'
 }
-# herdr or rtk that goes and comes back is not the person's choice: its hook follows.
-hooks_follow_programs() {
-  new_home follows claude git rtk; mkdir -p "$h/.config/herdr-app"; run --lang en --skip-plugins && rm -r "$h/.config" && mv "$h/bin/rtk" "$h/rtk" && run --skip-plugins > "$tmp/out" && settings 'assert(!s.hooks?.PreToolUse)' && grep -q '^note: rtk is gone, so its hook goes' "$tmp/out" || return 1
-  mkdir -p "$h/.config/herdr-app"; mv "$h/rtk" "$h/bin/rtk"; run --skip-plugins && settings 'assert.equal(s.hooks.PreToolUse.length, 2); delete s.hooks; fs.writeFileSync(dir + "/settings.json", JSON.stringify(s))' && run --skip-plugins || return 1
-  rm -r "$h/.config"; mv "$h/bin/rtk" "$h/rtk"; run --skip-plugins; mkdir -p "$h/.config/herdr-app"; mv "$h/rtk" "$h/bin/rtk"; run --skip-plugins && settings 'assert(!s.hooks)'
+# herdr that goes and comes back is not the person's choice: its hook follows.
+hook_follows_herdr() {
+  new_home follows claude git; mkdir -p "$h/.config/herdr-app"; run --lang en --skip-plugins && rm -r "${h:?}/.config" && run --skip-plugins && settings 'assert(!s.hooks?.PreToolUse)' || return 1
+  mkdir -p "$h/.config/herdr-app"; run --skip-plugins && settings 'assert.equal(s.hooks.PreToolUse.length, 1); delete s.hooks; fs.writeFileSync(dir + "/settings.json", JSON.stringify(s))' && run --skip-plugins || return 1
+  rm -r "${h:?}/.config"; run --skip-plugins; mkdir -p "$h/.config/herdr-app"; run --skip-plugins && settings 'assert(!s.hooks)'
+}
+# Nothing of rtk is in the Claude dir, but for the backups.
+has_no_rtk() { ! grep -i rtk "$c/settings.json" "$c/volchan-code/manifest.json" && [ -z "$(cd "$c" && find . -iname '*rtk*' ! -path './volchan-code/backups/*')" ]; }
+adds_no_rtk() {
+  local program option; for program in jq rtk; do
+    new_home "plain ${#program}" claude git $program; mkdir -p "$h/.config/herdr-app"
+    run --lang en --skip-plugins --dry-run > "$tmp/out" && ! grep -i rtk "$tmp/out" && run --lang en --skip-plugins --replace > "$tmp/out" && ! grep -i rtk "$tmp/out" && has_no_rtk && run --doctor > "$tmp/out" && ! grep -i rtk "$tmp/out" || return 1
+    for option in hooks.rtk rules/volchan-code-rtk.md; do run --skip-plugins --take $option > "$tmp/out" 2>&1; [ $? = 1 ] && [ "$(grep -io rtk "$tmp/out" | wc -l | tr -d ' ')" = 1 ] || { cat "$tmp/out"; return 1; }; done
+  done
+}
+# From each version, with rtk still there or not: the hook and the guide go once, and an rtk that the person adds later stays.
+removes_old_rtk() {
+  local v gone line="note: this setup no longer adds rtk, so the hook and guide it had added are removed. An rtk you set up yourself stays"
+  for v in 23fd41e 1dd6ac1 b289531 b9fef33 ea3b65e fbdcf1f 574d8b3 1326d5b; do for gone in "" 1; do
+    # The second run of it leaves a copy with the hook of the first.
+    old_install $v && past $v --lang en --skip-plugins && grep -q 'rtk hook claude' "$c/settings.json" && [ -n "$(find "$c" -iname '*rtk*.md')" ] && tree old || return 1
+    [ -z "$gone" ] || rm "${h:?}/bin/rtk"
+    run --skip-plugins --dry-run > "$tmp/out" && says "$line" && run --skip-plugins > "$tmp/out" && says "$line" && has_no_rtk && settings 'assert(!("hooks" in s))' || { echo "$v $gone"; cat "$tmp/out"; return 1; }
+    files > "$tmp/first"; run --skip-plugins > "$tmp/out" && unchanged first && ! grep -i rtk "$tmp/out" || { echo "$v $gone, again"; return 1; }
+    run --restore && same_tree old && run --restore && has_no_rtk || { echo "$v $gone, restored"; return 1; }
+    edit_settings 's.hooks = { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "rtk hook claude" }] }] }'; put CLAUDE.md '@RTK.md'; git show b9fef33:home/RTK.md > "$c/RTK.md"
+    stays_after_updates && run --uninstall > "$tmp/out" && settings 'assert.equal(s.hooks.PreToolUse[0].hooks[0].command, "rtk hook claude")' && [ -e "$c/RTK.md" ] && [ "$(cat "$c/CLAUDE.md")" = @RTK.md ] || { echo "$v $gone, then theirs"; cat "$tmp/out"; return 1; }
+  done; done
+}
+# Updated or not, an uninstall gives the starting folder back.
+uninstalls_old_rtk() {
+  local v update; for v in fbdcf1f 574d8b3 1326d5b; do for update in "" 1; do
+    new_home "oldhook $v$update" claude git rtk; echo '{"theme":"dark"}' > "$c/settings.json"; tree start; past $v --lang en --skip-plugins && past $v --lang fr --skip-plugins || return 1
+    [ -z "$update" ] || run --skip-plugins || return 1
+    state installed; as_announced --uninstall && same_tree start && run --restore && same_state installed || { echo "$v $update"; cat "$tmp/out"; return 1; }
+  done; done
+}
+# A guide the person changed stays, under both names, with a copy in the backup. Without a record, one nobody changed is known.
+keeps_changed_rtk_guide() {
+  local v guide update state; for v in 574d8b3 1326d5b; do
+    state=volchan-code; [ $v = 1326d5b ] || state=claude-setup
+    guide=rules/$state-rtk.md; old_install $v && echo mine >> "$c/$guide" && cp "$c/$guide" "$tmp/mine.md" || return 1
+    for update in "" "" --replace; do run --skip-plugins $update > "$tmp/out" && says "kept: $guide, which you changed" && same "$tmp/mine.md" "$c/$guide" && ! grep 'rtk hook claude' "$c/settings.json" || { echo "$v"; cat "$tmp/out"; return 1; }; done
+    same "$tmp/mine.md" "$(ls -d "$c/volchan-code/backups/2"* | head -n 1)/$guide" && run --uninstall > "$tmp/out" && says "kept: $guide, which you changed" && same "$tmp/mine.md" "$c/$guide" || return 1
+    old_install $v && rm "${c:?}/$state/manifest.json" "${c:?}/$state/theirs.json" && run --skip-plugins > "$tmp/out" && says "remove: $guide" && has_no_rtk || { echo "$v without a record"; return 1; }
+  done
+}
+# An rtk that the person set up before, however it is written: new, with an older version that left it alone, or with one that
+# put its own command in its place.
+keeps_their_rtk() {
+  local v first='assert.equal(s.hooks.PreToolUse[0].hooks[0].command, "rtk hook claude")' own='assert.deepEqual(s.hooks.PreToolUse.find(m => m.matcher === "Bash").hooks, [{ type: "command", command: process.env.RTK, timeout: 7 }, { type: "command", command: "mine" }])'
+  while IFS= read -r RTK; do
+    export RTK
+    for v in "" 574d8b3 1326d5b taken; do
+      rm -rf "${tmp:?}/theirhook home"; new_home theirhook claude git rtk; git show b9fef33:home/RTK.md > "$c/RTK.md"; put CLAUDE.md '@RTK.md'
+      node -e 'console.log(JSON.stringify({ hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: process.env.RTK, timeout: 7 }, { type: "command", command: "mine" }] }] } }))' > "$c/settings.json"; tree start
+      case $v in "") ;; taken) past 1326d5b --lang en --skip-plugins --take all && grep -q '"rtk hook claude"' "$c/settings.json" || return 1 ;; *) past $v --lang en --skip-plugins || return 1 ;; esac
+      run --lang en --skip-plugins && settings "$own" && run --skip-plugins --replace > "$tmp/out" && ! grep -i rtk "$tmp/out" && settings "$own" && [ -e "$c/RTK.md" ] && [ "$(cat "$c/CLAUDE.md")" = @RTK.md ] || { cat "$tmp/out" "$c/settings.json"; echo "$v: $RTK"; return 1; }
+      run --uninstall && same_tree start || { echo "$v: $RTK, uninstalled"; return 1; }
+    done
+  done <<'CASES'
+rtk hook claude
+/opt/bin/rtk hook claude
+"/opt/my bin/rtk" hook claude
+~/bin/rtk.exe hook claude
+CASES
+  # An older install without a record, where a copy of the first settings.json says that it was theirs.
+  for v in 23fd41e b289531; do
+    new_home "theirolder $v" claude git rtk; echo '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"rtk hook claude"}]}]}}' > "$c/settings.json"
+    past $v --lang en --skip-plugins && past $v --lang fr --skip-plugins && keep_home older && run --uninstall && settings "$first" && back_home older && run --skip-plugins && settings "$first" && run --skip-plugins && settings "$first" && run --uninstall && settings "$first" || { echo "$v: theirs before"; return 1; }
+  done
+  # Theirs next to the one of this setup.
+  old_install 1326d5b && edit_settings 's.hooks.PreToolUse.push({ matcher: "Bash", hooks: [{ type: "command", command: "/opt/rtk hook claude" }, { type: "command", command: "rtk hook claude | tee log" }] })' && run --skip-plugins &&
+    settings 'assert.deepEqual(s.hooks.PreToolUse.flatMap(m => m.hooks.map(h => h.command)), ["/opt/rtk hook claude", "rtk hook claude | tee log"])' || return 1
+  # The RTK.md of rtk's own installer, alone: also without this setup, and once its record is gone.
+  new_home theirguide claude git; git show b9fef33:home/RTK.md > "$c/RTK.md"; tree start
+  for v in --uninstall "--lang en" --skip-plugins --uninstall --uninstall --skip-plugins --restore --restore --restore; do
+    # shellcheck disable=SC2086 # An option and its value.
+    case $v in --lang*) run $v --skip-plugins ;; *) run $v ;; esac > "$tmp/out" && [ -e "$c/RTK.md" ] && ! grep 'earlier version' "$tmp/out" || { echo "RTK.md after $v"; cat "$tmp/out"; return 1; }
+  done
+  run --uninstall && same_tree start || return 1
+  # An older version replaced the CLAUDE.md that imports it: both are back after an uninstall, updated or not.
+  local update; for update in "" 1; do
+    new_home "theirimport $update" claude git rtk; git show b9fef33:home/RTK.md > "$c/RTK.md"; put CLAUDE.md '@RTK.md'; past b9fef33 --lang en --skip-plugins && [ "$(cat "$c/CLAUDE.md")" != @RTK.md ] || return 1
+    [ -z "$update" ] || run --skip-plugins || return 1
+    run --uninstall && [ "$(cat "$c/CLAUDE.md")" = @RTK.md ] && [ -e "$c/RTK.md" ] || { echo "import, $update"; return 1; }
+  done
 }
 # What a manifest claims about something this setup does not write, or that is not there, changes nothing.
 ignores_false_claims() {
@@ -684,14 +760,14 @@ updates_older_settings() {
     # What is left of the old CLAUDE.md does not matter to recognise the install.
     case $v in 1dd6ac1|b9fef33) echo mine >> "$c/CLAUDE.md" ;; *) rm -f "$c/CLAUDE.md" ;; esac
     run --skip-plugins > "$tmp/out" && grep -q '^note: settings of this setup added where you had none: .*theme=auto' "$tmp/out" && says "kept: your own model. To take the value of this setup, run ./install.sh --take model" && ! grep secret-value "$tmp/out" "$c/volchan-code/manifest.json" || { cat "$tmp/out"; return 1; }
-    settings 'assert(s.model === "secret-value" && s.env.MINE === "x" && s.effortLevel === "medium"); assert.equal(s.hooks.PreToolUse.length, 1)' && manifest 'const { deepEqual } = require("assert"); deepEqual([m.settings.model, m.settings.effortLevel, m.settings.statusLine, m.settings["hooks.rtk"], m.settings.theme], [{}, {}, {}, {}, { wrote: "auto" }])' || return 1
-    if [ $v = ea3b65e ]; then same "$tmp/mine.json" "$c/volchan-code/backups/2"*/settings.json && OLD="$tmp/old-manifest.json" manifest 'for (const f in JSON.parse(fs.readFileSync(process.env.OLD, "utf8")).files) { const now = f.replace("claude-setup", "volchan-code"); require("assert").equal(m.files[now], hash(fs.readFileSync(dir + "/" + now)), f); }'; else same "$tmp/mine.json" "$c/volchan-code/backups/original/settings.json"; fi || return 1
+    settings 'assert(s.model === "secret-value" && s.env.MINE === "x" && s.effortLevel === "medium"); assert(!s.hooks)' && manifest 'const { deepEqual } = require("assert"); deepEqual([m.settings.model, m.settings.effortLevel, m.settings.statusLine, m.settings["hooks.rtk"], m.settings.theme], [{}, {}, {}, undefined, { wrote: "auto" }])' || return 1
+    if [ $v = ea3b65e ]; then same "$tmp/mine.json" "$c/volchan-code/backups/2"*/settings.json && OLD="$tmp/old-manifest.json" manifest 'for (const f in JSON.parse(fs.readFileSync(process.env.OLD, "utf8")).files) { if (f.includes("rtk")) continue; const now = f.replace("claude-setup", "volchan-code"); require("assert").equal(m.files[now], hash(fs.readFileSync(dir + "/" + now)), f); }'; else same "$tmp/mine.json" "$c/volchan-code/backups/original/settings.json"; fi || return 1
     # The rules of the older versions go once. ea3b65e had removed them: there, and later on, they are the person's.
     if [ $v = ea3b65e ]; then ! grep permission "$tmp/out"; else grep -q "^removed the permission rules .*$rule" "$tmp/out" && settings 'assert.deepEqual(s.permissions.allow, ["Bash(mine *)"])'; fi || return 1
     edit_settings "delete s.theme; delete s.effortLevel; delete s.statusLine; delete s.hooks; s.permissions.allow = ['$rule']" && stays_after_updates || return 1
   done
   # The original state is saved whole, even when only files change.
-  old_install b9fef33 && cp "$c/settings.json" "$tmp/mine.json" && run --skip-plugins && same "$tmp/mine.json" "$c/settings.json" && same "$tmp/mine.json" "$c/volchan-code/backups/original/settings.json"
+  old_install b9fef33 && edit_settings 'delete s.hooks' && cp "$c/settings.json" "$tmp/mine.json" && run --skip-plugins && same "$tmp/mine.json" "$c/settings.json" && same "$tmp/mine.json" "$c/volchan-code/backups/original/settings.json"
 }
 # A claude that keeps the state of its plugins in the same files as the real one. Git Bash does not convert a path with a quote for
 # node, which takes its home from USERPROFILE: some checks call this with HOME only.
@@ -779,7 +855,7 @@ same_but_caveman() {
 }
 # What the person did since the install stays, whatever the record says of it.
 uninstall_keeps_changes() {
-  new_home since claude git rtk; put plugins/installed_plugins.json '{"plugins":{"x@y":[{"scope":"user"}],"caveman@caveman":[{"scope":"user"}]}}'; put plugins/known_marketplaces.json '{"y":{}}'
+  new_home since claude git; mkdir -p "$h/.config/herdr-app"; put plugins/installed_plugins.json '{"plugins":{"x@y":[{"scope":"user"}],"caveman@caveman":[{"scope":"user"}]}}'; put plugins/known_marketplaces.json '{"y":{}}'
   run --lang en --skip-plugins || return 1
   echo mine >> "$c/commands/tutor.md"; put commands/own.md mine; put skills/tech-debt-audit/own.md mine; put notes.md mine; echo mine > "$h/out.md"
   edit_settings 's.theme = "dark"; delete s.model; s.zeta = 1; s.env.MINE = "x"; s.hooks.Stop = [{ hooks: [{ type: "command", command: "mine" }] }]; s.hooks.PreToolUse[0].hooks.push({ type: "command", command: "mine" }); s.enabledPlugins = { "x@y": true }'
@@ -787,7 +863,7 @@ uninstall_keeps_changes() {
   manifest 'for (const f of ["commands/own.md", "notes.md", "../out.md", "commands/../notes.md"]) m.files[f] = hash("mine\n"); m.settings.zeta = { wrote: 1 }; m.settings["env.MINE"] = { wrote: "x" }; m.settings["hooks.Stop"] = { wrote: "mine" }; m.plugins = { "x@y": { added: true } }; m.marketplaces = ["y"];
     const t = dir + "/volchan-code/theirs.json", o = JSON.parse(fs.readFileSync(t, "utf8")); o.settings = { hooks: {} }; o.hooks = JSON.parse(fs.readFileSync(dir + "/settings.json", "utf8")).hooks; o.wrote.zeta = 1; o.folders.push("..", "plugins/claude-hud", "commands/own"); fs.writeFileSync(t, JSON.stringify(o))'
   as_announced --uninstall && says "kept: commands/tutor.md, which you changed" && says "kept: commands/own.md, which this version of the setup does not know" && says "remove: 3 status line snapshots in statusline-sessions/" && grep -q '^kept: plugins/claude-hud/' "$tmp/out" && ! grep 'earlier version' "$tmp/out" || return 1
-  settings 'const hook = { type: "command", command: "mine" }; assert.deepEqual(s, { theme: "dark", zeta: 1, env: { MINE: "x" }, hooks: { PreToolUse: [{ matcher: "Bash", hooks: [hook] }], Stop: [{ hooks: [hook] }] }, enabledPlugins: { "x@y": true } })' &&
+  settings 'const hook = { type: "command", command: "mine" }; assert.deepEqual(s, { theme: "dark", zeta: 1, env: { MINE: "x" }, hooks: { PreToolUse: [{ matcher: "Agent", hooks: [hook] }], Stop: [{ hooks: [hook] }] }, enabledPlugins: { "x@y": true } })' &&
     [ "$(cd "$c" && find . -type f ! -path './volchan-code/*' | sort | paste -sd' ' -)" = "./commands/own.md ./commands/tutor.md ./notes.md ./plugins/installed_plugins.json ./plugins/known_marketplaces.json ./settings.json ./skills/tech-debt-audit/own.md ./statusline-sessions/b.json" ] && [ -d "$c/plugins/claude-hud" ] && [ -e "$h/out.md" ] && [ ! -e "$h/calls" ] || return 1
   # A refresh that ends while the files go.
   new_home refreshing claude git; run --lang en --skip-plugins &&
@@ -932,7 +1008,7 @@ back_home() { rm -rf "$h"; cp -Rp "$tmp/kept $1" "$h"; }
 sums() { (cd "$c/$1/backups" && find . -type f -exec cksum {} + | sort); }
 # The new files and folder are there and the old ones are not, with every backup in $tmp/sums.
 is_renamed() {
-  same home/rules/volchan-code.md "$c/rules/volchan-code.md" && same home/rules/volchan-code-rtk.md "$c/rules/volchan-code-rtk.md" && [ -z "$(cd "$c" && ls -d rules/claude-setup* claude-setup 2>/dev/null)" ] &&
+  same home/rules/volchan-code.md "$c/rules/volchan-code.md" && [ -z "$(cd "$c" && ls -d rules/*rtk* rules/claude-setup* claude-setup 2>/dev/null)" ] &&
     [ -e "$c/volchan-code/manifest.json" ] && [ -z "$(sums volchan-code | sort - "$tmp/sums" | uniq -d | sort - "$tmp/sums" | uniq -u)" ] || { echo "not renamed"; ls -R "$c/rules" "$c/volchan-code" | head -n 30; return 1; }
 }
 updates_old_name() {
@@ -952,9 +1028,9 @@ updates_old_name() {
 }
 # The instructions are never there twice without a word, and what the person did to them stays.
 keeps_changed_rules() {
-  new_home rules claude git rtk; old_name --lang en --skip-plugins && keep_home rules && echo mine >> "$c/rules/claude-setup.md" && cp "$c/rules/claude-setup.md" "$tmp/mine.md" && rm "$c/rules/claude-setup-rtk.md" || return 1
+  new_home rules claude git rtk; old_name --lang en --skip-plugins && keep_home rules && echo mine >> "$c/rules/claude-setup.md" && cp "$c/rules/claude-setup.md" "$tmp/mine.md" || return 1
   local n; for n in 1 2; do
-    run --skip-plugins > "$tmp/out" && says "kept: rules/claude-setup.md, which you changed" && says "note: rules/volchan-code-rtk.md stays deleted" && same "$tmp/mine.md" "$c/rules/claude-setup.md" && [ "$(ls "$c/rules")" = claude-setup.md ] || { cat "$tmp/out"; return 1; }
+    run --skip-plugins > "$tmp/out" && says "kept: rules/claude-setup.md, which you changed" && same "$tmp/mine.md" "$c/rules/claude-setup.md" && [ "$(ls "$c/rules")" = claude-setup.md ] || { cat "$tmp/out"; return 1; }
   done
   run --doctor > "$tmp/out" && grep -q '"rules/volchan-code.md"' "$tmp/out" && state kept && run --skip-plugins --take rules/volchan-code.md && [ "$(ls "$c/rules")" = volchan-code.md ] && run --restore && same_state kept && run --skip-plugins --replace && sums volchan-code > "$tmp/sums" && is_renamed && run --restore && run --uninstall > "$tmp/out" && says "kept: rules/claude-setup.md, which you changed" || return 1
   # Without a record nothing says whose it is, and the setup still does not come twice.
@@ -969,7 +1045,7 @@ keeps_changed_rules() {
 # Killed before or after one of these changes: every backup and the instructions are there, and the next run finishes.
 finishes_the_rename() {
   new_home killed claude git rtk; echo '{"theme":"dark"}' > "$c/settings.json"; put commands/tutor.md mine; old_name --lang en --skip-plugins --replace && state old && sums claude-setup > "$tmp/sums" && keep_home old && run --skip-plugins && state new || return 1
-  local at when; for at in 'renameSync .*claude-setup .*volchan-code$' 'renameSync .*unfinished ' 'renameSync .*rules.volchan-code.md$' 'renameSync .*rules.volchan-code-rtk.md$' 'rmSync .*rules.claude-setup.md$' 'rmSync .*rules.claude-setup-rtk.md$' 'renameSync .*manifest.json$'; do for when in before after; do
+  local at when; for at in 'renameSync .*claude-setup .*volchan-code$' 'renameSync .*unfinished ' 'renameSync .*rules.volchan-code.md$' 'rmSync .*rules.claude-setup.md$' 'rmSync .*rules.claude-setup-rtk.md$' 'renameSync .*manifest.json$'; do for when in before after; do
     back_home old; run_with_fault "const fs = require('fs'); for (const f of ['renameSync', 'rmSync']) { const real = fs[f]; fs[f] = (...a) => { const at = new RegExp('$at').test([f, ...a.filter(x => typeof x === 'string')].join(' ')); if (at && '$when' === 'after') real(...a); if (at) process.kill(process.pid, 'SIGKILL'); return real(...a); }; }" --skip-plugins > "$tmp/out" 2>&1 && { echo "$when $at: not killed"; return 1; }
     [ -n "$(cd "$c/rules" && ls claude-setup.md volchan-code.md 2>/dev/null)" ] && [ "$(cd "$c" && ls -d claude-setup volchan-code 2>/dev/null | wc -l | tr -d ' ')" = 1 ] && run --skip-plugins > "$tmp/out" && ! grep 'stays deleted' "$tmp/out" && is_renamed && same_state new && run --uninstall && [ "$(cat "$c/commands/tutor.md")" = mine ] || { echo "$when $at"; cat "$tmp/out"; return 1; }
   done; done
@@ -1384,7 +1460,12 @@ check "install does not bring back deleted settings" keeps_deleted_settings
 check "update brings new values where nobody changed them" updates_settings
 check "install takes the settings asked for" takes_settings
 check "install has one hook per job" one_hook_per_job
-check "hooks follow herdr and rtk" hooks_follow_programs
+check "the design hook follows herdr" hook_follows_herdr
+check "install adds nothing of rtk" adds_no_rtk
+check "update removes the rtk of older installs once" removes_old_rtk
+check "uninstall removes the rtk of older installs" uninstalls_old_rtk
+check "update keeps a changed rtk guide" keeps_changed_rtk_guide
+check "install keeps the person's rtk" keeps_their_rtk
 check "install ignores false claims of the manifest" ignores_false_claims
 check "update keeps the settings of older installs" updates_older_settings
 check "install removes old rules from copied settings" retires_copied_rules

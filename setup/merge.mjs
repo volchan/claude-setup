@@ -60,6 +60,8 @@ const retired = {
   ],
   plugins: ['understand-anything@understand-anything'],
   marketplaces: ['understand-anything'],
+  // The hook of rtk, which versions with a record added too: an update takes it out.
+  rtk: dir => ({ name: 'rtk', hook: { command: 'rtk hook claude' }, is: h => /^([^;&|]*\/)?rtk(\.exe)? hook claude$/.test(expand(dir, h.command)) }),
 };
 export const plugins = [...setup.plugins, ...(fs.existsSync(herdrPlugins) ? ['session-bar@herdr-setup'] : [])];
 
@@ -163,12 +165,11 @@ export function doctor(claudeDir, claude) {
     os: process.platform,
     claude_dir: slash(path.resolve(claudeDir)),
     // install.sh knows which `claude` runs here: in WSL, PATH may hold the Windows one.
-    tools: Object.fromEntries(['git', 'claude', 'rtk', 'plannotator', 'jq'].map(t => [t, t === 'claude' ? !!claude : has(t)])),
+    tools: Object.fromEntries(['git', 'claude', 'plannotator', 'jq'].map(t => [t, t === 'claude' ? !!claude : has(t)])),
     herdr_app: hasHerdr,
     herdr_setup_clone: fs.existsSync(herdrPlugins),
     statusline: (cur.statusLine?.command || '').includes('/statusline/statusline.sh'),
     statusline_lang: lang,
-    rtk_hook: hooks.includes('rtk hook claude'),
     design_gate_hook: hooks.includes('herdr-design-gate.sh'),
     plugins_enabled: plugins.filter(p => cur.enabledPlugins?.[p]).length + '/' + plugins.length,
     missing_plugins: plugins.filter(p => !cur.enabledPlugins?.[p]),
@@ -195,10 +196,9 @@ const leaves = (o, at = []) => Object.entries(o).flatMap(([k, v]) => (isObject(v
 const { permissions, ...values } = setup.settings;
 // all: also what only other machines get.
 const ours = all => leaves({ ...values, env: { ...values.env, ...(all || fs.existsSync(openUrl) ? { PLANNOTATOR_BROWSER: win ? openUrl + '.vbs' : openUrl } : {}) } });
-// Its hooks. `is` recognises one that does the same job, however it is written.
+// Its hooks. `is` recognises one that does the same job, however it is written. all: also the retired one.
 const ourHooks = (dir, all) => [
-  (all || has('rtk')) && { name: 'rtk', event: 'PreToolUse', matcher: 'Bash', hook: { type: 'command', command: 'rtk hook claude' },
-    is: h => /^([^;&|]*\/)?rtk(\.exe)? hook claude$/.test(expand(dir, h.command)) },
+  all && retired.rtk(dir),
   (all || hasHerdr) && { name: 'herdr-design-gate', event: 'PreToolUse', matcher: 'Agent', hook: { type: 'command', command: `sh "${dir}/${GATE}"` },
     is: h => runs(dir, h.command, GATE) },
   (all || fs.existsSync(openUrl)) && { name: 'herdr-open-url', event: 'PostToolUse', matcher: 'Artifact|mcp__.*artifacts.*__(publish_version|publish_files|edit_version|create_from_type)',
@@ -218,6 +218,10 @@ function dropHooks(H, unwanted) {
   return events.length ? events : null;
 }
 
+// Each hook of the lists of settings.json, and whether one is in another such list.
+const flat = H => Object.entries(H ?? {}).flatMap(([ev, list]) => list.flatMap(({ hooks, ...m }) => hooks.map(h => ({ ev, m, h, id: JSON.stringify([ev, m, h]) }))));
+const among = (list, { id }) => list.some(x => x.id === id);
+
 // The names --take knows here. A name also stands for everything under it, such as `env`.
 export const settingKeys = () => [...ours().map(([at]) => at.join('.')), 'statusLine', ...ourHooks('').map(h => `hooks.${h.name}`)];
 // The value this setup gives, when it is short and simple: never a path or a command.
@@ -227,8 +231,9 @@ export const covers = (name, key) => name === 'all' || key === name || key.start
 // What the person set wins, except for the keys in `take`. Nothing is written before `backup` and `write`.
 // before: the settings of the manifest. ourScript: statusline/statusline.sh is this setup's, or will be.
 // first: no version that keeps a record or an original backup ran here.
-// wrote: the one of theirs.json. reading: only to know, so a file that cannot be written is fine.
-export function plan(claudeDir, { ourScript, take, before, first, wrote: pending = {}, reading }) {
+// wrote: the one of theirs.json. theirs: settings.json without this setup, from theirSettings.
+// reading: only to know, so a file that cannot be written is fine.
+export function plan(claudeDir, { ourScript, take, before, first, wrote: pending = {}, theirs, reading }) {
   const source = read(claudeDir), { exists, cur } = source;
   // Without the file, it starts again: that is not a choice about each setting.
   if (!exists) before = new Map();
@@ -310,12 +315,15 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
   if (cur.enabledPlugins?.['caveman@caveman']) drop(cavemanCopy);
   // Not the person's choice: with herdr, it comes back.
   if (!hasHerdr && drop(h => runs(dir, h.command, GATE))) record.delete('hooks.herdr-design-gate');
-  // The same for rtk, but only the hook that this setup added.
-  const rtk = ourHooks(dir, true).find(h => h.name === 'rtk'), addedRtk = h => rtk.is(h) && [before.get('hooks.rtk')?.wrote, pending['hooks.rtk']].includes(h.command);
-  if (!has('rtk') && drop(addedRtk)) {
-    record.delete('hooks.rtk');
-    said.push('note: rtk is gone, so its hook goes from settings.json too. It comes back with rtk');
+  // The rtk hook this setup added goes, or is again the one of the person that it replaced.
+  const rtkHooks = hooks => flat(hooks).filter(x => retired.rtk(dir).is(x.h)), theirRtk = rtkHooks(theirs?.hooks);
+  const oldRtk = theirs === undefined ? [] : rtkHooks(H).filter(x => !among(theirRtk, x));
+  for (const { h } of oldRtk) {
+    const replaced = theirRtk.find(x => !among(flat(H), x));
+    if (replaced) h.command = replaced.h.command;
+    else drop(x => x === h);
   }
+  record.delete('hooks.rtk');
   for (const { name, event, matcher, hook, is } of ourHooks(dir)) {
     const isGate = name === 'herdr-design-gate', seen = new Set();
     // Older installs could leave several that only differ in how the command is written: the first one stays.
@@ -332,6 +340,7 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
   }
 
   if (Object.keys(H).length || isObject(cur.hooks)) out.hooks = H;
+  if (oldRtk.length && isEmpty(H) && !theirs?.hooks) delete out.hooks;
 
   if (added.length) said.push(`note: settings of this setup added where you had none: ${added.join(', ')}. To refuse one, change it or delete it in settings.json: it stays that way`);
   if (updated.length) said.push(`note: settings updated to the value of this setup: ${updated.join(', ')}`);
@@ -357,7 +366,7 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
     // The top level keys that `write` changes.
     keys: Object.keys({ ...cur, ...out }).filter(k => !same(k)),
     enabled: plugin => !!cur.enabledPlugins?.[plugin],
-    rtkHook: Object.values(H).flat().some(m => m.hooks.some(rtk.is)),
+    dropsRtk: oldRtk.length > 0,
   };
 }
 
@@ -388,8 +397,8 @@ export function readTheirs(file) {
 
 // settings.json without what this setup wrote in it: each value that is still the one it wrote goes, or is the person's again.
 // theirs: the last theirs.json. before: the settings of the manifest. ourScript: whether a script is this setup's.
-// untracked: no version that keeps a record ran here. plugins, marketplaces: those to take out as well.
-function without(dir, cur, { settings, hooks: left, wrote }, before, { ourScript, untracked, plugins = [], marketplaces = [] }) {
+// untracked: no version that keeps a record ran here. theirRtk: from hadRtk. plugins, marketplaces: those to take out as well.
+function without(dir, cur, { settings, hooks: left, wrote }, before, { ourScript, untracked, theirRtk, plugins = [], marketplaces = [] }) {
   const out = structuredClone(cur), theirs = settings ?? {}, keys = [];
   const written = (key, v) => v != null && (before.get(key)?.wrote === v || wrote?.[key] === v);
   const runsHere = (command, script) => ourScript(script) && expand(dir, command).replace(/^(ba)?sh /, '') === `${dir}/${script}`;
@@ -404,11 +413,11 @@ function without(dir, cur, { settings, hooks: left, wrote }, before, { ourScript
     back('statusLine', ['statusLine'], isObject(had) ? { ...had, ...rest } : had);
   }
 
-  const all = ourHooks(dir, true);
+  // An update that removes the rtk hook takes it out of the record: one that comes later is the person's.
+  const all = ourHooks(dir, true), maybeRtk = !theirRtk && (!before.size || before.has('hooks.rtk'));
   const nameOf = h => all.find(({ name, hook, is }) => is(h) && (written(`hooks.${name}`, h.command) ||
-    (hook.command.includes(GATE) ? runsHere(h.command, GATE) : older && h.command === hook.command)))?.name;
-  const flat = H => Object.entries(H ?? {}).flatMap(([ev, list]) => list.flatMap(({ hooks, ...m }) => hooks.map(h => ({ ev, m, h, id: JSON.stringify([ev, m, h]) }))));
-  const now = flat(cur.hooks), had = flat(theirs.hooks), among = (list, { id }) => list.some(x => x.id === id);
+    (hook.command.includes(GATE) ? runsHere(h.command, GATE) : older && h.command === hook.command && (name !== 'rtk' || maybeRtk))))?.name;
+  const now = flat(cur.hooks), had = flat(theirs.hooks);
   if (left !== undefined && isDeepStrictEqual(cur.hooks ?? null, left) && now.every(x => nameOf(x.h) || among(had, x))) {
     set(out, ['hooks'], theirs.hooks);
   } else {
@@ -492,11 +501,21 @@ export function removeSettings(claudeDir, theirs, before, how, original, { recor
 }
 const parse = text => JSON.parse(text.replace(/^\uFEFF/, ''));
 
+// Versions without a record, which did not write down whose hook it was, saved settings.json at each install: next to it, or in
+// these folders. Says whether one of these copies has the rtk hook but not the status line of this setup: it was there before.
+export function hadRtk(claudeDir, folders) {
+  const dir = slash(path.resolve(claudeDir)), files = [...oldCopies(claudeDir).map(f => `${claudeDir}/${f}`), ...folders.map(f => `${f}/settings.json`)];
+  return files.some(f => {
+    try { const { hooks, statusLine } = parse(fs.readFileSync(f, 'utf8')); return !runs(dir, statusLine?.command, LINE) && flat(hooks).some(({ h }) => h.command === retired.rtk(dir).hook.command); } catch { return false; }
+  });
+}
+const oldCopies = dir => { try { return fs.readdirSync(dir).filter(f => f.startsWith(`settings.json.bak-${OLD_ID}-`)).sort(); } catch { return []; } };
+
 // Versions that replaced the person's status line only kept a copy of settings.json next to it, one more at each install. Gives
 // the oldest one that still has their line, when nothing takes the place of ours.
 function lostStatusLine(claudeDir, dir, cur, out) {
   if (!cur.statusLine || out.statusLine) return;
-  return fs.readdirSync(claudeDir).filter(f => f.startsWith(`settings.json.bak-${OLD_ID}-`)).sort().find(f => {
+  return oldCopies(claudeDir).find(f => {
     try { const line = parse(fs.readFileSync(path.join(claudeDir, f), 'utf8')).statusLine?.command; return line && !runs(dir, line, LINE); } catch { return false; }
   });
 }
