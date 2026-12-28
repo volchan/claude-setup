@@ -19,27 +19,33 @@ git clone https://github.com/volchan/volchan-code.git ~/volchan-code
 On Windows, install [Git for Windows](https://git-scm.com), open **Git Bash** from the Start menu and run these commands
 there, not in PowerShell. To have an agent do it, give it this repo and say "install this setup": it follows `INSTALL.md`.
 
-The installer needs git, Claude Code and Node.js 18 or newer. If one is missing, it stops and says what to install. With a Claude
+The installer needs git, Claude Code and Node.js 18 or newer. If one is missing, it stops, writes nothing and says what to install. With a Claude
 Code older than 2.1.324, it installs all but the third-party [plugins](#plugins), and says how to get them.
 
-In a terminal, the first install shows what it found and asks before it writes anything. If you already have a config, choose:
+In a terminal, the first install asks three languages, English or French: its own, the one of the status line, and the one Claude
+answers in, where you can type any other. Then it shows what goes into your config. Enter accepts each step, and nothing is
+written before the last one. The plugins take 2 to 5 minutes. If you already have a config, choose:
 
 - **Merge**, also when you just press Enter: it adds what is missing and keeps everything of yours.
-- **Choose**: keep yours or take this setup's, one difference at a time. It can show how a file differs.
+- **Choose**: keep yours or take this setup's, one difference at a time, with both in view.
 - **Replace**: takes this setup's version of what differs, after a backup.
 - **Separate**: leaves this config alone and installs in [a second account](#a-second-account).
-- **Details**: lists what each choice changes, writes nothing, then asks again.
 
-`q`, Ctrl-C or Ctrl-D cancels: nothing is written, exit code 130. An update asks nothing. A first install with
-`--take` or `--replace` only asks for the language of the status line, unless `--lang` gives it. Without a terminal
-(`./install.sh --lang en </dev/null`), it asks nothing and merges, unless
+There, `d` lists every file, setting and plugin that Merge adds.
+
+`←` goes back. Ctrl-C cancels: nothing is written, exit code 130. During the plugins, it stops there and says how to finish or
+remove. An update asks nothing, and neither does a first install with `--lang`, `--claude-lang` and one of `--take` or
+`--replace`. Without a terminal (`./install.sh --lang en </dev/null`), it asks nothing and merges, unless
 [only another account has this setup](#a-second-account).
+
+With a screen reader, use `./install.sh --plain`: no picture and no moving text, one question per line. The installer does the same
+by itself in a window under 80 columns or 24 rows. `NO_COLOR` removes the colours.
 
 ## Contents
 
 | Path | What |
 |------|------|
-| `home/rules/` | Global instructions (English, Conventional Commits, DRY/SRP). Claude Code loads them next to your own `CLAUDE.md` |
+| `home/rules/` | Global instructions (English in files, Conventional Commits, DRY/SRP). Claude Code loads them next to your own `CLAUDE.md` |
 | `home/commands/` | `fix-code`, `improve-comments`, `tutor` |
 | `home/skills/` | `create-orchestrator` (a team of agents for a project, new or under way, for its lead or for one developer of a team), `tech-debt-audit`, `herdr-showcase` (macOS only) |
 | `home/hooks/herdr-design-gate.sh` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` (only with herdr) |
@@ -48,7 +54,9 @@ In a terminal, the first install shows what it found and asks before it writes a
 | `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents and the quota hook can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line and the quota hook run it in the background, at most every 5 minutes and never with Haiku, for old measures and the weekly quota of one model (for example Fable), which Claude Code does not send it. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
 | `setup/settings.json` | Settings, permission rules, marketplaces and plugins, and the permission rules of older versions to remove |
 | `install.sh`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
-| `setup/menu.mjs` | The questions of the first install |
+| `setup/menu.mjs`, `setup/report.mjs` | The questions of the first install, and what a person reads during and after a run |
+| `setup/texts.mjs` | Those texts, in English and French |
+| `setup/stage.mjs`, `setup/intro.mjs` | The window of the first install (keys, colours), and its picture |
 | `setup/files.mjs`, `setup/known-files.json` | Decides which files are added, updated, kept or removed; the list recognises installs older than `manifest.json`, and the rules under their old name |
 | `setup/merge.mjs` | Merges the settings into `settings.json` with this machine's paths |
 
@@ -69,8 +77,8 @@ If you delete the whole `settings.json`, the next install starts again with ever
 
 ## Plugins
 
-A plugin is code from someone else that runs on your machine. The first install says how many it adds and from whom, and lists their
-names on demand, before it installs any. Each third-party source is at a commit that this setup reviewed, in
+A plugin is code from someone else that runs on your machine. The first install says how many it adds and from how many
+sources, before it installs any: `setup/settings.json` names them all. Each third-party source is at a commit that this setup reviewed, in
 `setup/settings.json`: what its author publishes later reaches you only when an update of this setup moves that commit. A security fix
 waits for that too. `claude-plugins-official` cannot have a commit: it follows Anthropic.
 
@@ -143,6 +151,9 @@ on the original command, yours too, may no longer match. With rtk, list the comm
 - **Status line language**: English or French labels. `./install.sh --lang en|fr` sets it. Without the option
   the installer keeps the previous choice; when there is none, a first install asks on a terminal, and it is English
   elsewhere. It is stored in `statusline/lang` in the Claude dir.
+- **Language of the answers**: `./install.sh --claude-lang fr`, or any name such as `italian`, sets `language` in `settings.json`: Claude
+  and its agents answer in it, and `/config` changes it. Files stay in English: code, comments, docs, commits. A first
+  install asks on a terminal. Without a terminal or the option, your `language` stays as it is, set or not.
 - **Account badge**: `~/.claude` shows `Personal` (`Perso` in French). Another Claude dir shows the name of its folder,
   without the leading dot and `claude-`: `~/.claude-work` shows `Work`.
 - **herdr**: with the herdr desktop app, the installer also adds the design hook, `herdr-open-url` (artifacts,

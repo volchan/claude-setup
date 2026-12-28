@@ -27,9 +27,17 @@ already checked out.
 - Global instructions: a Plannotator workflow for plans and diffs, and port rules for background agents.
 - `./install.sh --dry-run` shows what would change and writes nothing. `--help` lists the options.
 - `./install.sh --take model,theme` takes this setup's value for these settings, after a backup. `--take all` takes them all.
-- In a terminal, a first install shows what it found and asks what to do: merge, choose one by one, replace, install in a second
-  account, see the details or cancel. Enter merges and keeps everything of yours. An update asks nothing, and neither does an
+- In a terminal, a first install is guided, in English or French: a picture, one question at a time, the progress of the plugins, then a
+  short summary with what to do next. Enter accepts each step. With a config of yours, it merges and keeps everything of
+  yours; you can also choose one by one, replace, or install in a second account. An update asks nothing, and neither does an
   install without a terminal. A script that runs a first install in a terminal is now asked: add `</dev/null`.
+- `./install.sh --claude-lang fr`, or any other language, sets `language` in `settings.json`: Claude and its agents answer in it. A first
+  install in a terminal asks for it. If you installed before, nothing changes until you use the option. `--doctor` gives it
+  as `claude_lang`.
+- `./install.sh --plain` asks and reports line by line, without a picture, for a screen reader for example.
+- On a terminal, updates, `--uninstall` and `--restore` end with a short summary, in the language of your first install. Warnings
+  and errors still show in full, in English. Without a terminal, the output stays the same.
+- On a terminal, an install names all that is missing at once: git, Node.js, Claude Code.
 - `./install.sh --take commands/tutor.md` takes this setup's version of one file, or of a skill: `skills/create-orchestrator`.
 - `./install.sh --doctor` says whether a Claude dir is new, has its own config or has this setup, and names the files and
   settings that differ, without their values.
@@ -51,7 +59,7 @@ already checked out.
   reading your SSH, AWS and GPG keys and `.env.production`. They are added to your own rules. An ask rule wins over an allow rule:
   `claude -p` is refused these commands. To remove a rule, delete it in `settings.json`: updates do not bring it back.
 - The `typescript-lsp` and `pyright-lsp` plugins. They need `typescript-language-server` and `pyright-langserver` on your `PATH`.
-- The first install says how many plugins it adds and from whom, and lists their names on demand.
+- The first install says how many plugins it adds and from how many sources.
 - The status line shows the weekly quota of one model, for example Fable, when your plan has one. Claude Code does not send it
   to the status line, so it is asked for in the background, at most every 5 minutes, without calling a model.
 - **A command that asks a question no longer blocks an agent for ever**, for example `rm` when your shell makes it `rm -i`. A new hook
@@ -68,6 +76,8 @@ already checked out.
 
 ### Changed
 
+- The global instructions now say that files are written in English whatever `language` says, that Claude talks to you in that language,
+  and that subagents report in it.
 - **Each third-party plugin now comes from a commit that this setup reviewed.** What its author publishes later reaches you only
   when an update of this setup moves that commit. If you installed before, an update brings your plugins there once and says so:
   some can go back to a slightly older version, ponytail for example. Their options stay, one you turned off stays off, and a
