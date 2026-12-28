@@ -117,6 +117,8 @@ already checked out.
 - Plannotator picks a free port instead of `19432`, so two reviews no longer collide. If `settings.json` already has
   `PLANNOTATOR_PORT`, it is kept: set it to `"0"` to get this.
 - Scripts and text files are checked out with LF line endings, also on Windows.
+- `/fix-code` uses your project's lint and format commands, `/tutor` answers in your language, and `/improve-comments` cleans up
+  existing comments instead of adding some. `tech-debt-audit` no longer loads its install and usage notes on each run.
 
 ### Fixed
 
