@@ -15,5 +15,6 @@
       "Bash(git tag*)",
       "Bash(git push origin main*)"
     ]
-  }
+  },
+  "disableClaudeAiConnectors": true
 }
