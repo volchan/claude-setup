@@ -45,6 +45,9 @@ export function ownFiles(claudeDir, before) {
   const { read } = disk(claudeDir);
   return names.filter(f => { const data = read(f); return data && (before.has(f) || isOurs(before, f, data)); });
 }
+// Whether this setup is here. Without its record, these two say nothing: older versions of rtk's own installer
+// wrote the same RTK.md.
+export const isInstalled = (claudeDir, before) => ownFiles(claudeDir, before).some(f => before.has(f) || !['RTK.md', LANG].includes(f));
 // Whether settings.json runs this setup when it runs this script, and not a file of the person with the same name.
 export const ourScript = (claudeDir, before) => {
   const own = ownFiles(claudeDir, before);

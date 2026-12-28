@@ -979,10 +979,15 @@ menu_like_options() {
   same_as_options no_config $'francais\nfr\n-' --lang fr && [ "$(grep -o 'en/fr' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] && grep -qx '  settings  12 settings (model: opus, theme: auto, …)' "$tmp/out" && grep -q '^  add       global instructions, 3 commands, [23] skills, the status line$' "$tmp/out" || return 1
   same_as_options own_config $'-\n-' && same_as_options own_config $'9\n5\n1\nfr' --lang fr && grep -q 'dry run: nothing is written' "$tmp/out" && same_as_options own_config $'3\nEN' --replace || return 1
   # One file and one setting taken, one of each kept, then an update.
-  same_as_options own_config $'2\nx\nd\nt\nk\nd\nt\n-\n-' --take commands/tutor.md,model && { grep -q '^-mine$' "$tmp/out" || no_rights; } || return 1
+  same_as_options own_config $'2\nx\nd\nt\nk\nd\nt\n-\n-' --take commands/tutor.md,model && { grep -q '^-mine$' "$tmp/out" || no_rights; } && grep -qxF "3/4  the setting model (the setup's: opus)" "$tmp/out" || return 1
   run --skip-plugins && same_state options && same home/commands/tutor.md "$c/commands/tutor.md" && [ "$(cat "$c/skills/create-orchestrator/SKILL.md")" = mine ] && settings 'assert.deepEqual([s.model, s.theme], ["opus", "secret-value"])' || return 1
   # A folder is taken whole, by its name or by one of its files.
   local name; for name in skills/create-orchestrator skills/create-orchestrator/SKILL.md; do own_config "folder ${#name}"; run --skip-plugins --take $name && same home/skills/create-orchestrator/SKILL.md "$c/skills/create-orchestrator/SKILL.md" && [ -d "$c/skills/create-orchestrator/references" ] && [ "$(cat "$c/commands/tutor.md")" = mine ] || return 1; done
+}
+# With the output in a file, the details still show with the questions.
+details_on_screen() {
+  own_config screen; printf '5\n' | at_home node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" --skip-plugins > "$tmp/out" 2> "$tmp/screen"
+  [ ! -s "$tmp/out" ] && grep -q '^kept: commands/tutor.md' "$tmp/screen"
 }
 # The second account from the menu, then one that has a config already: it gets the menu too, without a third account.
 menu_second_account() {
@@ -1022,6 +1027,8 @@ doctor_states() {
   local differ='assert.deepEqual([d.files_differ, d.settings_differ, d.yours], [["commands/tutor.md", "skills/create-orchestrator/"], ["model", "theme"], { "CLAUDE.md": 1, commands: 1, skills: 1, settings: 1 }]);'
   doctor "$differ"'assert.equal(d.state, "own_config"); assert.deepEqual(d.other_accounts.map(a => [a.claude_dir.split("/").pop(), a.installed]), [[".claude-pro", false]])' && unchanged before || return 1
   run --lang en --skip-plugins > "$tmp/out" && says "kept: commands/tutor.md, yours or changed by you" && says "kept: skills/create-orchestrator/SKILL.md, yours or changed by you" && grep -q '^kept: your own model, theme\. ' "$tmp/out" && doctor "$differ"'assert.equal(d.state, "installed")' || return 1
+  # rtk's own installer once wrote the RTK.md that this setup shipped: alone, it is not an install.
+  own_config rtk; git show b9fef33:home/RTK.md > "$c/RTK.md" && doctor 'assert.equal(d.state, "own_config")' || return 1
   # A choice kept in .claude.json differs too: --replace would hide it.
   no_config older; echo '{"theme":"secret-value"}' > "$h/.claude.json"; doctor 'assert.deepEqual([d.state, d.settings_differ], ["own_config", ["theme"]])' || return 1
   # Reading needs no right to write.
@@ -1157,6 +1164,7 @@ check "install without network does not insist" stops_plugins_offline
 check "install removes caveman's old hooks at once" removes_caveman_copies
 check "install explains a missing or unreadable language" lang_errors
 check "each answer of the menu does the same as the options" menu_like_options
+check "the details show on the screen" details_on_screen
 check "the menu makes a second account" menu_second_account
 check "an update asks nothing, nor an option that decides" no_question
 check "a cancelled question changes nothing" cancelled_questions

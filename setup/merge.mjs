@@ -216,6 +216,8 @@ function dropHooks(H, unwanted) {
 
 // The names --take knows here. A name also stands for everything under it, such as `env`.
 export const settingKeys = () => [...ours().map(([at]) => at.join('.')), 'statusLine', ...ourHooks('').map(h => `hooks.${h.name}`)];
+// The value this setup gives, when it is short and simple: never a path or a command.
+export const simpleValue = key => leaves(values).find(([at, v]) => at.join('.') === key && /^[\w.-]{1,20}$/.test(v))?.[1];
 export const covers = (name, key) => name === 'all' || key === name || key.startsWith(`${name}.`);
 
 // What the person set wins, except for the keys in `take`. Nothing is written before `backup` and `write`.

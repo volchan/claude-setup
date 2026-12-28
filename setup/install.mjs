@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile, spawnSync } from 'node:child_process';
 import { isDeepStrictEqual, promisify, stripVTControlCharacters } from 'node:util';
-import { accountCommands, countTheirs, fileName, fileNames, manifestText, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, shippedFile, snapshots } from './files.mjs';
+import { accountCommands, countTheirs, fileName, fileNames, isInstalled, manifestText, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, shippedFile, snapshots } from './files.mjs';
 import { asking, askLanguage, askMenu, askName, Cancelled, CANCELLED, choose, confirm, showAccount, showNew, stopAsking } from './menu.mjs';
 import { Action, claudePlugins, covers, doctor, has, herdr, home, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginsToRemove, quoted, readTheirs,
   refuseOthers, removeSettings, restoreSettings, settingKeys, slash, theirSettings, theirsFromBackups } from './merge.mjs';
@@ -153,7 +153,7 @@ function checkAccountDir(claudeDir) {
   }
 }
 
-const hasSetup = dir => { let files = new Map(); try { ({ files } = readManifest(`${dir}/claude-setup/manifest.json`)); } catch {} return ownFiles(dir, files).length > 0; };
+const hasSetup = dir => { let files = new Map(); try { ({ files } = readManifest(`${dir}/claude-setup/manifest.json`)); } catch {} return isInstalled(dir, files); };
 // The lines that name the other accounts with this setup, each with the command that updates it.
 function otherAccounts() {
   const update = name => (name ? `./install.sh --account ${name}` : `${envDir ? 'env -u CLAUDE_CONFIG_DIR ' : ''}./install.sh`);
@@ -605,7 +605,7 @@ function readState(dryRun) {
   const past = history(), manifest = manifestNow(past, dryRun);
   // The first install saves the state before this setup, which stays until an uninstall. That one can leave plugins in the manifest.
   const first = !past.original && !manifest.broken && !manifest.files.size && !manifest.settings.size;
-  return { past, manifest, first, ...readRecord(first, manifest), updating: ownFiles(claudeDir, manifest.files).length > 0 };
+  return { past, manifest, first, ...readRecord(first, manifest), updating: isInstalled(claudeDir, manifest.files) };
 }
 
 // What an install finds here, for --doctor and for the questions: names and counts, never a value.
@@ -646,7 +646,13 @@ async function questions(wanted) {
   const asksWhat = !wanted.take.length && !wanted.replace, isNew = here.state === 'new';
   if (asksWhat && !isNew) {
     let choice;
-    while ((choice = await askMenu(folder, here, account === undefined)) === 'details') await install({ ...wanted, dryRun: true });
+    const { log } = console;
+    while ((choice = await askMenu(folder, here, account === undefined)) === 'details') {
+      // On the screen, like the questions, when the output goes to a file.
+      console.log = console.error;
+      await install({ ...wanted, dryRun: true });
+      console.log = log;
+    }
     if (choice === 'separate') return separate();
     if (choice === 'replace') wanted.replace = true;
     if (choice === 'choose') wanted.take = await choose(here, showDifference);

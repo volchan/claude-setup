@@ -1,6 +1,7 @@
 // The questions of a first install in a terminal. The answers become options of install.mjs, which does the rest.
 // All of it goes to stderr: the questions still show when the output goes to a file.
 import { createInterface } from 'node:readline';
+import { simpleValue } from './merge.mjs';
 
 export class Cancelled extends Error {}
 export const CANCELLED = 'Cancelled: nothing was written.';
@@ -106,8 +107,8 @@ export async function choose({ files_differ: files, settings_differ: settings },
   for (const [i, name] of all.entries()) {
     // Without the script of this setup, its line in settings.json has nothing to run.
     if (name === 'statusLine' && files.includes('statusline/') && !take.includes('statusline/')) continue;
-    const isFile = i < files.length;
-    say(`\n${i + 1}/${all.length}  ${isFile ? name : `the setting ${name}`}${name.endsWith('/') ? ', its files go together' : ''}`);
+    const isFile = i < files.length, value = isFile ? undefined : simpleValue(name);
+    say(`\n${i + 1}/${all.length}  ${isFile ? name : `the setting ${name}`}${name.endsWith('/') ? ', its files go together' : ''}${value === undefined ? '' : ` (the setup's: ${value})`}`);
     let given;
     do {
       given = await ask(`     [k]eep yours, [t]ake the setup's${isFile ? ', show the [d]ifference' : ''} (k): `, ['k', 't', ...(isFile ? ['d'] : [])]);

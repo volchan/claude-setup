@@ -4,6 +4,9 @@ You install this Claude Code setup on the person's machine. Without a terminal, 
 person, in their language, then run the command that does what they chose. When only they can act, it stops with exit code 2
 and a last line `ACTION: …`: tell them exactly that action, wait until they did it, then run the same command again.
 
+If your shell could be a terminal, add `</dev/null` to every `./install.sh` command: a first install would wait for an answer
+there. `Cancelled: nothing was written.`, exit 130, means that this happened and the input ended.
+
 On Windows, run every command below in Git Bash, not in PowerShell. It comes with Git for Windows (https://git-scm.com),
 which Claude Code itself does not require but this setup does. In WSL, Node.js and Claude Code must be installed inside
 WSL: the Windows ones are not used.
