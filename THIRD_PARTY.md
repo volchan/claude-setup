@@ -13,7 +13,7 @@ The [LICENSE](LICENSE) of this repository does not replace the licences below.
 
 - Files: `home/skills/tech-debt-audit/SKILL.md`
 - Origin: <https://github.com/ksimback/tech-debt-skill>
-- Version: commit `5a15c1ca4a`, unchanged
+- Version: commit `5a15c1ca4a`, adapted: the documentation for people is removed and a line naming the origin added
 - Licence: MIT, as stated in the upstream README and at the end of the skill. Upstream publishes no `LICENSE` file and
   no copyright line; the author is the GitHub user `ksimback`.
 

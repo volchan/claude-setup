@@ -1,12 +1,12 @@
 ---
-description: Rework comments in the selected code to be more descriptive
+description: Remove comments that restate the code and sharpen the others
 argument-hint: <file-path>
 ---
 
-For the file at "$ARGUMENTS", review and improve all comments:
+Rework the existing comments of the file at "$ARGUMENTS". Do not change the code and add no comment.
 
-1. Use English for all comments
-2. Describe what the code does and why, not how it was implemented
-3. Include inline code examples when they help demonstrate usage
-4. Reference test files for additional examples using "See more examples in path/to/test.test.ts" — only when tests provide meaningful usage examples
-5. Keep comments concise and action-oriented
+- Remove those that only restate the code.
+- Make the others short and exact, without losing a fact. Do not invent a reason.
+- Leave as they are licence headers and what a tool or the program reads: lint and compiler directives, type annotations, doc comments and docstrings used by published docs, tests or the code.
+- A comment that contradicts the code: report it, do not guess which is right.
+- Follow the project's comment conventions.
