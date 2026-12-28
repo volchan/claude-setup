@@ -650,8 +650,7 @@ async function questions(wanted) {
     while ((choice = await askMenu(folder, here, account === undefined)) === 'details') {
       // On the screen, like the questions, when the output goes to a file.
       console.log = console.error;
-      await install({ ...wanted, dryRun: true });
-      console.log = log;
+      try { await install({ ...wanted, dryRun: true }); } finally { console.log = log; }
     }
     if (choice === 'separate') return separate();
     if (choice === 'replace') wanted.replace = true;
