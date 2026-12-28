@@ -1799,6 +1799,10 @@ path_line_removed() {
     back; echo x > "$h/.local/bin/env"; cp "$h/bin/claude" "$h/.local/bin/claude"; cp "$startup" "$tmp/mine"; run $args > "$tmp/out" && same "$tmp/mine" "$startup" && says 'kept: the line in ~/.zshrc that puts ~/.local/bin on your PATH, which other programs there need' || return 1
     back; echo x > "$h/.local/bin/env"; run $args > "$tmp/out" && [ "$(cat "$startup")" = $'a=1\nb=2' ] || return 1
   done
+  # The plugin that stays needs the line: a later uninstall, with the plugin, takes it.
+  back; run --uninstall --skip-plugins > "$tmp/out" && line_there && says 'kept: the line in ~/.zshrc that puts ~/.local/bin on your PATH, which the plannotator plugin needs' && run --uninstall > "$tmp/out" && [ "$(cat "$startup")" = $'a=1\nb=2' ] || { cat "$tmp/out"; return 1; }
+  # Also when the person removed the plugins and marketplaces meanwhile: the line is then all there is to remove.
+  back; run --uninstall --skip-plugins > "$tmp/out" && put plugins/installed_plugins.json '{}' && put plugins/known_marketplaces.json '{}' && rm "$c/settings.json" && run --uninstall > "$tmp/out" && [ "$(cat "$startup")" = $'a=1\nb=2' ] || { cat "$tmp/out"; return 1; }
   # What a restore brings back is the setup, not the line.
   run --restore > "$tmp/out" && [ "$(cat "$startup")" = $'a=1\nb=2' ] && [ -e "$c/rules/volchan-code.md" ] || return 1
   # A file that cannot be changed keeps the line, and the uninstall goes on.

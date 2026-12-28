@@ -128,7 +128,8 @@ To undo or remove it, only when the person asks. Both commands ask nothing and g
   also what an earlier version may have added without a record: remove that only if the person agrees. In the startup file of their
   shell, it removes only the line that this setup added for the `PATH`. `--restore original` does the same.
   Nothing to remove is exit 0. Exit 1 with `not removed` lists the plugins and marketplaces that are left: the rest is done.
-  Solve the reason, or install `claude` when it was not found, then run it again. `--skip-plugins` leaves them on purpose.
+  Solve the reason, or install `claude` when it was not found, then run it again. `--skip-plugins` leaves them on purpose, with the `PATH` line that the
+  plannotator plugin needs.
 
 Exit 2 is the same as above. After `error: … stopped before the end`, the same command finishes the job.
 

@@ -170,8 +170,9 @@ function replaceStartup(file, data, next) {
 }
 const stuckLine = file => `kept: the line in ${short(file)} that puts ~/.local/bin on your PATH, since the file cannot be changed. Remove it yourself if you do not need it`;
 // What becomes of our line when this setup goes. The file of now decides, never an older copy. path: its record. goes: the names of the
-// commands that go too. Gives { says, file: when the line goes, heir: the account that gets the record }.
-function planLine({ file, size } = {}, goes) {
+// commands that go too. needed: the plannotator plugin stays. Gives { says, file: when the line goes, heir: the account that gets the
+// record, stays: when this account keeps it }.
+function planLine({ file, size } = {}, goes, needed) {
   if (typeof file !== 'string' || !fs.existsSync(file)) return {};
   const name = short(file);
   try {
@@ -179,6 +180,7 @@ function planLine({ file, size } = {}, goes) {
     if (!next) return { says: isChanged && `kept: the line of this setup in ${name}, which you changed` };
     const accounts = otherDirs(firstDir).filter(hasSetup);
     if (accounts.length) return { says: `kept: the line in ${name} that puts ~/.local/bin on your PATH, which another account with this setup needs`, heir: accounts.map(dir => `${stateOf(dir)}/manifest.json`).find(takesLine) };
+    if (needed) return { says: `kept: the line in ${name} that puts ~/.local/bin on your PATH, which the plannotator plugin needs`, stays: true };
     if (hasOtherPrograms([path.basename(programFile), ...goes])) return { says: `kept: the line in ${name} that puts ~/.local/bin on your PATH, which other programs there need` };
     mustBeReplaceable(file);
     return { says: `remove: the line in ${name} that puts ~/.local/bin on your PATH`, file };
@@ -704,8 +706,6 @@ async function goBack({ restore, dryRun, skipPlugins }) {
     if (!to.clean && !(past.original && past.made === madeOf(from))) own = past.ended.find(id => madeOf(id) === madeOf(from));
   }
 
-  if (uninstall || to.clean) line = planLine(manifest.plannotator.path, ourCommands.map(c => path.basename(c.file)));
-
   const loose = looseOf(past.all, past.dated);
   const { actions, lines } = planBack({ claudeDir, before: manifest.files, originals: ['original', ...loose].map(d => `${backups}/${d}`), to });
   const start = startOf(past), older = startedOver(past), recorded = !older && madeOf(start) !== '';
@@ -718,8 +718,9 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   const before = settings;
   const present = claudePlugins(claudeDir), leaving = pluginsToRemove(present, manifest), hasPlugins = leaving.plugins.length + leaving.marketplaces.length > 0;
   const removesPlugins = uninstall && !skipPlugins && hasPlugins, byHand = removesPlugins && !claude;
+  if (uninstall || to.clean) line = planLine(manifest.plannotator.path, ourCommands.map(c => path.basename(c.file)), uninstall && skipPlugins && present.installed(PLANNOTATOR));
   const installed = manifest.files.size + manifest.settings.size > 0;
-  if (!actions.length && !settings.changed && !written.length && !removesPlugins && !(uninstall ? installed || manifest.broken : own || (goal && (!byUninstall || goal === from)))) {
+  if (!actions.length && !settings.changed && !written.length && !removesPlugins && !line.file && !(uninstall ? installed || manifest.broken : own || (goal && (!byUninstall || goal === from)))) {
     sayCommands();
     say(uninstall ? `nothing ${ourCommands.length ? 'else ' : ''}to remove: this setup is not installed in ${claudeDir}` : `nothing to restore: your files and settings are as they were before ${from}`);
     if (uninstall && hasPlugins) say(`note: its plugins and marketplaces are still there: ${[...leaving.plugins, ...leaving.marketplaces].join(', ')}. Run ./install.sh --uninstall without --skip-plugins to remove them`);
@@ -822,7 +823,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
       marketplaces: [...leaving.marketplaces, ...leaving.needed].filter(now.knows) }) };
   // The next install brings them again, as the other files.
   if ([...manifest.files.keys()].some(isSkill) && ![...record.files.keys()].some(isSkill)) record.plannotator.noSkills = true;
-  if (uninstall || to.clean) delete record.plannotator.path;
+  if ((uninstall || to.clean) && !line.stays) delete record.plannotator.path;
   if (line.heir) {
     const heir = readManifest(line.heir);
     put(stageText(line.heir, manifestText({ ...heir, plannotator: { ...heir.plannotator, path: manifest.plannotator.path } })));
