@@ -1240,12 +1240,14 @@ async function install(options) {
       for (const [name, files] of skills.differ) ready.differ.set(name, files);
       actions.push(...skills.actions);
       hasNewSkills = skills.actions.length > 0;
+      if (isDue && !addsProgram) plannotator.skills = unitsOf(skills.actions, 'add').length;
       if (skills.left.length) plannotator.noSkills = `${skills.left.join(', ')} would run something without asking`;
     }
   }
   saveManifest();
   pruneBackups(path.basename(backup));
 
+  if (plannotator.skills) console.log(`note: the plannotator plugin found its CLI here, so ${plannotator.skills} skills of plannotator are added`);
   if (plannotator.noSkills) console.log(`note: the plannotator plugin came without skills: ${plannotator.noSkills}`);
   // The hooks of plannotator's plugin call its program. Its installer only runs when the person said so on a terminal.
   if (addsProgram && plannotator.state === 'offPath') console.log(`note: the plannotator plugin does not find its CLI, since ~/.local/bin is not on your PATH. Add this line to the startup file of your shell, such as ~/.zshrc or ~/.bashrc:\n  ${pathLine}`);

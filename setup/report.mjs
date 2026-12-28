@@ -120,9 +120,10 @@ const missingOf = ({ failed }, waiting) => [...failed.keys()].filter(name => nam
 // What a run took the place of: files and settings of the person.
 const replacedBy = ({ actions, settings }) => [...['replace', 'remove'].flatMap(verb => unitsOf(actions.filter(a => a.theirs), verb)), ...keys(settings.updated)];
 
-// What is wrong with the program of plannotator: { reason: why it was not installed, state: 'offPath' when it is there, noSkills: why they are
-// missing, command: what the person has to run or to write }.
-const aboutProgram = ({ reason, state, noSkills, command }, run) => [
+// About the program of plannotator: { reason: why it was not installed, state: 'offPath' when it is there, noSkills: why some are missing,
+// skills: how many it brought when it was here before, command: what the person has to run or to write }.
+const aboutProgram = ({ reason, state, noSkills, skills, command }, run) => [
+  ...(skills ? [t('programSkills', skills)] : []),
   ...(reason ? [t('programFailed', reason)] : []), ...(noSkills ? [t('programNoSkills', noSkills)] : []),
   ...(command ? [state === 'offPath' ? t('programOffPath') : t(process.platform === 'win32' ? 'programNeededWindows' : 'programNeeded', run('./install.sh'))] : []),
 ];
@@ -143,7 +144,7 @@ export function theEnd({ ready, result, seconds, installed, folder, backup, comm
     ...reasons(result, missing).map(text => [t('missing'), text, 'amber']), [t('Added'), things.join(', ')], took.length && [t('replaced'), t('yoursIn', took.join(', '), backup)], kept.length && [t('kept'), kept.join(', ')],
     [t('languages'), t('languagesFact', named(settings.language), named(lang))],
     installed && [t('refuse'), t('onePlugin', ink.cyan(run('claude plugin uninstall <name>')))], [t('undo'), t('allUndo', ink.cyan(run('./install.sh --uninstall')))],
-    ...aboutProgram(program, run).map(text => ['Plannotator', text, 'amber']),
+    ...aboutProgram(program, run).map(text => ['Plannotator', text, program.skills ? '' : 'amber']),
   ].filter(Boolean);
   say(
     '', `  ${ends(`${missing ? bold('!') : ink.green('✓')} ${bold(t('installed', folder) + (missing ? t('without', t('plugin_', missing)) : ''))}`, ink.quiet(time))}`, '',

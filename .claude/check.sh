@@ -1668,6 +1668,7 @@ no_program() { ! program_there || { echo "its program is there"; return 1; }; }
 has_program() { printf '#!/bin/sh\necho plannotator 0.1\n' > "$h/bin/plannotator"; chmod +x "$h/bin/plannotator"; }
 downloads() { grep -c . "$h/calls.curl" 2>/dev/null || true; }
 plannotator_program() {
+  local adds_skills='note: the plannotator plugin found its CLI here, so 6 skills of plannotator are added'
   # Yes is the answer of Enter. The pinned script runs, as a file, for the program alone.
   no_config yes; plugin_claude; PLANNOTATOR_RELEASE_DOWNLOAD_URL=https://example.org asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && program_there && has_skills && no_leftovers && [ "$(downloads)" = 1 ] && grep -q "/plannotator/$(pin_of plannotator)/scripts/install\." "$h/calls.curl" || { cat "$tmp/out"; return 1; }
   if [ -z "$win_home" ]; then grep -qE "^plannotator-darwin-arm64=[0-9a-f]{64} .* from=$" "$h/calls.env" || { cat "$h/calls.env"; return 1; }; fi
@@ -1677,7 +1678,7 @@ plannotator_program() {
   run > "$tmp/out" && [ "$(downloads)" = 1 ] && has_skills && run --uninstall > "$tmp/out" && grep -q '^kept: .*plannotator uninstall$' "$tmp/out" && program_there && no_skills && [ ! -e "$c/skills" ] || { cat "$tmp/out"; return 1; }
   # No: nothing is downloaded, and the install succeeds. The skills come with a later run, once the program is there.
   no_config no; plugin_claude; asked $'-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && [ ! -e "$h/calls.curl" ] && no_skills && grep -q 'needs its CLI' "$tmp/out" && grep -q 'Plannotator: without its program' "$tmp/out" || { cat "$tmp/out"; return 1; }
-  run > "$tmp/out" && no_skills && [ ! -e "$h/calls.curl" ] && has_program && run > "$tmp/out" && has_skills || { cat "$tmp/out"; return 1; }
+  run > "$tmp/out" && no_skills && [ ! -e "$h/calls.curl" ] && has_program && run > "$tmp/out" && has_skills && says "$adds_skills" && run > "$tmp/out" && ! grep "$adds_skills" "$tmp/out" || { cat "$tmp/out"; return 1; }
   # Back from the summary, the question starts at the answer it had.
   no_config back; plugin_claude; asked $'-\n-\n-\n2\nb\n-\n-' > "$tmp/out" 2>&1 && [ ! -e "$h/calls.curl" ] || { cat "$tmp/out"; return 1; }
   # Without a terminal, with the program there already, or without the plugin: no question. Nothing is written by a dry run.

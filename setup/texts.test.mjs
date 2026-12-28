@@ -15,6 +15,9 @@ for (const [key, both] of Object.entries(TEXT)) {
   assert.equal(values(both[0]), values(both[1]), key);
 }
 
+// The facts about plannotator, whole in a window of 80 columns.
+for (const [key, both] of Object.entries(TEXT)) if (/^program\w+Fact$/.test(key)) for (const text of both) assert(text.replace(/\{\d\}/g, key === 'programRunsFact' ? 'v0.29.58' : '6').length <= 54, `${text.length}: ${text}`);
+
 speak('en');
 assert.deepEqual([0, 1, 2].map(n => t('plugin_', n)), ['0 plugins', '1 plugin', '2 plugins']);
 assert.equal(listed(['a', 'b', 'c']), 'a, b and c');

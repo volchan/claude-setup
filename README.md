@@ -96,7 +96,10 @@ waits for that too. `claude-plugins-official` cannot have a commit: it follows A
   its skills. An uninstall leaves the CLI, `plannotator uninstall` removes it.
   - Six skills of plannotator come with the CLI. Claude can start five by itself: review, annotate, last, setup-goal and
     visual-explainer. Only you start compound, which reads the sessions of all your projects.
-  - The CLI sends usage counts to its author: `NO_ANON_PING=1` in your environment stops them.
+  - The CLI sends anonymous usage counts to its author, each day, and asks plannotator.ai for news: `NO_ANON_PING=1` in your environment
+    stops both. It asks GitHub for a new version: `PLANNOTATOR_UPDATE_CHECK=0`. It reads a web page that you annotate through
+    `r.jina.ai`: `PLANNOTATOR_JINA=0`.
+  - On Windows, its installer adds the folder of the CLI to your PATH.
 - **coderabbit** sends your code to CodeRabbit once you sign in and ask for a review.
 - **The language plugins** run a server that you install yourself: `typescript-language-server`, `pyright-langserver`, `ruby-lsp`,
   `rust-analyzer`.

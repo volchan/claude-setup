@@ -234,7 +234,7 @@ export async function askName(refuse, { folder, plugins }) {
 // skills: how many come with it, and callable: how many of them Claude can start.
 export const askProgram = ({ release, folder, skills, callable, wants, canGoBack }) => ask(() => ({
   step: 'plannotator', title: t('programTitle'), start: wants === false ? 1 : 0, keys: canGoBack && { left: 'back' },
-  facts: [[null, t('programWhy')], [t('programRuns'), t('programRunsFact', release)], [t('programSize'), t('programSizeFact')], [t('programFolder'), folder], [t('programBrings'), t('programBringsFact', skills, callable)], [t('programSends'), t('programSendsFact')]],
+  facts: [[null, t('programWhy')], [t('programRuns'), t('programRunsFact', release)], [t('programSize'), t('programSizeFact')], [t('programFolder'), process.platform === 'win32' ? t('programPath', folder) : folder], [t('programBrings'), t('programBringsFact', skills, callable)], [t('programSends'), t('programSendsFact')]],
   options: [{ name: t('yes'), text: t('programYes') }, { name: t('no'), text: t('programNo') }],
 }));
 
