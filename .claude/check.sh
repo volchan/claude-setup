@@ -1618,6 +1618,12 @@ full_window() {
   local p; for p in $(cat "$h/calls.pid"); do ! kill -0 "$p" 2>/dev/null || { echo "claude goes on alone"; return 1; }; done
   no_config last; in_window 'Everything is in.' && end_says '^exit 130$' 'Stopped. 34 of 34 plugins are in' && ! grep 'Nothing was written' "$tmp/end"
 }
+# Without the program of plannotator, the end gives the command of the note, on one line however long it is.
+gives_plannotator_command() {
+  no_config note; plugin_claude; run --lang en > "$tmp/out" || return 1
+  local command; command=$(sed -n 's/^note: the plannotator plugin needs its CLI\. Run: //p' "$tmp/out")
+  no_config end; plugin_claude; in_window && [ -n "$command" ] && grep -qxF "$command" "$tmp/end" && end_says 'plannotator needs its own program' || { cat "$tmp/end"; return 1; }
+}
 # `language`, a setting like the others: only from the option, theirs kept, given back, and never put again once deleted.
 claude_language() {
   local says='assert.equal(s.language, '
@@ -1819,7 +1825,7 @@ check "an update from another folder leaves it alone" update_from_another_dir
 check "an update names an account in upper case" names_upper_case
 check "an update asks nothing, nor an option that decides" no_question
 check "a cancelled question changes nothing" cancelled_questions
-if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; check "the window of a first install gives the terminal back" full_window; check "an install names all that is missing" names_all_missing; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
+if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; check "the window of a first install gives the terminal back" full_window; check "the end gives the command of plannotator whole" gives_plannotator_command; check "an install names all that is missing" names_all_missing; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
 check "the language of the answers is a setting like the others" claude_language
 check "doctor tells the three states apart" doctor_states
 check "install runs no third-party script" no_third_party_script

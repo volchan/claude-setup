@@ -9,7 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { accountCommands, BAND, countTheirs, fileName, fileNames, hash, hasState, isInstalled, manifestText, names, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, shippedFile, snapshots, stateOf, unitsOf } from './files.mjs';
 import { aboutAccount, ask, askMenu, askName, askUpdate, Cancelled, choose, goThrough, languages, lineFact, planOf, reading, stopAsking, table } from './menu.mjs';
-import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadRtk, has, herdr, home, ID, languageName, LANGUAGE_SIGNS, marketplaceOf, nodeDir, OLD_ID, pinOf, plan, plannotatorCli, plannotatorFiles, plannotatorInstaller, planPlugins, plugins as allPlugins, pluginSources,
+import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadRtk, has, herdr, home, ID, languageName, LANGUAGE_SIGNS, marketplaceOf, nodeDir, OLD_ID, pinOf, plan, plannotatorCommand, plannotatorFiles, planPlugins, plugins as allPlugins, pluginSources,
   pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, rename, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups } from './merge.mjs';
 import { follow, restored, stoppedAt, theEnd, title, uninstalled, updated } from './report.mjs';
 import { liveLog, withoutSecrets } from './live.mjs';
@@ -1164,9 +1164,7 @@ async function install(options) {
 
   // plannotator's plugin hooks call its CLI: the person installs it, this script runs no third-party installer.
   if (!has('plannotator') && settings.enabled('plannotator@plannotator')) {
-    console.log(`note: the plannotator plugin needs its CLI. ${process.platform === 'win32'
-      ? `In PowerShell, run: & ([scriptblock]::Create((irm ${plannotatorInstaller}.ps1))) -Minimal -Version ${plannotatorCli}`
-      : `Run: curl -fsSL ${plannotatorInstaller}.sh | bash -s -- --minimal --version ${plannotatorCli}`}`);
+    console.log(`note: the plannotator plugin needs its CLI. ${process.platform === 'win32' ? 'In PowerShell, run' : 'Run'}: ${plannotatorCommand}`);
   }
   // herdr's revive mod wires its own Claude hooks when the herdr desktop app is here.
   if (revivesGrok) console.log("note: the hooks of herdr's revive mod are not added to this account: with Grok, its installer also writes in ~/.claude");
@@ -1196,7 +1194,7 @@ async function install(options) {
     else {
       const ours = ready.settings, keepsLanguage = ours.theirLanguage && !ours.updated.some(s => s.startsWith('language='));
       theEnd({ ...all, seconds: Math.round(progress.past()), installed: progress.installed(), folder: short(claudeDir), backup: short(backup), command: account ? `claude-${account}` : 'claude',
-        signIn: account && !signedIn, lang: ready.lang, caveman: isOn('caveman'), plannotator: isOn('plannotator') && !has('plannotator'),
+        signIn: account && !signedIn, lang: ready.lang, caveman: isOn('caveman'), plannotator: isOn('plannotator') && !has('plannotator') && plannotatorCommand,
         kept: [...(fs.existsSync(`${claudeDir}/CLAUDE.md`) ? ['CLAUDE.md'] : []), ...ready.differ.keys(), ...ours.differ, ...(keepsLanguage ? ['language'] : [])] });
     }
   }

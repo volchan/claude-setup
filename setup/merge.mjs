@@ -66,8 +66,10 @@ export const marketplaceOf = plugin => plugin.slice(plugin.lastIndexOf('@') + 1)
 export const pinOf = marketplace => split(marketplaces[marketplace] ?? '').commit;
 const isRepo = repo => /^\w[\w.-]*\/[\w.-]+$/.test(repo);
 // The release of the plannotator CLI that goes with the pin of its plugin, and its installer at that commit, without .sh or .ps1.
-export const plannotatorCli = setup.plannotatorCli;
-export const plannotatorInstaller = `https://raw.githubusercontent.com/${setup.marketplaces.plannotator.replace('#', '/')}/scripts/install`;
+const plannotatorInstaller = `https://raw.githubusercontent.com/${setup.marketplaces.plannotator.replace('#', '/')}/scripts/install`;
+export const plannotatorCommand = process.platform === 'win32'
+  ? `& ([scriptblock]::Create((irm ${plannotatorInstaller}.ps1))) -Minimal -Version ${setup.plannotatorCli}`
+  : `curl -fsSL ${plannotatorInstaller}.sh | bash -s -- --minimal --version ${setup.plannotatorCli}`;
 // The CLI of plannotator and its installer add this one.
 const COMPANION = 'plannotator-run@plannotator';
 // What earlier versions added, and this one no longer does: without a record, an uninstall can only list it.

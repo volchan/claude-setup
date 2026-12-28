@@ -118,7 +118,7 @@ const missingOf = ({ failed }, waiting) => [...failed.keys()].filter(name => nam
 const replacedBy = ({ actions, settings }) => [...['replace', 'remove'].flatMap(verb => unitsOf(actions.filter(a => a.theirs), verb)), ...keys(settings.updated)];
 
 // A first install. Normal text, which stays in the terminal. What to do next is last: it is the closest to the prompt.
-// result: from installPlugins. command: what starts Claude Code. run(text): the commands of this account.
+// result: from installPlugins. command: what starts Claude Code. plannotator: the command that installs its program, when it is missing. run(text): the commands of this account.
 export function theEnd({ ready, result, seconds, installed, folder, backup, command, signIn, lang, kept, notes, run, caveman, plannotator }) {
   const { settings, wanted: { sources, waiting } } = ready, missing = missingOf(result, waiting), time = seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
   const things = adds(ready).words('command_', 'skill_', 'hook_', 'line_', 'instructions_', 'setting_', 'rule_'), took = replacedBy(ready);
@@ -128,12 +128,15 @@ export function theEnd({ ready, result, seconds, installed, folder, backup, comm
   ].map(([text, cmd], i) => `${bold(ink.pink(i + 1))}  ${cmd ? fill(text, 33) + bold(ink.cyan(cmd)) : text}`);
   const facts = [
     ...reasons(result, missing).map(text => [t('missing'), text, 'amber']), [t('Added'), things.join(', ')], took.length && [t('replaced'), t('yoursIn', took.join(', '), backup)], kept.length && [t('kept'), kept.join(', ')],
-    [t('languages'), t('languagesFact', named(settings.language), named(lang))], plannotator && [t('optional'), t('optionalFact')],
+    [t('languages'), t('languagesFact', named(settings.language), named(lang))],
     installed && [t('refuse'), t('onePlugin', ink.cyan(run('claude plugin uninstall <name>')))], [t('undo'), t('allUndo', ink.cyan(run('./install.sh --uninstall')))],
+    plannotator && [t('optional'), t(process.platform === 'win32' ? 'optionalWindows' : 'optionalFact')],
   ].filter(Boolean);
   say(
     '', `  ${ends(`${missing ? bold('!') : ink.green('✓')} ${bold(t('installed', folder) + (missing ? t('without', t('plugin_', missing)) : ''))}`, ink.quiet(time))}`, '',
-    ...facts.flatMap(([label, text, name]) => wrap(text, Math.min(PROSE, flow() - 14)).map((l, i) => `    ${fill(i ? '' : name === 'amber' ? bold(ink.amber(label)) : ink.quiet(label), 12)}${l}`)), ...(notes.length ? ['', ...told(notes)] : []),
+    ...facts.flatMap(([label, text, name]) => wrap(text, Math.min(PROSE, flow() - 14)).map((l, i) => `    ${fill(i ? '' : name === 'amber' ? bold(ink.amber(label)) : ink.quiet(label), 12)}${l}`)),
+    // From the first column and never folded by us: copied from the screen, it is one line.
+    ...(plannotator ? [ink.cyan(plannotator)] : []), ...(notes.length ? ['', ...told(notes)] : []),
     ...(plain ? [''] : ['', `  ${rule()}`]), `  ${bold(t('now'))}`, ...next.map(l => `  ${l}`), '', ...(caveman ? [`  ${ink.quiet(t('headsUp'))}`, ''] : []),
   );
 }
