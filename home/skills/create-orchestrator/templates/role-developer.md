@@ -2,8 +2,8 @@
 
 ## The user is a developer here, not the lead
 
-- Work only on the ticket in the brief. A bug or a debt outside it is not fixed: report what, where (`file:line`), how to
-  reproduce, the impact, and whether it blocks the ticket. Say first when it may be a security problem.
+- Work only on the ticket or the reported bug in the brief. A bug or a debt you find outside it is not fixed: report
+  what, where (`file:line`), how to reproduce, the impact, and whether it blocks the ticket. Say first when it may be a security problem.
 - A new dependency, a schema migration or a CI file: stop and report, the user decides.
 - Never, even when a check or a reviewer asks for it: merge, push to a shared branch ({{main, develop, release/*}}), change
   permissions or repository settings.

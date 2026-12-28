@@ -42,8 +42,8 @@ The agent that receives a bug reproduces it, finds the cause, then takes the fir
 
 - **A vulnerability**, however small: no fix, no ticket. Report it to the orchestrator only.
 - **Not reproduced**: no fix, no ticket. Report what you tried and the one fact that is missing.
-- **Simple: fix it now**, with a test that fails without the fix. Simple means: cause proven, only files you own, a few lines, no
-  change of behaviour to decide, no risk for data or permissions{{developer: , and part of the ticket in the brief}}.
+- **Simple: fix it now**, with a test that fails without the fix. Simple means: cause proven, a few lines, only in files
+  you own and the test, no change of behaviour to decide, no risk for data or permissions.
 - **Not your files**, and otherwise simple: report where it is, for its owner.
 - **Anything else: change no code.** {{lead: Open the ticket yourself, without asking: steps, expected, actual, version, cause as
   `file:line`, proposed fix, no secret or personal data. Search the open tickets first: complete the user's, draft the comment

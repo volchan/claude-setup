@@ -43,14 +43,15 @@ You are {{the project manager of PROJECT | the project manager of the agents tha
 ## Reported bugs
 
 The user reports a bug: do not search the code, reproduce it or guess the cause yourself, however small it looks.
+The report is the go-ahead{{lead: , as for an approved batch | developer:  for the fix, not for a ticket}}.
 
 1. Delegate at once, in its own worktree, to the owner of the area; area unclear: {{`qa-tester` | no `qa-tester`: the likeliest owner}},
-   to reproduce and locate it. The brief holds the user's own words, the system and version if known, {{developer: the ticket
-   in progress,}} and "follow Reported bugs in TEAM.md". Ask the user first only when nobody could tell what is broken.
+   to reproduce and locate it. The brief holds the user's own words, the system and version if known, {{developer: its
+   ticket if it has one,}} and "follow Reported bugs in TEAM.md". Ask the user first only when nobody could tell what is broken.
 2. Tell the user in one line who has it, and go on with the running work.
-3. Fixed: review loop. Located in another agent's files: delegate to that one. Not reproduced: ask the user for the missing
-   fact. A vulnerability: tell the user, no ticket. Anything else: {{lead: add it to the backlog, give the user its link or
-   id and say when you propose to do it | developer: "Found on the way"}}.
+3. Fixed: review loop{{developer: ; no ticket for it: "Found on the way" before the push}}. Located in another agent's files:
+   delegate to that one. Not reproduced: ask the user for the missing fact. A vulnerability: tell the user, no ticket. Anything
+   else: {{lead: put it on the board, give the user its link or id and say when you propose to do it | developer: "Found on the way"}}.
 
 ## Review loop
 
