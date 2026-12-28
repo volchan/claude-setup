@@ -1311,8 +1311,8 @@ account_in_cmd() {
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(path|claude_config_dir)$/i.test(k)));
     Object.assign(env, { USERPROFILE: h, PATH: [h + "\\WindowsApps", "", "\"" + h + "\\winget\\\"", h + "\\npm", path.dirname(process.execPath), process.env.SystemRoot + "\\System32"].join(";") });
     const run = (args, page) => spawnSync(process.env.ComSpec, ["/d", "/s", "/c", `"chcp ${page} >nul & "${h}\\.local\\bin\\claude-work.cmd" ${args}"`], { env, cwd: h + "\\project", windowsVerbatimArguments: true, encoding: "utf8" });
-    // Windows can hold a program for a moment after it ran. Node only tries again with recursive.
-    const remove = file => fs.rmSync(file, { recursive: true, maxRetries: 10, retryDelay: 100 });
+    // Windows can hold a program for a moment after it ran. Deleted then, it keeps its name until it is free: rename it.
+    const remove = (file, left = 50) => { try { fs.renameSync(file, file + ".gone"); } catch (e) { if (!left) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); remove(file, left - 1); } };
     const text = "\"a & b\" \"(50%) é\" -p", wanted = [h + "\\.claude-work", "a & b", "(50%) é", "-p"];
     for (const args of [`"${h}\\npm\\probe.js" `, ""]) {
       for (const page of [437, 850, 1252, 65001]) { const { status, stdout, stderr } = run(args + text, page); deepEqual([status, stderr, JSON.parse(stdout || "null")], [7, "", wanted], String(page)); }
