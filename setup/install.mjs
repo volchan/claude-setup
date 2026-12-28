@@ -12,7 +12,7 @@ import { accountCommands, BAND, countTheirs, fileName, fileNames, hash, hasState
 import { aboutAccount, ask, askMenu, askName, askProgram, askUpdate, Cancelled, choose, goThrough, languages, lineFact, planOf, reading, stopAsking, table } from './menu.mjs';
 import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadRtk, has, herdr, home, ID, languageName, LANGUAGE_SIGNS, marketplaceOf, nodeDir, OLD_ID, pinOf, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginSources,
   pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, rename, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups } from './merge.mjs';
-import { command as programCommand, download, isSkill, pathLine, PLUGIN as PLANNOTATOR, programFile, programState, release, scriptName, skillFiles, skillNames, start as startProgram } from './plannotator.mjs';
+import { callable, command as programCommand, download, isSkill, pathLine, PLUGIN as PLANNOTATOR, programFile, programState, release, scriptName, skillFiles, skillNames, start as startProgram } from './plannotator.mjs';
 import { follow, restored, stoppedAt, theEnd, title, uninstalled, updated } from './report.mjs';
 import { liveLog, REASON, withoutSecrets } from './live.mjs';
 import { askGround, closeStage, coloured, openStage, plain, showBelow, up, useTerminal } from './stage.mjs';
@@ -416,17 +416,17 @@ async function installProgram() {
   return reason;
 }
 // Puts the skills of plannotator there, or brings them to the commit of its plugin. all: also those that were never there. saves(): called
-// before the first write. Gives { actions, lines, files, folders, differ }, or { reason }.
+// before the first write. Gives { actions, lines, files, folders, differ, left }, or { reason }.
 async function installSkills(before, all, saves) {
   try {
-    const plan = planSkills({ claudeDir, before, source: skillFiles(claudeDir), all });
+    const { files: source, left } = skillFiles(claudeDir), plan = planSkills({ claudeDir, before, source, all });
     for (const { f } of plan.actions) mustBeWritable(`${claudeDir}/${f}`);
     if (plan.actions.length) await saves();
     const from = staged.length;
     for (const { f, next, mode } of plan.actions) if (next) stage(target(`${claudeDir}/${f}`), next, mode);
     staged.slice(from).forEach(put);
     for (const { f, verb } of plan.actions) if (verb === 'remove') fs.rmSync(`${claudeDir}/${f}`, { force: true });
-    return plan;
+    return { ...plan, left };
   } catch (e) { return { reason: e.message }; }
 }
 // The lines that say what failed.
@@ -958,7 +958,7 @@ async function questions(wanted, elsewhere) {
   // Gives false when the person goes back to the question before.
   const program = async hasPast => {
     if (!asksProgram) return true;
-    const { key, place } = await askProgram({ release, folder: short(path.posix.dirname(programFile)), skills: skillNames.length, wants: wanted.program, canGoBack: hasPast });
+    const { key, place } = await askProgram({ release, folder: short(path.posix.dirname(programFile)), skills: skillNames.length, callable: callable.length, wants: wanted.program, canGoBack: hasPast });
     if (!key) wanted.program = place === 0;
     return !key;
   };
@@ -1237,12 +1237,13 @@ async function install(options) {
       for (const [name, files] of skills.differ) ready.differ.set(name, files);
       actions.push(...skills.actions);
       hasNewSkills = skills.actions.length > 0;
+      if (skills.left.length) plannotator.noSkills = `${skills.left.join(', ')} would run something without asking`;
     }
   }
   saveManifest();
   pruneBackups(path.basename(backup));
 
-  if (plannotator.noSkills) console.log(`note: the plannotator plugin came without its skills: ${plannotator.noSkills}`);
+  if (plannotator.noSkills) console.log(`note: the plannotator plugin came without skills: ${plannotator.noSkills}`);
   // The hooks of plannotator's plugin call its program. Its installer only runs when the person said so on a terminal.
   if (addsProgram && plannotator.state === 'offPath') console.log(`note: the plannotator plugin does not find its CLI, since ~/.local/bin is not on your PATH. Add this line to the startup file of your shell, such as ~/.zshrc or ~/.bashrc:\n  ${pathLine}`);
   else if (!has('plannotator') && !(addsProgram && plannotator.state === 'ready') && settings.enabled(PLANNOTATOR)) {

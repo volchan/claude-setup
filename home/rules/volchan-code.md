@@ -24,7 +24,7 @@ Track progress in progress.md, bugs in bug.md, and architectural decisions in de
 
 Plannotator is the review surface for plans and diffs: run its CLI, never invent the review.
 
-- Large feature or unclear scope: `plannotator-setup-goal` (interview, facts, `goals/<slug>/plan.md`, gate; without this skill, write that plan and gate it with `plannotator annotate --gate`), then implement the plan one step at a time without editing it, check the result against the facts, and run `plannotator-review` on the diff.
+- Large feature or unclear scope: `plannotator-setup-goal` (interview, facts, `goals/<slug>/plan.md`, gate; without this skill, write that plan and gate it as below), then implement the plan one step at a time without editing it, check the result against the facts, and run `plannotator-review` on the diff.
 - Medium feature or small fix: write the plan, gate it with `plannotator annotate <plan> --gate`, implement once approved, then `plannotator-review` (optional for a small fix).
 - Review the last answer with `plannotator last`; reopen an interrupted gate with `plannotator sessions --open 1`.
 - Keep `goals/` out of git and delete `goals/<slug>` once the PR is merged or abandoned.

@@ -947,10 +947,10 @@ else if (verb === "marketplace" && name === "add") {
   if (was && was.ref !== ref) { console.error('Cannot add marketplace "' + n + '": its source doesn\'t match its extraKnownMarketplaces entry in user or managed settings'); process.exit(1); }
   k[n] = { source: now, installLocation: dir + "/plugins/marketplaces/" + n }; s.extraKnownMarketplaces = { ...s.extraKnownMarketplaces, [n]: { source: now } };
   // The skills of plannotator, as in its repository: their text says the commit.
-  if (n === "plannotator") for (const [folder, names] of [["claude", ["review", "annotate", "last", "inbox"]], ["extra", ["compound", "setup-goal", "visual-explainer"]]]) for (const name of names) {
+  if (n === "plannotator") for (const [folder, names] of [["claude", ["review"]], ["core", ["review", "annotate", "last", "inbox"]], ["extra", ["compound", "setup-goal", "visual-explainer"]]]) for (const name of names) {
     const to = k[n].installLocation + "/apps/skills/" + folder + "/plannotator-" + name;
     fs.mkdirSync(to + "/references", { recursive: true });
-    fs.writeFileSync(to + "/SKILL.md", "---\\nname: plannotator-" + name + "\\ndisable-model-invocation: true\\n---\\n\\n" + ref + "\\ndisable-model-invocation: true\\n");
+    fs.writeFileSync(to + "/SKILL.md", "---\\nname: plannotator-" + name + "\\ndisable-model-invocation: true\\n" + (folder === "claude" ? "allowed-tools: Bash(plannotator:*)\\n" : "") + "---\\n\\n" + ref + "\\ndisable-model-invocation: true\\n");
     fs.writeFileSync(to + "/SKILL.test.ts", "test"); fs.writeFileSync(to + "/references/more.md", "more");
   }
 }
@@ -1703,20 +1703,26 @@ plannotator_skills() {
   no_config skills; plugin_claude; has_program; put skills/plannotator-last/SKILL.md mine; put skills/plannotator-other/SKILL.md mine
   local review="$c/skills/plannotator-review"
   run --lang en > "$tmp/out" && [ "$(cat "$c/skills/plannotator-last/SKILL.md")" = mine ] && [ ! -e "$c/skills/plannotator-last/references" ] && [ ! -e "$review/SKILL.test.ts" ] && [ -e "$review/references/more.md" ] && [ ! -e "$c/skills/plannotator-inbox" ] || { cat "$tmp/out"; return 1; }
-  # Only the header loses the line.
-  [ "$(grep -c 'disable-model-invocation' "$review/SKILL.md")" = 1 ] && [ "$(sed -n 3p "$review/SKILL.md")" = --- ] || { cat "$review/SKILL.md"; return 1; }
+  # Only the header loses the line, but not that of the one that only the person starts.
+  [ "$(grep -c 'disable-model-invocation' "$review/SKILL.md")" = 1 ] && [ "$(sed -n 3p "$review/SKILL.md")" = --- ] && [ "$(grep -c 'disable-model-invocation' "$c/skills/plannotator-compound/SKILL.md")" = 2 ] || { cat "$review/SKILL.md"; return 1; }
   files > "$tmp/first"; run > "$tmp/out" && unchanged first || return 1
   # The commit moves: ours follow, but not one that is changed or deleted.
   echo more >> "$c/skills/plannotator-annotate/SKILL.md"; rm -rf "$c/skills/plannotator-compound"
-  local source="$c/plugins/marketplaces/plannotator/apps/skills"; echo newer >> "$source/claude/plannotator-review/SKILL.md"; echo newer >> "$source/claude/plannotator-annotate/SKILL.md"; rm "$source/extra/plannotator-setup-goal/references/more.md"
+  local source="$c/plugins/marketplaces/plannotator/apps/skills"; echo newer >> "$source/core/plannotator-review/SKILL.md"; echo newer >> "$source/core/plannotator-annotate/SKILL.md"; rm "$source/extra/plannotator-setup-goal/references/more.md"
   run > "$tmp/out" && grep -q newer "$review/SKILL.md" && ! grep -q newer "$c/skills/plannotator-annotate/SKILL.md" && [ ! -e "$c/skills/plannotator-compound" ] && [ ! -e "$c/skills/plannotator-setup-goal/references/more.md" ] || { cat "$tmp/out"; return 1; }
+  # One that would run something without asking goes, and the others stay.
+  local text; for text in 'allowed-tools: Bash(plannotator:*)' '  "hooks" : x' "---\n\n!\`plannotator review\`" '---\n\n```!'; do
+    printf -- "---\nname: x\n$text\n---\n" > "$source/core/plannotator-review/SKILL.md"; cp -R "$h" "$tmp/before"
+    run > "$tmp/out" && says 'note: the plannotator plugin came without skills: plannotator-review would run something without asking' && [ ! -e "$review/SKILL.md" ] && [ -e "$c/skills/plannotator-setup-goal/SKILL.md" ] || { cat "$tmp/out"; return 1; }
+    rm -rf "$h"; mv "$tmp/before" "$h"
+  done
   # Restore gives the text before back. An uninstall leaves what is theirs, or changed.
   run --restore > "$tmp/out" && ! grep -q newer "$review/SKILL.md" && [ -e "$c/skills/plannotator-setup-goal/references/more.md" ] || { cat "$tmp/out"; return 1; }
   run --uninstall > "$tmp/out" && [ "$(skills_there)" = 'plannotator-annotate plannotator-last plannotator-other' ] || { cat "$tmp/out"; skills_there; return 1; }
   # Without the plugins at first, or after a way back that leaves them, the next install brings the skills.
   no_config later; plugin_claude; has_program; run --lang en --skip-plugins && no_skills && run && has_skills && run --restore original && no_skills && run && has_skills && run --uninstall --skip-plugins && no_skills && run && has_skills || return 1
   # Without their source, the install succeeds and says so.
-  no_config source; plugin_claude; has_program; echo 'fs.rmSync(dir + "/plugins/marketplaces/plannotator/apps", { recursive: true, force: true });' >> "$h/claude.js"; run --lang en > "$tmp/out" && no_skills && grep -q '^note: the plannotator plugin came without its skills: ' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  no_config source; plugin_claude; has_program; echo 'fs.rmSync(dir + "/plugins/marketplaces/plannotator/apps", { recursive: true, force: true });' >> "$h/claude.js"; run --lang en > "$tmp/out" && no_skills && grep -q '^note: the plannotator plugin came without skills: ' "$tmp/out" || { cat "$tmp/out"; return 1; }
 }
 # `language`, a setting like the others: only from the option, theirs kept, given back, and never put again once deleted.
 claude_language() {

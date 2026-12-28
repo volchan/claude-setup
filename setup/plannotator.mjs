@@ -28,24 +28,29 @@ export const start = file => (win ? [powershell, '-NoProfile', '-NonInteractive'
   : ['bash', file, '--minimal', '--non-interactive', '--version', release]);
 export const scriptName = path.basename(script);
 
-// The skills that plannotator's own questions are about, and their folder in its repository: "claude" has the variants for Claude Code.
-const SKILLS = { 'plannotator-review': 'claude', 'plannotator-annotate': 'claude', 'plannotator-last': 'claude', 'plannotator-compound': 'extra', 'plannotator-setup-goal': 'extra', 'plannotator-visual-explainer': 'extra' };
-export const skillNames = Object.keys(SKILLS);
+// The skills that plannotator's own questions are about, and their folder in its repository. Those of "core" tell Claude to run the program,
+// so the permissions of the person apply. TYPED: only the person starts it, since it reads the sessions of all projects.
+const SKILLS = { 'plannotator-review': 'core', 'plannotator-annotate': 'core', 'plannotator-last': 'core', 'plannotator-compound': 'extra', 'plannotator-setup-goal': 'extra', 'plannotator-visual-explainer': 'extra' };
+const TYPED = ['plannotator-compound'];
+export const skillNames = Object.keys(SKILLS), callable = skillNames.filter(name => !TYPED.includes(name));
 // Whether this path in the Claude dir is one of them, or in one.
-export const isSkill = f => skillNames.includes(/^skills\/([^/]+)/.exec(f)?.[1]) && !f.split('/').includes('..');
+export const isSkill = f => skillNames.includes(/^skills\/([^/]+)/.exec(f)?.[1]) && !f.split('/').includes('..') && !f.includes('\\');
 
 const filesIn = (dir, at = '') => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? filesIn(`${dir}/${e.name}`, `${at}${e.name}/`) : e.isFile() && !/\.test\.\w+$/.test(e.name) && e.name !== '.DS_Store' ? [at + e.name] : []));
-// Claude may start the skill by itself without this line of its header.
-const callable = text => text.replace(/^---\r?\n[\s\S]*?^---/m, header => header.replace(/^disable-model-invocation: true\r?\n/m, ''));
-// Their files, by their path in the Claude dir: { data, mode }. From the copy of plannotator's repository that Claude Code made at our commit.
+const HEADER = /^---\r?\n[\s\S]*?^---/m;
+// Whether a skill allows itself a tool, or has commands that run before Claude reads it.
+const runsAlone = text => /^\W*(allowed-tools|hooks)\W*:/m.test(HEADER.exec(text)?.[0] ?? text) || /!`|^\s*```!/m.test(text);
+// { files, left }: their files, by their path in the Claude dir: { data, mode }, and the names of the skills left out, which run something
+// by themselves. From the copy of plannotator's repository that Claude Code made at our commit.
 export function skillFiles(claudeDir) {
-  const name = marketplaceOf(PLUGIN), { onDisk, folder = `${claudeDir}/plugins/marketplaces/${name}` } = claudePlugins(claudeDir).source(name);
-  if (onDisk?.ref !== pinOf(name)) throw new Error('the source of its plugin is not at the commit of this setup');
-  return new Map(Object.entries(SKILLS).flatMap(([name, kind]) => {
-    const from = `${folder}/apps/skills/${kind}/${name}`;
-    return filesIn(from).map(f => {
-      const data = fs.readFileSync(`${from}/${f}`);
-      return [`skills/${name}/${f}`, { data: f === 'SKILL.md' ? Buffer.from(callable(String(data))) : data, mode: fs.statSync(`${from}/${f}`).mode & 0o777 }];
-    });
-  }));
+  const from = marketplaceOf(PLUGIN), { onDisk, folder = `${claudeDir}/plugins/marketplaces/${from}` } = claudePlugins(claudeDir).source(from), files = new Map(), left = [];
+  if (onDisk?.ref !== pinOf(from)) throw new Error('the source of its plugin is not at the commit of this setup');
+  for (const [name, kind] of Object.entries(SKILLS)) {
+    const dir = `${folder}/apps/skills/${kind}/${name}`, text = fs.readFileSync(`${dir}/SKILL.md`, 'utf8');
+    if (fs.lstatSync(dir).isSymbolicLink() || runsAlone(text)) { left.push(name); continue; }
+    for (const f of filesIn(dir)) files.set(`skills/${name}/${f}`, { data: fs.readFileSync(`${dir}/${f}`), mode: fs.statSync(`${dir}/${f}`).mode & 0o777 });
+    // Without this line, Claude may start the skill by itself.
+    if (callable.includes(name)) files.get(`skills/${name}/SKILL.md`).data = Buffer.from(text.replace(HEADER, header => header.replace(/^disable-model-invocation: true\r?\n/m, '')));
+  }
+  return { files, left };
 }

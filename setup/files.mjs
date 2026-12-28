@@ -228,7 +228,7 @@ export function planFiles({ claudeDir, lang, replace, take = [], before, made })
   return { actions, lines, files, folders, differ };
 }
 
-// The skills that come with the program of plannotator, once their source is there. source: from skillFiles(). all: also those that were
+// The skills that come with the program of plannotator, once their source is there. source: the files of skillFiles(). all: also those that were
 // never put here. One that is there without a record is the person's, even with the same text.
 export function planSkills({ claudeDir, before, source, all }) {
   const { exists, read, inside } = disk(claudeDir), mine = [...before.keys()].filter(isSkill), at = { before, exists, read };

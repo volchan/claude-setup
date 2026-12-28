@@ -32,8 +32,8 @@ already checked out.
   it merges and keeps everything of yours; you can also choose one by one, replace, or install in a second account. An update asks nothing, and neither does an
   install without a terminal. A script that runs a first install in a terminal is now asked: add `</dev/null`.
 - On a terminal, a first install offers the program that the plannotator plugin needs, Yes by default: it runs plannotator's official
-  installer, at the release that goes with the plugin. Six skills of plannotator come with it, and Claude can start them by itself. An
-  uninstall removes the skills and leaves the program. If you installed before, nothing is added.
+  installer, at the release that goes with the plugin. Six skills of plannotator come with it, and Claude can start five by itself. An
+  uninstall removes the skills and leaves the program. If you already have the plugin, nothing is added.
 - `./install.sh --claude-lang fr`, or any other language, sets `language` in `settings.json`: Claude and its agents answer in it. A first
   install in a terminal asks for it. If you installed before, nothing changes until you use the option. `--doctor` gives it
   as `claude_lang`.

@@ -151,7 +151,7 @@ export const TEXT = {
   programSizeFact: ['70 to 110 MB to download, 200 to 225 MB on disk', '70 à 110 Mo à télécharger, 200 à 225 Mo sur le disque'],
   programFolder: ['Goes in', 'Va dans'],
   programBrings: ['Brings', 'Apporte'],
-  programBringsFact: ['{0} skills, which Claude can also start by itself', '{0} skills, que Claude peut aussi lancer tout seul'],
+  programBringsFact: ['{0} skills. Claude can start {1} of them by itself', '{0} skills. Claude peut en lancer {1} tout seul'],
   programSends: ['Sends', 'Envoie'],
   programSendsFact: ['anonymous usage counts to its author, each day', "des compteurs d'usage anonymes à son auteur, chaque jour"],
   programYes: ['install it after the plugins', "l'installer après les plugins"],
@@ -164,7 +164,7 @@ export const TEXT = {
   programNeeded: ['the plugin does not work without its program. Run this, then {0}:', 'le plugin ne marche pas sans son programme. Lance ceci, puis {0} :'],
   programNeededWindows: ['the plugin does not work without its program. Run this in PowerShell, then {0}:', 'le plugin ne marche pas sans son programme. Lance ceci dans PowerShell, puis {0} :'],
   programOffPath: ['the plugin does not find its program: ~/.local/bin is not on your PATH. Add this line to the startup file of your shell, such as ~/.zshrc or ~/.bashrc:', "le plugin ne trouve pas son programme : ~/.local/bin n'est pas dans ton PATH. Ajoute cette ligne au fichier de démarrage de ton shell, comme ~/.zshrc ou ~/.bashrc :"],
-  programNoSkills: ['its skills are missing: {0}', 'ses skills manquent : {0}'],
+  programNoSkills: ['skills are missing: {0}', 'des skills manquent : {0}'],
   // the end
   installed: ['Volchan code is installed in {0}', 'Volchan code est installé dans {0}'],
   without: [', without {0}', ', sans {0}'],
