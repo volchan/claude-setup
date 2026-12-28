@@ -810,8 +810,7 @@ rtk hook claude
 "/opt/my bin/rtk" hook claude
 ~/bin/rtk.exe hook claude
 CASES
-  # An older install without a record, where a copy of the first settings.json says that it was theirs. These versions name
-  # their copy by the second: a fast machine would write both under one name.
+  # An older install without a record, where a copy of the first settings.json says that it was theirs.
   for v in 23fd41e b289531; do
     new_home "theirolder $v" claude git rtk; echo '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"rtk hook claude"}]}]}}' > "$c/settings.json"
     past $v --lang en --skip-plugins && sleep 1 && past $v --lang fr --skip-plugins && keep_home older && run --uninstall && settings "$first" && back_home older && run --skip-plugins && settings "$first" && run --skip-plugins && settings "$first" && run --uninstall && settings "$first" || { echo "$v: theirs before"; return 1; }
