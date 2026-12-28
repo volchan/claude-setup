@@ -1,6 +1,6 @@
 # Install this setup (procedure for an agent)
 
-You install Volchan's code, a Claude Code setup, on the person's machine. Without a terminal, `install.sh` asks nothing: you ask the
+You install Volchan code, a Claude Code setup, on the person's machine. Without a terminal, `install.sh` asks nothing: you ask the
 person, in their language, then run the command that does what they chose. When only they can act, it stops with exit code 2
 and a last line `ACTION: …`: tell them exactly that action, wait until they did it, then run the same command again.
 
@@ -13,7 +13,7 @@ WSL: the Windows ones are not used.
 
 ## 1. The repository
 
-If it is not cloned yet: `git clone https://github.com/volchan/volchans-code.git ~/volchans-code`. Work from the root of
+If it is not cloned yet: `git clone https://github.com/volchan/volchans-code.git ~/volchan-code`. Work from the root of
 the clone and keep it: updates go through it (`git pull`, then install again).
 
 ## 2. Look
@@ -95,14 +95,14 @@ Then, by exit code:
 
 It checks every destination first, and writes nothing if one is unusable (exit 2). Relay the `backup:` line, which says where
 the files it replaced are, and the `note:` that lists the settings it added or updated. It never writes in their `CLAUDE.md`: the
-global instructions are in `rules/volchans-code.md`, which Claude Code loads next to it. If a `note:` says that `CLAUDE.md` holds
+global instructions are in `rules/volchan-code.md`, which Claude Code loads next to it. If a `note:` says that `CLAUDE.md` holds
 the same paragraphs, show them, and remove them only if they agree. Same when a `note:` says that Claude loads two files of `rules/`.
 
 To undo or remove it, only when the person asks. Both commands ask nothing and go neither together nor with `--take`,
 `--replace` or `--lang` (exit 1). Run them with `--dry-run` first and show the person the result: it is what the run does.
 
 - `./install.sh --restore`: files and settings as before the last change. `--restore original`: before the first install.
-  `--restore <id>`: a folder of `volchans-code/backups/`; an unknown one gives exit 1 and the list. It saves the current state
+  `--restore <id>`: a folder of `volchan-code/backups/`; an unknown one gives exit 1 and the list. It saves the current state
   first, then replaces also what the person edited since (`replaced:` lines). Plugins are not touched.
 - `./install.sh --uninstall`: removes what this setup added and puts back what it replaced. `kept:` lines say what stays,
   also what an earlier version may have added without a record: remove that only if the person agrees.

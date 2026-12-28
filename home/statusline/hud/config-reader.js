@@ -239,7 +239,7 @@ function writeConfigCache(key, data, homeDir) {
         fs.mkdirSync(path.dirname(cachePath), { recursive: true });
         const payload = { key, data };
         fs.writeFileSync(cachePath, JSON.stringify(payload), { encoding: 'utf8', mode: 0o600 });
-        fs.chmodSync(cachePath, 0o600); // volchans-code: an older cache becomes private too
+        fs.chmodSync(cachePath, 0o600); // volchan-code: an older cache becomes private too
     }
     catch {
         // Cache write failures are non-fatal.

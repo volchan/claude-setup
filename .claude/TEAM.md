@@ -1,4 +1,4 @@
-# Volchan's code dev team: shared rules
+# Volchan code dev team: shared rules
 
 Every agent reads this file first, then follows it. The orchestrator puts its path in every brief.
 

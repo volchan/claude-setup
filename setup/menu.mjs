@@ -71,7 +71,7 @@ export function showNew(folder, { files, settings, plugins }) {
   const adds = [of('rules').length && 'global instructions', of('commands').length && count(of('commands').length, 'commands'), skills && count(skills, 'skills'),
     of('hooks').length && count(of('hooks').length, 'hooks'), of('statusline').length && 'the status line'].filter(Boolean);
   const some = settings.filter(s => /^(model|theme)=/.test(s)).map(s => s.replace('=', ': '));
-  say(`Volchan's code → ${folder}\nNo Claude Code config here yet.`);
+  say(`Volchan code → ${folder}\nNo Claude Code config here yet.`);
   table([['add', adds.join(', ')], ['settings', count(settings.length, 'settings') + (some.length ? ` (${[...some, '…'].join(', ')})` : '')], ['plugins', plugins]]);
 }
 export function showAccount(folder, { command, signedIn, plugins }) {
@@ -82,7 +82,7 @@ export function showAccount(folder, { command, signedIn, plugins }) {
 // This config lacks the setup and the accounts in these folders have it. Says whether to update those, and not to install here.
 export async function askUpdate(folder, folders) {
   const one = folders.length === 1;
-  say(`Volchan's code → ${folder}\nThis setup is not in this config, but in ${one ? 'another account' : `${folders.length} other accounts`} of yours.`);
+  say(`Volchan code → ${folder}\nThis setup is not in this config, but in ${one ? 'another account' : `${folders.length} other accounts`} of yours.`);
   table([[one ? 'account' : 'accounts', folders.join(', ')]]);
   say(`  1) Update   ${one ? 'update that account' : 'update those accounts'}, leave this config alone   (recommended)`);
   say('  2) Install  install in this config too\n  q) Cancel');
@@ -108,7 +108,7 @@ export function showDetails({ files_differ: files, settings_differ: differ }, { 
 export async function askMenu(folder, { files_differ: files, settings_differ: settings, yours }, canSeparate) {
   const n = files.length + settings.length, one = n === 1;
   const theirs = Object.entries(yours).map(([what, many]) => (what === 'CLAUDE.md' ? what : count(many, what)));
-  say(`Volchan's code → ${folder}\nYou already have a Claude Code config here. Nothing has been changed yet.`);
+  say(`Volchan code → ${folder}\nYou already have a Claude Code config here. Nothing has been changed yet.`);
   table([
     theirs.length && ['yours only', theirs.join(', '), 'never touched'],
     files.length && ['on both sides', files.join(', '), `(${files.length})`],

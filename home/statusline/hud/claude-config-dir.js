@@ -1,5 +1,5 @@
 import * as path from 'node:path';
-// volchans-code: the variable is taken as is, like in ../lib.mjs. .claude.json is inside the folder it names, else next to ~/.claude.
+// volchan-code: the variable is taken as is, like in ../lib.mjs. .claude.json is inside the folder it names, else next to ~/.claude.
 export function getClaudeConfigDir(homeDir) {
     return path.resolve(process.env.CLAUDE_CONFIG_DIR || path.join(homeDir, '.claude'));
 }

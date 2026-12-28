@@ -168,7 +168,7 @@ function accountsWithSetup() {
 }
 // The lines that name them, but not in a run that startFor() began: it is one of several.
 function otherAccounts() {
-  const lines = process.env.VOLCHANS_CODE_STARTED ? [] : accountsWithSetup().map(({ dir, update }) => `  ${dir}: ${update}`);
+  const lines = process.env.VOLCHAN_CODE_STARTED ? [] : accountsWithSetup().map(({ dir, update }) => `  ${dir}: ${update}`);
   return lines.length ? ['note: this setup is also in other accounts, which this run does not change. To update them:', ...lines] : [];
 }
 
@@ -741,7 +741,7 @@ async function separate() {
 // Starts again with the same options, for an account, or for ~/.claude without a name. Gives the exit code.
 function startFor(name) {
   stopAsking();
-  const [script, , ...programs] = process.argv.slice(1, 7), env = { ...process.env, VOLCHANS_CODE_STARTED: '1' };
+  const [script, , ...programs] = process.argv.slice(1, 7), env = { ...process.env, VOLCHAN_CODE_STARTED: '1' };
   if (!name) delete env.CLAUDE_CONFIG_DIR;
   const args = [script, name ? firstDir : `${home}/.claude`, ...programs, ...given.filter(o => o !== '--here'), ...(name ? ['--account', name] : [])];
   const { status, signal, error } = spawnSync(process.execPath, args, { stdio: 'inherit', env });

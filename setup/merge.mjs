@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 // The name of this setup in file names. Earlier versions wrote OLD_ID in the person's Claude dir: it must stay known, or their
 // backups, record and rules would be taken for files of someone else.
-export const ID = 'volchans-code', OLD_ID = 'claude-setup';
+export const ID = 'volchan-code', OLD_ID = 'claude-setup';
 
 // Something only the person can fix: exit code 2, and its message is the "ACTION:" line.
 export class Action extends Error {}

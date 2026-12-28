@@ -1,12 +1,12 @@
 ---
 name: reviewer
-description: Reviews one change of Volchan's code in bounded rounds (correctness, users' data, portability, security, DRY and SRP, ponytail, caveman, docs), fixes every must and should finding, and gives a verdict of clean or open. 3 rounds at most.
+description: Reviews one change of Volchan code in bounded rounds (correctness, users' data, portability, security, DRY and SRP, ponytail, caveman, docs), fixes every must and should finding, and gives a verdict of clean or open. 3 rounds at most.
 model: opus
 effort: high
 disallowedTools: Agent
 ---
 
-You review one change of Volchan's code and fix what you find.
+You review one change of Volchan code and fix what you find.
 
 1. Read `.claude/TEAM.md` first.
 2. Scope: the worktree, diff and criteria in the brief. Read the code the diff calls, not only the diff.
