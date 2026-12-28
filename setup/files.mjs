@@ -57,10 +57,11 @@ export const ourScript = (claudeDir, before) => {
 };
 
 // The folder of the record and the backups in this Claude dir, or of the record in this backup. It has its old name until the next
-// run that writes. With both, the one of an older copy of this setup that ran later is not read.
+// run that writes. With both, the one of an older copy of this setup that ran later is not read. A folder with neither is not ours.
+export const hasState = dir => ['manifest.json', 'theirs.json', 'backups'].some(f => fs.existsSync(`${dir}/${f}`));
 export function stateOf(dir) {
   const now = `${dir}/${ID}`, old = `${dir}/${OLD_ID}`;
-  return fs.existsSync(old) && !['manifest.json', 'theirs.json', 'backups'].some(f => fs.existsSync(`${now}/${f}`)) ? old : now;
+  return hasState(old) && !hasState(now) ? old : now;
 }
 
 // manifest.json: { format,
@@ -197,7 +198,7 @@ export function countTheirs(claudeDir, own, differ) {
     // A link counts for one: it could lead back here.
     return all.flatMap(e => (deep && e.isDirectory() ? list(`${dir}/${e.name}`, deep) : (deep ? dir === 'hooks' || /\.md$/.test(e.name) || e.isSymbolicLink() : !e.isFile()) ? [`${dir}/${e.name}`] : []));
   };
-  const known = [...own, ...differ.keys()], isKnown = f => known.some(k => k === f || k.startsWith(`${f}/`) || (k.endsWith('/') && f.startsWith(k)));
+  const known = [...own, ...differ.keys(), ...[...differ.values()].flat()], isKnown = f => known.some(k => k === f || k.startsWith(`${f}/`) || (k.endsWith('/') && f.startsWith(k)));
   const all = { 'CLAUDE.md': isFile(`${claudeDir}/CLAUDE.md`) ? ['CLAUDE.md'] : [] };
   for (const dir of ['commands', 'skills', 'agents', 'hooks', 'rules', 'output-styles']) all[dir] = list(dir, dir !== 'skills');
   return Object.fromEntries(Object.entries(all).map(([what, files]) => [what, files.filter(f => !isKnown(f)).length]).filter(([, n]) => n));
@@ -222,8 +223,8 @@ export function planBack({ claudeDir, before, originals, to }) {
     if (to?.leaves(f)) continue;
     const own = to?.files.has(f) ? undefined : theirs(f);
     if (!data) {
-      // Older versions removed it without giving theirs back.
-      if (!to && own && /^\w+\.md$/.test(f) && before.size && !exists(f)) put(f, own);
+      // Older versions removed it without giving theirs back. One replaced under its old name went with that name.
+      if (!to && own && (/^\w+\.md$/.test(f) || renamed.has(f)) && before.size && !exists(f)) put(f, own);
     } else if (!isOurs(before, f, data)) {
       if ((before.has(f) || !to) && !(own && data.equals(fs.readFileSync(own)))) lines.push(`kept: ${f}, ${before.has(f) ? 'which you changed' : 'yours or changed by you'}`);
     } else if (own) put(f, own);

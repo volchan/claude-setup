@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile, spawnSync } from 'node:child_process';
 import { isDeepStrictEqual, promisify, stripVTControlCharacters } from 'node:util';
-import { accountCommands, countTheirs, fileName, fileNames, isInstalled, manifestText, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, shippedFile, snapshots, stateOf } from './files.mjs';
+import { accountCommands, countTheirs, fileName, fileNames, isInstalled, manifestText, ourScript, ownFiles, planBack, planFiles, readManifest, hasState, removeFolders, shippedFile, snapshots, stateOf } from './files.mjs';
 import { asking, askLanguage, askMenu, askName, askUpdate, Cancelled, CANCELLED, choose, confirm, showAccount, showDetails, showNew, stopAsking } from './menu.mjs';
 import { Action, claudePlugins, covers, doctor, has, herdr, home, ID, OLD_ID, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginsToRemove, quoted, readTheirs,
   refuseOthers, removeSettings, restoreSettings, settingKeys, slash, theirSettings, theirsFromBackups } from './merge.mjs';
@@ -173,18 +173,24 @@ function otherAccounts() {
 }
 
 // Gives the folder of the record and the backups its new name, in one step: a stop leaves it whole, under one name or the other. Of a
-// link, only the link gets it.
+// link, only the link gets it. Returns the folder in use from then on.
 function moveState(dryRun) {
   const now = `${claudeDir}/${ID}`, old = `${claudeDir}/${OLD_ID}`;
   if (state === old) {
+    // Renamed, the files this run still has to read would be gone.
+    if (realPath(slash(process.argv[1])).startsWith(`${realPath(old)}/`)) {
+      console.log(`note: ${old} keeps its name, because this copy of the setup is in it`);
+      return old;
+    }
     // A container refuses it for a folder of its image, Windows while a file of the folder is open.
     try { if (!dryRun) fs.renameSync(old, now); } catch (e) {
       console.log(`note: ${old} could not be renamed to ${ID} (${e.code}). It is used as it is, and the next run tries again`);
-      return;
+      return old;
     }
     console.log(`move: ${OLD_ID}/ to ${ID}/, with your backups`);
     if (!dryRun) useState(now);
-  } else if (fs.existsSync(old) && realPath(old) !== realPath(now)) console.log(`note: ${old} is not used, ${now} is. An older copy of this setup may have made it: delete it if you need none of its backups`);
+  } else if (hasState(old) && realPath(old) !== realPath(now)) console.log(`note: ${old} is not used, ${now} is. An older copy of this setup may have made it: delete it if you need none of its backups`);
+  return now;
 }
 
 function run(program, args) {
@@ -432,7 +438,8 @@ async function goBack({ restore, dryRun, skipPlugins }) {
     const tracked = fs.existsSync(recorded), full = fs.existsSync(saved);
     const file = p => (fs.existsSync(p) && fs.statSync(p).isFile() ? p : undefined);
     // Backups made before theirs.json only hold what their run changed: the rest is in a later one, or did not change.
-    const was = f => !full && (tracked ? f === 'settings.json' || record.files.has(f) : olderFiles(from));
+    // No version without a manifest had rules/: with its CLAUDE.md, Claude Code would load the instructions twice.
+    const was = f => !full && (tracked ? f === 'settings.json' || record.files.has(f) : olderFiles(from) && !f.startsWith('rules/'));
     const later = full ? [] : past.dated.filter(d => !DATED.test(from) || d > from).map(d => `${backups}/${d}`);
     const find = f => file(`${dir}/${f}`) ?? (was(f) ? later.map(d => file(`${d}/${f}`)).find(Boolean) : undefined);
     to = { dir, files: record.files, settings: record.settings, find, leaves: was };
@@ -797,14 +804,14 @@ async function install(options) {
   if (dryRun) console.log('dry run: nothing is written. This is what the install would do and say.');
   // What could stop the install is checked before the first write, which this is.
   else prepare({ ...options, dryRun: true });
-  moveState(dryRun);
+  const folder = moveState(dryRun);
   const ready = prepare(options);
   const { commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownLine, take, was, wanted, record } = ready;
   let { settings } = ready;
   const say = sayer();
   const saved = actions.filter(a => fs.existsSync(`${claudeDir}/${a.f}`));
   const changing = first || actions.length > 0 || settings.changed || !!manifest.broken;
-  const announceBackup = () => say(`backup: the files this install replaces are in ${dryRun ? (first ? backup : backups).replace(state, `${claudeDir}/${ID}`) : backup}`);
+  const announceBackup = () => say(`backup: the files this install replaces are in ${dryRun ? `${folder}/backups${first ? '/original' : ''}` : backup}`);
   for (const { verb, f } of actions) if (dryRun || verb === 'remove') say(`${verb}: ${f}`);
   for (const { verb, file } of newCommands) say(`${verb}: ${file}`);
   for (const { state, file } of commands) if (state === 'changed') say(`kept: ${file}, which you changed. To take the one of this setup, delete it, then run ./install.sh again`);

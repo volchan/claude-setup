@@ -953,7 +953,10 @@ keeps_changed_rules() {
   done
   run --doctor > "$tmp/out" && grep -q '"rules/volchans-code.md"' "$tmp/out" && state kept && run --skip-plugins --take rules/volchans-code.md && [ "$(ls "$c/rules")" = volchans-code.md ] && run --restore && same_state kept && run --skip-plugins --replace && sums volchans-code > "$tmp/sums" && is_renamed && run --restore && run --uninstall > "$tmp/out" && says "kept: rules/claude-setup.md, which you changed" || return 1
   # Without a record nothing says whose it is, and the setup still does not come twice.
-  back_home rules; echo mine >> "$c/rules/claude-setup.md"; rm -r "$c/claude-setup"; run --skip-plugins > "$tmp/out" && says "kept: rules/claude-setup.md, yours or changed by you" && [ ! -e "$c/rules/volchans-code.md" ] && run --skip-plugins --replace && [ ! -e "$c/rules/claude-setup.md" ] && grep -qx mine "$c/volchans-code/backups/original/rules/claude-setup.md" || return 1
+  back_home rules; echo mine >> "$c/rules/claude-setup.md"; rm -r "$c/claude-setup"; run --skip-plugins > "$tmp/out" && says "kept: rules/claude-setup.md, yours or changed by you" && [ ! -e "$c/rules/volchans-code.md" ] && run --skip-plugins --replace && [ ! -e "$c/rules/claude-setup.md" ] && grep -qx mine "$c/volchans-code/backups/original/rules/claude-setup.md" && run --uninstall && same "$tmp/mine.md" "$c/rules/claude-setup.md" || return 1
+  back_home rules; rm -r "$c/claude-setup"; echo mine >> "$c/rules/claude-setup.md"; run --doctor > "$tmp/out" && ! grep '"rules": 1' "$tmp/out" || return 1
+  # The first state of the oldest installs had no rules/, and its CLAUDE.md holds the same instructions.
+  new_home oldest claude git rtk; past 1dd6ac1 --lang en --skip-plugins && past ea3b65e --skip-plugins && [ -e "$c/rules/claude-setup.md" ] && run --skip-plugins && run --restore original && [ -e "$c/CLAUDE.md" ] && [ ! -e "$c/rules" ] || return 1
   # Through a link, the old one is not removed.
   back_home rules; mv "$c/rules" "$h/dotfiles"; ln -s "$h/dotfiles" "$c/rules"; [ -L "$c/rules" ] || return 0
   for n in 1 2; do run --skip-plugins > "$tmp/out" && says "kept: rules/claude-setup.md, reached through a link: remove it yourself if you do not need it" && says "note: Claude loads both rules/volchans-code.md and rules/claude-setup.md: delete the one you do not need" || return 1; done
@@ -988,6 +991,12 @@ handles_both_folders() {
     back_home old; rm -r "$c/claude-setup"; echo mine > "$c/$name"; refuses "/$name is not a folder" && refuses "/$name is not a folder" --dry-run || return 1; rm "$c/$name"
     ln -s "$h/none" "$c/$name"; [ ! -L "$c/$name" ] || refuses "/$name is not a folder" || return 1
   done
+}
+# A clone of this setup in the Claude dir, under the old name: it stays there, with the record it may hold.
+keeps_a_clone_there() {
+  new_home clone claude git; local there="$c/claude-setup" n; mkdir "$there" && cp -R install.sh setup home "$there" && (cd "$there" && run --lang en --skip-plugins) > "$tmp/out" && ! grep '^move:' "$tmp/out" && [ -e "$there/install.sh" ] && [ -e "$c/volchans-code/manifest.json" ] || return 1
+  rm -r "$c"; mkdir -p "$there"; git -c core.autocrlf=false archive 574d8b3 install.sh setup home | tar -x -C "$there" && (cd "$there" && run --lang en --skip-plugins) && rm -r "$there/setup" "$there/home" && cp -R install.sh setup home "$there" || return 1
+  for n in 1 2; do (cd "$there" && run --skip-plugins) > "$tmp/out" && grep -q '^note: .*/claude-setup keeps its name, because this copy of the setup is in it$' "$tmp/out" && [ -e "$there/manifest.json" ] && [ ! -e "$c/volchans-code" ] && [ "$(ls "$c/rules")" = volchans-code.md ] || { cat "$tmp/out"; return 1; }; done
 }
 # A link to a folder: the link gets the new name, its folder stays where it is, and all goes through it.
 renames_a_link() {
@@ -1345,6 +1354,7 @@ check "update keeps rules changed under the old name" keeps_changed_rules
 check "a rename killed midway finishes next time" finishes_the_rename
 check "update of accounts with the old name" updates_old_accounts
 check "two folders, or a file under either name" handles_both_folders
+check "update from a clone in the old folder" keeps_a_clone_there
 check "update renames a link to the old folder" renames_a_link
 check "a second account leaves the others alone" second_account
 check "a second account takes no name or folder of others" refuses_other_owners
