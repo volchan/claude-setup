@@ -42,11 +42,12 @@ In a terminal, the first install shows what it found and asks before it writes a
 | `home/commands/` | `fix-code`, `improve-comments`, `tutor` |
 | `home/skills/` | `create-orchestrator` (a team of agents for a project, new or under way, for its lead or for one developer of a team), `tech-debt-audit`, `herdr-showcase` (macOS only) |
 | `home/hooks/herdr-design-gate.sh` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` (only with herdr) |
-| `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line runs it in the background, at most every 5 minutes and never with Haiku, for the weekly quota of one model (for example Fable), which Claude Code does not send it. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
+| `home/hooks/quota-check.mjs` | Warns when a quota or the context runs high: see [Quota warnings](#quota-warnings) (only with this status line) |
+| `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents and the quota hook can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line and the quota hook run it in the background, at most every 5 minutes and never with Haiku, for old measures and the weekly quota of one model (for example Fable), which Claude Code does not send it. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
 | `setup/settings.json` | Settings, permission rules, marketplaces and plugins, and the permission rules of older versions to remove |
 | `install.sh`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
 | `setup/menu.mjs` | The questions of the first install |
-| `setup/files.mjs`, `setup/known-files.json` | Decides which files are added, updated, kept or removed; the list recognises installs older than `manifest.json` and does not change |
+| `setup/files.mjs`, `setup/known-files.json` | Decides which files are added, updated, kept or removed; the list recognises installs older than `manifest.json`, and the rules under their old name |
 | `setup/merge.mjs` | Merges the settings into `settings.json` with this machine's paths |
 
 ## Settings
@@ -59,11 +60,28 @@ by themselves. What you already set is kept, and the installer lists what it add
 - **To refuse one**, change it or delete it in `settings.json`: updates leave it that way. The same goes for the hooks and
   the status line this setup adds. A setting the installer added and you leave alone is updated when its value changes here.
 - **To take some**, name them: `./install.sh --take model,theme` replaces your value, or brings back what you deleted.
-  `env.PLANNOTATOR_PORT` and `statusLine` are names too, a group such as `env` or `hooks` (with herdr) takes all that
+  `env.PLANNOTATOR_PORT` and `statusLine` are names too, a group such as `env` or `hooks` takes all that
   this setup sets in it, and `all` takes every setting. Add `--dry-run` to look first.
 - **Plugins** you turn off or uninstall are not installed again. `claude plugin install <name>` brings one back.
 
 If you delete the whole `settings.json`, the next install starts again with everything.
+
+## Quota warnings
+
+A hook reads what the status line measured, before each message you send and each agent Claude launches:
+
+- **A quota at 85%, then at 95%** (5-hour, weekly, or the weekly one of the model in use): Claude gives you the value and the
+  reset time, and waits for your go-ahead.
+- **The context at 80%**: Claude warns you before a long task that a compaction may happen.
+- **An agent on a model whose own weekly quota is that high**, for example Fable: Claude Code asks you before it starts. In auto mode,
+  Claude does.
+
+Each is said once per level and session, and a quota again after its reset. Below, the hook says nothing and
+uses no tokens. It is silent in `claude -p`, and when Node.js or a measure is missing. With a status line of your own there is no
+measure: the hook is not added.
+
+**To remove it**, delete the two entries with `quota-check.mjs` under `hooks` in `settings.json`: updates leave it that way.
+`./install.sh --take hooks.quota-check` brings them back.
 
 ## Permissions
 

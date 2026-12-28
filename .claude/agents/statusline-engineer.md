@@ -17,8 +17,8 @@ You work on the status line of Volchan code.
      gives a shorter line, never an error or a stack trace.
    - The height is constant (empty rows stay framed), and every row fits the width: check at 40, 80, 100 and 160 columns.
    - Labels go in `LABELS`, `en` and `fr`, same keys.
-   - `statusline-input.json` and `statusline-sessions/<id>.json` are read by `home/rules/volchan-code.md`: a renamed field is a breaking
-     change. Writes stay atomic, session ids stay validated.
+   - `statusline-input.json` and `statusline-sessions/<id>.json` are read by `home/hooks/quota-check.mjs`, which also imports `lib.mjs`:
+     a renamed field or export is a breaking change. Writes stay atomic, session ids stay validated.
    - Field names of Claude Code's status line input come from its docs, not from memory.
 4. Check: `node home/statusline/lib.test.mjs`, a render per width with `CLAUDE_CONFIG_DIR` set to a scratch folder, then
    `.claude/check.sh`.

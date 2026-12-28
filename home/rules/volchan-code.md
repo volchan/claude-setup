@@ -37,15 +37,9 @@ Before launching background agents that may start servers (dev server, API, Stor
 - Write the assigned ports in the agent's prompt. The agent passes them through env vars or CLI flags (`PORT=3100`), never by editing committed config, checks a port is free before using it, and stops its servers when done.
 - Never pick or assume a Plannotator port: read the review's URL (`url`) in `~/.plannotator/sessions/<pid>.json`.
 
-## Quota and Context Check Before Each Task
+## Quota and Context Check
 
-Before starting a task, read this session's snapshot `statusline-sessions/$CLAUDE_CODE_SESSION_ID.json` in the Claude config dir (`$CLAUDE_CONFIG_DIR`, else `~/.claude`). The status line rewrites it on each assistant message; `statusline-input.json` next to it holds the latest snapshot of any session.
-
-- Quotas: `rate_limits.five_hour.used_percentage` and `rate_limits.seven_day.used_percentage`. If either is above 85%, tell the user both values and their reset times (`resets_at`), and start the task only once they confirm. An account without quotas (API key, cloud provider) has no `rate_limits`: skip this check.
-- Quota of one model: `rate_limits.model_scoped` lists the models with their own weekly quota (`display_name`, `used_percentage`, `resets_at`). `Fable` there covers every version: `Fable 5.1` in `model.display_name`, `fable` or a full ID as the `model` of an agent. Check it before a task when this session runs on that model, and before launching an agent that will: its `model` override, else the model of its definition, else this session's. Above 85%, tell the user the value and the reset time, and go on only once they confirm.
-- Context: `context_window.used_percentage`, relative to the auto-compact window. Claude Code compacts on its own when that window fills up. If it is above 80% before a long task, warn the user that a compaction may happen during the task.
-- Freshness: `rate_limits_captured_at` is when the quotas were last received (epoch seconds), `model_scoped_captured_at` the same for `model_scoped`, `captured_at` when the snapshot was written. Only when the snapshot holds `rate_limits` and a quota you need is older than 10 minutes, run `node <claude dir>/statusline/refresh-usage.mjs`: it asks Claude Code without calling a model, or sends one tiny Haiku request if that fails, and prints the quotas with this session's context. If one is still old, use its value and tell the user how old it is.
-- If the snapshot is missing, use `statusline-input.json` for the quotas only; if that is missing too, say so and go on.
+A hook reports a high quota or context. Quota: give the user the value and reset time, and start the task only once they confirm. Context: before a long task, warn them that a compaction may happen. For the current values, run `node <claude dir>/statusline/refresh-usage.mjs`.
 
 ## Review Loop After Each Task
 

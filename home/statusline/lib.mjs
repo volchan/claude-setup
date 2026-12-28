@@ -394,28 +394,32 @@ export function withQuotaStamp(input, prev, now, fetched = null) {
   return { ...out, rate_limits: limits, rate_limits_captured_at: input.rate_limits ? now : last?.rate_limits_captured_at ?? null };
 }
 
-// True for one render every 5 minutes, all sessions together, whether its refresh works or not. The lock only covers this
-// function: one that a killed process left is removed after a minute.
-function claimRefresh(now) {
-  const tried = path.join(sessionDir(), 'refresh.json'), lock = path.join(sessionDir(), 'refresh.lock');
-  const due = () => !(Math.abs(now - readJson(tried)?.captured_at) < 300);
-  if (!due()) return false;
+// Runs `work` for one process at a time, else gives false: also when it fails. A lock that a killed process left is removed
+// after a minute.
+export function locked(lock, work) {
   try { fs.closeSync(fs.openSync(lock, 'wx', 0o600)); } catch {
     try { if (Math.abs(Date.now() - fs.statSync(lock).mtimeMs) > 60000) fs.unlinkSync(lock); } catch {}
     return false;
   }
-  try {
+  try { return work(); } catch { return false; } finally { try { fs.unlinkSync(lock); } catch {} }
+}
+
+// True for one render or hook every 5 minutes, all sessions together, whether its refresh works or not.
+function claimRefresh(now) {
+  const tried = path.join(sessionDir(), 'refresh.json');
+  const due = () => !(Math.abs(now - readJson(tried)?.captured_at) < 300);
+  return due() && locked(path.join(sessionDir(), 'refresh.lock'), () => {
     if (!due()) return false;
     writeJsonAtomic(tried, { captured_at: now });
     return true;
-  } catch { return false; } finally { try { fs.unlinkSync(lock); } catch {} }
+  });
 }
 
-// Detached: the render ends without waiting. refresh-usage.mjs sets STATUSLINE_REFRESH for the claude it runs.
-function refreshInBackground(now) {
+// Detached: the caller ends without waiting. refresh-usage.mjs sets STATUSLINE_REFRESH for the claude it runs.
+export function refreshInBackground(now) {
   if (process.env.STATUSLINE_REFRESH || !claimRefresh(now)) return;
-  // By the path this one was called with, not where a link leads: it tells the account (claudeDir).
-  const script = path.join(path.dirname(process.argv[1]), 'refresh-usage.mjs');
+  // By the path the caller was called with (statusline/ or hooks/), not where a link leads: it tells the account (claudeDir).
+  const script = path.join(path.dirname(process.argv[1]), '..', 'statusline', 'refresh-usage.mjs');
   spawn(process.execPath, [script, '--background'], { detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref();
 }
 
