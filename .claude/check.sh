@@ -305,17 +305,19 @@ JS
 taken_back() { eval "echo $(sed -n 's/^ACTION: .* belongs to another user.* sudo chown \(.*\), then run .* again$/\1/p' "$tmp/out")"; }
 lang_errors() {
   new_home "it's \$HOME" claude git; local args
-  for args in --lang --lang=; do run "$args" > "$tmp/out" 2>&1; [ $? = 1 ] && [ "$(cat "$tmp/out")" = "--lang needs a value: en or fr" ] || return 1; done
-  mkdir -p "$c/statusline/lang"; run > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"/statusline/lang must be a file"* ]] || return 1
+  for args in --lang --lang=; do run "$args" > "$tmp/out" 2>&1; [ $? = 1 ] && [ "$(cat "$tmp/out")" = "--lang needs a value: en or fr" ] || { cat "$tmp/out"; return 1; }; done
+  # Nor an error of the search for node, slowed down here, where SIGPIPE is ignored.
+  (trap '' PIPE; printf() { sleep 0.2; builtin printf "$@"; }; export -f printf; run --lang > "$tmp/out" 2>&1); [ "$(cat "$tmp/out")" = "--lang needs a value: en or fr" ] || { cat "$tmp/out"; return 1; }
+  mkdir -p "$c/statusline/lang"; run > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"/statusline/lang must be a file"* ]] || { cat "$tmp/out"; return 1; }
   rmdir "$c/statusline/lang"
-  [ "$(id -u)" = 0 ] || no_rights || { echo fr > "$c/statusline/lang"; chmod 000 "$c/statusline/lang"; run > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"/statusline/lang must be a file"* ]] || return 1
+  [ "$(id -u)" = 0 ] || no_rights || { echo fr > "$c/statusline/lang"; chmod 000 "$c/statusline/lang"; run > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"/statusline/lang must be a file"* ]] || { cat "$tmp/out"; return 1; }
     # Files that a run with sudo left to root. A folder outside the Claude dir is not one to take.
     echo '{}' > "$c/settings.json"; chmod 000 "$c/settings.json"
     local option others="{ const fs = require('fs'), stat = fs.statSync; fs.statSync = (p, ...a) => { const s = stat(p, ...a); if (s && /closed|settings.json$|.lang$/.test(p)) s.uid = 1; return s; }; }"
     for option in "--lang fr" --uninstall; do run_with_fault "$others" $option > "$tmp/out"; [ $? = 2 ] && [ "$(taken_back)" = "-R $(id -un) $(cd "$c" && pwd -P)" ] || { cat "$tmp/out"; return 1; }; done
     # Nor with the HOME of someone else.
-    run_with_fault "$others process.getuid = () => 2;" > "$tmp/out"; [ $? = 2 ] && ! grep chown "$tmp/out" || return 1
-    mkdir "$h/closed" "$tmp/closed"; chmod 500 "$h/closed" "$tmp/closed"; for option in "$h/closed/dir" "$tmp/closed"; do account=$option run_with_fault "$others" > "$tmp/out"; [ $? = 2 ] && ! grep chown "$tmp/out" || return 1; done; }
+    run_with_fault "$others process.getuid = () => 2;" > "$tmp/out"; [ $? = 2 ] && ! grep chown "$tmp/out" || { cat "$tmp/out"; return 1; }
+    mkdir "$h/closed" "$tmp/closed"; chmod 500 "$h/closed" "$tmp/closed"; for option in "$h/closed/dir" "$tmp/closed"; do account=$option run_with_fault "$others" > "$tmp/out"; [ $? = 2 ] && ! grep chown "$tmp/out" || { cat "$tmp/out"; return 1; }; done; }
 }
 # A run that writes stops before it looks for anything. One that only reads goes on, and so does root without sudo.
 refuses_sudo() {
