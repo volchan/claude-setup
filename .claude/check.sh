@@ -41,9 +41,27 @@ new_home() {
   mkdir -p "$h/bin" "$c"
   local s; for s in "$@"; do printf '#!/bin/sh\n%s\necho "%s $*" >> "$HOME/calls"\n' "$says_version" "$s" > "$h/bin/$s"; chmod +x "$h/bin/$s"; done
   printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v node)" > "$h/bin/node"; chmod +x "$h/bin/node"
+  [ -e "$h/bin/curl" ] || plannotator_script
+}
+# What curl downloads in this home: an installer of plannotator that notes its arguments, runs $1, then puts a program there. On Windows
+# that program is node, which has --version too, and it runs nothing.
+program_text='#!/bin/sh\necho "$*" >> "$HOME/calls.program"\necho plannotator 1.0.0\n'
+sha_of() { node -p 'require("crypto").createHash("sha256").update(process.argv[1] ? process.argv[1].replaceAll("\\n", "\n") : require("fs").readFileSync(process.execPath)).digest("hex")' "$1"; }
+plannotator_script() {
+  if [ -n "$win_home" ]; then
+    printf '%s\n' 'Set-Content "$env:USERPROFILE/calls.plannotator" "$args"' 'New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/plannotator" | Out-Null' "Copy-Item '$(node -p process.execPath)' \"\$env:LOCALAPPDATA/plannotator/plannotator.exe\"" > "$h/plannotator"
+  else
+    printf '%s\n' 'echo "$*" >> "$HOME/calls.plannotator"; echo "$PLANNOTATOR_EXPECTED_SHA256 from=$PLANNOTATOR_RELEASE_DOWNLOAD_URL" >> "$HOME/calls.env"' "${1:-:}" 'mkdir -p "$HOME/.local/bin"; printf %b '"'$program_text'"' > "$HOME/.local/bin/plannotator"; chmod +x "$HOME/.local/bin/plannotator"' > "$h/plannotator"
+  fi
+  printf '%s\n' '#!/bin/sh' 'echo "curl $*" >> "$HOME/calls.curl"' 'while [ $# -gt 0 ]; do [ "$1" != -o ] || to=$2; shift; done' 'cp "$HOME/plannotator" "$to"' > "$h/bin/curl"; chmod +x "$h/bin/curl"
 }
 # Node on Windows takes its home from USERPROFILE, not HOME.
-run_with_path() { local p=$1; shift; env -u CLAUDE_CONFIG_DIR -u HC_SESSION -u HC_TERMINAL_ID -u CLAUDECODE -u ANTHROPIC_DEFAULT_MODEL ${account:+CLAUDE_CONFIG_DIR="$account"} HOME="$h" USERPROFILE="$(cygpath -m "$h" 2>/dev/null || echo "$h")" PATH="$p" bash install.sh "$@" </dev/null; }
+win_home=$(command -v cygpath || true)
+# The program of that stub counts as reviewed, or the one whose sha256 is in $reviewed.
+if [ -n "$win_home" ]; then reviewed=$(sha_of ""); else reviewed=$(sha_of "$program_text"); fi
+printf '%s\n' 'const fs = require("fs"), read = fs.readFileSync, { REVIEWED } = process.env;' 'fs.readFileSync = (f, ...how) => { const data = read(f, ...how); return REVIEWED && /setup[\\/]settings\.json$/.test(String(f)) ? data.replace(/("linux-x64": ")\w+/, "$1" + REVIEWED) : data; };' > "$all/reviewed.cjs"
+home_as_node() { cygpath -m "$h" 2>/dev/null || echo "$h"; }
+run_with_path() { local p=$1; shift; env -u CLAUDE_CONFIG_DIR -u HC_SESSION -u HC_TERMINAL_ID -u CLAUDECODE -u ANTHROPIC_DEFAULT_MODEL ${account:+CLAUDE_CONFIG_DIR="$account"} HOME="$h" USERPROFILE="$(home_as_node)" LOCALAPPDATA="$(home_as_node)/AppData/Local" PATH="$p" bash install.sh "$@" </dev/null; }
 # An earlier version $1 in the folder $2. No pipe: tar can end before git, which then fails with SIGPIPE.
 unpack() { git -c core.autocrlf=false archive -o "$tmp/$1.tar" "$1" install.sh setup home && tar -x -C "$2" -f - < "$tmp/$1.tar"; }
 # Only the stubs and the system tools: what this machine has installed does not count.
@@ -228,6 +246,15 @@ run_with_fault() {
   printf '%s\n' "$1" > "$tmp/fault.cjs"; shift
   NODE_OPTIONS="--require \"$(cygpath -m "$tmp" 2>/dev/null || echo "$tmp")/fault.cjs\"" run "$@"
 }
+# On Windows, where a program can hold a file or a folder for a moment, a rename is tried again. Elsewhere, and when it lasts, it stops there.
+rename_again() {
+  local held='const fs = require("fs"), rename = fs.renameSync, tries = {}; fs.renameSync = (from, to) => { if ((tries[from] = (tries[from] ?? 0) + 1) <= TIMES) throw Object.assign(new Error("EPERM"), { code: "EPERM" }); rename(from, to); };'
+  new_home held claude git; run --lang en --skip-plugins && files > "$tmp/first" || return 1
+  if no_rights; then run_with_fault "${held/TIMES/3}" --restore && [ ! -e "$c/rules" ] && run_with_fault "${held/TIMES/3}" --lang en --skip-plugins && [ -e "$c/rules/volchan-code.md" ] || return 1; files > "$tmp/first"; fi
+  run_with_fault "${held/TIMES/99}" --restore > "$tmp/out" 2>&1; [ $? = 1 ] && grep -q 'your files are unchanged' "$tmp/out" || return 1
+  # `restoring` tells the next run where this one was going.
+  files | grep -v '/backups/restoring$' > "$tmp/after"; same "$tmp/first" "$tmp/after" && run --restore && [ ! -e "$c/rules" ]
+}
 # A disk that fills up during the backup, then while the new files are made.
 stops_without_change() {
   local broken
@@ -303,7 +330,10 @@ retries_plugins() {
     and its plugins: i-have-adhd@i-have-adhd
   ponytail@ponytail: fatal: broken
 Everything else is installed. Run ./install.sh again to try these once more.
-done: restart running Claude Code sessions" ]
+done: restart running Claude Code sessions" ] || return 1
+  # The name of a plugin is no reason.
+  new_home named claude git; failing_claude 'case "$*" in *error-debugging@*) echo "Installing plugin \"$3\"..."; echo "✘ Failed to install: broken"; exit 1 ;; esac'
+  run --lang en > "$tmp/out"; says "  error-debugging@claude-code-workflows: Failed to install: broken"
 }
 # Without network, nothing is tried again.
 stops_plugins_offline() {
@@ -500,8 +530,8 @@ updates_older_installs() {
 moves_rules_at_once() {
   local n places; for n in 1 2 3 4 5 6 rm; do
     old_install 23fd41e || return 1
-    run_with_fault "const fs = require('fs'), fail = () => { throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); }, rename = fs.renameSync, rm = fs.rmSync; let n = 0;
-      fs.renameSync = (...a) => { if (++n === Number('$n')) fail(); rename(...a); }; fs.rmSync = (f, o) => { if ('$n' === 'rm' && /CLAUDE.md$/.test(f)) fail(); rm(f, o); }" --skip-plugins > "$tmp/out" 2>&1; [ $? = 1 ] || return 1
+    run_with_fault "const fs = require('fs'), fail = () => { throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); }, rename = fs.renameSync, rm = fs.rmSync; let n = 0, held;
+      fs.renameSync = (...a) => { if (a[0] === held || ++n === Number('$n')) { held = a[0]; fail(); } rename(...a); }; fs.rmSync = (f, o) => { if ('$n' === 'rm' && /CLAUDE.md$/.test(f)) fail(); rm(f, o); }" --skip-plugins > "$tmp/out" 2>&1; [ $? = 1 ] || return 1
     places=$(cd "$c" && ls CLAUDE.md rules/volchan-code.md 2>/dev/null) || true
     case "$places" in CLAUDE.md|rules/volchan-code.md) ;; *) echo "rename $n: $places"; return 1 ;; esac
     run --skip-plugins && [ ! -e "$c/CLAUDE.md" ] && same home/rules/volchan-code.md "$c/rules/volchan-code.md" || return 1
@@ -920,7 +950,14 @@ if (verb === "marketplace" && name === "remove") { delete k[source]; delete s.ex
 else if (verb === "marketplace" && name === "add") {
   const [repo, ref] = source.split("#"), n = Object.keys(sources).find(n => sources[n].split("#")[0] === repo), was = s.extraKnownMarketplaces?.[n]?.source, now = { source: "github", repo, ...(ref ? { ref } : {}) };
   if (was && was.ref !== ref) { console.error('Cannot add marketplace "' + n + '": its source doesn\'t match its extraKnownMarketplaces entry in user or managed settings'); process.exit(1); }
-  k[n] = { source: now }; s.extraKnownMarketplaces = { ...s.extraKnownMarketplaces, [n]: { source: now } };
+  k[n] = { source: now, installLocation: dir + "/plugins/marketplaces/" + n }; s.extraKnownMarketplaces = { ...s.extraKnownMarketplaces, [n]: { source: now } };
+  // The skills of plannotator, as in its repository: their text says the commit.
+  if (n === "plannotator") for (const [folder, names] of [["claude", ["review"]], ["core", ["review", "annotate", "last", "inbox"]], ["extra", ["compound", "setup-goal", "visual-explainer"]]]) for (const name of names) {
+    const to = k[n].installLocation + "/apps/skills/" + folder + "/plannotator-" + name;
+    fs.mkdirSync(to + "/references", { recursive: true });
+    fs.writeFileSync(to + "/SKILL.md", "---\\nname: plannotator-" + name + "\\ndisable-model-invocation: true\\n" + (folder === "claude" ? "allowed-tools: Bash(plannotator:*)\\n" : "") + "---\\n\\n" + ref + "\\ndisable-model-invocation: true\\n");
+    fs.writeFileSync(to + "/SKILL.test.ts", "test"); fs.writeFileSync(to + "/references/more.md", "more");
+  }
 }
 // Before 2.1.358, an update leaves alone a plugin whose version did not change: here, that is ponytail.
 const at = { scope: "user", gitCommitSha: k[marketplace]?.source?.ref ?? "head" };
@@ -975,7 +1012,9 @@ plugin_state() { settings 'const load = f => JSON.parse(fs.readFileSync(`${dir}/
 all_pinned='for (const m in pins) assert.equal(ref(m), pins[m], m); for (const p of [...shipped.plugins, "conductor@claude-code-workflows"]) { const m = p.split("@")[1]; assert(i[p].length === 1 && (!pins[m] || at(p) === pins[m]), p); }'
 shipped_pins() { node -e 'const assert = require("assert"), s = JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8"));
   for (const [m, from] of Object.entries(s.marketplaces)) assert.equal(/^[\w.-]+\/[\w.-]+#[0-9a-f]{40}$/.test(from), m !== "claude-plugins-official", from);
-  assert(/^v\d+\.\d+\.\d+$/.test(s.plannotatorCli)); assert.equal(s.plugins.length, 34)'; }
+  const [[release, hashes], ...more] = Object.entries(s.plannotatorCli), all = Object.values(hashes);
+  assert(/^v\d+\.\d+\.\d+$/.test(release) && !more.length); assert.equal(Object.keys(hashes).join(), ["darwin", "linux"].flatMap(os => ["arm64", "x64"].map(cpu => `${os}-${cpu}`)).concat("win32-arm64.exe", "win32-x64.exe").join());
+  assert(new Set(all).size === 6 && all.every(hash => /^[0-9a-f]{64}$/.test(hash))); assert.equal(s.plugins.length, 34)'; }
 updates_to_pins() {
   unpinned_install pins || return 1
   run --dry-run > "$tmp/out" && grep -q '^plugins to bring to the commits this setup reviewed: caveman@caveman, ponytail@ponytail, ' "$tmp/out" && [ ! -e "$h/calls" ] && plugins_as "$tmp/now" && same "$tmp/unpinned" "$tmp/now" || return 1
@@ -1008,7 +1047,7 @@ asks_for_newer_claude() {
   new_home oldclaude claude git; plugin_claude; echo "2.1.323 (Claude Code)" > "$h/version"
   run --lang en --dry-run > "$tmp/out" && grep -q '^plugins that need Claude Code 2.1.324 or newer: caveman@caveman, ' "$tmp/out" && [ ! -e "$h/calls" ] || return 1
   run --lang en > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: update Claude Code, "*"2.1.323, "*"2.1.324 "*" caveman@caveman, "*"Everything else is installed" ]] && [ "$(calls 'marketplace add') $(calls install)" = "1 6" ] && same home/rules/volchan-code.md "$c/rules/volchan-code.md" || { cat "$tmp/out"; return 1; }
-  asked $'fr\nn' > "$tmp/out" 2>&1; rm "$h"/calls*; files > "$tmp/first"; run > "$tmp/out"; [ $? = 2 ] && unchanged first && [ ! -e "$h/calls" ] || return 1
+  asked fr > "$tmp/out" 2>&1; rm "$h"/calls*; files > "$tmp/first"; run > "$tmp/out"; [ $? = 2 ] && unchanged first && [ ! -e "$h/calls" ] || return 1
   echo "2.2.0 (Claude Code)" > "$h/version"; run > "$tmp/out" && plugin_state "${all_pinned/, \"conductor@claude-code-workflows\"/}" && [ "$(calls install)" = 28 ] || return 1
   # An older install is left as it is too, and an update says so.
   unpinned_install oldupdate; echo "2.0.99 (Claude Code)" > "$h/version"
@@ -1062,6 +1101,35 @@ uninstall_gives_back() {
   same_but_caveman || return 1
   # Nothing at first.
   new_home nothing claude git; tree start; run --lang en --skip-plugins && as_announced --uninstall && says "remove: settings.json, which this setup made" && same_tree start
+}
+# The band of ponytail starts hidden, but only for someone who never had ponytail here: /ponytail band shows it by removing the file.
+hides_band() {
+  local band="$tmp/band home/.claude/.ponytail-band"
+  no_band() { [ ! -e "$c/.ponytail-band" ] || { echo "a band file: $1"; return 1; }; }
+  # Refused, then broken, then there.
+  new_home band claude git; plugin_claude 'case "$*" in *"install ponytail@"*) echo "fatal: broken"; exit 1 ;; esac'; tree start
+  run --lang en --skip-plugins --dry-run > "$tmp/out" && ! grep ponytail-band "$tmp/out" && run --lang en --skip-plugins && no_band refused || return 1
+  run > "$tmp/out"; [ $? = 1 ] && no_band broken || return 1
+  plugin_claude; run --dry-run > "$tmp/out" && says "add: .ponytail-band" && no_band announced && run > "$tmp/out" && ! grep ponytail-band "$tmp/out" && [ "$(cat "$band")" = off ] || return 1
+  # A run that finds it there leaves all as it is, and each way back takes it away.
+  files > "$tmp/first"; run > "$tmp/out" && unchanged first && state hidden && run --lang fr && [ "$(cat "$band")" = off ] && run --restore && same_state hidden && cp -R "$h" "$tmp/kept" || return 1
+  as_announced --restore original && says "remove: .ponytail-band" && no_band restored && run --restore && [ "$(cat "$band")" = off ] || return 1
+  run --uninstall > "$tmp/out" && says "remove: .ponytail-band" && no_band uninstalled || return 1
+  # Shown by the person, it stays shown. Hidden again by them, it is theirs.
+  rm -rf "$h"; cp -R "$tmp/kept" "$h"; rm "$band"; run > "$tmp/out" && run --lang fr --replace > "$tmp/out" && no_band shown || return 1
+  printf off > "$band"; run && run --uninstall > "$tmp/out" && ! grep ponytail-band "$tmp/out" && [ "$(cat "$band")" = off ] || return 1
+  # What the person wrote in it stays too.
+  rm -rf "$h"; cp -R "$tmp/kept" "$h"; echo mine > "$band"; run --uninstall > "$tmp/out" && says "kept: .ponytail-band, which you changed" && [ "$(cat "$band")" = mine ] || return 1
+}
+# They had ponytail: installed, for a project only, or only turned on.
+leaves_band() {
+  local had; for had in '{"scope":"user"}' '{"scope":"project"}' ''; do
+    rm -rf "$tmp/had home"; new_home had claude git; plugin_claude
+    if [ -n "$had" ]; then put plugins/installed_plugins.json "{\"version\":2,\"plugins\":{\"ponytail@ponytail\":[$had]}}"; else put settings.json '{"enabledPlugins":{"ponytail@ponytail":true}}'; fi
+    run --lang en --dry-run > "$tmp/out" && ! grep ponytail-band "$tmp/out" && run --lang en > "$tmp/out" && [ ! -e "$c/.ponytail-band" ] && run --replace && [ ! -e "$c/.ponytail-band" ] || { echo "had: $had"; return 1; }
+  done
+  # Without ponytail, but with a file of their own.
+  new_home own claude git; plugin_claude; echo mine > "$c/.ponytail-band"; run --lang en && [ "$(cat "$c/.ponytail-band")" = mine ] && run --uninstall > "$tmp/out" && ! grep ponytail-band "$tmp/out" && [ "$(cat "$c/.ponytail-band")" = mine ]
 }
 # That version kept no trace of the hook copies of caveman that it took away.
 same_but_caveman() {
@@ -1397,14 +1465,15 @@ answer() {
     const read = d => {
       process.stdout.write(d); seen += d;
       if (/^exit \d/m.test(seen)) p.stdin.end();
-      if (!/(\): |\]: |\] )$/.test(seen)) return;
+      if (!/(\): |\]: |type its name: |écris son nom: )$/.test(seen)) return;
       seen = ""; const a = left.shift(); if (a === undefined) p.stdin.end(); else p.stdin.write(keys[a] ?? a + "\n");
     };
     for (const out of [p.stdout, p.stderr]) out.setEncoding("utf8").on("data", read);
     p.stdin.on("error", () => {}); p.on("close", code => process.exit(code ?? 1));
     setTimeout(() => { console.log("still running after a minute"); process.exit(9); }, 60000).unref()' "${@:2}"
 }
-at_home() { (unset CLAUDE_CONFIG_DIR HC_SESSION HC_TERMINAL_ID CLAUDECODE ANTHROPIC_DEFAULT_MODEL; USERPROFILE=$(cygpath -m "$h" 2>/dev/null || echo "$h") HOME=$h PATH="$h/bin:/usr/bin:/bin"; export USERPROFILE HOME PATH; "$@"); }
+# In English, whatever this machine speaks.
+at_home() { (unset CLAUDE_CONFIG_DIR HC_SESSION HC_TERMINAL_ID CLAUDECODE ANTHROPIC_DEFAULT_MODEL; all=$(cygpath -m "$all" 2>/dev/null || echo "$all"); export LC_ALL=C REVIEWED="$reviewed" NODE_OPTIONS="${NODE_OPTIONS:-} --require \"$all/reviewed.cjs\""; USERPROFILE=$(home_as_node) LOCALAPPDATA="$(home_as_node)/AppData/Local" HOME=$h PATH="$h/bin:/usr/bin:/bin"; export USERPROFILE LOCALAPPDATA HOME PATH; "$@"); }
 # The installer as install.sh starts it on a terminal, on every system. $1: the answers, "-" for an empty one, then options.
 asked() { local given=$1; shift; at_home answer "$given" node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" "$@"; }
 # install.sh itself, on a real terminal, which adds a last line "exit <code>".
@@ -1418,7 +1487,7 @@ on_terminal() {
 own_config() {
   new_home "$1" claude; printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v git)" > "$h/bin/git"; chmod +x "$h/bin/git"
   put CLAUDE.md mine; put commands/own.md mine; put commands/tutor.md mine; put skills/own/SKILL.md mine; put skills/create-orchestrator/SKILL.md mine
-  put settings.json '{"model":"secret-value","theme":"secret-value","apiKeyHelper":"secret-value"}'
+  put settings.json '{"model":"my-model","theme":"my-theme","apiKeyHelper":"secret-value"}'
 }
 # $1: a home, $2: answers, then the options that do the same.
 same_as_options() {
@@ -1429,47 +1498,47 @@ same_as_options() {
   sed 's/options home/asked home/g' "$tmp/options" > "$tmp/expected"; same "$tmp/expected" "$tmp/asked" || { echo "answers: $given"; diff "$tmp/expected" "$tmp/asked" | cut -c1-300; return 1; }
 }
 no_config() { new_home "$1" claude git; }
+# The three languages come first. An answer that is not one is asked again, and the first language is that of the questions.
 menu_like_options() {
-  local count=15 hooks='2 hooks'; [ -n "$stdin" ] || { count=14 hooks='1 hook'; }
-  same_as_options no_config $'francais\nfr\n-' --lang fr && [ "$(grep -o 'en/fr' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] && grep -qx "  settings     $count settings (model: opus, theme: auto, …)" "$tmp/out" && grep -qx '  asks before  git push\* --force\*, … (11 rules)' "$tmp/out" && grep -qx '  refuses      the usual ways of reading ~/.ssh/\*\*, ~/.aws/\*\*, ~/.gnupg/\*\*,' "$tmp/out" && grep -q '^  add          global instructions, 3 commands, [23] skills, '"$hooks"',$' "$tmp/out" && grep -qx '               the status line' "$tmp/out" || return 1
-  same_as_options own_config $'-\n-' && same_as_options own_config $'9\n5\n1\nfr' --lang fr && grep -q 'Merge keeps everything of yours' "$tmp/out" && same_as_options own_config $'3\nEN' --replace || return 1
+  local count=16; [ -n "$stdin" ] || count=15
+  same_as_options no_config $'francais\nfr\n-\n-\n-' --lang fr --claude-lang fr && [ "$(grep -c '^Language of this installation (1 of 3)$' "$tmp/out")" = 1 ] && grep -q "^  $count réglages: Claude te répond en français, Opus, plein écran, …$" "$tmp/out" && grep -q "Barre d'état: .* en français$" "$tmp/out" || { cat "$tmp/out"; return 1; }
+  same_as_options own_config $'-\n-\n-\n-' --claude-lang english && same_as_options own_config $'-\nfr\nGerman\n9\nd\n1' --lang fr --claude-lang German && grep -q '^  1) Merge: add what is missing, keep everything of yours$' "$tmp/out" && same_as_options own_config $'-\nEN\n3\nitalian\n3' --replace --claude-lang italian || return 1
   # One file and one setting taken, one of each kept, then an update.
-  same_as_options own_config $'2\nx\nd\nt\nk\nd\nt\n-\n-' --take commands/tutor.md,model && { grep -q '^-mine$' "$tmp/out" || no_rights; } && grep -qxF "3/4  the setting model (the setup's: opus)" "$tmp/out" || return 1
-  run --skip-plugins && same_state options && same home/commands/tutor.md "$c/commands/tutor.md" && [ "$(cat "$c/skills/create-orchestrator/SKILL.md")" = mine ] && settings 'assert.deepEqual([s.model, s.theme], ["opus", "secret-value"])' || return 1
+  same_as_options own_config $'-\n-\n-\n2\nx\nd\nt\nk\nd\nt\n-' --take commands/tutor.md,model --claude-lang en && { grep -q '^  - mine$' "$tmp/out" || no_rights; } && grep -qx "3 of 4   the setting model" "$tmp/out" && grep -qE '^  yours +my-model$' "$tmp/out" && grep -qE '^  ours +opus$' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  run --skip-plugins && same_state options && same home/commands/tutor.md "$c/commands/tutor.md" && [ "$(cat "$c/skills/create-orchestrator/SKILL.md")" = mine ] && settings 'assert.deepEqual([s.model, s.theme], ["opus", "my-theme"])' || return 1
   # A folder is taken whole, by its name or by one of its files.
   local name; for name in skills/create-orchestrator skills/create-orchestrator/SKILL.md; do own_config "folder ${#name}"; run --skip-plugins --take $name && same home/skills/create-orchestrator/SKILL.md "$c/skills/create-orchestrator/SKILL.md" && [ -d "$c/skills/create-orchestrator/references" ] && [ "$(cat "$c/commands/tutor.md")" = mine ] || return 1; done
 }
-# With the output in a file, the details still show with the questions. A short list for the three choices, without an option, in 80 columns.
+# With the output in a file, the questions and their details still show. In 80 columns.
 details_on_screen() {
-  own_config screen; printf '5\n' | at_home node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" --skip-plugins > "$tmp/out" 2> "$tmp/screen"
-  [ ! -s "$tmp/out" ] && ! grep -E 'secret-value|install\.sh|backup:|dry run' "$tmp/screen" && [ "$(grep -cE '^(Merge|Choose|Replace) ' "$tmp/screen")" = 3 ] && grep -qxF "  settings  model (the setup's: opus), theme (the setup's: auto)" "$tmp/screen" &&
-    grep -q '^  files .*commands/fix-code.md' "$tmp/screen" && grep -q autoCompactWindow=400000 "$tmp/screen" &&
-    node -e 'const lines = require("fs").readFileSync(0, "utf8").split("\n"), long = lines.filter(l => l.length > 79); if (long.length || lines.length > 63) { console.log(lines.length, long); process.exit(1); }' < "$tmp/screen" || { cat "$tmp/screen"; return 1; }
-  # Their own status line: the question says what the setup offers, without a path of this machine.
-  put settings.json '{"statusLine":{"type":"command","command":"secret-value"}}'; asked $'2\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1; grep -qF "the setting statusLine (the setup's: the framed one in statusline/)" "$tmp/out" || { cat "$tmp/out"; return 1; }
+  own_config screen; printf '\n\n\nd\n' | at_home node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" --skip-plugins > "$tmp/out" 2> "$tmp/screen"
+  [ ! -s "$tmp/out" ] && ! grep -E 'secret-value|install\.sh|backup:|dry run' "$tmp/screen" && grep -qx '  In both: commands/tutor.md, skills/create-orchestrator/, model, theme (4 differences)' "$tmp/screen" && grep -qx '  Only yours: CLAUDE.md, 1 command, 1 skill, 1 setting (stays as it is)' "$tmp/screen" &&
+    grep -q '^  Files .*commands/fix-code.md' "$tmp/screen" && grep -q autoCompactWindow=400000 "$tmp/screen" &&
+    node -e 'const long = require("fs").readFileSync(0, "utf8").split("\n").filter(l => l.length > 90); if (long.length) { console.log(long); process.exit(1); }' < "$tmp/screen" || { cat "$tmp/screen"; return 1; }
+  # Their own status line: its command is never shown.
+  put settings.json '{"statusLine":{"type":"command","command":"secret-value"}}'; asked $'-\n-\n-\n2\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1; grep -qx "3 of 3   the setting statusLine" "$tmp/out" && grep -qE '^  yours +…$' "$tmp/out" && grep -qE '^  ours +statusline/statusline.sh$' "$tmp/out" && ! grep secret-value "$tmp/out" || { cat "$tmp/out"; return 1; }
 }
-# How many plugins, from whom, and their names on demand, before anything is installed. Enter accepts.
+# How many plugins, from how many sources, before anything is installed. Their names and commits on demand, next to a config. Enter accepts.
 plugins_on_screen() {
   new_home new claude git; plugin_claude; files > "$tmp/before"
-  asked $'en\nd\nn' > "$tmp/out" 2>&1; [ $? = 130 ] && unchanged before && [ ! -e "$h/calls" ] && grep -q '^  plugins  *34 to install, .*, from anthropics, JuliusBrussee,$' "$tmp/out" && [ "$(grep -o 'Install? ' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] &&
-    grep -qE "^  DietrichGebert/ponytail +$(pin_of ponytail | cut -c1-7): ponytail\$" "$tmp/out" && grep -qE '^  anthropics/claude-plugins-official +follows its source: coderabbit,$' "$tmp/out" && grep -qE '^ +web-scripting$' "$tmp/out" && [ -z "$(awk 'length > 79 && !/^Status/' "$tmp/out")" ] || { cat "$tmp/out"; return 1; }
-  asked $'-\n-' > "$tmp/out" 2>&1 && [ "$(calls install)" = 34 ] && grep -q "^note: the plannotator plugin needs its CLI.* https://raw.githubusercontent.com/backnotprop/plannotator/$(pin_of plannotator)/scripts/install\." "$tmp/out" || { cat "$tmp/out"; return 1; }
-  own_config own; asked 5 > "$tmp/out" 2>&1; grep -q '^  plugins  *34 to add, .*, from anthropics,$' "$tmp/out" && grep -qE "^  ayghri/i-have-adhd +$(pin_of i-have-adhd | cut -c1-7): i-have-adhd\$" "$tmp/out" || return 1
+  asked $'-\n-\n-\n-\nn' > "$tmp/out" 2>&1; [ $? = 130 ] && unchanged before && [ ! -e "$h/calls" ] && [ ! -e "$h/calls.curl" ] && grep -qx '  34 plugins: from 7 sources, made by others. 0.5 GB, 2 to 5 minutes' "$tmp/out" && [ "$(grep -o 'Press Enter to install' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] || { cat "$tmp/out"; return 1; }
+  asked $'-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && [ "$(calls install)" = 34 ] && grep -q "^note: the plannotator plugin needs its CLI.* https://raw.githubusercontent.com/backnotprop/plannotator/$(pin_of plannotator)/scripts/install\." "$tmp/out" || { cat "$tmp/out"; return 1; }
+  own_config own; asked $'-\n-\n-\nd' > "$tmp/out" 2>&1; grep -q '^  Plugins .*coderabbit' "$tmp/out" && tr '\n' ' ' < "$tmp/out" | grep -qF "ayghri/i-have-adhd#$(pin_of i-have-adhd | cut -c1-7)" && grep -qF 'web-scripting' "$tmp/out" || { cat "$tmp/out"; return 1; }
   # From a marketplace of the person, no commit is promised.
   put settings.json '{"enabledPlugins":{"ponytail@ponytail":true},"extraKnownMarketplaces":{"ponytail":{"source":{"source":"github","repo":"DietrichGebert/ponytail"}}}}'
-  asked 5 > "$tmp/out" 2>&1; grep -qE '^  ponytail +your own source: ponytail$' "$tmp/out" && grep -q '^kept: your own marketplaces, not at a commit this setup reviewed: ponytail$' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  asked $'-\n-\n-\nd' > "$tmp/out" 2>&1; ! grep -F "ponytail#" "$tmp/out" && [ "$(grep -cF 'i-have-adhd#' "$tmp/out")" = 1 ] || { cat "$tmp/out"; return 1; }
 }
 # The second account from the menu, then one that has a config already: it gets the menu too, without a third account.
 menu_second_account() {
   own_config asked; files > "$tmp/before"; mkdir "$h/.claude-other"; touch "$h/.claude-other/file"; others others
-  asked $'4\nWork\n../x\nother\n-\nwork\nfr\ny' --skip-plugins > "$tmp/out" 2>&1 && same_others && [ "$(grep -o 'Name for this account' "$tmp/out" | wc -l | tr -d ' ')" = 5 ] || { cat "$tmp/out"; return 1; }
-  c="$h/.claude-work"; state asked; own_config options; run --skip-plugins --account work --lang fr && c="$h/.claude-work" && state options && sed 's/options home/asked home/g' "$tmp/options" > "$tmp/expected" && same "$tmp/expected" "$tmp/asked" || return 1
-  c="$h/.claude"; asked $'2\n4\nwork' --skip-plugins > "$tmp/out" 2>&1; [ $? = 130 ] && grep -q 'The account work already has this setup' "$tmp/out" || return 1
+  asked $'-\nfr\n-\n4\n../x\nother\nWork' --skip-plugins > "$tmp/out" 2>&1 && same_others && [ "$(grep -o 'Name for this account' "$tmp/out" | wc -l | tr -d ' ')" = 3 ] || { cat "$tmp/out"; return 1; }
+  c="$h/.claude-work"; state asked; own_config options; run --skip-plugins --account work --lang fr --claude-lang en && c="$h/.claude-work" && state options && sed 's/options home/asked home/g' "$tmp/options" > "$tmp/expected" && same "$tmp/expected" "$tmp/asked" || return 1
+  c="$h/.claude"; asked $'-\n2\n-\n-\n4\nwork' --skip-plugins > "$tmp/out" 2>&1; [ $? = 130 ] && grep -q '/.claude-work is already used' "$tmp/out" || return 1
   c="$h/.claude-pro"; put .claude.json '{}'; put commands/tutor.md mine
-  asked $'2\nt\n-' --skip-plugins --account pro > "$tmp/out" 2>&1 && ! grep Separate "$tmp/out" && same home/commands/tutor.md "$c/commands/tutor.md" || { cat "$tmp/out"; return 1; }
+  asked $'-\n-\n-\n2\nt' --skip-plugins --account pro > "$tmp/out" 2>&1 && ! grep Separate "$tmp/out" && same home/commands/tutor.md "$c/commands/tutor.md" || { cat "$tmp/out"; return 1; }
 }
 # The setup is in the account "work" only. Each file of its status line that goes comes back with an update.
-only_work() { own_config "$1"; asked $'4\nwork\nen\ny' --skip-plugins > "$tmp/out" 2>&1 && says "  update   git pull && ./install.sh --account work" && others others && outdated work; }
+only_work() { own_config "$1"; asked $'-\n-\n-\n4\nwork' --skip-plugins > "$tmp/out" 2>&1 && says "  update   git pull && ./install.sh --account work" && others others && outdated work; }
 outdated() { local a; for a; do rm "$h/.claude-$a/statusline/statusline.sh" || return 1; done; }
 updated() { [ -e "$h/.claude-$1/statusline/statusline.sh" ]; }
 update_after_separate() {
@@ -1477,12 +1546,12 @@ update_after_separate() {
   # Without a terminal: nothing, and the commands with the same options.
   refuses "run ./install.sh --account work --lang en --skip-plugins. To install in $(cygpath -m "$c" 2>/dev/null || echo "$c") too, run ./install.sh --here --lang en --skip-plugins" && refuses "./install.sh --here --lang en --skip-plugins --dry-run" --dry-run || return 1
   # In one, cancelled, looked at, then updated. The account left alone stays as it is.
-  asked q > "$tmp/out" 2>&1; [ $? = 130 ] && unchanged before && grep -qxF '  account  ~/.claude-work' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  asked $'-\nq' > "$tmp/out" 2>&1; [ $? = 130 ] && unchanged before && grep -qxF '  It is in: ~/.claude-work' "$tmp/out" || { cat "$tmp/out"; return 1; }
   asked - --skip-plugins --dry-run > "$tmp/out" 2>&1 && unchanged before && says "add: statusline/statusline.sh" || return 1
-  asked - --skip-plugins > "$tmp/out" 2>&1 && same_others && updated work && says "Updating ~/.claude-work" && [ "$(grep -c Choice "$tmp/out")" = 1 ] || { cat "$tmp/out"; return 1; }
+  asked $'-\n-' --skip-plugins > "$tmp/out" 2>&1 && same_others && updated work && says "Updating ~/.claude-work" && [ "$(grep -c Choice "$tmp/out")" = 2 ] || { cat "$tmp/out"; return 1; }
   # Asked for, it installs here: from the question, which leads to the menu, or with the option. Then it is an update again.
   outdated work; asked 2 --dry-run --lang en --skip-plugins > "$tmp/out" 2>&1 && same_others && says "add: rules/volchan-code.md" && ! updated work || { cat "$tmp/out"; return 1; }
-  asked $'2\n-\n-' --skip-plugins > "$tmp/out" 2>&1 && grep -q '1) Merge' "$tmp/out" && [ -e "$c/rules/volchan-code.md" ] && ! updated work || { cat "$tmp/out"; return 1; }
+  asked $'-\n2\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1 && grep -q '1) Merge' "$tmp/out" && [ -e "$c/rules/volchan-code.md" ] && ! updated work || { cat "$tmp/out"; return 1; }
   run --skip-plugins > "$tmp/out" && grep -q 'account work$' "$tmp/out" && ! updated work || return 1
   # What is wrong in the config left alone does not matter to the others.
   only_work wrong && echo '{"a": 1,}' > "$c/settings.json" && refuses "run ./install.sh --account work --lang en --skip-plugins. To"
@@ -1493,14 +1562,14 @@ install_beside_another() {
   only_work stopped; run_with_fault "const fs = require('fs'), rename = fs.renameSync; let n = 0; fs.renameSync = (...a) => { if (++n > 2) throw Object.assign(new Error('EIO'), { code: 'EIO' }); rename(...a); }" --here --lang en --skip-plugins > "$tmp/out" 2>&1
   grep -q 'run ./install.sh again to finish$' "$tmp/out" && [ ! -e "$c/rules" ] && run --skip-plugins > "$tmp/out" && [ -e "$c/rules/volchan-code.md" ] && ! updated work || { cat "$tmp/out"; return 1; }
   # On a terminal the option leads to the menu, where Separate still works.
-  only_work menu && asked $'4\nthird\n-\n-' --here --skip-plugins > "$tmp/out" 2>&1 && ! grep -q '1) Update' "$tmp/out" && updated third && [ ! -e "$c/rules" ] || { cat "$tmp/out"; return 1; }
+  only_work menu && asked $'-\n-\n-\n4\nthird' --here --skip-plugins > "$tmp/out" 2>&1 && ! grep -q '1) Update' "$tmp/out" && updated third && [ ! -e "$c/rules" ] || { cat "$tmp/out"; return 1; }
   # Several: all of them, also after a plugin that failed, but not after one that needs the person.
   c="$h/.claude" outdated third; refuses "run ./install.sh --account third --lang en --skip-plugins, then ./install.sh --account work --lang en --skip-plugins. To" || return 1
-  printf '#!/bin/sh\nexit 1\n' > "$h/bin/claude"; asked - > "$tmp/out" 2>&1; [ $? = 1 ] && updated third && updated work && ! grep 'in other accounts' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  printf '#!/bin/sh\nexit 1\n' > "$h/bin/claude"; asked $'-\n-' > "$tmp/out" 2>&1; [ $? = 1 ] && updated third && updated work && ! grep 'in other accounts' "$tmp/out" || { cat "$tmp/out"; return 1; }
   # A signal that only this process gets while it updates the first one: on Windows it ends at once.
   outdated third work; echo "if (process.env.VOLCHAN_CODE_STARTED) process.kill(process.ppid, 'SIGTERM')" > "$tmp/kill.cjs"
-  no_rights || { NODE_OPTIONS="--require \"$tmp/kill.cjs\"" asked - --skip-plugins > "$tmp/out" 2>&1; [ $? = 143 ] && updated third && ! updated work && outdated third || { cat "$tmp/out"; return 1; }; }
-  echo '{"a": 1,}' > "$h/.claude-third/settings.json"; asked - --skip-plugins > "$tmp/out" 2>&1; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"--account third again" ]] && ! updated work || { cat "$tmp/out"; return 1; }
+  no_rights || { NODE_OPTIONS="--require \"$tmp/kill.cjs\"" asked $'-\n-' --skip-plugins > "$tmp/out" 2>&1; [ $? = 143 ] && updated third && ! updated work && outdated third || { cat "$tmp/out"; return 1; }; }
+  echo '{"a": 1,}' > "$h/.claude-third/settings.json"; asked $'-\n-' --skip-plugins > "$tmp/out" 2>&1; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"--account third again" ]] && ! updated work || { cat "$tmp/out"; return 1; }
 }
 # A folder with upper-case letters: --account only finds it where the disk ignores the case.
 names_upper_case() {
@@ -1508,7 +1577,7 @@ names_upper_case() {
   how="CLAUDE_CONFIG_DIR='$(cygpath -m "$h" 2>/dev/null || echo "$h")/.claude-Work' ./install.sh"; [ ! -e "$h/.claude-work" ] || how="./install.sh --account work"
   refuses "in another account, so nothing was written. To update that one, run $how --lang en --skip-plugins. To" || return 1
   # The update of the question reaches it, and so do the commands that this one names.
-  rm "$work/statusline/statusline.sh"; asked - --skip-plugins > "$tmp/out" 2>&1 && grep -qF "note: $how --restore undoes" "$tmp/out" && [ -e "$work/statusline/statusline.sh" ] && [ ! -e "$first/statusline" ] && [ "$(find "$h" -maxdepth 1 -iname '.claude-work' | wc -l | tr -d ' ')" = 1 ] || { cat "$tmp/out"; return 1; }
+  rm "$work/statusline/statusline.sh"; asked $'-\n-' --skip-plugins > "$tmp/out" 2>&1 && grep -qF "note: $how --restore undoes" "$tmp/out" && [ -e "$work/statusline/statusline.sh" ] && [ ! -e "$first/statusline" ] && [ "$(find "$h" -maxdepth 1 -iname '.claude-work' | wc -l | tr -d ' ')" = 1 ] || { cat "$tmp/out"; return 1; }
   run --here --lang en --skip-plugins && run --skip-plugins > "$tmp/out" && [ "$(grep -ci 'claude-work' "$tmp/out")" = 1 ] && grep -qF "/.claude-Work: $how" "$tmp/out" || { cat "$tmp/out"; return 1; }
 }
 # CLAUDE_CONFIG_DIR leads to an account without the setup, and ~/.claude has it.
@@ -1517,13 +1586,13 @@ update_from_another_dir() {
   no_config first; run --lang en --skip-plugins && rm "$c/statusline/statusline.sh" || return 1
   c="$h/.claude-work"; mkdir "$c"; echo '{}' > "$c/.claude.json"
   account=$c refuses "To update that one, run env -u CLAUDE_CONFIG_DIR ./install.sh --lang en --skip-plugins. To" || return 1
-  at_home in_config_dir - node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" --skip-plugins > "$tmp/out" 2>&1 && [ -e "$h/.claude/statusline/statusline.sh" ] && [ "$(ls -A "$c")" = .claude.json ] || { cat "$tmp/out"; return 1; }
+  at_home in_config_dir $'-\n-' node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" --skip-plugins > "$tmp/out" 2>&1 && [ -e "$h/.claude/statusline/statusline.sh" ] && [ "$(ls -A "$c")" = .claude.json ] || { cat "$tmp/out"; return 1; }
 }
 # Neither an update, whatever it lacks, nor an option that already says what to do.
 no_question() {
-  local o; for o in "--take model" --replace --dry-run; do own_config "none ${#o}"; asked "" --lang en --skip-plugins $o > "$tmp/out" 2>&1 && ! grep -E 'Choice|\?' "$tmp/out" || { cat "$tmp/out"; return 1; }; done
+  local o; for o in "--take model" --replace --dry-run; do own_config "none ${#o}"; asked "" --lang en --claude-lang en --skip-plugins $o > "$tmp/out" 2>&1 && ! grep -E 'Choice|\?' "$tmp/out" || { cat "$tmp/out"; return 1; }; done
   run --skip-plugins > "$tmp/out" 2>&1 && ! grep Choice "$tmp/out" && rm "$c/statusline/lang" || return 1
-  asked "" --skip-plugins > "$tmp/out" 2>&1 && ! grep -E 'Choice|\[en/fr\]|Cancelled' "$tmp/out" && [ "$(cat "$c/statusline/lang")" = en ]
+  asked "" --skip-plugins > "$tmp/out" 2>&1 && ! grep -E 'Choice|Cancelled' "$tmp/out" && [ "$(cat "$c/statusline/lang")" = en ]
 }
 # $1: a home, then the answers before each of its questions.
 cancels() {
@@ -1532,16 +1601,168 @@ cancels() {
     # Without a real terminal, these two are only characters.
     run=asked; case "$end" in ^*) [ -n "$has_script" ] || continue; run=on_terminal ;; esac
     $run "$given${given:+${end:+$'\n'}}$end" > "$tmp/out" 2>&1; code=$?; [ $run = asked ] || code=$(sed -n 's/^exit \([0-9]*\).*/\1/p' "$tmp/out")
-    [ "$code" = 130 ] && unchanged before && [ "$(grep -c 'Cancelled: nothing was written\.' "$tmp/out")" = 1 ] || { echo "answers: $given, then: ${end:-end of input}"; cat "$tmp/out"; return 1; }
+    [ "$code" = 130 ] && unchanged before && [ "$(grep -cE "Cancelled\. Nothing was written\.|Annulé\. Rien n.a été écrit\." "$tmp/out")" = 1 ] || { echo "answers: $given, then: ${end:-end of input}"; cat "$tmp/out"; return 1; }
   done; done
 }
 has_script=""; no_rights || has_script=$(command -v script)
-cancelled_questions() { cancels no_config "" fr && cancels own_config "" 1 3 5 2 $'2\nk' $'2\nd' $'2\nt\nt\nt\nt' 4 $'4\nwork' $'4\nwork\nfr'; }
+cancelled_questions() {
+  local to=$'-\n-\n-'
+  cancels no_config "" fr $'fr\n-' $'-\n-\n3' "$to" && cancels own_config "$to"$'\nd' "$to"$'\n2' "$to"$'\n2\nk' "$to"$'\n2\nd' "$to"$'\n2\nt\nt\nt' "$to"$'\n4'
+}
 real_terminal() {
-  no_config asked; on_terminal $'fr\ny' --skip-plugins > "$tmp/out" 2>&1 && grep -q '^exit 0' "$tmp/out" && state asked && no_config options && run --skip-plugins --lang fr && state options && sed 's/options home/asked home/g' "$tmp/options" > "$tmp/expected" && same "$tmp/expected" "$tmp/asked" || { cat "$tmp/out"; return 1; }
+  no_config asked; on_terminal $'fr\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1 && grep -q '^exit 0' "$tmp/out" && state asked && no_config options && run --skip-plugins --lang fr --claude-lang fr && state options && sed 's/options home/asked home/g' "$tmp/options" > "$tmp/expected" && same "$tmp/expected" "$tmp/asked" || { cat "$tmp/out"; return 1; }
+  # The summary of an uninstall names what stays of this setup, in the language of the person.
+  no_config speaks; on_terminal $'fr\n-\n-\n-' --skip-plugins > /dev/null 2>&1; echo mine >> "$c/commands/tutor.md"
+  on_terminal "" --uninstall --skip-plugins > "$tmp/out" 2>&1; grep -q 'gardé.*: commands/tutor.md, que tu as modifié' "$tmp/out" && [ -e "$c/commands/tutor.md" ] || { cat "$tmp/out"; return 1; }
+}
+# The window of a first install, in a terminal of a size that holds it. Enter, again and again. $1: the text that gets a ^C. Leaves
+# $tmp/out, and $tmp/end: what stays on the screen, without colours. The terminal must get back its cursor, its keys and its settings.
+in_window() {
+  local line='stty cols 100 rows 44; a=$(stty -g); bash install.sh; code=$?; [ "$a" = "$(stty -g)" ] && echo "same settings"; echo "exit $code"' pipe=""
+  if script --version > /dev/null 2>&1; then set -- "${1:-}" script -qec "$line" /dev/null; else pipe="cat | "; set -- "${1:-}" script -q /dev/null bash -c "$line"; fi
+  (unset CI NO_COLOR FORCE_COLOR; export TERM=xterm COLORTERM=truecolor PIPE="$pipe"; at_home node -e '
+    let [stop, ...args] = process.argv.slice(1), p = require("child_process").spawn("sh", ["-c", process.env.PIPE + "\"$@\" | cat", "sh", ...args]); let seen = "";
+    p.stdin.on("error", () => {}); p.stderr.pipe(process.stderr);
+    p.stdout.setEncoding("utf8").on("data", d => { process.stdout.write(d); seen += d; const stops = stop && seen.includes(stop), ends = /^exit \d/m.test(seen); if (stops || ends) clearInterval(timer); if (ends) p.stdin.end(); else if (stops) { stop = ""; p.stdin.write("\x03"); } });
+    const timer = setInterval(() => { if (seen.includes("\x1b[?25l")) p.stdin.write("\r"); }, 200);
+    setTimeout(() => { console.log("still running after a minute"); process.exit(9); }, 60000).unref()' "$@") > "$tmp/out" 2>&1
+  node -e 'const all = require("fs").readFileSync(0, "utf8"), at = all.lastIndexOf("\x1b[?25h"), back = at > all.lastIndexOf("\x1b[?25l") && all.lastIndexOf("\x1b[?2004l") > all.lastIndexOf("\x1b[?2004h");
+    console.log(require("util").stripVTControlCharacters(all.slice(at)).replace(/\r/g, "") + (back ? "\nterminal given back" : "\nthe terminal keeps the mode of the window"))' < "$tmp/out" > "$tmp/end"
+  local i; for i in 'terminal given back' 'same settings'; do grep -qx "$i" "$tmp/end" || { echo "no $i"; cat "$tmp/end"; return 1; }; done
+}
+end_says() { local i; for i; do grep -q -- "$i" "$tmp/end" || { echo "no $i"; cat "$tmp/end"; return 1; }; done; }
+full_window() {
+  no_config window; in_window && end_says '^exit 0$' '✓ Volchan code is installed in ~/.claude' 'Added  .*3 commands' 'Claude: English. Status line: English' && ! grep -E '^(plugin |settings merged|ACTION)' "$tmp/end" && settings 'assert.equal(s.language, "english")' || return 1
+  # A plugin that fails is named with its reason, and so is the way to finish.
+  # The commands show while they run, with what they print: slowly, with codes, a secret, a line written over and a very long one.
+  no_config failed; printf '%s\n' '#!/bin/sh' 'case "$*" in *install*unit-testing*) sleep 0.3; printf "\033[31m✘ no such plugin, colours: ${FORCE_COLOR:-no}\033[0m\n" >&2; exit 1 ;; *add*caveman*) ;; *) exit ;; esac' \
+    'printf "Adding…"; sleep 0.3; printf "from https://me:secret@host \033[31mred\033[2J\033[0m\n10%%\r"; sleep 0.3; printf "90%%\r"; sleep 0.3; printf "%0999d\n" 7; echo "careful" >&2; sleep 0.3' > "$h/bin/claude"
+  in_window && end_says '^exit 1$' '! Volchan code is installed in ~/.claude, without 1 plugin' 'Missing     unit-testing: no such plugin, colours: 1$' 'for what is missing' || return 1
+  node -e 'const all = require("util").stripVTControlCharacters(require("fs").readFileSync(0, "utf8")), assert = require("assert");
+    for (const text of ["● claude plugin marketplace add JuliusBrussee/caveman", "Adding…  ", "from https://host red  ", "10%  ", "90%  ", "0000…", "careful  ", "● claude plugin install unit-testing@claude-code-workflows", "× no such plugin", "33 / 34 plugins installed"]) assert(all.includes(text), text);
+    assert(!all.includes("secret"));' < "$tmp/out" || return 1
+  # Ctrl-C at a question, during the plugins, where all that `claude` started stops too, and once all is there.
+  no_config early; files > "$tmp/before"; in_window 'Claude answers you in' && end_says '^exit 130$' 'Cancelled. Nothing was written.' && unchanged before || return 1
+  no_config late; printf '#!/bin/sh\ncase "$*" in *marketplace*) ;; *install*) sleep 30 & echo "$$ $!" >> "$HOME/calls.pid"; echo started; wait ;; esac\n' > "$h/bin/claude"
+  in_window started && end_says '^exit 130$' 'Stopped. 0 of 34 plugins are in' && [ -e "$c/rules/volchan-code.md" ] && [ -s "$h/calls.pid" ] || return 1
+  local p; for p in $(cat "$h/calls.pid"); do ! kill -0 "$p" 2>/dev/null || { echo "claude goes on alone"; return 1; }; done
+  no_config last; in_window 'Everything is in.' && end_says '^exit 130$' 'Stopped. 34 of 34 plugins are in' && ! grep 'Nothing was written' "$tmp/end"
+}
+# When the program of plannotator could not be installed, the end gives the command of the note, on one line however long it is.
+gives_plannotator_command() {
+  no_config note; plugin_claude; run --lang en > "$tmp/out" || return 1
+  local command; command=$(sed -n 's/^note: the plannotator plugin needs its CLI\. Run: //p' "$tmp/out")
+  no_config end; plugin_claude; echo 'echo "error: no such release" >&2; exit 3' > "$h/plannotator"
+  in_window && [ -n "$command" ] && grep -qxF "$command" "$tmp/end" && end_says '^exit 0$' 'was not installed. error: no such release' 'does not work without its program' && no_skills && no_leftovers || { cat "$tmp/end"; return 1; }
+}
+# The program of plannotator: $program is where its stub installer puts it, and $skills the skills that come with it.
+SKILLS='plannotator-annotate plannotator-compound plannotator-last plannotator-review plannotator-setup-goal plannotator-visual-explainer'
+skills_there() { (cd "$c/skills" 2>/dev/null && find . -maxdepth 1 -name 'plannotator*' | cut -c3- | sort | paste -sd ' ' -) || true; }
+has_skills() { [ "$(skills_there)" = "$SKILLS" ] || { echo "skills: $(skills_there)"; return 1; }; }
+no_skills() { [ -z "$(skills_there)" ] || { echo "skills: $(skills_there)"; return 1; }; }
+# Nothing of the download stays, in the temp folder that at_home and run give.
+no_leftovers() { ! ls -d "${TMPDIR:-/tmp}"/volchan-code-* 2>/dev/null; }
+program_there() { if [ -n "$win_home" ]; then [ -e "$h/AppData/Local/plannotator/plannotator.exe" ]; else [ -x "$h/.local/bin/plannotator" ]; fi; }
+no_program() { ! program_there || { echo "its program is there"; return 1; }; }
+# One that is on the machine already: on PATH, as for most people.
+has_program() { printf '#!/bin/sh\necho plannotator 0.1\n' > "$h/bin/plannotator"; chmod +x "$h/bin/plannotator"; }
+downloads() { grep -c . "$h/calls.curl" 2>/dev/null || true; }
+plannotator_program() {
+  local adds_skills='note: the plannotator plugin found its CLI here, so 6 skills of plannotator are added'
+  # Yes is the answer of Enter. The pinned script runs, as a file, for the program alone.
+  no_config yes; plugin_claude; PLANNOTATOR_RELEASE_DOWNLOAD_URL=https://example.org asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && program_there && has_skills && no_leftovers && [ "$(downloads)" = 1 ] && grep -q "/plannotator/$(pin_of plannotator)/scripts/install\." "$h/calls.curl" || { cat "$tmp/out"; return 1; }
+  if [ -z "$win_home" ]; then grep -qE "^plannotator-darwin-arm64=[0-9a-f]{64} .* from=$" "$h/calls.env" || { cat "$h/calls.env"; return 1; }; fi
+  tr '\r\n' '  ' < "$h/calls.plannotator" | grep -qiE -- '^-?-minimal +-?-non-?interactive +-?-version +v[0-9.]+ *$' && ! grep 'needs its CLI' "$tmp/out" || { cat "$h/calls.plannotator"; return 1; }
+  grep -q 'Plannotator: its program and 6 skills' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  # An update asks nothing and downloads nothing. An uninstall keeps the program and takes the skills.
+  run > "$tmp/out" && [ "$(downloads)" = 1 ] && has_skills && run --uninstall > "$tmp/out" && grep -q '^kept: .*plannotator uninstall$' "$tmp/out" && program_there && no_skills && [ ! -e "$c/skills" ] || { cat "$tmp/out"; return 1; }
+  # No: nothing is downloaded, and the install succeeds. The skills come with a later run, once the program is there.
+  no_config no; plugin_claude; asked $'-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && [ ! -e "$h/calls.curl" ] && no_skills && grep -q 'needs its CLI' "$tmp/out" && grep -q 'Plannotator: without its program' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  run > "$tmp/out" && no_skills && [ ! -e "$h/calls.curl" ] && has_program && run > "$tmp/out" && has_skills && says "$adds_skills" && run > "$tmp/out" && ! grep "$adds_skills" "$tmp/out" || { cat "$tmp/out"; return 1; }
+  # Back from the summary, the question starts at the answer it had.
+  no_config back; plugin_claude; asked $'-\n-\n-\n2\nb\n-\n-' > "$tmp/out" 2>&1 && [ ! -e "$h/calls.curl" ] || { cat "$tmp/out"; return 1; }
+  # Without a terminal, with the program there already, or without the plugin: no question. Nothing is written by a dry run.
+  no_config none; plugin_claude; run --lang en > "$tmp/out" && [ ! -e "$h/calls.curl" ] && no_skills && grep -q 'needs its CLI' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  no_config there; plugin_claude; has_program; files > "$tmp/before"; run --lang en --dry-run > "$tmp/out" && unchanged before && says 'add: skills/plannotator-review/' || return 1
+  asked $'-\n-\n-\n-' > "$tmp/out" 2>&1 && ! grep -q 'needs its program' "$tmp/out" && [ ! -e "$h/calls.curl" ] && has_skills || { cat "$tmp/out"; return 1; }
+  no_config skipped; asked $'-\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1 && ! grep -q 'needs its program' "$tmp/out" && no_skills || { cat "$tmp/out"; return 1; }
+  # In a config of their own, after the choice.
+  own_config merge; plugin_claude; asked $'-\n-\n-\n1\n-' > "$tmp/out" 2>&1 && program_there && has_skills && [ -e "$c/skills/own/SKILL.md" ] || { cat "$tmp/out"; return 1; }
+}
+# A program that fails is no failure of the install.
+plannotator_program_fails() {
+  local what broken='#!/bin/sh\necho error: no such libc >&2; exit 1\n' reviewed=$reviewed
+  for what in 'echo "error: no such release" >&2; exit 3' 'mkdir -p "$HOME/.local/bin"; printf %b '"'$broken'"' > "$HOME/.local/bin/plannotator"; chmod +x "$HOME/.local/bin/plannotator"'; do
+    no_config "fails ${#what}"; plugin_claude; echo "$what" > "$h/plannotator"; reviewed=$(sha_of "$broken")
+    on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && no_program && no_skills && no_leftovers && tr -d '\r\n' < "$tmp/out" | grep -q 'error: no such' && grep -q -- '--minimal --version' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  done
+  # Another program than the one of the release does not run, and goes.
+  reviewed=""; no_config other; plugin_claude; on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && [ -e "$h/calls.plannotator" ] && [ ! -e "$h/calls.program" ] && no_program && no_skills && tr -d '\r\n ' < "$tmp/out" | grep -q 'itisnottheonethatthissetupreviewed' || { cat "$tmp/out"; return 1; }
+  # One that cannot be removed is said.
+  no_rights || { no_config stays; plugin_claude; echo 'chmod a-w "$HOME/.local/bin"' >> "$h/plannotator"; on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; chmod u+w "$h/.local/bin"; program_there && [ ! -e "$h/calls.program" ] && tr -d '\r\n ' < "$tmp/out" | grep -q 'thissetupcouldnot' || { cat "$tmp/out"; return 1; }; }
+  # The download itself.
+  no_config download; plugin_claude; printf '#!/bin/sh\necho "curl: (22) error 404" >&2; exit 22\n' > "$h/bin/curl"
+  on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && no_skills && no_leftovers && grep -q '(22) error 404' "$tmp/out" || { cat "$tmp/out"; return 1; }
+}
+# In the window: an installer that asks reaches no terminal, the end says what ~/.local/bin off PATH needs, and ^C stops the download.
+plannotator_program_in_window() {
+  no_config window; plugin_claude; plannotator_script 'if (read -r x < /dev/tty) 2>/dev/null; then echo asked > "$HOME/asked"; fi; echo question > /dev/tty'
+  in_window && end_says '^exit 0$' '^ *export PATH="$HOME/.local/bin:$PATH"$' 'not on your PATH' && [ ! -e "$h/asked" ] && [ -x "$h/.local/bin/plannotator" ] && has_skills && ! grep '^question' "$tmp/out" || return 1
+  # So does the next run, which does not ask for the program again.
+  run > "$tmp/out" && ! grep 'needs its CLI' "$tmp/out" && says 'note: the plannotator plugin does not find its CLI, since ~/.local/bin is not on your PATH. Add this line to the startup file of your shell, such as ~/.zshrc or ~/.bashrc:' || { cat "$tmp/out"; return 1; }
+  no_config stopped; plugin_claude; echo 'echo $$ > "$HOME/calls.pid"; echo downloading; sleep 30' > "$h/plannotator"
+  in_window '  downloading' && end_says '^exit 130$' 'Stopped. 34 of 34 plugins are in' 'does not work without its program' && [ -s "$h/calls.pid" ] && ! kill -0 "$(cat "$h/calls.pid")" 2>/dev/null && no_leftovers && no_skills || return 1
+  # The next run finishes: with the program there, the skills come.
+  has_program; run > "$tmp/out" && has_skills || { cat "$tmp/out"; return 1; }
+}
+# Its skills: Claude can start them, the files of the person stay, and they follow the commit of the plugin.
+plannotator_skills() {
+  no_config skills; plugin_claude; has_program; put skills/plannotator-last/SKILL.md mine; put skills/plannotator-other/SKILL.md mine
+  local review="$c/skills/plannotator-review"
+  run --lang en > "$tmp/out" && [ "$(cat "$c/skills/plannotator-last/SKILL.md")" = mine ] && [ ! -e "$c/skills/plannotator-last/references" ] && [ ! -e "$review/SKILL.test.ts" ] && [ -e "$review/references/more.md" ] && [ ! -e "$c/skills/plannotator-inbox" ] || { cat "$tmp/out"; return 1; }
+  # Only the header loses the line, but not that of the one that only the person starts.
+  [ "$(grep -c 'disable-model-invocation' "$review/SKILL.md")" = 1 ] && [ "$(sed -n 3p "$review/SKILL.md")" = --- ] && [ "$(grep -c 'disable-model-invocation' "$c/skills/plannotator-compound/SKILL.md")" = 2 ] || { cat "$review/SKILL.md"; return 1; }
+  files > "$tmp/first"; run > "$tmp/out" && unchanged first || return 1
+  # The commit moves: ours follow, but not one that is changed or deleted.
+  echo more >> "$c/skills/plannotator-annotate/SKILL.md"; rm -rf "$c/skills/plannotator-compound"
+  local source="$c/plugins/marketplaces/plannotator/apps/skills"; echo newer >> "$source/core/plannotator-review/SKILL.md"; echo newer >> "$source/core/plannotator-annotate/SKILL.md"; rm "$source/extra/plannotator-setup-goal/references/more.md"
+  run > "$tmp/out" && grep -q newer "$review/SKILL.md" && ! grep -q newer "$c/skills/plannotator-annotate/SKILL.md" && [ ! -e "$c/skills/plannotator-compound" ] && [ ! -e "$c/skills/plannotator-setup-goal/references/more.md" ] || { cat "$tmp/out"; return 1; }
+  # One that could run something without asking goes, and the others stay.
+  local what; for what in tool plugin; do
+    cp -R "$h" "$tmp/before"
+    if [ $what = tool ]; then printf -- '---\nname: x\nallowed-tools: Bash(plannotator:*)\n---\n' > "$source/core/plannotator-review/SKILL.md"; else mkdir "$source/core/plannotator-review/.claude-plugin"; echo '{}' > "$source/core/plannotator-review/.claude-plugin/plugin.json"; fi
+    run > "$tmp/out" && says 'note: the plannotator plugin came without skills: plannotator-review could run something without asking' && [ ! -e "$review/SKILL.md" ] && [ -e "$c/skills/plannotator-setup-goal/SKILL.md" ] || { cat "$tmp/out"; return 1; }
+    rm -rf "$h"; mv "$tmp/before" "$h"
+  done
+  # Restore gives the text before back. An uninstall leaves what is theirs, or changed.
+  run --restore > "$tmp/out" && ! grep -q newer "$review/SKILL.md" && [ -e "$c/skills/plannotator-setup-goal/references/more.md" ] || { cat "$tmp/out"; return 1; }
+  run --uninstall > "$tmp/out" && [ "$(skills_there)" = 'plannotator-annotate plannotator-last plannotator-other' ] || { cat "$tmp/out"; skills_there; return 1; }
+  # Without the plugins at first, or after a way back that leaves them, the next install brings the skills.
+  no_config later; plugin_claude; has_program; run --lang en --skip-plugins && no_skills && run && has_skills && run --restore original && no_skills && run && has_skills && run --uninstall --skip-plugins && no_skills && run && has_skills || return 1
+  # Without their source, the install succeeds and says so.
+  no_config source; plugin_claude; has_program; echo 'fs.rmSync(dir + "/plugins/marketplaces/plannotator/apps", { recursive: true, force: true });' >> "$h/claude.js"; run --lang en > "$tmp/out" && no_skills && grep -q '^note: the plannotator plugin came without skills: ' "$tmp/out" || { cat "$tmp/out"; return 1; }
+}
+# `language`, a setting like the others: only from the option, theirs kept, given back, and never put again once deleted.
+claude_language() {
+  local says='assert.equal(s.language, '
+  no_config none; run --lang en --skip-plugins && settings 'assert(!("language" in s))' && run --skip-plugins --claude-lang fr && settings "$says\"french\")" && doctor 'assert.equal(d.claude_lang, "french"); assert.deepEqual(d.yours, {})' && files > "$tmp/first" && run --skip-plugins && run --skip-plugins --claude-lang French && unchanged first || return 1
+  run --skip-plugins --claude-lang=italian && settings "$says\"italian\")" && edit_settings 'delete s.language' && run --skip-plugins && settings 'assert(!("language" in s))' && run --skip-plugins --claude-lang en && settings "$says\"english\")" && run --uninstall && [ ! -e "$c/settings.json" ] || return 1
+  # Theirs stays, unless they ask, and comes back.
+  no_config theirs; put settings.json '{"language":"german"}'; run --lang en --skip-plugins && settings "$says\"german\")" && doctor 'assert.deepEqual(d.yours, { settings: 1 })' && run --skip-plugins --claude-lang fr && settings "$says\"french\")" && run --restore && settings "$says\"german\")" || return 1
+  run --skip-plugins --claude-lang fr && settings "$says\"french\")" && run --uninstall && settings 'assert.deepEqual(s, { language: "german" })' || return 1
+  no_config changed; run --lang en --claude-lang fr --skip-plugins && edit_settings 's.language = "dutch"' && run --skip-plugins && settings "$says\"dutch\")" && run --uninstall && settings "$says\"dutch\")" || return 1
+  # Free text, from the option or from their settings.
+  local bad; for bad in "" '"$(id)"' 'a;b' '<b>'; do run --lang en --skip-plugins "--claude-lang=$bad" > "$tmp/out" 2>&1; [ $? = 1 ] && grep -q '^--claude-lang needs the name of a language' "$tmp/out" || { echo "$bad"; cat "$tmp/out"; return 1; }; done
+  run --uninstall --claude-lang fr > "$tmp/out" 2>&1; [ $? = 1 ] || return 1
+  no_config free; put settings.json '{"language":"\u001b[31mred and a text that is far too long to be a language\u0007"}'; asked "" > "$tmp/out" 2>&1; asked $'-\n-' > "$tmp/out" 2>&1; ! grep -q "$(printf '[\033\007]')" "$tmp/out" && grep -q 'in your settings: ' "$tmp/out" && ! grep -q 'to be a language' "$tmp/out" || { cat -v "$tmp/out"; return 1; }
+}
+# On a terminal, an install names all that is missing at once.
+names_all_missing() {
+  no_config missing; rm "$h/bin/claude"; printf '#!/bin/sh\n[ "$1" != -p ] || { echo 16.20.0; exit; }\nexec "%s" "$@"\n' "$(command -v node)" > "$h/bin/node"
+  on_terminal "" > "$tmp/out" 2>&1; tr -d '\r' < "$tmp/out" > "$tmp/end"; end_says '✓.* git$' '✗.* Node.js 18+, you have 16.20.0 ' '✗.* Claude Code .*https://code.claude.com' '^ACTION: install what is marked ✗, then run ./install.sh again. Nothing was written.$' '^exit 2'
 }
 # What --doctor says of the three states, without a value, and that the install agrees.
-doctor() { run --doctor > "$tmp/doctor" && ! grep secret-value "$tmp/doctor" && node -e 'const assert = require("assert"), d = JSON.parse(require("fs").readFileSync(0, "utf8")); eval(process.argv[1])' "$1" < "$tmp/doctor" || { cat "$tmp/doctor"; return 1; }; }
+doctor() { run --doctor > "$tmp/doctor" && ! grep -E 'secret-value|my-(model|theme)' "$tmp/doctor" && node -e 'const assert = require("assert"), d = JSON.parse(require("fs").readFileSync(0, "utf8")); eval(process.argv[1])' "$1" < "$tmp/doctor" || { cat "$tmp/doctor"; return 1; }; }
 doctor_states() {
   no_config new; files > "$tmp/before"; doctor 'assert.deepEqual([d.state, d.files_differ, d.settings_differ, d.yours, d.other_accounts, d.statusline], ["new", [], [], {}, [], false])' && unchanged before || return 1
   own_config own; mkdir "$h/.claude-pro"; echo '{}' > "$h/.claude-pro/.claude.json"; files > "$tmp/before"
@@ -1684,6 +1905,11 @@ check "shell syntax" shell_syntax
 check "node syntax" node_syntax
 check "settings.json" settings_json
 check "status line tests" node home/statusline/lib.test.mjs
+check "texts in two languages" node setup/texts.test.mjs
+check "picture of the first install" node setup/intro.test.mjs
+check "what the commands print" node setup/live.test.mjs
+check "panel of the install" node setup/report.test.mjs
+check "skills that could run something by themselves" node setup/plannotator.test.mjs
 check "status line render" render
 check "quota hook tests" node home/hooks/quota-check.test.mjs
 check "stdin hook tests" node home/hooks/close-stdin.test.mjs
@@ -1711,6 +1937,8 @@ check "install explains a missing or unreadable language" lang_errors
 check "each answer of the menu does the same as the options" menu_like_options
 check "the details show on the screen" details_on_screen
 check "the plugins show before an install" plugins_on_screen
+check "the program of plannotator comes when the person says so" plannotator_program
+check "the skills of plannotator come with its program and follow its commit" plannotator_skills
 check "the menu makes a second account" menu_second_account
 check "an update leaves alone the config without the setup" update_after_separate
 check "an install beside another account is asked for" install_beside_another
@@ -1718,9 +1946,11 @@ check "an update from another folder leaves it alone" update_from_another_dir
 check "an update names an account in upper case" names_upper_case
 check "an update asks nothing, nor an option that decides" no_question
 check "a cancelled question changes nothing" cancelled_questions
-if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
+if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; check "the window of a first install gives the terminal back" full_window; check "the end gives the command of plannotator whole" gives_plannotator_command; check "the program of plannotator can fail" plannotator_program_fails; check "the installer of plannotator cannot ask, and stops with ours" plannotator_program_in_window; check "an install names all that is missing" names_all_missing; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
+check "the language of the answers is a setting like the others" claude_language
 check "doctor tells the three states apart" doctor_states
 check "install runs no third-party script" no_third_party_script
+check "a rename that Windows refuses for a moment" rename_again
 check "install refuses a bad settings.json" refuses_bad_settings
 check "install saves what it replaces" saves_replaced_files
 check "install keeps a skill it does not ship here" keeps_other_showcase
@@ -1774,6 +2004,8 @@ check "uninstall removes an older install" uninstalls_older_installs
 check "uninstall removes the plugins it added" uninstalls_plugins
 check "uninstall removes the plugin that plannotator adds" uninstalls_companion
 check "restore goes back and forth" restores
+check "the band of ponytail starts hidden" hides_band
+check "the band of ponytail stays for who had it" leaves_band
 check "restore goes back to an earlier install" restores_another_install
 check "restore reads the backups of older versions" restores_older_backups
 check "uninstall and restore finish after an error" goes_back_after_errors

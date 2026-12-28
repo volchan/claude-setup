@@ -1,6 +1,6 @@
 ## Language
 
-Write everything in English: code, comments, documentation, commit messages, PR titles and descriptions, file contents. The only exception is the conversation with the user, which follows the user's language.
+Write every file in English, whatever the `language` setting says: code, comments, documentation, commit messages, PR titles and descriptions. Talk to the user in the language of that setting, or in theirs when it is not set. When you give a task to a subagent, tell it to report in that same language.
 
 ## Code Style
 
@@ -24,7 +24,7 @@ Track progress in progress.md, bugs in bug.md, and architectural decisions in de
 
 Plannotator is the review surface for plans and diffs: run its CLI, never invent the review.
 
-- Large feature or unclear scope: `plannotator-setup-goal` (interview, facts, `goals/<slug>/plan.md`, gate), then implement the plan one step at a time without editing it, check the result against the facts, and run `plannotator-review` on the diff.
+- Large feature or unclear scope: `plannotator-setup-goal` (interview, facts, `goals/<slug>/plan.md`, gate; without this skill, write that plan and gate it as below), then implement the plan one step at a time without editing it, check the result against the facts, and run `plannotator-review` on the diff.
 - Medium feature or small fix: write the plan, gate it with `plannotator annotate <plan> --gate`, implement once approved, then `plannotator-review` (optional for a small fix).
 - Review the last answer with `plannotator last`; reopen an interrupted gate with `plannotator sessions --open 1`.
 - Keep `goals/` out of git and delete `goals/<slug>` once the PR is merged or abandoned.

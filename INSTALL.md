@@ -5,7 +5,7 @@ person, in their language, then run the command that does what they chose. When 
 and a last line `ACTION: …`: tell them exactly that action, wait until they did it, then run the same command again.
 
 If your shell could be a terminal, add `</dev/null` to every `./install.sh` command: a first install would wait for an answer
-there. `Cancelled: nothing was written.`, exit 130, means that this happened and the input ended.
+there. `Cancelled. Nothing was written.` (or `Annulé. Rien n'a été écrit.`), exit 130, means that this happened and the input ended.
 
 On Windows, run every command below in Git Bash, not in PowerShell. It comes with Git for Windows (https://git-scm.com),
 which Claude Code itself does not require but this setup does. In WSL, Node.js and Claude Code must be installed inside
@@ -25,6 +25,7 @@ the clone and keep it: updates go through it (`git pull`, then install again).
   `/` is a folder whose files go together. Names only: never show the values of `settings.json`, it may hold tokens.
 - `yours`: how many files, settings and plugins only they have. An install leaves them alone.
 - `other_accounts`: their other Claude dirs (`claude_dir`), and whether this setup is in them (`installed`).
+- `claude_lang`: the `language` of their `settings.json`, the one Claude answers in, or `null`.
 - The tools found, the status line and its language, the hooks, `herdr_app`, `herdr_setup_clone` and `missing_plugins`.
 
 ## 3. Ask, in one round
@@ -47,10 +48,10 @@ Then, by `state`:
 
 - `installed`: ask nothing, it is an update. Go on with `./install.sh`.
 - `new`: say what it adds (global instructions, commands, skills, a status line, a hook that warns about high quotas, one that keeps
-  commands from waiting for an answer, `missing_plugins`, and the settings, as below), then ask whether to install it and the
-  language of the status line, English (`en`, the default) or French (`fr`).
-- `own_config`: say what is only theirs, name what differs, the plugins and the settings it adds, as below. Ask for the language, and
-  which of these they want:
+  commands from waiting for an answer, `missing_plugins`, and the settings, as below), then ask whether to install it and the two
+  languages, as below.
+- `own_config`: say what is only theirs, name what differs, the plugins and the settings it adds, as below. Ask for the two
+  languages, and which of these they want:
 
 | Choice | Options |
 |--------|---------|
@@ -59,6 +60,13 @@ Then, by `state`:
 | Replace: take the setup's version of all that differs, after a backup | `--replace` |
 | Separate: leave this config alone, install in a second account | `--account <name>`, made of `a-z`, `0-9`, `-` and `_` |
 | Cancel | run nothing |
+
+**The two languages**: suggest the one they write to you in.
+
+- Of the status line: `--lang en` or `--lang fr`. Without it: English.
+- Of Claude's answers, and of its agents: `--claude-lang en`, `fr`, or the English name of any other, such as `italian`. It sets `language`
+  in `settings.json`; the files Claude writes stay in English. When `claude_lang` has a value, say it and suggest to keep it: then leave the
+  option out. Without the option, nothing is set and Claude follows the language of each message.
 
 **The plugins it adds**: `missing_plugins` names them, and `marketplaces` in `setup/settings.json` says whose they are. They are code from
 other people that runs on the person's machine, each source at a commit this setup reviewed except `claude-plugins-official`, which
@@ -83,7 +91,7 @@ alias when there is one.
 
 ## 4. Install
 
-Run the command with `--dry-run` first, for example `./install.sh --lang en --take theme --dry-run`: it writes nothing and lists
+Run the command with `--dry-run` first, for example `./install.sh --lang en --claude-lang en --take theme --dry-run`: it writes nothing and lists
 what would be added, updated, replaced, removed and kept. Tell the person what is added, settings included, what is replaced and
 what is kept, then run it without `--dry-run`.
 
@@ -111,7 +119,7 @@ global instructions are in `rules/volchan-code.md`, which Claude Code loads next
 the same paragraphs, show them, and remove them only if they agree. Same when a `note:` says that Claude loads two files of `rules/`.
 
 To undo or remove it, only when the person asks. Both commands ask nothing and go neither together nor with `--take`,
-`--replace` or `--lang` (exit 1). Run them with `--dry-run` first and show the person the result: it is what the run does.
+`--replace`, `--lang` or `--claude-lang` (exit 1). Run them with `--dry-run` first and show the person the result: it is what the run does.
 
 - `./install.sh --restore`: files and settings as before the last change. `--restore original`: before the first install.
   `--restore <id>`: a folder of `volchan-code/backups/`; an unknown one gives exit 1 and the list. It saves the current state
@@ -125,15 +133,17 @@ Exit 2 is the same as above. After `error: … stopped before the end`, the same
 
 ## 5. Verify
 
-`./install.sh --doctor`: `statusline` true (false when the person kept their own), `statusline_lang` the chosen
-language, `quota_hook` true when `statusline` is, `stdin_hook` true except on Windows, `design_gate_hook` true when
-`herdr_app` is, `missing_plugins` empty. What the person deleted, turned off or uninstalled is not an error.
+`./install.sh --doctor`: `statusline` true (false when the person kept their own), `statusline_lang` and
+`claude_lang` the chosen languages, `quota_hook` true when `statusline` is, `stdin_hook` true except on Windows,
+`design_gate_hook` true when `herdr_app` is, `missing_plugins` empty. What the person deleted, turned off or uninstalled is not
+an error.
 
 ## 6. Left to the person
 
 - Restart running Claude Code sessions.
-- plannotator CLI missing: a `note:` gives the command. It downloads and runs plannotator's own installer: relay it, do
-  not run it yourself unless the person asks. Say that this CLI sends usage counts to its author, and that `NO_ANON_PING=1` in
-  their environment stops them.
+- plannotator CLI missing: a `note:` gives the command. The plugin does not work without it. Ask the person first: it downloads and
+  runs plannotator's own installer, 70 to 110 MB, and this CLI sends usage counts to its author, which `NO_ANON_PING=1` in their
+  environment stops. After their yes, run it, then `./install.sh` again: it adds six skills of plannotator, of which Claude can start five by
+  itself.
 - `typescript-lsp`, `pyright-lsp`, `ruby-lsp` and `rust-analyzer-lsp` need their language server on `PATH`, for the languages they use.
 - CodeRabbit plugin: sign in with its `/coderabbit:setup` command when first used.

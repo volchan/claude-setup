@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Action, hasHerdr, home as userHome, ID, OLD_ID, slash } from './merge.mjs';
+import { isSkill } from './plannotator.mjs';
 
 const setup = path.dirname(fileURLToPath(import.meta.url)), win = process.platform === 'win32';
 const home = slash(path.join(setup, '../home'));
@@ -14,27 +15,40 @@ const known = new Map(Object.entries(JSON.parse(fs.readFileSync(path.join(setup,
 for (const id of [ID, OLD_ID]) known.set(`rules/${id}-rtk.md`, known.get('RTK.md'));
 const LANG = 'statusline/lang', RULES = `rules/${ID}.md`, OLD_RULES = `rules/${OLD_ID}.md`;
 const oldName = f => (f === RULES ? OLD_RULES : undefined), renamed = new Map([[OLD_RULES, RULES]]);
+// While this file says off, ponytail hides its band. Its `/ponytail band` removes the file to show the band, so a missing one can be a
+// choice. install.mjs writes it with the plugin.
+export const BAND = { plugin: 'ponytail@ponytail', file: '.ponytail-band', text: 'off' };
 // The installer that wrote format 1 or 2 would not keep theirs.json up to date, so it must refuse this one.
 const FORMAT = 3;
 // The files of such a folder work together: they are all updated, or none is. So does a file with the one of its old name.
 export const unit = f => /^(statusline|skills\/[^/]+)\//.exec(f)?.[0] ?? renamed.get(f) ?? f;
+export const unitsOf = (actions, verb) => [...new Set(actions.filter(a => a.verb === verb).map(a => unit(a.f)))];
 // Nothing else is ever removed, whatever the manifest says.
 const places = /^((CLAUDE|RTK)\.md$|(commands|hooks|rules|skills|statusline)\/)/;
 
 // A CRLF copy is the same file.
-const hash = data => crypto.createHash('sha256').update(data.toString('latin1').replace(/\r\n/g, '\n'), 'latin1').digest('hex');
+export const hash = data => crypto.createHash('sha256').update(data.toString('latin1').replace(/\r\n/g, '\n'), 'latin1').digest('hex');
 const walk = (dir, at = '') => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? walk(`${dir}/${e.name}`, `${at}${e.name}/`) : e.isFile() && e.name !== '.DS_Store' ? [at + e.name] : []);
 // The tests stay in the repo.
 const toInstall = walk(home).filter(f => !f.endsWith('.test.mjs'));
 
-// Every name this setup ever shipped, on any system. Uninstall and restore remove nothing else, whatever the manifest says.
-export const names = [...new Set([...toInstall, ...known.keys(), ...renamed.keys(), LANG])];
+// Every name this setup ever shipped, on any system.
+export const names = [...new Set([...toInstall, ...known.keys(), ...renamed.keys(), LANG, BAND.file])];
+// Uninstall and restore remove nothing else, whatever the manifest says. The skills of plannotator have the files that its repository
+// had, which only the manifest knows.
+const namesWith = before => [...names, ...[...before.keys()].filter(isSkill)];
 export const shippedFile = f => `${home}/${renamed.get(f) ?? f}`;
 const shippedHash = f => (fs.existsSync(shippedFile(f)) ? hash(fs.readFileSync(shippedFile(f))) : undefined);
 // No version with a record wrote RTK.md: next to one, this text comes from rtk's own installer.
 const knownHashes = (before, f) => (f === 'RTK.md' && before.size ? [] : known.get(f) ?? []);
-const isOurs = (before, f, data) => (f === LANG ? /^(en|fr)\s*$/.test(String(data)) : [before.get(f), shippedHash(f), ...knownHashes(before, f)].includes(hash(data)));
+function isOurs(before, f, data) {
+  if (f === LANG) return /^(en|fr)\s*$/.test(String(data));
+  if (f === BAND.file) return before.has(f) && String(data).trim() === BAND.text;
+  return [before.get(f), shippedHash(f), ...knownHashes(before, f)].includes(hash(data));
+}
+// The same file as one that this setup put there, whatever its version.
+const wasOurs = (before, f, data) => [before.get(f), ...knownHashes(before, f)].includes(hash(data));
 const parents = f => f.split('/').slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join('/'));
 const isFile = p => { try { return fs.statSync(p).isFile(); } catch { return false; } };
 
@@ -51,7 +65,7 @@ const disk = claudeDir => {
 // not there.
 export function ownFiles(claudeDir, before) {
   const { read } = disk(claudeDir);
-  return names.filter(f => { const data = read(f); return data && (before.has(f) || isOurs(before, f, data)); });
+  return namesWith(before).filter(f => { const data = read(f); return data && (before.has(f) || isOurs(before, f, data)); });
 }
 // Whether this setup is here. Without its record, these two say nothing: older versions of rtk's own installer
 // wrote the same RTK.md.
@@ -77,7 +91,9 @@ export function stateOf(dir) {
 //   settings: { "<model, env.X, statusLine, hooks.X…>": { wrote: <value of this setup> }, or {} when offered but not written },
 //   plugins: { "<plugin>": { added: true }, or {} when it was there or the person removed it },
 //   marketplaces: [<those this setup added>],
-//   pins: { "<marketplace>": "<the commit this setup put it at>" } }
+//   pins: { "<marketplace>": "<the commit this setup put it at>" },
+//   speaks: <the language of the installer on a terminal, en or fr, once the person chose it>,
+//   plannotator: { added: true when this setup put its program there, noSkills: true until its skills come } }
 export function readManifest(file) {
   const entries = v => new Map(Object.entries(v !== null && typeof v === 'object' && !Array.isArray(v) ? v : {}));
   let m = {}, broken;
@@ -89,11 +105,11 @@ export function readManifest(file) {
       broken = `note: ${file} is damaged and is made again. What you deleted of this setup comes back this time`;
     }
   }
-  return { files: entries(m.files), settings: entries(m.settings), plugins: entries(m.plugins), marketplaces: Array.isArray(m.marketplaces) ? m.marketplaces : [], pins: entries(m.pins), broken };
+  return { files: entries(m.files), settings: entries(m.settings), plugins: entries(m.plugins), marketplaces: Array.isArray(m.marketplaces) ? m.marketplaces : [], pins: entries(m.pins), speaks: m.speaks, plannotator: { ...m.plannotator }, broken };
 }
-export function manifestText({ files, settings, plugins, marketplaces, pins }) {
+export function manifestText({ files, settings, plugins, marketplaces, pins, speaks, plannotator = {} }) {
   const sorted = map => Object.fromEntries([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
-  return JSON.stringify({ format: FORMAT, files: sorted(files), settings: sorted(settings), plugins: sorted(plugins), marketplaces, pins: sorted(pins) }, null, 2) + '\n';
+  return JSON.stringify({ format: FORMAT, files: sorted(files), settings: sorted(settings), plugins: sorted(plugins), marketplaces, pins: sorted(pins), speaks, plannotator: Object.keys(plannotator).length ? plannotator : undefined }, null, 2) + '\n';
 }
 
 // herdr-showcase drives the macOS window capture: other systems do not get it. merge.mjs says why Windows has no close-stdin.
@@ -102,57 +118,37 @@ const forHere = f => (f.startsWith('skills/herdr-showcase/') ? process.platform 
 export const fileNames = () => [...new Set(toInstall.filter(forHere).map(unit))];
 export const fileName = name => fileNames().find(u => u === unit(name) || u === `${name}/`);
 
-// before: the files of the manifest. made: the folders of theirs.json. take: names, those of fileNames among them. Gives what to
-// do, what to tell the person, the files and folders of the next record, and in `differ` the files of the person that stay where
-// this setup has its own: { name: [files] }.
-export function planFiles({ claudeDir, lang, replace, take = [], before, made }) {
-  const { exists, read, inside } = disk(claudeDir);
-  const ours = (f, data) => [before.get(f), ...knownHashes(before, f)].includes(hash(data));
+// The folders that these actions make.
+const madeFor = (actions, exists) => [...new Set(actions.filter(a => a.next).flatMap(a => parents(a.f)).filter(d => !exists(d)))];
 
-  const claudeMd = read('CLAUDE.md');
-  const oldRules = claudeMd && inside('CLAUDE.md') && ours('CLAUDE.md', claudeMd);
-  const theirRules = claudeMd && !oldRules ? String(claudeMd) : '';
-  // A deleted file comes back when settings.json runs it, or when it replaces the CLAUDE.md that goes.
-  const needed = f => /^(statusline|hooks)\//.test(f) || (oldRules && f.startsWith('rules/'));
-  // rtk's own installer writes it too: it only goes with the CLAUDE.md of an older install, not when theirs imports it.
-  const keepsRtk = importsRtk(theirRules) || !isInstalled(claudeDir, before);
-
-  const shipped = toInstall.filter(forHere);
-  const retired = [...new Set([...before.keys(), ...known.keys(), ...renamed.keys()])].filter(f =>
-    places.test(f) && !shipped.includes(f) && f !== LANG && !(f === 'RTK.md' && keepsRtk) && (inside(f) || f.startsWith('rules/')) && read(f));
-
-  // Changed under its old name, a file stands for the new one: Claude Code would load both.
-  const stands = new Map(shipped.filter(f => !exists(f)).map(f => [f, oldName(f)]).filter(([, old]) => old && read(old) && !ours(old, read(old))));
-  const look = (f, isShipped) => {
-    if (isShipped && stands.has(f)) return { ...look(stands.get(f)), next: fs.readFileSync(`${home}/${f}`), to: f };
-    const data = read(f), next = isShipped ? fs.readFileSync(`${home}/${f}`) : null;
-    let state;
-    // One that exists but cannot be read is refused later, before the first write.
-    if (!data) state = exists(f) ? 'update' : [f, oldName(f)].some(n => before.has(n) && !exists(n)) && !needed(f) ? 'deleted' : 'add';
-    else if (next?.equals(data)) state = 'same';
-    else if (ours(f, data) || (next && hash(next) === hash(data))) state = next ? 'update' : 'remove';
-    else state = before.has(f) ? 'changed' : 'theirs';
-    return { f, data, next, state };
-  };
-  const units = new Map();
-  for (const item of [...shipped.map(f => look(f, true)), ...retired.filter(f => ![...stands.values()].includes(f)).map(f => look(f, false))]) {
-    units.set(unit(item.f), [...(units.get(unit(item.f)) ?? []), item]);
-  }
-
-  const actions = [], lines = [], files = new Map(), differ = new Map();
+// What is at f, beside its next text, null when this setup has none any more. needed(f): it comes back when it was deleted.
+function lookAt(f, next, { before, exists, read, needed = () => false }) {
+  const data = read(f);
+  let state;
+  // One that exists but cannot be read is refused later, before the first write.
+  if (!data) state = exists(f) ? 'update' : [f, oldName(f)].some(n => before.has(n) && !exists(n)) && !needed(f) ? 'deleted' : 'add';
+  else if (next?.equals(data)) state = 'same';
+  else if (wasOurs(before, f, data) || (next && hash(next) === hash(data))) state = next ? 'update' : 'remove';
+  else state = before.has(f) ? 'changed' : 'theirs';
+  return { f, data, next, state };
+}
+// items: from lookAt(), with the mode of the next file, and its name in `to` when it is another one. hint: --replace would do more.
+function planUnits(items, { before, inside, replace, take = [] }) {
+  const units = new Map(), actions = [], lines = [], files = new Map(), differ = new Map();
   let hint = false;
+  for (const item of items) units.set(unit(item.f), [...(units.get(unit(item.f)) ?? []), item]);
   for (const [name, all] of units) {
     const current = all.filter(i => i.next);
     const stays = (current.length ? current : all).filter(i => ['changed', 'theirs', 'deleted'].includes(i.state));
     const frozen = stays.length > 0 && !((replace || take.includes(name)) && current.length);
-    for (const { f, data, next, state, to } of all) {
+    for (const { f, data, next, mode, state, to } of all) {
       if (frozen) {
         const was = ['changed', 'deleted'].includes(state) ? before.get(f) ?? before.get(oldName(f)) : data && state !== 'theirs' && hash(data);
         if (was) files.set(f, was);
       } else if (next) {
         files.set(to ?? f, hash(next));
         const verb = { deleted: 'add', changed: 'replace', theirs: 'replace' }[state] ?? state;
-        if (verb !== 'same') actions.push({ verb: to ? 'add' : verb, f: to ?? f, next, mode: fs.statSync(shippedFile(f)).mode & 0o777, theirs: state === 'theirs' });
+        if (verb !== 'same') actions.push({ verb: to ? 'add' : verb, f: to ?? f, next, mode, theirs: state === 'theirs' });
         if (to && inside(f)) actions.push({ verb: 'remove', f, theirs: state === 'theirs' });
       } else if (state === 'remove' && !inside(f)) {
         files.set(f, hash(data));
@@ -172,8 +168,39 @@ export function planFiles({ claudeDir, lang, replace, take = [], before, made })
     if (current.length > stays.length) lines.push(`note: the other files of ${name} are not updated either, they work together`);
     hint ||= current.length > 0;
   }
+  return { actions, lines, files, differ, hint };
+}
+
+// before: the files of the manifest. made: the folders of theirs.json. take: names, those of fileNames among them. Gives what to
+// do, what to tell the person, the files and folders of the next record, and in `differ` the files of the person that stay where
+// this setup has its own: { name: [files] }.
+export function planFiles({ claudeDir, lang, replace, take = [], before, made }) {
+  const { exists, read, inside } = disk(claudeDir);
+
+  const claudeMd = read('CLAUDE.md');
+  const oldRules = claudeMd && inside('CLAUDE.md') && wasOurs(before, 'CLAUDE.md', claudeMd);
+  const theirRules = claudeMd && !oldRules ? String(claudeMd) : '';
+  // A deleted file comes back when settings.json runs it, or when it replaces the CLAUDE.md that goes.
+  const needed = f => /^(statusline|hooks)\//.test(f) || (oldRules && f.startsWith('rules/'));
+  // rtk's own installer writes it too: it only goes with the CLAUDE.md of an older install, not when theirs imports it.
+  const keepsRtk = importsRtk(theirRules) || !isInstalled(claudeDir, before);
+
+  const shipped = toInstall.filter(forHere);
+  const retired = [...new Set([...before.keys(), ...known.keys(), ...renamed.keys()])].filter(f =>
+    places.test(f) && !shipped.includes(f) && f !== LANG && !isSkill(f) && !(f === 'RTK.md' && keepsRtk) && (inside(f) || f.startsWith('rules/')) && read(f));
+
+  // Changed under its old name, a file stands for the new one: Claude Code would load both.
+  const stands = new Map(shipped.filter(f => !exists(f)).map(f => [f, oldName(f)]).filter(([, old]) => old && read(old) && !wasOurs(before, old, read(old))));
+  const look = (f, isShipped) => {
+    const next = isShipped ? fs.readFileSync(`${home}/${f}`) : null, mode = isShipped && fs.statSync(shippedFile(f)).mode & 0o777;
+    if (isShipped && stands.has(f)) return { ...look(stands.get(f)), next, mode, to: f };
+    return { ...lookAt(f, next, { before, exists, read, needed }), mode };
+  };
+  const { actions, lines, files, differ, hint } = planUnits([...shipped.map(f => look(f, true)), ...retired.filter(f => ![...stands.values()].includes(f)).map(f => look(f, false))], { before, inside, replace, take });
   if (hint) lines.push("note: to take this setup's version of these files, and all its settings, run ./install.sh --replace: yours are saved first");
 
+  // planSkills() has their next text.
+  for (const [f, was] of before) if (isSkill(f)) files.set(f, was);
   const removes = f => actions.some(a => a.verb === 'remove' && a.f === f);
   for (const [old, f] of renamed) {
     if (read(old) && !removes(old) && (exists(f) || actions.some(a => a.f === f))) lines.push(`note: Claude loads both ${f} and ${old}: delete the one you do not need`);
@@ -186,6 +213,8 @@ export function planFiles({ claudeDir, lang, replace, take = [], before, made })
   const had = read(LANG), next = Buffer.from(`${lang}\n`), sameLang = had && String(had).trim() === lang;
   if (!sameLang) actions.push({ verb: exists(LANG) ? 'update' : 'add', f: LANG, next });
   files.set(LANG, hash(sameLang ? had : next));
+  // Once removed, it is the person's.
+  if (before.has(BAND.file) && exists(BAND.file)) files.set(BAND.file, before.get(BAND.file));
 
   // ponytail: finds whole lines of today's text only, so rules that were reworded or are from an older version are missed.
   const long = new Set(String(fs.readFileSync(`${home}/${RULES}`)).split(/\r?\n/).filter(l => l.length > 60));
@@ -195,8 +224,20 @@ export function planFiles({ claudeDir, lang, replace, take = [], before, made })
   }
   // An install from before theirs.json: the folders that hold its files are taken for its own, and only go when empty.
   const folders = [...new Set([...(made ?? ownFiles(claudeDir, before).flatMap(parents)),
-    ...actions.filter(a => a.next).flatMap(a => parents(a.f)).filter(d => !exists(d))])].sort();
+    ...madeFor(actions, exists)])].sort();
   return { actions, lines, files, folders, differ };
+}
+
+// The skills that come with the program of plannotator, once their source is there. source: the files of skillFiles(). all: also those that were
+// never put here. One that is there without a record is the person's, even with the same text.
+export function planSkills({ claudeDir, before, source, all }) {
+  const { exists, read, inside } = disk(claudeDir), mine = [...before.keys()].filter(isSkill), at = { before, exists, read };
+  const items = [...source].filter(([f]) => all || mine.some(m => unit(m) === unit(f))).map(([f, { data, mode }]) => {
+    const item = { ...lookAt(f, data, at), mode };
+    return item.data && !before.has(f) ? { ...item, state: 'theirs' } : item;
+  });
+  const { actions, lines, files, differ } = planUnits([...items, ...mine.filter(f => !source.has(f) && read(f)).map(f => lookAt(f, null, at))], { before, inside });
+  return { actions, lines, files, folders: madeFor(actions, exists), differ };
 }
 
 // How many commands, skills… the person has beside those of this setup. own: from ownFiles. differ: from planFiles.
@@ -224,7 +265,7 @@ export function planBack({ claudeDir, before, originals, to }) {
   const newClaudeMd = () => actions.find(a => a.f === 'CLAUDE.md');
   const keepsRtk = () => !isInstalled(claudeDir, before) || importsRtk((newClaudeMd() ?? { next: read('CLAUDE.md') }).next);
   const put = (f, from) => actions.push({ verb: 'restore', f, next: fs.readFileSync(from), mode: fs.statSync(from).mode & 0o777, exact: true });
-  for (const f of new Set([...names, ...(to ? walk(to.dir) : []).filter(f => places.test(f))])) {
+  for (const f of new Set([...namesWith(before), ...(to ? walk(to.dir) : []).filter(f => places.test(f))])) {
     const data = read(f), copy = to?.find(f);
     if (copy) {
       if (data?.equals(fs.readFileSync(copy))) continue;
@@ -232,7 +273,7 @@ export function planBack({ claudeDir, before, originals, to }) {
       put(f, copy);
       continue;
     }
-    if (to?.leaves(f)) continue;
+    if (to?.leaves(f) || (f === BAND.file && !before.has(f))) continue;
     const own = to?.files.has(f) ? undefined : theirs(f);
     if (!data) {
       // Older versions removed it without giving theirs back. One replaced under its old name went with that name.
@@ -244,7 +285,7 @@ export function planBack({ claudeDir, before, originals, to }) {
     else lines.push(`kept: ${f}, reached through a link: remove it yourself if you do not need it`);
   }
   for (const f of before.keys()) {
-    if (!names.includes(f) && places.test(f) && inside(f) && !to?.files.has(f)) lines.push(`kept: ${f}, which this version of the setup does not know`);
+    if (!names.includes(f) && !isSkill(f) && places.test(f) && inside(f) && !to?.files.has(f)) lines.push(`kept: ${f}, which this version of the setup does not know`);
   }
   return { actions, lines };
 }
@@ -253,7 +294,7 @@ export function planBack({ claudeDir, before, originals, to }) {
 // that say which one it could not remove.
 export function removeFolders(claudeDir, folders) {
   const { inside } = disk(claudeDir), possible = new Set(names.flatMap(parents)), lines = [];
-  for (const d of [...(folders ?? possible)].filter(d => possible.has(d) && inside(d)).sort((a, b) => b.length - a.length)) {
+  for (const d of [...(folders ?? possible)].filter(d => (possible.has(d) || isSkill(d)) && inside(d)).sort((a, b) => b.length - a.length)) {
     try { fs.rmdirSync(`${claudeDir}/${d}`); } catch (e) { if (!['ENOTEMPTY', 'EEXIST'].includes(e.code)) lines.push(`kept: ${d}/, which could not be removed (${e.code})`); }
   }
   return lines;
