@@ -36,6 +36,21 @@ Paths do not overlap.
 
 {{Developer only: the "TEAM.md" section of role-developer.md}}
 
+## Reported bugs
+
+The agent that receives a bug reproduces it, finds the cause, then takes the first that applies:
+
+- **A vulnerability**, however small: no fix, no ticket. Report it to the orchestrator only.
+- **Not reproduced**: no fix, no ticket. Report what you tried and the one fact that is missing.
+- **Simple: fix it now**, with a test that fails without the fix. Simple means: cause proven, a few lines, only in files
+  you own and the test, no change of behaviour to decide, no risk for data or permissions.
+- **Not your files**, and otherwise simple: report where it is, for its owner.
+- **Anything else: change no code.** {{lead: Open the ticket yourself, without asking: steps, expected, actual, version, cause as
+  `file:line`, proposed fix, no secret or personal data. Search the open tickets first: complete the user's, draft the comment
+  for anyone else's. Local or undecided tracker, or no access: report that text, the orchestrator adds the backlog line. |
+  developer: Change nothing on the board. Report steps, cause as `file:line` and proposed fix: the orchestrator asks the user
+  before any ticket is created.}}
+
 ## Checks
 
 Every useful dev command is a {{just | task | make | npm script…}} recipe: `{{just}}` lists them. Agents and docs use the recipe. A new

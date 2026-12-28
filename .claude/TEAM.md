@@ -37,6 +37,8 @@ Paths do not overlap.
   `env -u CLAUDE_CONFIG_DIR -u HC_SESSION -u HC_TERMINAL_ID -u CLAUDECODE HOME=<scratch> …`. Never write in `~/.claude`.
 - Never copy something from the live `~/.claude` into the repo without reading it: it holds private project rules.
 - Never print, commit or send a secret. Stop only the processes you started.
+- `rm`, `mv` and `cp` may be interactive aliases that wait for ever: `command rm -f`, `command cp -f`. Scratch files go in `mktemp -d`.
+  No test opens a window or asks the person for something (sudo, keychain, login).
 
 ## Git
 
@@ -49,6 +51,19 @@ Paths do not overlap.
 - A pushed branch is public at once: `.claude/check.sh` passes before each push.
 - PRs target `main`, squash-merged by the maintainer or on their explicit request. The body says what changes for a
   person already installed, how it was checked, on which systems, and what was not checked.
+
+## Reported bugs
+
+The agent that receives a bug reproduces it, finds the cause, then takes the first that applies:
+
+- **A vulnerability**, however small: no fix, no ticket. Report it to the orchestrator only.
+- **Not reproduced**: no fix, no ticket. Report what you tried and the one fact that is missing.
+- **Simple: fix it now**, with a test that fails without the fix. Simple means: cause proven, a few lines, only in files
+  you own and the test, no change of behaviour to decide, no risk for the person's files or permissions.
+- **Not your files**, and otherwise simple: report where it is, for its owner.
+- **Anything else: open the ticket yourself, change no code.** `gh issue create --label bug`: steps, expected, actual, system and
+  version, cause as `file:line`, proposed fix. No secret, personal data, home path or private project name. Search the open issues
+  first: complete the maintainer's, draft the comment for anyone else's. The maintainer's report is the approval to open it.
 
 ## Checks
 

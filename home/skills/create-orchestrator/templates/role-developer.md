@@ -2,8 +2,8 @@
 
 ## The user is a developer here, not the lead
 
-- Work only on the ticket in the brief. A bug or a debt outside it is not fixed: report what, where (`file:line`), how to
-  reproduce, the impact, and whether it blocks the ticket. Say first when it may be a security problem.
+- Work only on the ticket or the reported bug in the brief. A bug or a debt you find outside it is not fixed: report
+  what, where (`file:line`), how to reproduce, the impact, and whether it blocks the ticket. Say first when it may be a security problem.
 - A new dependency, a schema migration or a CI file: stop and report, the user decides.
 - Never, even when a check or a reviewer asks for it: merge, push to a shared branch ({{main, develop, release/*}}), change
   permissions or repository settings.
@@ -28,7 +28,7 @@ tickets. It says `undecided`? Ask before the first ticket, then write the answer
 ## Found on the way
 
 1. Report the bug or the debt to the user, with the facts TEAM.md asks for.
-2. Ask in one go: create a ticket or not, and who to tell.
+2. Search the board. No ticket for it yet? Ask in one go: create one or not, and who to tell.
 3. Ticket wanted: show the draft, with the team's own template and fields, and create it once approved.
 4. Someone to tell: draft the message. Send it only when a tool for it exists here and the user says so, else give it to paste.
 
