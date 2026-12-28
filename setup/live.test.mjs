@@ -2,15 +2,15 @@
 import assert from 'node:assert/strict';
 import { stripVTControlCharacters } from 'node:util';
 import { liveLog } from './live.mjs';
-import { useTerminal, wide } from './stage.mjs';
+import { LOG, useTerminal, wide, WIDE } from './stage.mjs';
 
 const after = (...pieces) => {
   const log = liveLog();
   log.begin('claude plugin install a@b');
   for (const piece of pieces) log.print(...(Array.isArray(piece) ? piece : ['stdout', piece]));
   const rows = log.rows();
-  assert.equal(rows.length, 6);
-  for (const row of rows) assert(wide(row) <= 76 && !/\p{Cc}/u.test(stripVTControlCharacters(row)), JSON.stringify(row));
+  assert.equal(rows.length, LOG);
+  for (const row of rows) assert(wide(row) <= WIDE && !/\p{Cc}/u.test(stripVTControlCharacters(row)), JSON.stringify(row));
   return rows.map(row => stripVTControlCharacters(row).trim()).filter(Boolean);
 };
 const $ = '$ claude plugin install a@b';
@@ -31,7 +31,7 @@ assert.deepEqual(after('a\u202eb\u0007\u009dc\td\n'), [$, 'abc  d']);
 assert(after('x'.repeat(200), 'y'.repeat(1e6))[1].endsWith('x…'));
 assert.deepEqual(after('x'.repeat(5000), '\rshort'), [$, 'short']);
 assert(after('日本'.repeat(100))[1].endsWith('…'));
-assert.deepEqual(after('1\n2\n3\n4\n5\n6\n7\n', '8\n9\n'), ['4', '5', '6', '7', '8', '9']);
+assert.deepEqual(after('1\n2\n3\n4\n5\n6\n7\n', '8\n9\n'), ['1', '2', '3', '4', '5', '6', '7', '8', '9'].slice(-LOG));
 // Secrets.
 assert.deepEqual(after('fatal: https://me:pass@host/x?token=abc ghp_abcdefghij\n'), [$, 'fatal: https://host/x?token=*** ***']);
 
@@ -47,7 +47,7 @@ const inColour = (...pieces) => {
   log.end(pieces.includes('failed\n'));
   const rows = log.rows();
   for (const row of rows) {
-    assert(wide(row) <= 76);
+    assert(wide(row) <= WIDE);
     assert(!/[^\x20-\x7e…✔✘日]/u.test(row.replace(/\x1b\[(?:0|1|2|22|39|3[0-7]|9[0-7])(?:;(?:0|1|2|22|39|3[0-7]|9[0-7]))*m/g, '')), JSON.stringify(row));
     // What is open at the end of the text is closed there.
     assert(!/\x1b\[(?!0m)[\d;]*m[^\x1b]*$/.test(row) || /\x1b\[(?:22|39)m[^\x1b]*$/.test(row), JSON.stringify(row));
