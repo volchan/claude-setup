@@ -101,6 +101,8 @@ already checked out.
 - A marketplace or plugin that fails is tried once more. The end of the install lists what is still missing and why, and the
   exit code is then 1 instead of 0; the rest is installed. When the network is down, it stops early.
 - When Node.js is missing or older than 18, the installer gives the command that installs it on your system.
+- The installer stops before it writes anything when the path of your Claude dir has a `$`, a backtick or a `"`: rename that folder.
+  `--uninstall` and `--restore` still work there.
 - `sudo ./install.sh` now stops before it writes anything: run it without sudo. Root without sudo, as in a container, still
   works. If you used sudo before and your files belong to root, the installer gives the `chown` command that takes them back.
 - The installer now runs on Node.js, started by the same `./install.sh` with the same options.
@@ -113,7 +115,7 @@ already checked out.
   plugins were not installed there.
 - A hook now checks the quotas and the context, instead of a long rule loaded in each session. At 85% of a quota, then at 95%, Claude
   gives you the value and the reset time and waits for your go-ahead; at 80% of the context, it warns you before a long task. Before
-  an agent starts on a model whose own quota is that high, such as Fable, Claude Code asks you. Below, it says nothing and uses no
+  an agent starts on a model whose own quota is that high, such as Fable, you are asked. Below, it says nothing and uses no
   tokens. It comes with this setup's status line: with your own, it is not added. To remove it, delete the two entries with
   `quota-check.mjs` under `hooks` in `settings.json`: updates do not bring them back.
 - Plannotator picks a free port instead of `19432`, so two reviews no longer collide. If `settings.json` already has

@@ -308,8 +308,17 @@ JS
 }
 # What a shell gives to the chown of the ACTION line.
 taken_back() { eval "echo $(sed -n 's/^ACTION: .* belongs to another user.* sudo chown \(.*\), then run .* again$/\1/p' "$tmp/out")"; }
+# A folder that a shell would not read as it is in our commands. An older install there can still go.
+refuses_shell_characters() {
+  local name; for name in 'a$HOME' 'a`id`' 'a"b'; do
+    # Windows has no such name.
+    [[ $name != *'"'* ]] || ! command -v cygpath > /dev/null || continue
+    new_home "$name" claude git; refuses "or set CLAUDE_CONFIG_DIR to another one, then run ./install.sh again" && run --doctor > /dev/null && tree start || return 1
+    past 0b70be9 --lang en --skip-plugins && refuses "rename that folder" && tree old && run --restore && same_tree start && run --restore && same_tree old && run --uninstall && same_tree start || { echo "$name"; return 1; }
+  done
+}
 lang_errors() {
-  new_home "it's \$HOME" claude git; local args
+  new_home "it's" claude git; local args
   for args in --lang --lang=; do run "$args" > "$tmp/out" 2>&1; [ $? = 1 ] && [ "$(cat "$tmp/out")" = "--lang needs a value: en or fr" ] || { cat "$tmp/out"; return 1; }; done
   # Nor an error of the search for node, slowed down here, where SIGPIPE is ignored.
   (trap '' PIPE; printf() { sleep 0.2; builtin printf "$@"; }; export -f printf; run --lang > "$tmp/out" 2>&1); [ "$(cat "$tmp/out")" = "--lang needs a value: en or fr" ] || { cat "$tmp/out"; return 1; }
@@ -660,12 +669,12 @@ CASES
   echo '{"hooks":{"PreToolUse":[{"matcher":"X","hooks":[]},{"matcher":"Agent","hooks":[{"type":"command","command":"sh ~/.claude/hooks/herdr-design-gate.sh"},{"type":"command","command":"sh ~/.claude/hooks/herdr-design-gate.sh"},{"type":"command","command":"mine"}]}]}}' > "$c/settings.json"
   run --skip-plugins && settings 'assert.deepEqual(s.hooks.PreToolUse.slice(0, 2).map(m => [m.matcher, m.hooks.map(h => h.command)]), [["X", []], ["Agent", [`sh "${dir}/hooks/herdr-design-gate.sh"`, "mine"]]])'
 }
-# Runs a quota hook of $h as Claude Code does, by the shell $1, with no program on PATH. $2: prompt or agent. $3: another name for node.
+# Runs a quota hook of $h as Claude Code does, by the shell $1, with no program on PATH, or with $from. $2: prompt or agent. $3: another name for node.
 quota_says() {
   local sh command input='{"session_id":"a","hook_event_name":"UserPromptSubmit","prompt":"x"}'; sh=$(command -v "$1") || return 1
   [ "$2" = prompt ] || input='{"session_id":"a","hook_event_name":"PreToolUse","tool_name":"Agent","model":"claude-opus-5-6","tool_input":{"model":"fable"}}'
   command=$(WHEN=$2 settings 'process.stdout.write(Object.values(s.hooks).flat().flatMap(m => m.hooks).find(h => h.command.endsWith(process.env.WHEN + " || exit 0")).command)') || return 1
-  printf '%s' "$input" | HOME="$h" USERPROFILE="$(cygpath -m "$h" 2>/dev/null || echo "$h")" PATH=/none CLAUDE_CODE_ENTRYPOINT=cli STATUSLINE_REFRESH=1 "$sh" -c "${command/ node / ${3:-node} }"
+  printf '%s' "$input" | HOME="$h" USERPROFILE="$(cygpath -m "$h" 2>/dev/null || echo "$h")" PATH="${from-/none}" CLAUDE_CODE_ENTRYPOINT=cli STATUSLINE_REFRESH=1 "$sh" -c "${command/ node / ${3:-node} }"
 }
 # The status line of $h measures 90% of the 5-hour quota, and the last refresh 90% of Fable's. STATUSLINE_REFRESH: it starts none.
 measures() {
@@ -679,7 +688,7 @@ quota_hook() {
   echo '{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"mine"}]}],"PreToolUse":[{"matcher":"Agent","hooks":[{"type":"command","command":"mine 2"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"mine 3"}]}]}}' > "$c/settings.json"; tree start
   past 0b70be9 --lang en --skip-plugins && state before && run --skip-plugins > "$tmp/out" && grep -q '^note: settings of this setup added where you had none: hooks.quota-check.prompt, hooks.quota-check.agent\. ' "$tmp/out" || { cat "$tmp/out"; return 1; }
   # After theirs, in the order they gave them.
-  settings 'const { UserPromptSubmit: prompt, PreToolUse: agent } = s.hooks, command = when => `PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/hooks/quota-check.mjs" ${when} || exit 0`;
+  settings 'const { UserPromptSubmit: prompt, PreToolUse: agent } = s.hooks, command = when => `PATH="\${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/hooks/quota-check.mjs" ${when} || exit 0`;
     assert.deepEqual([...prompt, ...agent].map(m => [m.matcher, m.hooks.map(h => h.command)]), [[undefined, ["mine"]], [undefined, [command("prompt")]], ["Agent", ["mine 2"]], ["Bash", ["mine 3"]], ["Agent", [command("agent")]]])' || return 1
   files > "$tmp/first"; run --skip-plugins > "$tmp/out" && unchanged first && ! grep -i setting "$tmp/out" && grep -q '"quota_hook": true' <<<"$(run --doctor)" && ! grep '"hooks\.' <<<"$(run --doctor)" || return 1
   cp -R "$h" "$tmp/quota kept"; state after && run --restore && same_state before && run --restore && same_state after && as_announced --uninstall && grep -q '^settings: removed.* hooks.quota-check.prompt, hooks.quota-check.agent' "$tmp/out" && same_tree start || return 1
@@ -687,10 +696,17 @@ quota_hook() {
   local shell when; for shell in sh bash dash zsh; do
     command -v $shell > /dev/null || continue
     measures && grep -q '"additionalContext":"5-hour quota: 90% used' <<<"$(quota_says $shell prompt 2>&1)" && grep -q '"permissionDecision":"ask".*Fable quota: 90% used' <<<"$(quota_says $shell agent 2>&1)" && [ -e "$h/found" ] && rm "$h/found" || { echo "$shell"; quota_says $shell prompt; return 1; }
+    # An empty PATH is not the current folder.
+    mkdir -p "$tmp/project"; printf '#!/bin/sh\n: > "$HOME/project"\n' > "$tmp/project/node"; chmod +x "$tmp/project/node"
+    measures && (cd "$tmp/project" && from="" quota_says $shell prompt) | grep -q '90% used' && [ ! -e "$h/project" ] || { echo "$shell, empty PATH"; return 1; }
     # Without node, or without the script, nothing is said and nothing waits.
     for when in prompt agent; do measures && [ -z "$(quota_says $shell $when no-such-node 2>/dev/null)" ] && quota_says $shell $when no-such-node 2>/dev/null || { echo "$shell, $when without node"; return 1; }; done
   done
   mv "$c/hooks/quota-check.mjs" "$tmp/away"; for when in prompt agent; do quota_says sh $when > "$tmp/said" 2>/dev/null && [ ! -s "$tmp/said" ] || return 1; done; mv "$tmp/away" "$c/hooks/quota-check.mjs"
+  # The command they changed stays, and goes with this setup.
+  rm -rf "$h"; cp -R "$tmp/quota kept" "$h"
+  edit_settings 's.hooks.UserPromptSubmit[1].hooks[0].command = s.hooks.UserPromptSubmit[1].hooks[0].command.replace("PATH=\"", "PATH=\"/mine:")' && stays_after_updates && run --uninstall && same_tree start || return 1
+  rm -rf "$h"; mv "$tmp/quota kept" "$h"
   # One they delete does not come back, unless they ask.
   edit_settings 's.hooks.UserPromptSubmit.pop()' && stays_after_updates && settings 'assert.equal(s.hooks.PreToolUse.length, 3)' && run --skip-plugins --take hooks.quota-check && settings 'assert.equal(s.hooks.UserPromptSubmit.length, 2)'
 }
@@ -704,14 +720,14 @@ quota_hook_needs_line() {
   # The files of an old status line that they changed: nothing breaks.
   old_install 23fd41e && echo '// mine' >> "$c/statusline/lib.mjs" && run --skip-plugins && for when in prompt agent; do quota_says sh $when > "$tmp/said" 2>&1 && [ ! -s "$tmp/said" ] || { cat "$tmp/said"; return 1; }; done
 }
-# However it is written, also from a Claude dir that was moved or copied. One that only looks like it stays.
+# However it is written, also from a Claude dir that was moved or copied. One of this Claude dir stays as it is written.
 one_quota_hook() {
   new_home onequota claude git; mkdir -p "$h/work/hooks" "$h/work/statusline" "$h/mine/hooks"; touch "$h/work/hooks/quota-check.mjs" "$h/work/statusline/e-cadre.mjs" "$h/mine/hooks/quota-check.mjs"
   node -e 'const hooks = (...all) => all.map(command => ({ hooks: [{ type: "command", command }] }));
     console.log(JSON.stringify({ hooks: { UserPromptSubmit: hooks("node ~/mine/hooks/quota-check.mjs prompt", "true; node ~/.claude/hooks/quota-check.mjs prompt", "node ~/.claude/hooks/quota-check.mjs prompt", "node \"$HOME/work/hooks/quota-check.mjs\" prompt || exit 0"),
       PreToolUse: hooks("PATH=\"/x\" node \"/gone/.claude/hooks/quota-check.mjs\" agent || exit 0") } }))' > "$c/settings.json"
-  run --lang en --skip-plugins && settings 'const all = ev => s.hooks[ev].flatMap(m => m.hooks.map(h => h.command)), ours = when => `PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/hooks/quota-check.mjs" ${when} || exit 0`;
-    assert.deepEqual([all("UserPromptSubmit"), all("PreToolUse")], [["node ~/mine/hooks/quota-check.mjs prompt", "true; node ~/.claude/hooks/quota-check.mjs prompt", ours("prompt")], [ours("agent")]])'
+  run --lang en --skip-plugins && settings 'const all = ev => s.hooks[ev].flatMap(m => m.hooks.map(h => h.command)), ours = when => `PATH="\${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/hooks/quota-check.mjs" ${when} || exit 0`;
+    assert.deepEqual([all("UserPromptSubmit"), all("PreToolUse")], [["node ~/mine/hooks/quota-check.mjs prompt", "true; node ~/.claude/hooks/quota-check.mjs prompt", "node ~/.claude/hooks/quota-check.mjs prompt"], [ours("agent")]])'
 }
 # An update takes out the test that earlier versions installed, unless the person changed it: that does not stop the other files.
 installs_no_test() {
@@ -1583,6 +1599,7 @@ check "the design hook follows herdr" hook_follows_herdr
 check "update adds the quota hook, which finds node" quota_hook
 check "the quota hook comes with the status line" quota_hook_needs_line
 check "install has one quota hook per event" one_quota_hook
+check "install refuses a folder that a shell would change" refuses_shell_characters
 check "install leaves the tests in the repo" installs_no_test
 check "install adds nothing of rtk" adds_no_rtk
 check "update removes the rtk of older installs once" removes_old_rtk

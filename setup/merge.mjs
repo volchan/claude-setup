@@ -185,7 +185,7 @@ const GATE = 'hooks/herdr-design-gate.sh', QUOTA = 'hooks/quota-check.mjs', LINE
 // Whether a command only runs this script of this setup: the one of this Claude dir, or of another one that moved or was
 // copied here. A script of the person with the same name is still there, without this setup next to it.
 function runs(dir, command, script) {
-  const p = expand(dir, command).replace(/^(ba)?sh /, '');
+  const p = scriptOf(dir, command);
   if (p === `${dir}/${script}`) return true;
   if (!p.endsWith(`/${script}`) || !/^(\/|[a-z]:\/)[^$`]*$/i.test(p) || !/^((ba)?sh )?("[^"]*"|'[^']*'|[^\s"';&|<>()])+$/.test(command)) return false;
   if (fs.existsSync(p)) return fs.existsSync(p.slice(0, -script.length) + 'statusline/e-cadre.mjs');
@@ -195,25 +195,31 @@ function runs(dir, command, script) {
 // The quotes of the command go first: a home can hold one.
 const expand = (dir, command) => slash(String(command ?? '')).replace(/["']/g, '').replace(/\$(CLAUDE_CONFIG_DIR|\{CLAUDE_CONFIG_DIR(:-[^}]*)?\})/g, () => dir)
   .replace(/\$\{?HOME\}?|~(?=\/)/g, () => home);
+// Between double quotes, as in the commands below, a shell expands these characters of a path or ends the quotes there.
+export const breaksQuotes = p => /[$`"]/.test(p);
+const scriptOf = (dir, command) => expand(dir, command).replace(/^(ba)?sh /, '');
+// The script that a quota hook runs, as written there, and the word after it.
+const quotaRun = h => /^(?:PATH="[^"]*" )?node (.+) (prompt|agent)(?: \|\| exit 0)?$/.exec(h.command)?.slice(1) ?? [];
 
 // What this setup sets on this machine: [path in settings.json, value].
 const leaves = (o, at = []) => Object.entries(o).flatMap(([k, v]) => (isObject(v) ? leaves(v, [...at, k]) : [[[...at, k], v]]));
 const { permissions, ...values } = setup.settings;
 // all: also what only other machines get.
 const ours = all => leaves({ ...values, env: { ...values.env, ...(all || fs.existsSync(openUrl) ? { PLANNOTATOR_BROWSER: win ? openUrl + '.vbs' : openUrl } : {}) } });
-// Its hooks. `is` recognises one that does the same job, however it is written. script: the one of this setup that it runs. all: also the retired one.
+// Its hooks. `is` recognises one that does the same job, however it is written. script: the one of this setup that it runs, and
+// `run` gives it as the command has it. all: also the retired one.
 const ourHooks = (dir, all) => [
   all && retired.rtk(dir),
-  (all || hasHerdr) && { name: 'herdr-design-gate', script: GATE, event: 'PreToolUse', matcher: 'Agent', hook: { type: 'command', command: `sh "${dir}/${GATE}"` },
+  (all || hasHerdr) && { name: 'herdr-design-gate', script: GATE, run: h => h.command, event: 'PreToolUse', matcher: 'Agent', hook: { type: 'command', command: `sh "${dir}/${GATE}"` },
     is: h => runs(dir, h.command, GATE) },
-  (all || fs.existsSync(openUrl)) && { name: 'herdr-open-url', event: 'PostToolUse', matcher: 'Artifact|mcp__.*artifacts.*__(publish_version|publish_files|edit_version|create_from_type)',
+  (all || (fs.existsSync(openUrl) && !breaksQuotes(openUrl))) && { name: 'herdr-open-url', event: 'PostToolUse', matcher: 'Artifact|mcp__.*artifacts.*__(publish_version|publish_files|edit_version|create_from_type)',
     hook: { type: 'command', command: `${win ? `"${slash(process.execPath)}" ` : ''}"${openUrl}" --hook`, timeout: 5 },
     is: h => /^([^;&|]*[/ ])?herdr-open-url --hook$/.test(expand(dir, h.command)) },
   // The last word tells the two apart: a hook is found by its command, whatever its event. PATH can be minimal on macOS, as for
-  // the status line. Without node or the script, the prompt or the agent goes on.
-  ...[['prompt', 'UserPromptSubmit'], ['agent', 'PreToolUse', 'Agent']].map(([when, event, matcher]) => ({ name: `quota-check.${when}`, script: QUOTA, event, matcher,
-    hook: { type: 'command', command: `PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/${QUOTA}" ${when} || exit 0`, timeout: 5 },
-    is: h => { const [, script, word] = /^(?:PATH="[^"]*" )?node (.+) (prompt|agent)(?: \|\| exit 0)?$/.exec(h.command) ?? []; return word === when && runs(dir, script, QUOTA); } })),
+  // the status line, and an empty one must not add the current folder. Without node or the script, the prompt or the agent goes on.
+  ...[['prompt', 'UserPromptSubmit'], ['agent', 'PreToolUse', 'Agent']].map(([when, event, matcher]) => ({ name: `quota-check.${when}`, script: QUOTA, run: h => quotaRun(h)[0], event, matcher,
+    hook: { type: 'command', command: `PATH="\${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/${QUOTA}" ${when} || exit 0`, timeout: 5 },
+    is: h => { const [script, word] = quotaRun(h); return word === when && runs(dir, script, QUOTA); } })),
 ].filter(Boolean);
 
 // Takes hooks out of the lists of settings.json. Gives the events it changed, or nothing.
@@ -336,7 +342,7 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
   // The quota hook reads what the status line of this setup writes: it only comes with it.
   const measures = ourScript(LINE) && ourScript(QUOTA) && runs(dir, out.statusLine?.command, LINE);
   if (!measures && take.some(name => name.startsWith('hooks.quota-check'))) said.push('note: the quota hook only comes with the status line of this setup, which writes what it reads: take statusLine too');
-  for (const { name, script, event, matcher, hook, is } of ourHooks(dir).filter(({ script }) => script !== QUOTA || measures)) {
+  for (const { name, script, run, event, matcher, hook, is } of ourHooks(dir).filter(({ script }) => script !== QUOTA || measures)) {
     const seen = new Set();
     // Older installs could leave several that only differ in how the command is written: the first one stays.
     drop((h, m, ev) => {
@@ -345,10 +351,12 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
       return seen.has(job) || !seen.add(job);
     });
     const found = Object.values(H).flat().flatMap(m => m.hooks).find(is);
+    // The person can have changed the command, such as its PATH. For the gate, it is how an older version wrote it.
+    const theirEdit = found && script === QUOTA && scriptOf(dir, run(found)) === `${dir}/${script}`;
     settle(`hooks.${name}`, cur.hooks === null ? null : found?.command, hook.command, command => {
       if (found) found.command = command;
       else (H[event] ??= []).push({ matcher, hooks: [hook] });
-    }, { isOurs: script && !!found || undefined, quiet: !!found });
+    }, { isOurs: (script && !!found && !theirEdit) || undefined, quiet: !!found });
   }
 
   if (Object.keys(H).length || isObject(cur.hooks)) out.hooks = H;
@@ -431,7 +439,7 @@ export function readTheirs(file) {
 function without(dir, cur, { settings, hooks: left, wrote }, before, { ourScript, untracked, theirRtk, plugins = [], marketplaces = [] }) {
   const out = structuredClone(cur), theirs = settings ?? {}, keys = [];
   const written = (key, v) => v != null && (before.get(key)?.wrote === v || wrote?.[key] === v);
-  const runsHere = (command, script) => ourScript(script) && expand(dir, command).replace(/^(ba)?sh /, '') === `${dir}/${script}`;
+  const runsHere = (command, script) => ourScript(script) && scriptOf(dir, command) === `${dir}/${script}`;
   const back = (key, at, value) => { set(out, at, value); keys.push(key); };
 
   for (const [at] of ours(true)) if (written(at.join('.'), get(cur, at))) back(at.join('.'), at, get(theirs, at));
@@ -445,8 +453,8 @@ function without(dir, cur, { settings, hooks: left, wrote }, before, { ourScript
 
   // An update that removes the rtk hook takes it out of the record: one that comes later is the person's.
   const all = ourHooks(dir, true), maybeRtk = !theirRtk && (!before.size || before.has('hooks.rtk'));
-  const nameOf = h => all.find(({ name, hook, is }) => is(h) && (written(`hooks.${name}`, h.command) ||
-    (hook.command.includes(GATE) ? runsHere(h.command, GATE) : older && h.command === hook.command && (name !== 'rtk' || maybeRtk))))?.name;
+  const nameOf = h => all.find(({ name, script, run, hook, is }) => is(h) && (written(`hooks.${name}`, h.command) ||
+    (script ? runsHere(run(h), script) : older && h.command === hook.command && (name !== 'rtk' || maybeRtk))))?.name;
   const now = flat(cur.hooks), had = flat(theirs.hooks);
   if (left !== undefined && isDeepStrictEqual(cur.hooks ?? null, left) && now.every(x => nameOf(x.h) || among(had, x))) {
     set(out, ['hooks'], theirs.hooks);
