@@ -60,6 +60,63 @@ const cleaned = withQuotaStamp(fresh, null, now, fetched(odd)).rate_limits.model
 assert.deepEqual([cleaned[0], cleaned.length], [{ display_name: 'Fable' + 'x'.repeat(15), used_percentage: 100, resets_at: null }, 5], 'odd rows are dropped or cleaned');
 for (const model_scoped of [undefined, 'Fable', {}, 7]) assert.ok(!('model_scoped' in withQuotaStamp(fresh, null, now, fetched(model_scoped)).rate_limits));
 
+// Agents and tools as read from a made-up transcript, in a scratch config dir: the parser writes its cache there.
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'statusline-'));
+try {
+  const file = path.join(scratch, 'session.jsonl');
+  const ago = s => new Date(Date.now() - s * 1000).toISOString();
+  const entry = (s, extra) => ({ timestamp: ago(s), ...extra });
+  const call = (s, id, name, input = {}) => entry(s, { type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } });
+  const reply = (s, id, toolUseResult, is_error) => entry(s, { type: 'user', toolUseResult,
+    message: { content: [{ type: 'tool_result', tool_use_id: id, is_error }] } });
+  const note = (task, id, status = 'completed') => `<task-notification>\n<task-id>${task}</task-id>\n<tool-use-id>${id}</tool-use-id>\n<status>${status}</status>\n</task-notification>`;
+  const queued = (s, content) => entry(s, { type: 'queue-operation', operation: 'enqueue', content });
+  const attached = (s, prompt) => entry(s, { type: 'attachment', attachment: { type: 'queued_command', prompt } });
+  const delivered = (s, content) => entry(s, { type: 'user', origin: { kind: 'task-notification' }, message: { content } });
+  const launch = (s, id, agentId) => [call(s, id, 'Agent'), reply(s, id, { status: 'async_launched', agentId })];
+  const parse = entries => {
+    fs.writeFileSync(file, entries.map(e => JSON.stringify(e) + '\n').join(''));
+    const code = `const m = await import(${JSON.stringify(new URL('./hud/transcript.js', import.meta.url).href)});
+      console.log(JSON.stringify(await m.parseTranscript(${JSON.stringify(file)})));`;
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', code],
+      { env: { ...process.env, CLAUDE_CONFIG_DIR: scratch, HOME: scratch, USERPROFILE: scratch }, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const states = entries => parse(entries).agents.map(a => a.status);
+
+  const started = launch(60, 'c1', 'a1');
+  assert.deepEqual(states(started), ['running'], 'an agent started in the background without run_in_background runs');
+  for (const end of [queued(5, note('a1', 'c1')), attached(5, note('a1', 'c1')), delivered(5, note('a1', 'c1')), queued(5, note('a1', 'c1', 'failed'))]) {
+    assert.deepEqual(states([...started, end]), ['completed'], 'its notification ends it');
+  }
+  assert.deepEqual(states([...started, queued(5, `quoting ${note('a1', 'c1')}`)]), ['running'], 'a quoted notification ends nothing');
+  assert.deepEqual(states([...started, call(10, 's', 'TaskStop'), reply(5, 's', { task_id: 'a1' })]), ['completed'], 'stopped');
+
+  const ended = [...started, queued(50, note('a1', 'c1'))];
+  const resumed = [...ended, call(40, 'm', 'SendMessage'), reply(40, 'm', { success: true, resumedAgentId: 'a1' })];
+  assert.deepEqual(states(resumed), ['running'], 'resumed by SendMessage');
+  assert.deepEqual(states([...resumed, attached(30, note('a1', 'c1'))]), ['running'], 'a late copy of the earlier end is ignored');
+  assert.deepEqual(states([...resumed, queued(20, note('a1', 'm'))]), ['completed'], 'the resumed run ends');
+  assert.deepEqual(states([...resumed, queued(20, note('a1', 'm')), resumed.at(-1)]), ['completed'], 'a result logged again resumes nothing');
+
+  const old = [call(60, 'o', 'Agent', { run_in_background: true }), reply(60, 'o', undefined)];
+  assert.deepEqual(states(old), ['running'], 'run_in_background, as older versions record it');
+  assert.deepEqual(states([...old, queued(5, note('t', 'o'))]), ['completed']);
+  assert.deepEqual(states([old[0], reply(60, 'o', 'Error', true)]), ['completed'], 'a launch that failed');
+
+  assert.deepEqual(states(launch(7200, 'c1', 'a1')), [], 'silent for too long: its session is gone');
+  fs.mkdirSync(path.join(scratch, 'session', 'subagents'), { recursive: true });
+  fs.writeFileSync(path.join(scratch, 'session', 'subagents', 'agent-a1.jsonl'), '');
+  assert.deepEqual(states(launch(7200, 'c1', 'a1')), ['running'], 'long but still writing');
+
+  const read = call(30, 'r', 'Read'), created = call(30, 'k', 'TaskCreate', { subject: 'one' });
+  const again = parse([read, created, reply(20, 'r'), reply(20, 'k'), read, created]);
+  assert.deepEqual([again.tools.map(t => t.status), again.todos.length], [['completed'], 1], 'a call logged again after its result stays finished');
+} finally {
+  fs.rmSync(scratch, { recursive: true, force: true });
+}
+
 // The real entry point in a scratch config dir: the vendored parsers load (lib.mjs hides it when they do not)
 // and everything written is private.
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'statusline-'));

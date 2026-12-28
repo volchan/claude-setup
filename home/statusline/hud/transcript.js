@@ -4,12 +4,14 @@ import * as path from 'node:path';
 import * as readline from 'readline';
 import { createHash } from 'node:crypto';
 import { getHudPluginDir } from './claude-config-dir.js';
-const TRANSCRIPT_CACHE_VERSION = 7;
+const TRANSCRIPT_CACHE_VERSION = 8;
 // Hard cap on the advisor model ID captured from the transcript. Real Claude
 // model IDs (e.g. "claude-haiku-4-5-20251001") fit comfortably under this; the
 // cap exists to prevent a malformed transcript from persisting an oversized
 // string through the JSON cache and onto every statusline refresh.
 const ADVISOR_MODEL_MAX_LEN = 64;
+// volchan-code: a session closed under a background agent records no end. One that wrote nothing for this long is gone.
+const AGENT_SILENCE_MS = 60 * 60 * 1000;
 let createReadStreamImpl = fs.createReadStream;
 function normalizeTokenCount(value) {
     if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -157,13 +159,13 @@ export async function parseTranscript(transcriptPath) {
     }
     const cached = readTranscriptCache(canonicalTranscriptPath, transcriptState);
     if (cached) {
-        return cached;
+        return dropSilentAgents(cached, canonicalTranscriptPath);
     }
     const toolMap = new Map();
     const agentMap = new Map();
     let latestTodos = [];
     const taskIdToIndex = new Map();
-    const queueCompletionMap = new Map();
+    const seen = new Set(); // volchan-code: Claude Code can log a call or a result again
     let latestSlug;
     let customTitle;
     let latestAdvisorModel;
@@ -240,20 +242,7 @@ export async function parseTranscript(transcriptPath) {
                         }
                     }
                 }
-                // Capture accurate background-agent completion timestamps from queue-operation entries.
-                // The tool_result timestamp in the parent transcript is written at launch time, not
-                // when the agent actually finishes, so we override with the enqueue timestamp.
-                if (entry.type === 'queue-operation' && entry.operation === 'enqueue' && entry.content) {
-                    const taskIdMatch = entry.content.match(/<task-id>([^<]+)<\/task-id>/);
-                    const toolUseIdMatch = entry.content.match(/<tool-use-id>([^<]+)<\/tool-use-id>/);
-                    if (taskIdMatch && toolUseIdMatch && entry.timestamp) {
-                        const ts = new Date(entry.timestamp);
-                        if (!Number.isNaN(ts.getTime())) {
-                            queueCompletionMap.set(toolUseIdMatch[1], ts);
-                        }
-                    }
-                }
-                processEntry(entry, toolMap, agentMap, taskIdToIndex, latestTodos, result);
+                processEntry(entry, toolMap, agentMap, taskIdToIndex, latestTodos, result, seen);
             }
             catch {
                 lastUsageKey = undefined;
@@ -264,16 +253,6 @@ export async function parseTranscript(transcriptPath) {
     }
     catch {
         // Return partial results on error
-    }
-    // Resolve agent completion: prefer queue-operation timestamps (accurate for
-    // background agents), fall back to tool_result timestamps (inline agents).
-    // Status is deferred so background agents show ◐ until they truly finish.
-    for (const [toolUseId, endTime] of queueCompletionMap) {
-        const agent = agentMap.get(toolUseId);
-        if (agent?.background) {
-            agent.endTime = endTime;
-            agent.status = 'completed';
-        }
     }
     for (const agent of agentMap.values()) {
         if (agent.status === 'running' && agent.endTime) {
@@ -291,12 +270,79 @@ export async function parseTranscript(transcriptPath) {
     if (parsedCleanly) {
         writeTranscriptCache(canonicalTranscriptPath, transcriptState, result);
     }
-    return result;
+    return dropSilentAgents(result, canonicalTranscriptPath);
+}
+// volchan-code: depends on the clock, so it is applied to what is returned, never to what is cached.
+function dropSilentAgents(data, transcriptPath) {
+    const subagents = path.join(transcriptPath.replace(/\.jsonl$/, ''), 'subagents');
+    data.agents = data.agents.filter((agent) => {
+        if (agent.status !== 'running' || !agent.background) {
+            return true;
+        }
+        let lastSign = agent.startTime.getTime();
+        if (/^[\w-]+$/.test(agent.agentId ?? '')) {
+            const written = readTranscriptFileState(path.join(subagents, `agent-${agent.agentId}.jsonl`));
+            lastSign = Math.max(lastSign, written?.mtimeMs ?? 0);
+        }
+        return Date.now() - lastSign < AGENT_SILENCE_MS;
+    });
+    return data;
 }
 export function _setCreateReadStreamForTests(impl) {
     createReadStreamImpl = impl ?? fs.createReadStream;
 }
-function processEntry(entry, toolMap, agentMap, taskIdToIndex, latestTodos, result) {
+// volchan-code: the end of a background agent, its own or of the run a SendMessage started again. A later copy of the
+// notification of an earlier run carries the id of an earlier call.
+function endNotifiedAgent(entry, timestamp, agentMap) {
+    let text;
+    if (entry.type === 'queue-operation' && entry.operation === 'enqueue') {
+        text = entry.content;
+    }
+    else if (entry.attachment?.type === 'queued_command') {
+        text = entry.attachment.prompt;
+    }
+    else if (entry.origin?.kind === 'task-notification') {
+        text = entry.message?.content;
+    }
+    if (typeof text !== 'string' || !text.startsWith('<task-notification>'))
+        return;
+    const taskId = text.match(/<task-id>([^<]+)<\/task-id>/)?.[1];
+    const toolUseId = text.match(/<tool-use-id>([^<]+)<\/tool-use-id>/)?.[1];
+    const agent = findAgent(agentMap, taskId) ?? agentMap.get(toolUseId);
+    if (agent && (!toolUseId || toolUseId === (agent.runId ?? agent.id))) {
+        agent.endTime ?? (agent.endTime = timestamp);
+    }
+}
+function findAgent(agentMap, agentId) {
+    return agentId ? Array.from(agentMap.values()).find((agent) => agent.agentId === agentId) : undefined;
+}
+// volchan-code: what a result says about agents, whether the call was Agent, SendMessage or TaskStop.
+function trackAgents(block, outcome, timestamp, agentMap) {
+    const called = agentMap.get(block.tool_use_id);
+    if (called) {
+        called.agentId = outcome?.agentId;
+        if (outcome?.status === 'async_launched') {
+            called.background = true;
+        }
+        else if (!called.background || block.is_error) {
+            called.endTime = timestamp;
+        }
+    }
+    const resumed = findAgent(agentMap, outcome?.resumedAgentId);
+    if (resumed) {
+        Object.assign(resumed, {
+            status: 'running', background: true, runId: block.tool_use_id, startTime: timestamp, endTime: undefined,
+        });
+        // Last again: only the most recent agents are kept.
+        agentMap.delete(resumed.id);
+        agentMap.set(resumed.id, resumed);
+    }
+    const stopped = findAgent(agentMap, outcome?.task_id);
+    if (stopped) {
+        stopped.endTime ?? (stopped.endTime = timestamp);
+    }
+}
+function processEntry(entry, toolMap, agentMap, taskIdToIndex, latestTodos, result, seen) {
     const timestamp = entry.timestamp ? new Date(entry.timestamp) : new Date();
     const hasValidTimestamp = !Number.isNaN(timestamp.getTime());
     if (!result.sessionStart && entry.timestamp && hasValidTimestamp) {
@@ -305,11 +351,13 @@ function processEntry(entry, toolMap, agentMap, taskIdToIndex, latestTodos, resu
     if (entry.type === 'assistant' && entry.timestamp && hasValidTimestamp) {
         result.lastAssistantResponseAt = timestamp;
     }
+    endNotifiedAgent(entry, timestamp, agentMap);
     const content = entry.message?.content;
     if (!content || !Array.isArray(content))
         return;
     for (const block of content) {
-        if (block.type === 'tool_use' && block.id && block.name) {
+        if (block.type === 'tool_use' && block.id && block.name && !seen.has(block.id)) {
+            seen.add(block.id);
             const toolEntry = {
                 id: block.id,
                 name: block.name,
@@ -403,16 +451,15 @@ function processEntry(entry, toolMap, agentMap, taskIdToIndex, latestTodos, resu
                 toolMap.set(block.id, toolEntry);
             }
         }
-        if (block.type === 'tool_result' && block.tool_use_id) {
+        if (block.type === 'tool_result' && block.tool_use_id && !seen.has(`result:${block.tool_use_id}`)) {
+            seen.add(`result:${block.tool_use_id}`);
+            seen.add(block.tool_use_id);
             const tool = toolMap.get(block.tool_use_id);
             if (tool) {
                 tool.status = block.is_error ? 'error' : 'completed';
                 tool.endTime = timestamp;
             }
-            const agent = agentMap.get(block.tool_use_id);
-            if (agent && !agent.background) {
-                agent.endTime = timestamp;
-            }
+            trackAgents(block, entry.toolUseResult, timestamp, agentMap);
         }
     }
 }
