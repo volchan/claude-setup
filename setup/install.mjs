@@ -14,7 +14,7 @@ import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadR
   pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, rename, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups, whereIs } from './merge.mjs';
 import { command as programCommand, download, isSkill, pathLine, PLUGIN as PLANNOTATOR, programFile, release, scriptName, skillFiles, skillNames, start as startProgram } from './plannotator.mjs';
 import { follow, restored, stoppedAt, theEnd, title, uninstalled, updated } from './report.mjs';
-import { liveLog, withoutSecrets } from './live.mjs';
+import { liveLog, REASON, withoutSecrets } from './live.mjs';
 import { askGround, closeStage, coloured, openStage, plain, showBelow, up, useTerminal } from './stage.mjs';
 import { speak, spoken, stays, t } from './texts.mjs';
 
@@ -311,7 +311,7 @@ async function tryRun(...command) {
     await run(...command);
   } catch (e) {
     const lines = stripVTControlCharacters(`${e.stderr ?? ''}\n${e.stdout ?? ''}`).split(/[\r\n]+/).filter(l => l.trim());
-    const line = lines.find(l => /✘|fail|error|fatal|denied|not found/i.test(l)) ?? lines[0] ?? `no reason given (exit code ${e.code})`;
+    const line = lines.find(l => REASON.test(l)) ?? lines[0] ?? `no reason given (exit code ${e.code})`;
     return withoutSecrets(line.replace(/^.*✘/, '')).replace(/[\x00-\x1f\x7f-\x9f]/g, '').trim().slice(0, 500);
   }
 }

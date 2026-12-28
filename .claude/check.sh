@@ -325,7 +325,10 @@ retries_plugins() {
     and its plugins: i-have-adhd@i-have-adhd
   ponytail@ponytail: fatal: broken
 Everything else is installed. Run ./install.sh again to try these once more.
-done: restart running Claude Code sessions" ]
+done: restart running Claude Code sessions" ] || return 1
+  # The name of a plugin is no reason.
+  new_home named claude git; failing_claude 'case "$*" in *error-debugging@*) echo "Installing plugin \"$3\"..."; echo "✘ Failed to install: broken"; exit 1 ;; esac'
+  run --lang en > "$tmp/out"; says "  error-debugging@claude-code-workflows: Failed to install: broken"
 }
 # Without network, nothing is tried again.
 stops_plugins_offline() {
@@ -1704,8 +1707,8 @@ plannotator_skills() {
   [ "$(grep -c 'disable-model-invocation' "$review/SKILL.md")" = 1 ] && [ "$(sed -n 3p "$review/SKILL.md")" = --- ] || { cat "$review/SKILL.md"; return 1; }
   files > "$tmp/first"; run > "$tmp/out" && unchanged first || return 1
   # The commit moves: ours follow, but not one that is changed or deleted.
-  echo more >> "$c/skills/plannotator-annotate/SKILL.md"; command rm -rf "$c/skills/plannotator-compound"
-  local source="$c/plugins/marketplaces/plannotator/apps/skills"; echo newer >> "$source/claude/plannotator-review/SKILL.md"; echo newer >> "$source/claude/plannotator-annotate/SKILL.md"; command rm "$source/extra/plannotator-setup-goal/references/more.md"
+  echo more >> "$c/skills/plannotator-annotate/SKILL.md"; rm -rf "$c/skills/plannotator-compound"
+  local source="$c/plugins/marketplaces/plannotator/apps/skills"; echo newer >> "$source/claude/plannotator-review/SKILL.md"; echo newer >> "$source/claude/plannotator-annotate/SKILL.md"; rm "$source/extra/plannotator-setup-goal/references/more.md"
   run > "$tmp/out" && grep -q newer "$review/SKILL.md" && ! grep -q newer "$c/skills/plannotator-annotate/SKILL.md" && [ ! -e "$c/skills/plannotator-compound" ] && [ ! -e "$c/skills/plannotator-setup-goal/references/more.md" ] || { cat "$tmp/out"; return 1; }
   # Restore gives the text before back. An uninstall leaves what is theirs, or changed.
   run --restore > "$tmp/out" && ! grep -q newer "$review/SKILL.md" && [ -e "$c/skills/plannotator-setup-goal/references/more.md" ] || { cat "$tmp/out"; return 1; }

@@ -50,7 +50,8 @@ function highlighted(command, isOver) {
   const text = command.replace(/\b([\da-f]{7})[\da-f]{33}\b/g, '$1').replace(/^\S+/, m => (hue(32) || !isOver ? `${hue(32)}${m}\x1b[39m` : bold(m))).replace(/(?<=\s)--?[\w-]+/g, m => `${hue(36)}${m}\x1b[39m`);
   return isOver ? text : bold(text);
 }
-const REASON = /×|(?<![\w-])(error|fatal|failed)(?![\w-])/i;
+// What tells why a command failed. Next to a hyphen, it is the name of a plugin, such as error-debugging.
+export const REASON = /[✘×]|(?<!-)(fail|error|fatal|denied|not found)(?!-)/i;
 
 export function liveLog() {
   const lines = [];
