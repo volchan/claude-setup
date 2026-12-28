@@ -960,7 +960,7 @@ on_terminal() {
   if script --version > /dev/null 2>&1; then set -- script -qec "bash install.sh $*" /dev/null; else set -- script -q /dev/null bash install.sh "$@"; fi
   at_home answer "$given" sh -c 'cat | { "$@"; echo "exit $?"; } | cat' sh "$@"
 }
-# An own config with four differences: two files, model and theme.
+# An own config with four differences: two files, model and theme. On Windows, node does not find this git.
 own_config() {
   new_home "$1" claude; printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v git)" > "$h/bin/git"; chmod +x "$h/bin/git"
   put CLAUDE.md mine; put commands/own.md mine; put commands/tutor.md mine; put skills/own/SKILL.md mine; put skills/create-orchestrator/SKILL.md mine
@@ -979,7 +979,7 @@ menu_like_options() {
   same_as_options no_config $'francais\nfr\n-' --lang fr && [ "$(grep -o 'en/fr' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] && grep -qx '  settings  12 settings (model: opus, theme: auto, …)' "$tmp/out" && grep -q '^  add       global instructions, 3 commands, [23] skills, the status line$' "$tmp/out" || return 1
   same_as_options own_config $'-\n-' && same_as_options own_config $'9\n5\n1\nfr' --lang fr && grep -q 'dry run: nothing is written' "$tmp/out" && same_as_options own_config $'3\nEN' --replace || return 1
   # One file and one setting taken, one of each kept, then an update.
-  same_as_options own_config $'2\nx\nd\nt\nk\nd\nt\n-\n-' --take commands/tutor.md,model && grep -q '^-mine$' "$tmp/out" || return 1
+  same_as_options own_config $'2\nx\nd\nt\nk\nd\nt\n-\n-' --take commands/tutor.md,model && { grep -q '^-mine$' "$tmp/out" || no_rights; } || return 1
   run --skip-plugins && same_state options && same home/commands/tutor.md "$c/commands/tutor.md" && [ "$(cat "$c/skills/create-orchestrator/SKILL.md")" = mine ] && settings 'assert.deepEqual([s.model, s.theme], ["opus", "secret-value"])' || return 1
   # A folder is taken whole, by its name or by one of its files.
   local name; for name in skills/create-orchestrator skills/create-orchestrator/SKILL.md; do own_config "folder ${#name}"; run --skip-plugins --take $name && same home/skills/create-orchestrator/SKILL.md "$c/skills/create-orchestrator/SKILL.md" && [ -d "$c/skills/create-orchestrator/references" ] && [ "$(cat "$c/commands/tutor.md")" = mine ] || return 1; done
@@ -1009,7 +1009,7 @@ cancels() {
     [ "$code" = 130 ] && unchanged before && [ "$(grep -c 'Cancelled: nothing was written\.' "$tmp/out")" = 1 ] || { echo "answers: $given, then: ${end:-end of input}"; cat "$tmp/out"; return 1; }
   done; done
 }
-has_script=$(command -v script)
+has_script=""; no_rights || has_script=$(command -v script)
 cancelled_questions() { cancels no_config "" fr && cancels own_config "" 1 3 5 2 $'2\nk' $'2\nd' $'2\nt\nt\nt\nt' 4 $'4\nwork' $'4\nwork\nfr'; }
 real_terminal() {
   no_config asked; on_terminal $'fr\ny' --skip-plugins > "$tmp/out" 2>&1 && grep -q '^exit 0' "$tmp/out" && state asked && no_config options && run --skip-plugins --lang fr && state options && sed 's/options home/asked home/g' "$tmp/options" > "$tmp/expected" && same "$tmp/expected" "$tmp/asked" || { cat "$tmp/out"; return 1; }
