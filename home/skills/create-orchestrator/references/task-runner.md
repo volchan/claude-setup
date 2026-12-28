@@ -16,14 +16,14 @@ Fill it with the project's own commands, and put the recommended choice first:
 > - **None**: few commands, or one tool already runs them all.
 
 - Recommend `just`, unless a line of `task` or "None" describes this project. Give the reason in a few words, from what you read.
+- New project without commands: drop the "Today" sentence.
 - To a developer, say also that the file stays in their own folder, not in the repository.
 - "None": write no file and no rule.
 
 ## Install
 
 1. Look for the program: `just --version`, `task --version`. `task` can also be Taskwarrior, whose `--version` prints a bare `2.x` or
-   `3.x` too: `task --help` must mention a Taskfile. go-task is called `go-task` on Arch, Fedora
-   and Alpine: use that name there.
+   `3.x` too: `task --help` must mention a Taskfile. On Arch, Fedora and Alpine the program is called `go-task`: use that name.
 2. Missing: the choice is the agreement to install. Show the command, then run it, with a package manager that is there:
 
 | With | just | task |
@@ -38,7 +38,7 @@ Fill it with the project's own commands, and put the recommended choice first:
 | mise, if the project uses it | `mise use just` | `mise use task` |
 | npm, if the project uses it | `npm install -g rust-just` | `npm install -g @go-task/cli` |
 
-`mise use` writes in the project's `mise.toml`: for a developer, `mise use -g`.
+`mise use` writes in the project's `mise.toml`: when the recipes stay out of the repository, `mise use -g`.
 
 3. Never run `sudo`, and never pipe a script into a shell. The command needs administrator rights, fails, or no line fits: give the
    person the exact command (or https://just.systems, https://taskfile.dev/docs/installation) and go on without waiting. The report
@@ -46,8 +46,8 @@ Fill it with the project's own commands, and put the recommended choice first:
 
 ## Write the recipes
 
-- Only commands that exist in the project. Run each one, or keep it because it is plainly safe. Start with the daily ones: dev, check,
-  test, lint, build.
+- Only commands that exist in the project: dev, check, test, lint, build first. Run each one; the report names those you did not run.
+- No command yet: write no file. The rule stays in `TEAM.md`, and the first item that adds a command creates the file.
 - Nothing destructive. A deploy only if the project has one already, and do not run it.
 - One line of description each, and a default recipe that lists them. The original commands keep working: a recipe calls them.
 
@@ -89,9 +89,9 @@ tasks:
 
 ## Where the file goes
 
-- **Lead**: at the root of the repository, with `.task/` in `.gitignore` for `task`. Give the file to one agent in the ownership table.
+- **Lead, team files committed**: at the root of the repository, with `.task/` in `.gitignore` for `task`. Give the file to one agent in the ownership table.
   It must be on the main branch before the first item, like the team's files.
-- **Developer**: never in the repository unless the person asks for it. It goes in the team's folder, or in a folder of theirs outside
+- **Developer, or team files not committed**: never in the repository unless the person asks for it. It goes in the team's folder, or in a folder of theirs outside
   the repository, and is called from the project or a worktree with its path:
 
 ```sh
@@ -103,6 +103,7 @@ task --taskfile "<folder>/Taskfile.yml" --dir . --temp-dir "<folder>/.task" test
 
 ## The rule
 
-Keep the "Every useful dev command" paragraph in the Checks section of `TEAM.md`, with the runner's real command (a developer: the
-long one above), and write the recipes in the block under it. An existing team: add the paragraph from `templates/TEAM.md`, and
+Keep the "Every useful dev command" paragraph in the Checks section of `TEAM.md`, with the runner's real command, and write the
+recipes in the block under it. File outside the repository: use the long command above, and replace what the paragraph says of docs, CI
+and git hooks with "Nothing in the repository, a commit or a pull request names this file". An existing team: add the paragraph from `templates/TEAM.md`, and
 replace the commands that a recipe now covers, in `TEAM.md` and the agents.

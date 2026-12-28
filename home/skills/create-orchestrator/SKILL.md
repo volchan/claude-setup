@@ -38,8 +38,8 @@ Read the manifests, README, CLAUDE.md, CONTRIBUTING, CI workflows, `git log --on
 
 ## 2. Ask only what the repo cannot answer
 
-One round, 4 questions at most, each with a recommendation; only the task runner, below, may come after. Skip one that the request answers. No question tool: ask them as a
-numbered list in one message, and wait.
+One round, 4 questions at most, each with a recommendation; only the task runner, below, may come after. Skip one that the
+request answers. No question tool: ask them as a numbered list in one message, and wait.
 
 1. **Your role on this project?** *Lead*: the team fills the board, creates tickets and publishes as agreed. *Developer*: someone
    else runs the board; the team works on your tickets up to the pull request. Recommend from the owner, `git shortlog -sn HEAD`,
@@ -62,8 +62,9 @@ A lead's "never touch", and public or private when `gh repo view` does not say i
 Otherwise assume the strictest and say so in the report. Do not ask about stack, tests or style: read them.
 
 **Task runner**: a justfile, Taskfile, Makefile, mise tasks, or package.json scripts that cover the daily commands (Turborepo or Nx
-on top changes nothing) is used as it is, without a question. Two of them: the one the README or CI uses. None: read
-`${CLAUDE_SKILL_DIR}/references/task-runner.md` and ask its question, in the place of a skipped one, else alone after the answers.
+on top changes nothing) is used as it is, without a question. Two of them: the one the README or CI uses. Its program is missing
+here: install nothing, the report says so. None: read `${CLAUDE_SKILL_DIR}/references/task-runner.md` and ask its question, in the
+place of a skipped one, else alone after the answers.
 
 ## 3. Pick the team
 
