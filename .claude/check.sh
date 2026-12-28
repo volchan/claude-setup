@@ -1708,6 +1708,8 @@ plannotator_program_fails() {
 plannotator_program_in_window() {
   no_config window; plugin_claude; plannotator_script 'if (read -r x < /dev/tty) 2>/dev/null; then echo asked > "$HOME/asked"; fi; echo question > /dev/tty'
   in_window && end_says '^exit 0$' '^export PATH="$HOME/.local/bin:$PATH"$' 'not on your PATH' && [ ! -e "$h/asked" ] && [ -x "$h/.local/bin/plannotator" ] && has_skills && ! grep '^question' "$tmp/out" || return 1
+  # So does the next run, which does not ask for the program again.
+  run > "$tmp/out" && ! grep 'needs its CLI' "$tmp/out" && says 'note: the plannotator plugin does not find its CLI, since ~/.local/bin is not on your PATH. Add this line to the startup file of your shell, such as ~/.zshrc or ~/.bashrc:' || { cat "$tmp/out"; return 1; }
   no_config stopped; plugin_claude; echo 'echo $$ > "$HOME/calls.pid"; echo downloading; sleep 30' > "$h/plannotator"
   in_window '  downloading' && end_says '^exit 130$' 'Stopped. 34 of 34 plugins are in' 'does not work without its program' && [ -s "$h/calls.pid" ] && ! kill -0 "$(cat "$h/calls.pid")" 2>/dev/null && no_leftovers && no_skills || return 1
   # The next run finishes: with the program there, the skills come.

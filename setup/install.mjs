@@ -1250,8 +1250,8 @@ async function install(options) {
   if (plannotator.skills) console.log(`note: the plannotator plugin found its CLI here, so ${plannotator.skills} skills of plannotator are added`);
   if (plannotator.noSkills) console.log(`note: the plannotator plugin came without skills: ${plannotator.noSkills}`);
   // The hooks of plannotator's plugin call its program. Its installer only runs when the person said so on a terminal.
-  if (addsProgram && plannotator.state === 'offPath') console.log(`note: the plannotator plugin does not find its CLI, since ~/.local/bin is not on your PATH. Add this line to the startup file of your shell, such as ~/.zshrc or ~/.bashrc:\n  ${pathLine}`);
-  else if (!has('plannotator') && !(addsProgram && plannotator.state === 'ready') && settings.enabled(PLANNOTATOR)) {
+  if (plannotator.state === 'offPath' && settings.enabled(PLANNOTATOR)) console.log(`note: the plannotator plugin does not find its CLI, since ~/.local/bin is not on your PATH. Add this line to the startup file of your shell, such as ~/.zshrc or ~/.bashrc:\n  ${pathLine}`);
+  else if (plannotator.state === 'missing' && settings.enabled(PLANNOTATOR)) {
     console.log(`note: the plannotator plugin needs its CLI${plannotator.reason ? `, which could not be installed: ${plannotator.reason}` : ''}. ${process.platform === 'win32' ? 'In PowerShell, run' : 'Run'}: ${programCommand}`);
   }
   // herdr's revive mod wires its own Claude hooks when the herdr desktop app is here.
