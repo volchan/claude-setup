@@ -16,7 +16,8 @@ Do not run `install.sh` against your own Claude directory to test a change: it c
 ```
 
 It needs bash, git and Node 18+; it also runs [shellcheck](https://www.shellcheck.net) when installed. CI runs the same
-script on Linux, macOS and Windows (Git Bash). It stubs `claude`, so real plugin installs are not covered.
+script on Linux (Ubuntu, Debian, Fedora, Arch, Alpine), macOS and Windows (Git Bash). It stubs `claude`: only CI installs the
+real plugins, each week and when the installer changes (`.claude/real-install.sh`).
 
 The checks install past versions of this setup, so they need the full git history (no shallow clone).
 
