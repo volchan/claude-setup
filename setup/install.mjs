@@ -751,7 +751,7 @@ async function questions(wanted) {
     const all = todo.length === allPlugins.length;
     // Measured with all of them, in a container.
     if (account) showAccount(folder, { command: `claude-${account}`, signedIn, plugins: todo.length ? `${todo.length} installed again for this account${all ? ', about 0.5 GB' : ''}` : none });
-    else showNew(folder, { files: actions.map(a => a.f), settings: settings.added, asks: settings.rules.ask, plugins: todo.length ? `${todo.length} to install${all ? ', about a minute' : ''}` : none });
+    else showNew(folder, { files: actions.map(a => a.f), settings: settings.added, rules: settings.rules, plugins: todo.length ? `${todo.length} to install${all ? ', about a minute' : ''}` : none });
   }
   if (asksLang) wanted.lang = await askLanguage();
   if (asksWhat && isNew) await confirm(account ? 'Create it?' : 'Install?');

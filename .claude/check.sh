@@ -872,7 +872,7 @@ adds_rules() {
   new_home rules claude git
   echo '{"theme":"dark","permissions":{"defaultMode":"plan","deny":["Read(.env)","Bash(sudo *)"],"allow":["Bash(git clean *)","Bash(b *)"],"ask":["Bash(npm publish *)","Bash(git reset* --hard*)","Bash(a *)"]}}' > "$c/settings.json"; tree start
   run --lang en --skip-plugins --dry-run > "$tmp/out" && grep '^note: permission rules' "$tmp/out" > "$tmp/line" && same_tree start && run --lang en --skip-plugins > "$tmp/out" && says "$(cat "$tmp/line")" &&
-    says "note: permission rules added: ask before git push* --force*, git push* -f*, git push* -uf*, git push* +*, git -* push* --force*, git -* push* -f*, git -* reset* --hard*, git -* clean -*; refuse the usual ways of reading ~/.ssh/**, ~/.aws/**, ~/.gnupg/**, .env.production. To refuse one, delete it in settings.json: it stays that way" || return 1
+    says "note: permission rules added: ask before git push* --force*, git push* -f*, git push* -uf*, git push* +*, git -* push* --force*, git -* push* -f*, git -* reset* --hard*, git -* clean -*; refuse the usual ways of reading ~/.ssh/**, ~/.aws/**, ~/.gnupg/**, .env.production. To remove one, delete it in settings.json: it stays that way" || return 1
   settings 'assert.deepEqual(s.permissions, { defaultMode: "plan", deny: ["Read(.env)", "Bash(sudo *)", "Read(~/.ssh/**)", "Read(~/.aws/**)", "Read(~/.gnupg/**)", "Read(.env.production)"], allow: ["Bash(git clean *)", "Bash(b *)"],
     ask: ["npm publish *", "git reset* --hard*", "a *", "git push* --force*", "git push* -f*", "git push* -uf*", "git push* +*", "git -* push* --force*", "git -* push* -f*", "git -* reset* --hard*", "git -* clean -*"].map(r => `Bash(${r})`) })' || return 1
   files > "$tmp/first"; run --skip-plugins && unchanged first && cp -R "$h" "$tmp/rules kept" && as_announced --uninstall && grep -q '^settings: removed.* permissions.ask, permissions.deny$' "$tmp/out" && same_tree start || return 1
@@ -881,6 +881,8 @@ adds_rules() {
   rm -rf "$h"; cp -R "$tmp/rules kept" "$h"
   edit_settings 'const p = s.permissions; p.ask = p.ask.filter(r => r !== "Bash(git push* -f*)" && r !== "Bash(git push* --force*)"); p.allow.push("Bash(git push* --force*)"); p.deny = p.deny.filter(r => !r.includes("aws"))' && stays_after_updates && run --skip-plugins --replace && settings 'assert(!JSON.stringify(s.permissions).includes("aws"))' && run --uninstall --skip-plugins &&
     settings 'assert.deepEqual(s.permissions, { defaultMode: "plan", deny: ["Read(.env)", "Bash(sudo *)"], allow: ["Bash(git clean *)", "Bash(b *)", "Bash(git push* --force*)"], ask: ["Bash(npm publish *)", "Bash(git reset* --hard*)", "Bash(a *)"] })' || return 1
+  # Without the record, an uninstall can only list them.
+  rm -rf "$h"; cp -R "$tmp/rules kept" "$h"; rm -r "$c/volchan-code"; run --uninstall > "$tmp/out" && grep -qF 'may have added: ' "$tmp/out" && grep -qF ', permissions.ask Bash(git push* --force*), ' "$tmp/out" && grep -qF ', permissions.deny Read(.env.production). ' "$tmp/out" && ! grep -F 'Read(.env),' "$tmp/out" || return 1
   # A run that stops before its record: what it added is known all the same.
   new_home rulesstop claude git; echo '{"permissions":{"ask":["Bash(a *)"]}}' > "$c/settings.json"; tree start
   run_with_fault "const fs = require('fs'), rename = fs.renameSync; fs.renameSync = (...a) => { if (/manifest.json$/.test(a[1])) throw Object.assign(new Error('EIO'), { code: 'EIO' }); rename(...a); }" --lang en --skip-plugins > "$tmp/out" 2>&1; [ $? = 1 ] && settings 'assert.equal(s.permissions.ask.length, 12)' && run --skip-plugins && run --uninstall && same_tree start || return 1
@@ -1206,7 +1208,7 @@ same_as_options() {
 }
 no_config() { new_home "$1" claude git; }
 menu_like_options() {
-  same_as_options no_config $'francais\nfr\n-' --lang fr && [ "$(grep -o 'en/fr' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] && grep -qx '  settings     12 settings (model: opus, theme: auto, …)' "$tmp/out" && grep -qx '  asks before  git push\* --force\*, … (11 rules)' "$tmp/out" && grep -q '^  add          global instructions, 3 commands, [23] skills, the status line$' "$tmp/out" || return 1
+  same_as_options no_config $'francais\nfr\n-' --lang fr && [ "$(grep -o 'en/fr' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] && grep -qx '  settings     12 settings (model: opus, theme: auto, …)' "$tmp/out" && grep -qx '  asks before  git push\* --force\*, … (11 rules)' "$tmp/out" && grep -qx '  refuses      the usual ways of reading ~/.ssh/\*\*, ~/.aws/\*\*, ~/.gnupg/\*\*,' "$tmp/out" && grep -q '^  add          global instructions, 3 commands, [23] skills, the status line$' "$tmp/out" || return 1
   same_as_options own_config $'-\n-' && same_as_options own_config $'9\n5\n1\nfr' --lang fr && grep -q 'Merge keeps everything of yours' "$tmp/out" && same_as_options own_config $'3\nEN' --replace || return 1
   # One file and one setting taken, one of each kept, then an update.
   same_as_options own_config $'2\nx\nd\nt\nk\nd\nt\n-\n-' --take commands/tutor.md,model && { grep -q '^-mine$' "$tmp/out" || no_rights; } && grep -qxF "3/4  the setting model (the setup's: opus)" "$tmp/out" || return 1

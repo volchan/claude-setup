@@ -65,14 +65,15 @@ function table(rows) {
   say();
 }
 
-// files: those to add. settings: the lines name=value of those to add. asks: the commands Claude will ask about. plugins: how many.
-export function showNew(folder, { files, settings, asks, plugins }) {
+const refused = ({ deny }) => `the usual ways of reading ${deny.join(', ')}`;
+// files: those to add. settings: the lines name=value of those to add. rules: the permission rules to add. plugins: how many.
+export function showNew(folder, { files, settings, rules, plugins }) {
   const of = dir => files.filter(f => f.startsWith(`${dir}/`)), skills = new Set(of('skills').map(f => f.split('/')[1])).size;
   const adds = [of('rules').length && 'global instructions', of('commands').length && count(of('commands').length, 'commands'), skills && count(skills, 'skills'),
     of('hooks').length && count(of('hooks').length, 'hooks'), of('statusline').length && 'the status line'].filter(Boolean);
   const some = settings.filter(s => /^(model|theme)=/.test(s)).map(s => s.replace('=', ': '));
   say(`Volchan code → ${folder}\nNo Claude Code config here yet.`);
-  table([['add', adds.join(', ')], ['settings', count(settings.length, 'settings') + (some.length ? ` (${[...some, '…'].join(', ')})` : '')], ['asks before', `${asks[0]}, … (${count(asks.length, 'rules')})`], ['plugins', plugins]]);
+  table([['add', adds.join(', ')], ['settings', count(settings.length, 'settings') + (some.length ? ` (${[...some, '…'].join(', ')})` : '')], ['asks before', `${rules.ask[0]}, … (${count(rules.ask.length, 'rules')})`], ['refuses', refused(rules)], ['plugins', plugins]]);
 }
 export function showAccount(folder, { command, signedIn, plugins }) {
   table([['folder', folder], ['command', command, 'your shell files are not changed'],
@@ -96,7 +97,7 @@ export function showDetails({ files_differ: files, settings_differ: differ }, { 
   const list = names => [...new Set(names)].join(', '), named = verb => list(actions.filter(a => a.verb === verb).map(a => unit(a.f)));
   const rows = all => table(all.filter(([, text]) => text));
   say('\nMerge keeps everything of yours, and adds:');
-  rows([['files', named('add') || 'none'], ['settings', list(settings.added) || 'none'], ['asks before', list(settings.rules.ask)], ['refuses', settings.rules.deny.length && `the usual ways of reading ${list(settings.rules.deny)}`], ['plugins', plugins], ['also', list(others)],
+  rows([['files', named('add') || 'none'], ['settings', list(settings.added) || 'none'], ['asks before', list(settings.rules.ask)], ['refuses', settings.rules.deny.length && refused(settings.rules)], ['plugins', plugins], ['also', list(others)],
     ['updates', list([named('update'), ...settings.updated].filter(Boolean))], ['removes', list([named('remove'), ...settings.removed].filter(Boolean))]]);
   if (!files.length && !differ.length) return;
   say("Choose does the same, and asks for each of these: yours or the setup's?");

@@ -361,7 +361,7 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
 
   const named = Object.entries({ allow: 'allow', ask: 'ask before', deny: 'refuse the usual ways of reading' }).filter(([list]) => newRules[list].length)
     .map(([list, verb]) => `${verb} ${newRules[list].join(', ')}`);
-  if (named.length) said.push(`note: permission rules added: ${named.join('; ')}. To refuse one, delete it in settings.json: it stays that way`);
+  if (named.length) said.push(`note: permission rules added: ${named.join('; ')}. To remove one, delete it in settings.json: it stays that way`);
   if (added.length) said.push(`note: settings of this setup added where you had none: ${added.join(', ')}. To refuse one, change it or delete it in settings.json: it stays that way`);
   if (updated.length) said.push(`note: settings updated to the value of this setup: ${updated.join(', ')}`);
   if (kept.length) said.push(`kept: your own ${kept.join(', ')}. To take the value of this setup, run ./install.sh --take ${kept.join(',')}`);
@@ -370,8 +370,6 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
   if (settings.changed) said.push(`settings merged into ${slash(source.file)}`);
 
   const same = k => JSON.stringify(cur[k]) === JSON.stringify(out[k]), roots = [...ours().map(([at]) => at[0]), 'statusLine', ...differ.map(key => key.split('.')[0])];
-  // Not when it only holds rules of this setup.
-  const theirRules = !isObject(cur.permissions) || isEmpty(cur.permissions) || Object.entries(cur.permissions).some(([list, all]) => !all?.length || [all].flat().some(r => !record.get(ruleKey(list, r))?.wrote));
   const theirPlugins = Object.keys(cur.enabledPlugins ?? {}).filter(p => !plugins.includes(p)).length;
   return {
     ...settings,
@@ -383,7 +381,7 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
     removed: oldRules,
     // The names of the values of the person that stay where this setup has its own, and how many settings and plugins it has nothing about.
     differ,
-    theirs: { settings: Object.keys(cur).filter(k => (k === 'permissions' ? theirRules : same(k)) && !roots.includes(k) && !['enabledPlugins', 'extraKnownMarketplaces'].includes(k)).length, plugins: theirPlugins },
+    theirs: { settings: Object.keys(cur).filter(k => (k === 'permissions' ? theirs?.permissions !== undefined : same(k)) && !roots.includes(k) && !['enabledPlugins', 'extraKnownMarketplaces'].includes(k)).length, plugins: theirPlugins },
     empty: isEmpty(cur),
     hooks: out.hooks ?? null,
     // The top level keys that `write` changes.
@@ -523,8 +521,9 @@ export function removeSettings(claudeDir, theirs, before, how, original, { recor
   }).map(([at]) => at.join('.'));
   const runsIn = ({ hooks }, is) => Object.values(hooks ?? {}).flat().some(m => m.hooks.some(is));
   unsure.push(...ourHooks(dir, true).filter(({ is }) => runsIn(out, is) && !runsIn(had, is)).map(({ name }) => `hooks.${name}`));
-  const rules = (get(out, ['permissions', 'allow']) ?? []).filter(r => setup.retired.allow.includes(r) && !get(had, ['permissions', 'allow'])?.includes(r));
-  return { ...settings, had, unsure: [...unsure, ...rules.map(r => `permissions.allow ${r}`)] };
+  const known = { ...permissions, allow: setup.retired.allow };
+  const rules = LISTS.flatMap(list => (get(out, ['permissions', list]) ?? []).filter(r => known[list]?.includes(r) && !get(had, ['permissions', list])?.includes(r)).map(r => ruleKey(list, r)));
+  return { ...settings, had, unsure: [...unsure, ...rules] };
 }
 const parse = text => JSON.parse(text.replace(/^\uFEFF/, ''));
 

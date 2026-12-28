@@ -70,7 +70,7 @@ If you delete the whole `settings.json`, the next install starts again with ever
 The installer adds these rules at the end of your own lists, and names those it adds:
 
 - **Claude asks before** a force push (`--force`, `-f`, `+branch`), `git reset --hard`, `git clean` and `sudo`, also as
-  `git -C <folder> …`.
+  `git -C <folder> …` except for `+branch`.
 - **Claude is refused** the usual ways of reading `~/.ssh`, `~/.aws`, `~/.gnupg` and `.env.production`.
 
 A rule you already have, in any list, stays where it is. **To remove one**, delete it from `permissions.ask` or `permissions.deny`
