@@ -951,7 +951,7 @@ answer() {
     p.stdin.on("error", () => {}); p.on("close", code => process.exit(code ?? 1));
     setTimeout(() => { console.log("still running after a minute"); process.exit(9); }, 60000).unref()' "${@:2}"
 }
-at_home() { (unset CLAUDE_CONFIG_DIR HC_SESSION HC_TERMINAL_ID CLAUDECODE ANTHROPIC_DEFAULT_MODEL; export HOME="$h" USERPROFILE="$(cygpath -m "$h" 2>/dev/null || echo "$h")" PATH="$h/bin:/usr/bin:/bin"; "$@"); }
+at_home() { (unset CLAUDE_CONFIG_DIR HC_SESSION HC_TERMINAL_ID CLAUDECODE ANTHROPIC_DEFAULT_MODEL; USERPROFILE=$(cygpath -m "$h" 2>/dev/null || echo "$h") HOME=$h PATH="$h/bin:/usr/bin:/bin"; export USERPROFILE HOME PATH; "$@"); }
 # The installer as install.sh starts it on a terminal, on every system. $1: the answers, "-" for an empty one, then options.
 asked() { local given=$1; shift; at_home answer "$given" node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" "$@"; }
 # install.sh itself, on a real terminal, which adds a last line "exit <code>".
