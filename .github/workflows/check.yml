@@ -70,13 +70,14 @@ jobs:
             packages: apt-get update && apt-get install -y --no-install-recommends git nodejs
           - name: alpine
             image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
-            packages: apk add --no-cache bash git nodejs
+            packages: apk add --no-cache bash git nodejs util-linux-misc
           - name: fedora
             image: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
             packages: dnf install -y git nodejs util-linux-script
           - name: arch
             image: archlinux:latest@sha256:ff915a70e9b20e35d4bd0b596df4d5955ad252c3df03b9fcc8f71890ea5ae334
-            packages: pacman -Syu --noconfirm git nodejs
+            # The keys first: those of an older image do not sign the packages of today.
+            packages: pacman -Sy --noconfirm archlinux-keyring && pacman -Su --noconfirm git nodejs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -90,6 +91,8 @@ jobs:
           docker build -t distribution -f - . <<EOF
           FROM $IMAGE
           RUN $PACKAGES
+          # check.sh skips the terminal checks without it: fail here rather than lose them silently.
+          RUN command -v script
           RUN useradd -m ci || adduser -D ci
           USER ci
           COPY --chown=ci . /repo

@@ -1,12 +1,14 @@
 name: real install
 
 on:
+  # GitHub mails a failure to the last person who changed the cron line, and stops the schedule after 60 days without activity in
+  # the repo.
   schedule:
     - cron: '17 5 * * 1'
   workflow_dispatch:
-  # Only a change of the test itself: Claude Code and the plugins come from the network and change without us.
+  # What check.sh cannot prove, since it replaces claude: the plugins, their sources and the installer itself.
   pull_request:
-    paths: [.github/workflows/real-install.yml, .claude/real-install.sh]
+    paths: [.github/workflows/real-install.yml, .claude/real-install.sh, install.sh, 'setup/**']
 
 permissions:
   contents: read

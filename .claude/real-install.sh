@@ -48,7 +48,9 @@ verify 'const d = input(); assert.equal(d.state, "installed"); assert(d.tools.cl
 
 step "Plugins that Claude Code lists"
 claude plugin list --json > "$HOME/plugins.json"
-verify 'const on = input().filter(p => p.enabled).map(p => p.id); assert.deepEqual(setup.plugins.filter(p => !on.includes(p)), []); console.log(on.length)' < "$HOME/plugins.json"
+# One that does not load is enabled too, with its errors.
+verify 'const list = input(), on = list.filter(p => p.enabled).map(p => p.id); assert.deepEqual(setup.plugins.filter(p => !on.includes(p)), []);
+  assert.deepEqual(list.filter(p => p.errors?.length).map(p => [p.id, p.errors]), [])' < "$HOME/plugins.json"
 
 step "Second install, which changes nothing"
 files > "$HOME/before"
