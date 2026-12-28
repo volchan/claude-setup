@@ -74,12 +74,13 @@ names on demand, before it installs any. Each third-party source is at a commit 
 waits for that too. `claude-plugins-official` cannot have a commit: it follows Anthropic.
 
 - **Your choices win.** A plugin you turn off or uninstall is not installed again: `claude plugin install <name>` brings one back. A
-  marketplace that you added yourself, or set to another source or commit, stays as it is, with a `kept:` line.
+  marketplace that you added yourself, or set to another source or commit, stays as it is, with a `kept:` line, and this setup
+  adds no plugin from it.
 - **caveman and ponytail** add their writing and coding rules to each session.
 - **ponytail** records each session on your machine, in `~/.config/ponytail/band/`: its title or the first 60 characters of your first
   prompt, the project, the cost and the tokens. Nothing is sent unless you set a webhook. Its `ledger` option turns this off.
   An uninstall leaves the folder.
-- **plannotator** needs its own CLI: a `note:` gives the command, for the release that goes with the plugin. That CLI sends
+- **plannotator** needs its own CLI: a `note:` gives the command, for the release that goes with the plugin. The CLI sends
   usage counts to its author: `NO_ANON_PING=1` in your environment stops them.
 - **coderabbit** sends your code to CodeRabbit once you sign in and ask for a review.
 - **The language plugins** run a server that you install yourself: `typescript-language-server`, `pyright-langserver`, `ruby-lsp`,

@@ -89,11 +89,11 @@ export function readManifest(file) {
       broken = `note: ${file} is damaged and is made again. What you deleted of this setup comes back this time`;
     }
   }
-  return { files: entries(m.files), settings: entries(m.settings), plugins: entries(m.plugins), marketplaces: Array.isArray(m.marketplaces) ? m.marketplaces : [], pins: Object.fromEntries(entries(m.pins)), broken };
+  return { files: entries(m.files), settings: entries(m.settings), plugins: entries(m.plugins), marketplaces: Array.isArray(m.marketplaces) ? m.marketplaces : [], pins: entries(m.pins), broken };
 }
-export function manifestText({ files, settings, plugins, marketplaces, pins = {} }) {
+export function manifestText({ files, settings, plugins, marketplaces, pins }) {
   const sorted = map => Object.fromEntries([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
-  return JSON.stringify({ format: FORMAT, files: sorted(files), settings: sorted(settings), plugins: sorted(plugins), marketplaces, ...(Object.keys(pins).length ? { pins: sorted(Object.entries(pins)) } : {}) }, null, 2) + '\n';
+  return JSON.stringify({ format: FORMAT, files: sorted(files), settings: sorted(settings), plugins: sorted(plugins), marketplaces, pins: sorted(pins) }, null, 2) + '\n';
 }
 
 // herdr-showcase drives the macOS window capture: other systems do not get it.

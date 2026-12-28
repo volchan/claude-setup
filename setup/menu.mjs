@@ -32,11 +32,11 @@ async function ask(question, answers) {
   }
 }
 export const askLanguage = () => ask('Status line language [en/fr] (en): ', ['en', 'fr']);
-// sources: from pluginSources, shown on demand.
-export async function confirm(question, sources) {
-  const more = sources.length > 0;
+// details: for showPlugins, on demand.
+export async function confirm(question, details) {
+  const more = details.sources.length + details.said.length > 0;
   let given;
-  while ((given = await ask(`${question} [Y/n${more ? ', d: details of the plugins' : ''}] `, ['y', 'yes', 'n', 'no', ...(more ? ['d'] : [])])) === 'd') showPlugins(sources);
+  while ((given = await ask(`${question} [Y/n${more ? ', d: details of the plugins' : ''}] `, ['y', 'yes', 'n', 'no', ...(more ? ['d'] : [])])) === 'd') showPlugins(details);
   if (given[0] === 'n') throw new Cancelled(CANCELLED);
 }
 // refuse(name): why this name cannot be used, or nothing.
@@ -69,10 +69,11 @@ function table(rows) {
   say();
 }
 
-// Their names, by source.
-function showPlugins(sources) {
-  say('\nPlugins are code from other people that runs on your machine. Each source is\nat a commit this setup reviewed, except those that say "follows its source":');
-  table(sources.map(({ from, commit, plugins }) => [from, `${commit ? commit.slice(0, 7) : 'follows its source'}: ${plugins.join(', ')}`]));
+// Their names, by source. sources: from pluginSources. said: what the installer says of them.
+function showPlugins({ sources, said }) {
+  if (sources.length) say('\nPlugins are code from other people that runs on your machine. Where a commit\nshows, this setup reviewed it:');
+  table(sources.map(({ from, commit, isTheirs, plugins }) => [from, `${isTheirs ? 'your own source' : commit?.slice(0, 7) ?? 'follows its source'}: ${plugins.join(', ')}`]));
+  said.forEach(l => say(l));
 }
 
 const refused = ({ deny }) => `the usual ways of reading ${deny.join(', ')}`;
@@ -103,13 +104,13 @@ export async function askUpdate(folder, folders) {
 // What this setup has for a setting, without the paths of this machine.
 const offered = name => (name === 'statusLine' ? 'the framed one in statusline/' : simpleValue(name));
 // What each choice of the menu changes. actions: { verb, f } of the files. settings: those added, updated and removed by a merge.
-export function showDetails({ files_differ: files, settings_differ: differ }, { actions, settings, plugins, sources, others }) {
+export function showDetails({ files_differ: files, settings_differ: differ }, { actions, settings, plugins, details, others }) {
   const list = names => [...new Set(names)].join(', '), named = verb => list(actions.filter(a => a.verb === verb).map(a => unit(a.f)));
   const rows = all => table(all.filter(([, text]) => text));
   say('\nMerge keeps everything of yours, and adds:');
   rows([['files', named('add') || 'none'], ['settings', list(settings.added) || 'none'], ['asks before', list(settings.rules.ask)], ['refuses', settings.rules.deny.length && refused(settings.rules)], ['plugins', plugins], ['also', list(others)],
     ['updates', list([named('update'), ...settings.updated].filter(Boolean))], ['removes', list([named('remove'), ...settings.removed].filter(Boolean))]]);
-  if (sources.length) showPlugins(sources);
+  showPlugins(details);
   if (!files.length && !differ.length) return;
   say("Choose does the same, and asks for each of these: yours or the setup's?");
   rows([['files', list(files)], ['settings', list(differ.map(name => name + (offered(name) === undefined ? '' : ` (the setup's: ${offered(name)})`)))]]);

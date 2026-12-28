@@ -63,8 +63,9 @@ already checked out.
   `kept:` line: a missing plugin of this setup is not installed from it.
 - **These plugins need Claude Code 2.1.324 or newer.** With an older one, the rest is installed, your plugins stay as they are, and
   the last line asks to update Claude Code, exit code 2.
-- The command that the installer gives for the plannotator CLI now names a release, and `--uninstall` also removes the plugin
-  `plannotator-run`, which plannotator adds by itself, when plannotator came with this setup.
+- The command that the installer gives for the plannotator CLI now names a release, and takes plannotator's installer from the
+  reviewed commit. `--uninstall` also removes `plannotator-run`, a plugin that plannotator adds by itself, when plannotator came
+  with this setup.
 - **The project is now called Volchan code**, `volchan-code` in file names. You have nothing to do: `git pull && ./install.sh`, as
   before. The old GitHub address leads to the new one, and your clone keeps the name of its folder. In each Claude dir you update:
   - `claude-setup/` becomes `volchan-code/`, with its backups. `--restore` and `--uninstall` work with them, also before an update.

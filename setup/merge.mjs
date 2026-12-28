@@ -50,10 +50,12 @@ const herdrPlugins = home + '/herdr-setup/claude-plugins';
 const marketplaces = { ...setup.marketplaces, ...(fs.existsSync(herdrPlugins) ? { 'herdr-setup': herdrPlugins } : {}) };
 // owner/repo#commit, as `claude plugin marketplace add` takes it. Only a whole commit is a pin: a tag or a branch can move.
 const split = source => { const [, repo, commit] = /^(.*?)(?:#([0-9a-f]{40}))?$/.exec(source); return { repo, commit }; };
-const marketplaceOf = plugin => plugin.slice(plugin.lastIndexOf('@') + 1);
+export const marketplaceOf = plugin => plugin.slice(plugin.lastIndexOf('@') + 1);
 export const pinOf = marketplace => split(marketplaces[marketplace] ?? '').commit;
-// The release of the plannotator CLI that goes with the pin of its plugin.
+const isRepo = repo => /^\w[\w.-]*\/[\w.-]+$/.test(repo);
+// The release of the plannotator CLI that goes with the pin of its plugin, and its installer at that commit, without .sh or .ps1.
 export const plannotatorCli = setup.plannotatorCli;
+export const plannotatorInstaller = `https://raw.githubusercontent.com/${setup.marketplaces.plannotator.replace('#', '/')}/scripts/install`;
 // The CLI of plannotator and its installer add this one.
 const COMPANION = 'plannotator-run@plannotator';
 // What earlier versions added, and this one no longer does: without a record, an uninstall can only list it.
@@ -631,10 +633,10 @@ export function plannotatorFiles(claudeDir, { installed }) {
 // Where a marketplace with a pin stands: 'new', 'pinned', 'old' when this setup has to bring it to its commit, or 'theirs'. Without
 // a commit it follows its source, and only this setup's own is brought to one. older: no record says whose it is.
 function standing(name, source, { marketplaces: added, pins }, older) {
-  const { repo, commit } = split(marketplaces[name]), { declared, onDisk } = source(name), now = declared ?? onDisk, last = pins[name];
+  const { repo, commit } = split(marketplaces[name]), { declared, onDisk } = source(name), now = declared ?? onDisk, last = pins.get(name);
   if (!now) return 'new';
   if (now.source !== 'github' || String(now.repo).toLowerCase() !== repo.toLowerCase() || Object.keys(now).some(k => !['source', 'repo', 'ref'].includes(k))) return 'theirs';
-  if (now.ref === commit) return !onDisk || onDisk.ref === commit ? 'pinned' : 'old';
+  if (now.ref === commit) return onDisk?.ref === commit ? 'pinned' : 'old';
   return (now.ref === undefined ? !last && (older || added.includes(name)) : now.ref === last) ? 'old' : 'theirs';
 }
 
@@ -645,7 +647,7 @@ function standing(name, source, { marketplaces: added, pins }, older) {
 // at another commit. waiting: those that need a newer Claude Code.
 export function planPlugins(was, manifest, older, takesPins) {
   const { exists, enabled, installed, knows, source, commit } = was, before = exists ? manifest.plugins : new Map();
-  const record = new Map(before), pins = { ...manifest.pins }, gone = [];
+  const record = new Map(before), pins = new Map(manifest.pins), gone = [];
   let todo = [], updates = [], waiting = [];
   for (const p of plugins) {
     const on = enabled(p), last = before.get(p);
@@ -654,7 +656,7 @@ export function planPlugins(was, manifest, older, takesPins) {
     if (on !== undefined || last) record.set(p, on === undefined ? {} : last ?? {});
   }
   const stands = Object.fromEntries(Object.keys(marketplaces).filter(pinOf).map(name => [name, standing(name, source, manifest, older)])), at = p => stands[marketplaceOf(p)];
-  for (const [name, stand] of Object.entries(stands)) if (stand === 'pinned' && (older || manifest.marketplaces.includes(name))) pins[name] = pinOf(name);
+  for (const [name, stand] of Object.entries(stands)) if (stand === 'pinned' && (older || manifest.marketplaces.includes(name))) pins.set(name, pinOf(name));
   // From a marketplace of the person, only what they turned on themselves.
   const held = todo.filter(p => at(p) === 'theirs' && !enabled(p)), theirs = Object.keys(stands).filter(name => stands[name] === 'theirs');
   todo = todo.filter(p => !held.includes(p));
@@ -667,15 +669,16 @@ export function planPlugins(was, manifest, older, takesPins) {
     moves = updates = [];
   }
   const from = list => Object.entries(marketplaces).filter(([name]) => list.some(p => marketplaceOf(p) === name));
-  const sources = Object.fromEntries(Object.entries(marketplaces).filter(([name]) => moves.includes(name) || [...todo, ...(source(name).onDisk ? [] : updates)].some(p => marketplaceOf(p) === name)).map(([name, ours]) => {
-    if (stands[name] !== 'theirs') return [name, ours];
+  const sources = Object.fromEntries([...from(todo), ...Object.entries(marketplaces).filter(([name]) => moves.includes(name))]);
+  for (const name of theirs.filter(name => sources[name])) {
     // Their own source, when only settings.json has it.
     const { declared, onDisk } = source(name);
-    return [name, !onDisk && declared.source === 'github' ? declared.repo + (declared.ref ? `#${declared.ref}` : '') : undefined];
-  }).filter(([, source]) => source));
+    if (!onDisk && declared.source === 'github' && isRepo(declared.repo)) sources[name] = declared.repo + (declared.ref ? `#${declared.ref}` : '');
+    else delete sources[name];
+  }
   const first = from(gone).filter(([name]) => !knows(name)).map(([, source]) => `claude plugin marketplace add ${source}, then `);
   return {
-    record, pins, todo, sources, moves, updates, waiting,
+    record, pins, todo, sources, moves, updates, waiting, theirs,
     said: [
       gone.length && `note: not installed again, since you uninstalled them: ${gone.join(', ')}. To get one back, run ${first.join('')}claude plugin install <name>`,
       theirs.length && `kept: your own marketplaces, not at a commit this setup reviewed: ${theirs.join(', ')}${held.length
@@ -684,37 +687,37 @@ export function planPlugins(was, manifest, older, takesPins) {
   };
 }
 
-// Where these plugins come from, to show before they are installed: [{ from, commit, plugins }], with names without their
-// marketplace. No commit: the source is followed as it changes.
-export const pluginSources = list => Object.entries(marketplaces).map(([name, source]) => {
-  const { repo, commit } = split(source);
-  return { from: /^[\w.-]+\/[\w.-]+$/.test(repo) ? repo : name, commit, plugins: list.filter(p => marketplaceOf(p) === name).map(p => p.slice(0, p.lastIndexOf('@'))) };
+// Where these plugins come from, to show before they are installed: [{ from, commit, isTheirs, plugins }], with names without their
+// marketplace. No commit: the source is followed as it changes. theirs: the marketplaces of the person.
+export const pluginSources = (list, theirs) => Object.entries(marketplaces).map(([name, source]) => {
+  const { repo, commit } = split(source), isTheirs = theirs.includes(name);
+  return { from: isRepo(repo) && !isTheirs ? repo : name, commit, isTheirs, plugins: list.filter(p => marketplaceOf(p) === name).map(p => p.slice(0, p.lastIndexOf('@'))) };
 }).filter(s => s.plugins.length);
 
-// Claude Code refuses another commit for a marketplace that settings.json names: takes these out of it. Gives what puts back those
-// that were not added again and the rest of their entries, and turns off again these plugins, which an install turns on.
-export function releaseMarketplaces(claudeDir, names, updates) {
-  const before = read(claudeDir), all = before.cur.extraKnownMarketplaces ?? {}, off = updates.filter(p => before.cur.enabledPlugins?.[p] === false);
-  const kept = Object.fromEntries(Object.entries(all).filter(([name]) => !names.includes(name)));
-  if (names.some(name => all[name])) change(before, json({ ...before.cur, extraKnownMarketplaces: kept })).write();
+// Claude Code refuses another commit for a marketplace that settings.json names: takes it out of there. Gives what puts back the
+// entry, or the rest of it when it was added again.
+export function releaseMarketplace(claudeDir, name) {
+  const before = read(claudeDir), { [name]: entry, ...others } = before.cur.extraKnownMarketplaces ?? {};
+  if (!entry) return () => {};
+  change(before, json({ ...before.cur, extraKnownMarketplaces: others })).write();
   return () => {
-    const now = read(claudeDir), out = structuredClone(now.cur), left = out.extraKnownMarketplaces ?? {};
-    if (names.some(name => all[name])) out.extraKnownMarketplaces = { ...all, ...left, ...Object.fromEntries(names.filter(name => all[name]).map(name => [name, { ...all[name], ...left[name] }])) };
-    for (const p of off) if (out.enabledPlugins?.[p]) out.enabledPlugins[p] = false;
+    const now = read(claudeDir), all = now.cur.extraKnownMarketplaces;
+    const out = { ...now.cur, extraKnownMarketplaces: { ...all, [name]: { ...entry, ...all?.[name] } } };
     if (!isDeepStrictEqual(out, now.cur)) change(now, isDeepStrictEqual(out, before.cur) ? before.raw : json(out)).write();
   };
 }
-// Takes a plugin out of the record of Claude Code, which then installs it anew: its options and its data stay, unlike with an
-// uninstall. Gives what puts the record back when nothing took its place.
+// Takes a plugin out of the record of Claude Code, which then installs it anew: its options stay, unlike with an uninstall. Gives
+// what puts the record back when nothing took its place, and turns the plugin off again if it was. Does nothing to an unknown format.
 export function forgetPlugin(claudeDir, plugin) {
-  const file = fs.realpathSync(path.join(claudeDir, 'plugins', INSTALLED)), load = () => JSON.parse(fs.readFileSync(file, 'utf8'));
-  const save = (all, entries) => {
-    if (entries.length) all.plugins[plugin] = entries; else delete all.plugins[plugin];
-    const tmp = `${file}.${ID}-tmp`;
-    fs.writeFileSync(tmp, json(all), { mode: fs.statSync(file).mode & 0o777 });
-    fs.renameSync(tmp, file);
-  };
-  const all = load(), was = [all.plugins[plugin]].flat();
+  const file = path.join(claudeDir, 'plugins', INSTALLED), real = fs.realpathSync(file), load = () => JSON.parse(fs.readFileSync(real, 'utf8'));
+  const stop = why => { throw new Action(`fix ${slash(file)}: ${why}, then run ./install.sh again`); };
+  const save = (all, entries) => change({ claudeDir, file, real, exists: true, stop }, json({ ...all, plugins: { ...all.plugins, [plugin]: entries.length ? entries : undefined } })).write();
+  const all = load(), was = all.plugins[plugin], on = read(claudeDir).cur.enabledPlugins?.[plugin];
+  if (all.version !== 2 || !Array.isArray(was)) return;
   save(all, was.filter(i => !isUser(i)));
-  return () => { const now = load(), entries = [now.plugins[plugin] ?? []].flat(); if (!entries.some(isUser)) save(now, was); };
+  return () => {
+    const now = load(), settings = read(claudeDir), { enabledPlugins } = settings.cur;
+    if (!now.plugins[plugin]?.some(isUser)) save(now, was);
+    if (!on && enabledPlugins?.[plugin]) change(settings, json({ ...settings.cur, enabledPlugins: { ...enabledPlugins, [plugin]: on } })).write();
+  };
 }
