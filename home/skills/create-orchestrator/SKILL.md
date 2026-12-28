@@ -28,7 +28,8 @@ Read the manifests, README, CLAUDE.md, CONTRIBUTING, CI workflows, `git log --on
 - **Update**: the project, the folder given in the request or a folder added to this session holds a team, with
   `.claude/TEAM.md` and an orchestrator. Change only what the request or the drift calls for (moved paths, new area, dead
   command). Never regenerate files: they hold decisions and lessons. Ask nothing that `TEAM.md` answers; no `Role:` line means
-  lead, and the files stay where they are. Go to step 5 after the edit. A team shared by colleagues, when the person wants their
+  lead, and the files stay where they are. No task runner is not a question either, unless the request is about it: then follow
+  `${CLAUDE_SKILL_DIR}/references/task-runner.md`. Go to step 5 after the edit. A team shared by colleagues, when the person wants their
   own: ongoing project instead.
 - **Ongoing project**: code and history exist. Conventions come from what the repo does, not from the templates: commit
   style, branches, test commands, languages. Keep existing agents and include them in the team when they fit.
@@ -37,7 +38,7 @@ Read the manifests, README, CLAUDE.md, CONTRIBUTING, CI workflows, `git log --on
 
 ## 2. Ask only what the repo cannot answer
 
-One round, 4 questions at most, each with a recommendation. Skip one that the request answers. No question tool: ask them as a
+One round, 4 questions at most, each with a recommendation; only the task runner, below, may come after. Skip one that the request answers. No question tool: ask them as a
 numbered list in one message, and wait.
 
 1. **Your role on this project?** *Lead*: the team fills the board, creates tickets and publishes as agreed. *Developer*: someone
@@ -60,6 +61,10 @@ Write 3 and 4 for the role you recommend. Another role chosen: ask again only wh
 A lead's "never touch", and public or private when `gh repo view` does not say it, take the place of a skipped question.
 Otherwise assume the strictest and say so in the report. Do not ask about stack, tests or style: read them.
 
+**Task runner**: a justfile, Taskfile, Makefile, mise tasks, or package.json scripts that cover the daily commands (Turborepo or Nx
+on top changes nothing) is used as it is, without a question. Two of them: the one the README or CI uses. None: read
+`${CLAUDE_SKILL_DIR}/references/task-runner.md` and ask its question, in the place of a skipped one, else alone after the answers.
+
 ## 3. Pick the team
 
 Choose from `${CLAUDE_SKILL_DIR}/references/roles.md`. A role is worth an agent when it has its own files **and** its own
@@ -74,6 +79,7 @@ only the one chosen), and `specialist.md` once per agent.
 - `{{TEAM_DIR}}` is `.claude` for a team in the repository, and the start command is `claude --agent orchestrator`. Files not
   committed: follow `${CLAUDE_SKILL_DIR}/references/custom-folder.md` before writing anything.
 - Replace every `{{…}}`, and delete the lines that do not apply. A generic line that fits any project is noise.
+- Task runner, found or chosen: the checks name its recipes. None: delete that paragraph of `TEAM.md`.
 - Run each check command before writing it down. One that fails today is written with its failure, not as passing.
 - The orchestrator's body replaces Claude Code's default system prompt when it runs as the main session: what it needs
   must be in it or in a file it reads. CLAUDE.md is still loaded.
