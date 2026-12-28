@@ -82,9 +82,10 @@ try {
   assert.ok(prompt(), 'said to the person afterwards');
   fs.renameSync(path.join(dir, 'statusline'), path.join(dir, 'gone')); assert.equal(prompt('z'), '', 'without the status line'); fs.renameSync(path.join(dir, 'gone'), path.join(dir, 'statusline'));
 
-  // Old quotas are used, with their age, and refreshed once.
-  fresh({ five: 90, at: now - 540 }); assert.doesNotMatch(prompt(), /measured/); assert.ok(!fs.existsSync(path.join(sessions, 'refresh.json')));
-  fresh({ five: 90, at: now - 1500 }); assert.match(prompt(), /\(measured 25 min ago\)/); write({ at: now - 1500 }); prompt();
+  // Old quotas are used, with their age, and refreshed once. The start of the test is too old for this on a slow machine.
+  const current = Math.floor(Date.now() / 1000);
+  fresh({ five: 90, at: current - 540 }); assert.doesNotMatch(prompt(), /measured/); assert.ok(!fs.existsSync(path.join(sessions, 'refresh.json')));
+  fresh({ five: 90, at: current - 1500 }); assert.match(prompt(), /\(measured 25 min ago\)/); write({ at: current - 1500 }); prompt();
   for (let i = 0; !fs.existsSync(refreshed); i++) { assert.ok(i < 100, 'refresh started'); await new Promise(r => setTimeout(r, 50)); }
   await new Promise(r => setTimeout(r, 200)); assert.equal(fs.readFileSync(refreshed, 'utf8'), '--background', 'in the background, once');
 
