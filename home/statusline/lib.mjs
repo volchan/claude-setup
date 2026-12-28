@@ -432,7 +432,7 @@ export async function run(meta, render) {
   try { writeJsonAtomic(state, snapshot); } catch {}
   try { writeSession(snapshot); } catch {}
   const data = await collect(snapshot);
-  // Only the folders this status line fills, never their parents. No umask: git and shared parents would inherit it.
+  // Only the folders this status line fills, never their parents. No umask: shared parents would inherit it.
   for (const dir of [sessionDir(), ...['transcript-cache', 'config-cache'].map(c => path.join(CLAUDE_DIR, 'plugins', 'claude-hud', c))]) chmod(dir, 0o700);
   const lines = render(data);
   process.stdout.write(lines.filter(Boolean).map(l => l + '\x1b[0m').join('\n'));
