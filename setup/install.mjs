@@ -87,8 +87,9 @@ function otherDirs(...more) {
 function refuseShared(file) {
   if (!account || !file.startsWith(`${claudeDir}/`)) return;
   const at = file.slice(claudeDir.length), real = realPath(file), linked = real !== realPath(claudeDir) + at;
-  // Of an account in the home itself, only the same file: the rest of the home is not its own.
-  const other = otherDirs(firstDir).find(dir => (linked && realPath(dir) !== realPath(home) && real.startsWith(`${realPath(dir)}/`)) || real === realPath(dir + at));
+  // Of an account in the home itself, only the same file or folder: the rest of the home is not its own.
+  const within = dir => `${realPath(dir)}/${realPath(dir) === realPath(home) ? `${at.split('/')[1]}/` : ''}`;
+  const other = otherDirs(firstDir).find(dir => (linked && real.startsWith(within(dir))) || real === realPath(dir + at));
   if (other) throw new Action(`${file} is shared with ${other} through a link, so both accounts would change: replace the link with a copy${at.startsWith('/plugins/') ? ', or add --skip-plugins' : ''}, then run the same command again`);
 }
 
@@ -138,7 +139,8 @@ function removeOldTemps(commands) {
   const inDir = [...names, 'settings.json'].flatMap(f => [`${claudeDir}/${f}`, `${original}/${f}`]);
   for (const file of [...inDir, manifestFile, theirsFile, ...commands.map(c => c.file)]) {
     const tmp = `${realPath(file)}.${OLD_ID}-tmp`;
-    try { if (fs.lstatSync(tmp).isFile()) fs.rmSync(tmp); } catch {}
+    // refuseShared: one that another account shares stays.
+    try { if (fs.lstatSync(tmp).isFile()) { refuseShared(file); fs.rmSync(tmp); } } catch {}
   }
 }
 // Stages a file of the record when what it says changes.
@@ -199,8 +201,10 @@ function moveState(dryRun) {
       console.log(`note: ${old} keeps its name, because this copy of the setup is in it`);
       return old;
     }
-    // A rename only takes the place of an empty folder.
-    if (isLink(now) || (fs.existsSync(now) && fs.readdirSync(now).length)) {
+    // A rename only takes the place of an empty folder. One that cannot be read counts as full.
+    let taken = isLink(now);
+    try { taken ||= fs.readdirSync(now).length > 0; } catch (e) { taken = e.code !== 'ENOENT'; }
+    if (taken) {
       console.log(`note: ${old} keeps its name and is used as it is, because there is already a ${now}, which this setup leaves alone. Move that one away if you want the next run to rename ${old}`);
       return old;
     }

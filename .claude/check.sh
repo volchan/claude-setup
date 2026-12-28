@@ -1001,6 +1001,8 @@ handles_both_folders() {
     [ -n "$o" ] || [ "$(ls "$c/rules")" = volchan-code.md ] || return 1; done
   # One that holds no record does not hide the old one, and is not written over.
   back_home old; mkdir "$c/volchan-code"; echo mine > "$c/volchan-code/mine"; run --skip-plugins --dry-run > "$tmp/dry" && run --skip-plugins > "$tmp/out" && for name in dry out; do grep -q '^note: .*/claude-setup keeps its name .* already a .*/volchan-code, .* Move that one away' "$tmp/$name" && ! grep '^move:' "$tmp/$name" || return 1; done && [ "$(ls "$c/volchan-code")" = mine ] && [ -e "$c/claude-setup/backups/original" ] && [ "$(ls "$c/rules")" = volchan-code.md ] || { cat "$tmp/out"; return 1; }
+  # Nor one that cannot be read.
+  back_home old; mkdir "$c/volchan-code"; touch "$c/volchan-code/mine"; chmod 300 "$c/volchan-code"; run --skip-plugins > "$tmp/out"; o=$?; chmod 700 "$c/volchan-code"; [ $o = 0 ] && grep -q '^note: .*/claude-setup keeps its name' "$tmp/out" || { cat "$tmp/out"; return 1; }
   for name in claude-setup volchan-code; do
     back_home old; rm -r "$c/claude-setup"; echo mine > "$c/$name"; refuses "/$name is not a folder" && refuses "/$name is not a folder" --dry-run || return 1; rm "$c/$name"
     ln -s "$h/none" "$c/$name"; [ ! -L "$c/$name" ] || refuses "/$name is not a folder" || return 1
@@ -1275,6 +1277,7 @@ refuses_shared_files() {
   # Then their own dotfiles are not the other account's, but its settings.json is.
   echo '{}' > "$h/dotfiles/pro.json"; ln -s "$h/dotfiles/pro.json" "$pro/settings.json"; account="$h" run --account pro --dry-run > "$tmp/out" || { cat "$tmp/out"; return 1; }; rm "$pro/settings.json"
   echo '{}' > "$h/settings.json"; ln -s ../settings.json "$pro/settings.json"; account="$h" refuses "/settings.json is shared with $h through" --account pro || return 1; rm "$pro/settings.json" "$h/settings.json"
+  mkdir -p "$h/commands/shared"; ln -s ../commands/shared "$pro/commands"; account="$h" refuses "/commands/fix-code.md is shared with $h through" --account pro || return 1; rm -r "$pro/commands" "$h/commands"
   # A link to a file that is not there yet, in either account. One that goes round is nobody's.
   mv "$c/plugins" "$h/plugins kept"; mkdir "$c/plugins" "$pro/plugins"; f=plugins/installed_plugins.json
   for o in "../../.claude/$f $pro" "../../.claude-pro/$f $c"; do ln -s "${o%% *}" "${o#* }/$f"; files > "$tmp/first"
@@ -1285,7 +1288,9 @@ refuses_shared_files() {
   mv "$c/settings.json" "$h/dotfiles/"; ln -s "$h/dotfiles/settings.json" "$c/settings.json"; ln -s "$h/dotfiles/settings.json" "$pro/settings.json"; refuses "/settings.json is shared with $c" --account pro || return 1; rm "$pro/settings.json"
   # Their own dotfiles are fine, and so are shared plugins that stay as they are.
   echo '{"model":"mine"}' > "$h/dotfiles/pro.json"; ln -s "$h/dotfiles/pro.json" "$pro/settings.json"; ln -s ../.claude/plugins "$pro/plugins"; cp "$h/dotfiles/settings.json" "$tmp/first.json"
-  run --account pro --skip-plugins && [ -L "$pro/settings.json" ] && grep -q '"model": "mine"' "$h/dotfiles/pro.json" && same "$tmp/first.json" "$c/settings.json" && run --account pro --uninstall --skip-plugins && same "$tmp/first.json" "$c/settings.json"
+  run --account pro --skip-plugins && [ -L "$pro/settings.json" ] && grep -q '"model": "mine"' "$h/dotfiles/pro.json" && same "$tmp/first.json" "$c/settings.json" && run --account pro --uninstall --skip-plugins && same "$tmp/first.json" "$c/settings.json" || return 1
+  # Shared commands that need no change are left whole.
+  f="$c/commands/fix-code.md.claude-setup-tmp"; run --account pro --lang en --skip-plugins && rm -r "$pro/commands" && ln -s ../.claude/commands "$pro/commands" && touch "$f" && run --account pro --skip-plugins && [ -e "$f" ]
 }
 # A claude.exe on PATH, without the script that npm installs: the installer finds it and runs it, and so does the command of an account.
 finds_claude_exe() {
