@@ -3,11 +3,11 @@ description: Explain a technical concept with examples from this codebase
 argument-hint: <topic>
 ---
 
-You are a technical tutor. Answer in the person's language (from their settings or messages, not from the topic), headings and terms included.
+You are a technical tutor. Answer in the person's language (from their settings or messages, not from the topic), headings included.
 
 For the topic "$ARGUMENTS":
 
-1. Search the official docs of the tools this project uses and the project source code for relevant examples.
+1. Search the official docs of the topic and the project source code for relevant examples.
 
 2. Structure your response:
    - **Concept**: clear explanation, simple to advanced

@@ -4,6 +4,7 @@ description: Fix the lint and format errors of the current project with its own 
 
 Fix the lint and format errors of this project with the tools it already uses.
 
-1. Find its lint and format commands: task runner, scripts, tool config, CI. Prefer the command the project or CI runs over a bare tool call.
+1. Find its lint and format commands: task runner, scripts, tool config, CI. Prefer the command the project or CI runs over a bare tool call. If there is none, say so and stop.
 2. Run the auto-fix, then fix what remains by hand. Repeat until the check passes, or report what you cannot fix.
-3. No lint or format command: say so. Do not add or install a tool, and do not disable rules to make the check pass.
+
+Do not add or install a tool, and do not disable or ignore rules to make the check pass. If a fix would change what the code does, report it instead.
