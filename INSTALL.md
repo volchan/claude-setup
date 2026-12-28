@@ -13,7 +13,7 @@ WSL: the Windows ones are not used.
 
 ## 1. The repository
 
-If it is not cloned yet: `git clone https://github.com/volchan/volchans-code.git ~/volchan-code`. Work from the root of
+If it is not cloned yet: `git clone https://github.com/volchan/volchan-code.git ~/volchan-code`. Work from the root of
 the clone and keep it: updates go through it (`git pull`, then install again).
 
 ## 2. Look

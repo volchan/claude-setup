@@ -12,7 +12,7 @@ at install time.
 ## Install
 
 ```sh
-git clone https://github.com/volchan/volchans-code.git ~/volchan-code
+git clone https://github.com/volchan/volchan-code.git ~/volchan-code
 ~/volchan-code/install.sh
 ```
 
