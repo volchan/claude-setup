@@ -44,6 +44,9 @@ already checked out.
 - An update names the other accounts that have this setup, with the command that updates each one. The end of the first install
   in a second account gives its own.
 - `./install.sh --here` installs in this config when only another account has this setup.
+- Permission rules: Claude asks before a force push, `git reset --hard`, `git clean` and `sudo`, and is refused the usual ways of
+  reading your SSH, AWS and GPG keys and `.env.production`. They are added to your own rules. An ask rule wins over an allow rule:
+  `claude -p` is refused these commands. To remove a rule, delete it in `settings.json`: updates do not bring it back.
 - The status line shows the weekly quota of one model, for example Fable, when your plan has one. Claude Code does not send it
   to the status line, so it is asked for in the background, at most every 5 minutes, without calling a model. The quota check
   of the global instructions reads it too, when the session or an agent about to start runs on that model.

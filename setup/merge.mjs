@@ -137,6 +137,10 @@ function change({ claudeDir, file, real, exists, stop, raw }, text, reading) {
 }
 const json = o => JSON.stringify(o, null, 2) + '\n';
 
+const LISTS = ['allow', 'ask', 'deny'];
+// The name of a permission rule in the record.
+const ruleKey = (list, rule) => `permissions.${list} ${rule}`;
+
 function isObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
 
 function checkShape(cur, stop) {
@@ -145,7 +149,7 @@ function checkShape(cur, stop) {
   object(cur, 'the whole file');
   for (const k of ['env', 'permissions', 'hooks', 'enabledPlugins', 'statusLine', 'modelSettings']) if (cur[k] != null) object(cur[k], k);
   for (const [model, v] of Object.entries(cur.modelSettings ?? {})) if (v != null) object(v, `modelSettings.${model}`);
-  if (cur.permissions?.allow != null) array(cur.permissions.allow, 'permissions.allow');
+  for (const list of LISTS) if (cur.permissions?.[list] != null) array(cur.permissions[list], `permissions.${list}`);
   for (const [ev, list] of Object.entries(cur.hooks ?? {})) {
     array(list, `hooks.${ev}`);
     list.forEach((m, i) => {
@@ -287,13 +291,12 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
   // Every version that added these rules also left one of these two. Without them, or later on, such a rule is the person's.
   const older = first && (fs.existsSync(`${dir}/statusline/e-cadre.mjs`) || Object.values(cur.hooks ?? {}).flat().some(m => m.hooks.some(h => runs(dir, h.command, GATE))));
   const oldRules = older ? had.filter(r => setup.retired.allow.includes(r)) : [];
-  const allow = [...had.filter(r => !oldRules.includes(r)), ...permissions.allow.filter(r => ![had, cur.permissions?.deny, cur.permissions?.ask].flat().includes(r))];
-  if (cur.permissions?.allow || allow.length) out.permissions = { ...cur.permissions, allow };
-  if (oldRules.length && !allow.length) {
-    delete out.permissions.allow;
-    if (isEmpty(out.permissions)) delete out.permissions;
+  const rules = { ...cur.permissions };
+  if (oldRules.length) {
+    rules.allow = had.filter(r => !oldRules.includes(r));
+    if (!rules.allow.length) delete rules.allow;
+    said.push(`removed the permission rules an earlier version of this setup added: ${oldRules.join(', ')}`);
   }
-  if (oldRules.length) said.push(`removed the permission rules an earlier version of this setup added: ${oldRules.join(', ')}`);
 
   if (ourScript) {
     const line = cur.statusLine === undefined ? undefined : cur.statusLine?.command ?? null;
@@ -342,6 +345,23 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
   if (Object.keys(H).length || isObject(cur.hooks)) out.hooks = H;
   if (oldRtk.length && isEmpty(H) && !theirs?.hooks) delete out.hooks;
 
+  // A rule goes at the end of its list, unless the person has it in any list or deleted it.
+  const newRules = { allow: [], ask: [], deny: [] };
+  for (const [list, all] of Object.entries(permissions)) for (const rule of all) {
+    const key = ruleKey(list, rule), isHere = !!rules[list]?.includes(rule), last = isHere && pending[key] ? { wrote: true } : before.get(key);
+    const adds = !last && cur.permissions !== null && rules[list] !== null && !LISTS.some(l => rules[l]?.includes(rule));
+    record.set(key, adds || (isHere && last?.wrote) ? { wrote: true } : {});
+    if (!adds) continue;
+    rules[list] = [...(rules[list] ?? []), rule];
+    // Without the name of the tool, to read.
+    newRules[list].push(rule.replace(/^\w+\((.*)\)$/, '$1'));
+  }
+  if (!isEmpty(rules)) out.permissions = rules;
+  else if (oldRules.length) delete out.permissions;
+
+  const named = Object.entries({ allow: 'allow', ask: 'ask before', deny: 'refuse the usual ways of reading' }).filter(([list]) => newRules[list].length)
+    .map(([list, verb]) => `${verb} ${newRules[list].join(', ')}`);
+  if (named.length) said.push(`note: permission rules added: ${named.join('; ')}. To remove one, delete it in settings.json: it stays that way`);
   if (added.length) said.push(`note: settings of this setup added where you had none: ${added.join(', ')}. To refuse one, change it or delete it in settings.json: it stays that way`);
   if (updated.length) said.push(`note: settings updated to the value of this setup: ${updated.join(', ')}`);
   if (kept.length) said.push(`kept: your own ${kept.join(', ')}. To take the value of this setup, run ./install.sh --take ${kept.join(',')}`);
@@ -357,10 +377,11 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
     record,
     added,
     updated,
+    rules: newRules,
     removed: oldRules,
     // The names of the values of the person that stay where this setup has its own, and how many settings and plugins it has nothing about.
     differ,
-    theirs: { settings: Object.keys(cur).filter(k => same(k) && !roots.includes(k) && !['enabledPlugins', 'extraKnownMarketplaces'].includes(k)).length, plugins: theirPlugins },
+    theirs: { settings: Object.keys(cur).filter(k => (k === 'permissions' ? theirs?.permissions !== undefined : same(k)) && !roots.includes(k) && !['enabledPlugins', 'extraKnownMarketplaces'].includes(k)).length, plugins: theirPlugins },
     empty: isEmpty(cur),
     hooks: out.hooks ?? null,
     // The top level keys that `write` changes.
@@ -437,15 +458,19 @@ function without(dir, cur, { settings, hooks: left, wrote }, before, { ourScript
   // Not one of theirs that runs a script this setup put in place of their own.
   dropHooks(out.hooks ?? {}, (h, { hooks, ...m }, ev) => nameOf(h) && !among(had, { id: JSON.stringify([ev, m, h]) }));
 
-  const rules = [...permissions.allow, ...(older && untracked ? setup.retired.allow : [])].filter(r => !get(theirs, ['permissions', 'allow'])?.includes(r));
-  if (Array.isArray(out.permissions?.allow)) out.permissions.allow = out.permissions.allow.filter(r => !rules.includes(r));
+  for (const list of LISTS) {
+    const all = get(out, ['permissions', list]);
+    if (!Array.isArray(all)) continue;
+    const kept = all.filter(r => get(theirs, ['permissions', list])?.includes(r) || !(written(ruleKey(list, r), true) || (list === 'allow' && older && untracked && setup.retired.allow.includes(r))));
+    if (kept.length < all.length) back(`permissions.${list}`, ['permissions', list], kept);
+  }
 
   for (const p of plugins) delete out.enabledPlugins?.[p];
   for (const m of marketplaces) delete out.extraKnownMarketplaces?.[m];
 
   // What this empties goes too, unless the person had it. Claude Code leaves the last two empty.
   const groups = [...ours(true).flatMap(([at]) => at.slice(1).map((_, i) => at.slice(0, i + 1))), ...Object.keys(out.hooks ?? {}).map(ev => ['hooks', ev]),
-    ['permissions', 'allow'], ['permissions'], ['hooks'], ['enabledPlugins'], ['extraKnownMarketplaces']].sort((a, b) => b.length - a.length);
+    ...LISTS.map(list => ['permissions', list]), ['permissions'], ['hooks'], ['enabledPlugins'], ['extraKnownMarketplaces']].sort((a, b) => b.length - a.length);
   for (const at of groups) {
     const value = get(theirs, at);
     if (isEmpty(get(out, at)) && (!isEmpty(get(cur, at)) || (settings !== undefined && /^(enabledP|extraK)/.test(at[0]))) && (value == null || typeof value !== 'object')) set(out, at, value);
@@ -496,8 +521,9 @@ export function removeSettings(claudeDir, theirs, before, how, original, { recor
   }).map(([at]) => at.join('.'));
   const runsIn = ({ hooks }, is) => Object.values(hooks ?? {}).flat().some(m => m.hooks.some(is));
   unsure.push(...ourHooks(dir, true).filter(({ is }) => runsIn(out, is) && !runsIn(had, is)).map(({ name }) => `hooks.${name}`));
-  const rules = (get(out, ['permissions', 'allow']) ?? []).filter(r => setup.retired.allow.includes(r) && !get(had, ['permissions', 'allow'])?.includes(r));
-  return { ...settings, had, unsure: [...unsure, ...rules.map(r => `permissions.allow ${r}`)] };
+  const known = { ...permissions, allow: setup.retired.allow };
+  const rules = LISTS.flatMap(list => (get(out, ['permissions', list]) ?? []).filter(r => known[list]?.includes(r) && !get(had, ['permissions', list])?.includes(r)).map(r => ruleKey(list, r)));
+  return { ...settings, had, unsure: [...unsure, ...rules] };
 }
 const parse = text => JSON.parse(text.replace(/^\uFEFF/, ''));
 

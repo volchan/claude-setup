@@ -43,7 +43,7 @@ In a terminal, the first install shows what it found and asks before it writes a
 | `home/skills/` | `create-orchestrator` (a team of agents for a project, new or under way, for its lead or for one developer of a team), `tech-debt-audit`, `herdr-showcase` (macOS only) |
 | `home/hooks/herdr-design-gate.sh` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` (only with herdr) |
 | `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line runs it in the background, at most every 5 minutes and never with Haiku, for the weekly quota of one model (for example Fable), which Claude Code does not send it. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
-| `setup/settings.json` | Settings, marketplaces and plugins, and the permission rules of older versions to remove |
+| `setup/settings.json` | Settings, permission rules, marketplaces and plugins, and the permission rules of older versions to remove |
 | `install.sh`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
 | `setup/menu.mjs` | The questions of the first install |
 | `setup/files.mjs`, `setup/known-files.json` | Decides which files are added, updated, kept or removed; the list recognises installs older than `manifest.json` and does not change |
@@ -64,6 +64,28 @@ by themselves. What you already set is kept, and the installer lists what it add
 - **Plugins** you turn off or uninstall are not installed again. `claude plugin install <name>` brings one back.
 
 If you delete the whole `settings.json`, the next install starts again with everything.
+
+## Permissions
+
+The installer adds these rules at the end of your own lists, and names those it adds:
+
+- **Claude asks before** a force push (`--force`, `-f`, `+branch`), `git reset --hard`, `git clean` and `sudo`, also as
+  `git -C <folder> …` except for `+branch`.
+- **Claude is refused** the usual ways of reading `~/.ssh`, `~/.aws`, `~/.gnupg` and `.env.production`.
+
+A rule you already have, in any list, stays where it is. **To remove one**, delete it from `permissions.ask` or `permissions.deny`
+in `settings.json`, or in `/permissions`: updates do not bring it back, nor do `--take` and `--replace`.
+
+An ask rule wins over an allow rule, so a run that cannot ask, such as `claude -p`, is refused these commands.
+
+These rules stop the usual forms only: `bash -c 'git push -f'` passes, and a search over a whole folder still prints the
+`.env.production` in it. They are not a security boundary. For one, use Claude Code's
+[sandbox](https://code.claude.com/docs/en/sandboxing).
+
+A hook that rewrites commands, such as the one of [rtk](https://github.com/rtk-ai/rtk), runs before the rules are checked, so rules
+on the original command, yours too, may no longer match. With rtk, list the commands to leave alone under `[hooks]` in its
+[`config.toml`](https://www.rtk-ai.app/docs/getting-started/configuration/):
+`exclude_commands = ["cat", "head", "tail", "grep", "rg", "diff", "jq", "git"]`.
 
 ## Per machine
 

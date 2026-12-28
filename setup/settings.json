@@ -14,7 +14,25 @@
     "tui": "fullscreen",
     "theme": "auto",
     "permissions": {
-      "allow": []
+      "ask": [
+        "Bash(git push* --force*)",
+        "Bash(git push* -f*)",
+        "Bash(git push* -uf*)",
+        "Bash(git push* +*)",
+        "Bash(git -* push* --force*)",
+        "Bash(git -* push* -f*)",
+        "Bash(git reset* --hard*)",
+        "Bash(git -* reset* --hard*)",
+        "Bash(git clean *)",
+        "Bash(git -* clean -*)",
+        "Bash(sudo *)"
+      ],
+      "deny": [
+        "Read(~/.ssh/**)",
+        "Read(~/.aws/**)",
+        "Read(~/.gnupg/**)",
+        "Read(.env.production)"
+      ]
     },
     "env": {
       "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": "0",
