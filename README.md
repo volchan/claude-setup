@@ -96,9 +96,10 @@ waits for that too. `claude-plugins-official` cannot have a commit: it follows A
   its skills. An uninstall leaves the CLI, `plannotator uninstall` removes it.
   - On macOS and Linux the CLI goes in `~/.local/bin`. When that folder is not on your `PATH`, the question names the startup file of your
     shell, zsh or bash, and your Yes also adds one line at its end, after a backup: `export PATH="$HOME/.local/bin:$PATH" # volchan-code`. It
-    works in a new terminal. For another shell, or a file that cannot be written, the installer gives you the line instead. An update never
-    adds it, so delete it if you do not want it. An uninstall removes that line only, and keeps it, with a `kept:` line, when you changed it,
-    or when another account with this setup or another program in `~/.local/bin` needs it.
+    works in a new terminal. For another shell, or a file that cannot take it safely (such as one that is not yours, or that ends inside a
+    block or a quote), the installer gives you the line instead. An update never adds it, so delete it if you do not want it. An uninstall
+    removes that line only, and keeps it, with a `kept:` line, when you changed it, when the file cannot be changed, or when another
+    account with this setup or another program in `~/.local/bin` needs it.
   - Six skills of plannotator come with the CLI. Claude can start five by itself: review, annotate, last, setup-goal and
     visual-explainer. Only you start compound, which reads the sessions of all your projects.
   - The CLI sends anonymous usage counts to its author, each day, and asks plannotator.ai for news: `NO_ANON_PING=1` in your environment

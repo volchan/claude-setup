@@ -254,6 +254,7 @@ export const STAYS = [
   ['kept: the line of this setup in {0}, which you changed', 'gardé : la ligne de ce setup dans {0}, que tu as modifiée'],
   ['kept: the line in {0} that puts ~/.local/bin on your PATH, which other programs there need', "gardé : la ligne dans {0} qui met ~/.local/bin dans ton PATH, dont d'autres programmes ont besoin"],
   ['kept: the line in {0} that puts ~/.local/bin on your PATH, which another account with this setup needs', 'gardé : la ligne dans {0} qui met ~/.local/bin dans ton PATH, dont un autre compte avec ce setup a besoin'],
+  ['kept: the line in {0} that puts ~/.local/bin on your PATH, since the file cannot be changed. Remove it yourself if you do not need it', "gardé : la ligne dans {0} qui met ~/.local/bin dans ton PATH, car le fichier ne peut pas être modifié. Retire-la toi-même si tu n'en as pas besoin"],
   ['kept: {0}, which you changed', 'gardé : {0}, que tu as modifié'],
   ['kept: {0}, yours or changed by you', 'gardé : {0}, à toi ou modifié par toi'],
   ['kept: {0}, reached through a link: remove it yourself if you do not need it', "gardé : {0}, atteint par un lien : retire-le toi-même si tu n'en as pas besoin"],

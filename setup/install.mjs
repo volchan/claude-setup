@@ -144,31 +144,53 @@ function mustBeWritable(file) {
   }
 }
 
-// The startup file of the shell of the person: { file, isThere: it puts ~/.local/bin on the PATH already }, or nothing when it is not known
-// or cannot be written.
+// A new file takes the place of the old one: that one must not belong to someone else, nor have another name through a hard link.
+function mustBeReplaceable(file) {
+  mustBeWritable(file);
+  const s = fs.statSync(file, { throwIfNoEntry: false });
+  if (s && (s.nlink > 1 || s.uid !== process.getuid())) throw new Error(`${file} cannot be replaced`);
+}
+// The startup file of the shell of the person: { file, isThere: it puts ~/.local/bin on the PATH already }, or { file, data, and what
+// withLine() gives }. Nothing when it is not known, or cannot get our line.
 function startup() {
   const file = startupFile();
   try {
     if (!file) return undefined;
     if (fs.existsSync(file) && fs.statSync(file).isFile() && putsFolder(fs.readFileSync(file, 'utf8'))) return { file, isThere: true };
-    mustBeWritable(file);
-    return { file };
+    mustBeReplaceable(file);
+    const data = fs.existsSync(file) ? fs.readFileSync(file) : undefined, line = withLine(file, data ?? Buffer.alloc(0));
+    return line && { file, data, ...line };
   } catch { return undefined; }
 }
-// What becomes of our line when this setup goes. The file of now decides, never an older copy. path: its record. goes: the names of the
-// commands that go too. Gives { says, file, next: the file without the line, isEmpty: the file goes, heir: the account that gets the record }.
-function planLine({ file, size, made } = {}, goes) {
-  if (typeof file !== 'string' || !fs.existsSync(file)) return {};
-  if (!can(file, R_OK)) mustBeWritable(file);
-  const { next, isChanged } = withoutLine(fs.readFileSync(file), size), name = short(file);
-  if (!next) return { says: isChanged && `kept: the line of this setup in ${name}, which you changed` };
-  const accounts = otherDirs(firstDir).filter(hasSetup);
-  if (accounts.length) return { says: `kept: the line in ${name} that puts ~/.local/bin on your PATH, which another account with this setup needs`, heir: accounts.map(dir => `${stateOf(dir)}/manifest.json`).find(takesLine) };
-  if (hasOtherPrograms([path.basename(programFile), ...goes])) return { says: `kept: the line in ${name} that puts ~/.local/bin on your PATH, which other programs there need` };
-  mustBeWritable(file);
-  return { says: `remove: the line in ${name} that puts ~/.local/bin on your PATH`, file, next, isEmpty: made && !next.length && !isLink(file) };
+// Not when it changed since `data` was read. data: undefined for a file that was not there.
+function replaceStartup(file, data, next) {
+  stage(target(file), next);
+  if (data ? !fs.readFileSync(file).equals(data) : fs.existsSync(file)) throw new Error(`${file} just changed`);
+  put(staged[staged.length - 1]);
 }
-const takesLine = file => { try { const { broken, plannotator } = readManifest(file); return fs.existsSync(file) && !broken && !plannotator.path; } catch { return false; } };
+const stuckLine = file => `kept: the line in ${short(file)} that puts ~/.local/bin on your PATH, since the file cannot be changed. Remove it yourself if you do not need it`;
+// What becomes of our line when this setup goes. The file of now decides, never an older copy. path: its record. goes: the names of the
+// commands that go too. Gives { says, file: when the line goes, heir: the account that gets the record }.
+function planLine({ file, size } = {}, goes) {
+  if (typeof file !== 'string' || !fs.existsSync(file)) return {};
+  const name = short(file);
+  try {
+    const { next, isChanged } = withoutLine(file, fs.readFileSync(file), size);
+    if (!next) return { says: isChanged && `kept: the line of this setup in ${name}, which you changed` };
+    const accounts = otherDirs(firstDir).filter(hasSetup);
+    if (accounts.length) return { says: `kept: the line in ${name} that puts ~/.local/bin on your PATH, which another account with this setup needs`, heir: accounts.map(dir => `${stateOf(dir)}/manifest.json`).find(takesLine) };
+    if (hasOtherPrograms([path.basename(programFile), ...goes])) return { says: `kept: the line in ${name} that puts ~/.local/bin on your PATH, which other programs there need` };
+    mustBeReplaceable(file);
+    return { says: `remove: the line in ${name} that puts ~/.local/bin on your PATH`, file };
+  } catch { return { says: stuckLine(file) }; }
+}
+function removeLine({ file, size, made }) {
+  const data = fs.readFileSync(file), { next } = withoutLine(file, data, size);
+  if (!next) return;
+  if (made && !next.length && !isLink(file)) fs.rmSync(file);
+  else replaceStartup(file, data, next);
+}
+const takesLine = file => { try { const { broken, plannotator } = readManifest(file); mustBeWritable(file); return fs.existsSync(file) && !broken && !plannotator.path; } catch { return false; } };
 function hasOtherPrograms(ours) {
   const dir = path.dirname(programFile), runs = f => can(f, X_OK) && fs.statSync(f).isFile();
   try { return fs.readdirSync(dir).some(f => !ours.includes(f) && runs(`${dir}/${f}`)); } catch { return fs.existsSync(dir); }
@@ -204,10 +226,6 @@ function stage(dest, data, mode, exact) {
   if (exact) fs.chmodSync(tmp, mode);
 }
 const put = ({ tmp, dest }) => rename(tmp, dest);
-function replaceNow(file, data) {
-  stage(target(file), data);
-  put(staged[staged.length - 1]);
-}
 // What a killed run left under the old name of this setup, only next to a file that this setup writes.
 function removeOldTemps(commands) {
   const inDir = [...names, 'settings.json'].flatMap(f => [`${claudeDir}/${f}`, `${original}/${f}`]);
@@ -754,7 +772,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
     say('note: plugins and marketplaces are not touched');
   }
   say(line.says);
-  if (keepsProgram && (uninstall || to.clean)) say(`kept: ${programFile}, the program of plannotator. To remove it, run: ${line.next ? '~/.local/bin/' : ''}plannotator uninstall`);
+  if (keepsProgram && (uninstall || to.clean)) say(`kept: ${programFile}, the program of plannotator. To remove it, run: ${line.file ? '~/.local/bin/' : ''}plannotator uninstall`);
   if (dryRun) return 0;
 
   stopped = UNCHANGED;
@@ -763,7 +781,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   removeMoved();
   removeOldTemps(commands);
   await makeBackup(unfinishedBackup, { files: [...ownFiles(claudeDir, manifest.files), ...actions.map(a => a.f)], settings, theirs });
-  if (line.next) copy(line.file, savedStartup(unfinishedBackup, line.file));
+  if (line.file) copy(line.file, savedStartup(unfinishedBackup, line.file));
   for (const { f, next, mode, exact } of actions) {
     await breathe();
     if (next) stage(target(`${claudeDir}/${f}`), next, mode, exact);
@@ -786,8 +804,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   }
   removeFolders(claudeDir, theirs.folders).forEach(say);
   removeCommands();
-  if (line.isEmpty) fs.rmSync(line.file, { force: true });
-  else if (line.next) replaceNow(line.file, line.next);
+  if (line.file) try { removeLine(manifest.plannotator.path); } catch { say(stuckLine(line.file)); line = {}; }
 
   let missing = [];
   if (removesPlugins && !byHand) {
@@ -808,7 +825,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   if (uninstall || to.clean) delete record.plannotator.path;
   if (line.heir) {
     const heir = readManifest(line.heir);
-    replaceNow(line.heir, manifestText({ ...heir, plannotator: { ...heir.plannotator, path: manifest.plannotator.path } }));
+    put(stageText(line.heir, manifestText({ ...heir, plannotator: { ...heir.plannotator, path: manifest.plannotator.path } })));
   }
   const keeps = record.files.size + record.settings.size + record.plugins.size + record.marketplaces.length > 0;
   if (uninstall) move('original', `original-${id}`);
@@ -830,7 +847,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
     console.log('Everything else is removed. Run ./install.sh --uninstall again to try these once more.');
   }
   if (onScreen) {
-    const left = missing.length || byHand ? 1 : 0, lineIn = line.next && short(line.file);
+    const left = missing.length || byHand ? 1 : 0, lineIn = line.file && short(line.file);
     if (uninstall) {
       uninstalled({ actions, settings: before, lineIn, plugins: removesPlugins && !byHand ? leaving.plugins.length - missing.length : 0, left: whatIsHere().yours, backups: short(backups), notes: takeNotes(), run: forAccount, isDone: !left });
     } else {
@@ -1267,11 +1284,11 @@ async function install(options) {
   if (shell && shell.file === pathFile && !shell.isThere) {
     try {
       await saveLater();
-      const made = !fs.existsSync(pathFile), { next, size } = withLine(made ? Buffer.alloc(0) : fs.readFileSync(pathFile));
+      const { data, next, size } = shell, made = !data;
       if (!made) copy(pathFile, savedStartup(backup, pathFile));
       record.plannotator.path = { file: pathFile, size, made: made || undefined };
       saveManifest();
-      replaceNow(pathFile, next);
+      replaceStartup(pathFile, data, next);
       isAdded = true;
       if (!made) say(`backup: ${short(pathFile)} as it was is in ${savedStartup(backup, pathFile)}`);
     } catch { delete record.plannotator.path; }

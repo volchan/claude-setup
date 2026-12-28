@@ -1719,7 +1719,11 @@ plannotator_program_in_window() {
 # The line for the PATH, in the startup file of the shell. startup_home NAME: a home whose shell is zsh, or $login. startup: its file. adds: an
 # install where the person says yes. line_there: once, as the last line.
 LINE='export PATH="$HOME/.local/bin:$PATH" # volchan-code'
-startup_home() { export SHELL="/bin/${login:-zsh}"; no_config "$1"; plugin_claude; startup="$h/${file:-.zshrc}"; }
+startup_home() {
+  export SHELL="/bin/${login:-zsh}"; no_config "$1"; plugin_claude; startup="$h/${file:-.zshrc}"
+  # The installer only asks it whether a text parses.
+  [ -x /bin/zsh ] || [ -x /usr/bin/zsh ] || { printf '#!/bin/sh\nexec bash "$@"\n' > "$h/bin/zsh"; chmod +x "$h/bin/zsh"; }
+}
 adds() { asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && program_there || { cat "$tmp/out"; return 1; }; }
 line_there() { [ "$(tail -n 1 "$startup")" = "$LINE" ] && [ "$(grep -cF 'volchan-code' "$startup")" = 1 ] || { echo "no line in $startup"; cat "$startup" "$tmp/out"; return 1; }; }
 # A missing file makes grep fail also when another one has the line.
@@ -1754,6 +1758,15 @@ path_line_not_added() {
   run --lang en > "$tmp/out" && no_line && gone 'Add this line to the startup file' && rm -rf "$h" && mv "$tmp/there" "$h" && asked $'-\n-\n-\n-' > "$tmp/out" 2>&1 && no_line && gone 'Add this line to the startup file' || return 1
   startup_home readonly; echo a=1 > "$startup"; chmod 400 "$startup"; [ -w "$startup" ] || { adds && no_line && ! grep 'Adds:' "$tmp/out" && gone 'Add this line to the startup file' || return 1; }
   startup_home broken; ln -s missing "$startup"; adds && [ -L "$startup" ] && [ ! -e "$h/missing" ] && gone 'Add this line to the startup file' || return 1
+  # Where the line would be a part of a command, and a file with two names, that a rename would part.
+  startup_home open; printf 'cat <<E\na\n' > "$startup"; cp "$startup" "$tmp/mine"; adds && same "$tmp/mine" "$startup" && ! grep 'Adds:' "$tmp/out" && gone 'Add this line to the startup file' || return 1
+  startup_home hard; echo a=1 > "$startup"; ln "$startup" "$h/other"; adds && no_line && [ "$startup" -ef "$h/other" ] && gone 'Add this line to the startup file' || return 1
+  # Changed by another program just before ours takes its place.
+  startup_home race; echo a=1 > "$startup"; NODE_OPTIONS="--require \"$(changes_startup)\"" adds && [ "$(cat "$startup")" = $'a=1\nb=2' ] && gone 'Add this line to the startup file'
+}
+# A module that adds a line to the startup file as soon as ours is ready next to it.
+changes_startup() {
+  printf '%s\n' 'const fs = require("fs"), write = fs.writeFileSync; fs.writeFileSync = (f, ...a) => { write(f, ...a); if (/\.zshrc\.volchan-code-tmp$/.test(f)) fs.appendFileSync(f.replace(/\.volchan-code-tmp$/, ""), "b=2\n"); };' > "$tmp/changes.cjs"; echo "$tmp/changes.cjs"
 }
 # The file that a new terminal reads, for each shell, and never one that hides another.
 path_line_files() {
@@ -1788,12 +1801,21 @@ path_line_removed() {
   done
   # What a restore brings back is the setup, not the line.
   run --restore > "$tmp/out" && [ "$(cat "$startup")" = $'a=1\nb=2' ] && [ -e "$c/rules/volchan-code.md" ] || return 1
+  # A file that cannot be changed keeps the line, and the uninstall goes on.
+  local stuck='kept: the line in ~/.zshrc that puts ~/.local/bin on your PATH, since the file cannot be changed. Remove it yourself if you do not need it'
+  back; chmod 400 "$startup"; [ -w "$startup" ] || { run --uninstall > "$tmp/out" && line_there && says "$stuck" && [ ! -e "$c/rules/volchan-code.md" ] || return 1; }
+  back; chmod 000 "$startup"; [ -r "$startup" ] || { run --uninstall > "$tmp/out" && says "$stuck" && [ ! -e "$c/rules/volchan-code.md" ] && chmod 600 "$startup" && line_there || return 1; }
+  back; NODE_OPTIONS="--require \"$(changes_startup)\"" run --uninstall > "$tmp/out" && says "$stuck" && [ "$(tail -n 1 "$startup")" = b=2 ] && grep -qxF "$LINE" "$startup" && [ ! -e "$c/rules/volchan-code.md" ] || return 1
   # Another account needs it: the last one takes it away, whichever that is, and its command does not count.
   for args in "" "--account work"; do
     back; run --account work --skip-plugins --lang en > "$tmp/out" && run $args --uninstall > "$tmp/out" && line_there || return 1
     if [ -n "$args" ]; then args=""; else says 'kept: the line in ~/.zshrc that puts ~/.local/bin on your PATH, which another account with this setup needs' && args="--account work" || return 1; fi
     run $args --uninstall > "$tmp/out" && [ "$(cat "$startup")" = $'a=1\nb=2' ] || { echo "last: $args"; cat "$tmp/out"; return 1; }
   done
+  # Its record cannot be written: the uninstall goes on, and leaves it as it was.
+  back; run --account work --skip-plugins --lang en > "$tmp/out" || return 1
+  local other="$h/.claude-work/volchan-code/manifest.json"; cp "$other" "$tmp/mine"; chmod 400 "$other"
+  [ -w "$other" ] || { run --uninstall > "$tmp/out" && line_there && same "$tmp/mine" "$other" && [ ! -e "$c/rules/volchan-code.md" ] || return 1; }
 }
 # On a real terminal, the end names the file and asks for a new terminal, in the language of the person.
 path_line_in_window() {
