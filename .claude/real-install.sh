@@ -12,11 +12,11 @@ dir="$HOME/.claude" windows=""
 if command -v cygpath >/dev/null; then windows=1; USERPROFILE=$(cygpath -w "$HOME"); export USERPROFILE; dir=$(cygpath -m "$dir"); fi
 
 step() { printf '\n== %s\n' "$*"; }
-# Checks in Node. `dir` is the Claude dir, `setup` is setup/settings.json, `shipped` the files of home/, `input` is stdin.
+# Checks in Node. `dir` is the Claude dir, `setup` is setup/settings.json, `shipped` the files of home/ without their tests, `input` is stdin.
 verify() { node -e '
   const assert = require("assert"), fs = require("fs"), dir = process.argv[1];
   const json = f => JSON.parse(fs.readFileSync(f, "utf8")), setup = json("setup/settings.json"), input = () => json(0);
-  const shipped = fs.readdirSync("home", { recursive: true }).map(f => f.replace(/\\/g, "/")).filter(f => fs.statSync("home/" + f).isFile());
+  const shipped = fs.readdirSync("home", { recursive: true }).map(f => f.replace(/\\/g, "/")).filter(f => fs.statSync("home/" + f).isFile() && !f.endsWith(".test.mjs"));
   eval(process.argv[2])' "$dir" "$1"; }
 files() { (cd "$dir" && find . -type f -exec cksum {} + | sort -k 3); }
 
@@ -37,9 +37,9 @@ verify 'const wrong = shipped.filter(f => !(fs.existsSync(dir + "/" + f) && fs.r
   assert.equal(fs.readFileSync(dir + "/CLAUDE.md", "utf8"), "mine\n")'
 
 step "settings.json"
-verify 'const { permissions, ...ours } = setup.settings, { deny } = json(dir + "/settings.json").permissions, s = json(dir + "/settings.json");
+verify 'const { permissions, ...ours } = setup.settings, s = json(dir + "/settings.json");
   for (const k in ours) assert.deepEqual(s[k], ours[k], k);
-  assert.deepEqual(deny, ["Read(.env)"]); assert.match(s.statusLine.command, /statusline\.sh/)'
+  assert.deepEqual(s.permissions, { deny: ["Read(.env)", ...permissions.deny], ask: permissions.ask }); assert.match(s.statusLine.command, /statusline\.sh/)'
 
 step "Doctor"
 ./install.sh --doctor | tee "$HOME/doctor.json"
