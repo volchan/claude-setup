@@ -877,10 +877,11 @@ async function questions(wanted, elsewhere) {
   const options = { ...wanted }, prepared = () => prepare({ ...wanted, dryRun: true });
   // What stops an install stops it before the first question. What is wrong in a config to leave alone does not matter to the others.
   if (!elsewhere.length && (prepared(), whatIsHere().state === 'installed')) return;
-  if (wanted.lang && wanted.claudeLang && (wanted.take.length || wanted.replace)) return;
   asks = true;
   speak(told);
   await openStage(COUNTS, !!told);
+  // The options say it all.
+  if (wanted.lang && wanted.claudeLang && (wanted.take.length || wanted.replace)) { isNew = true; return; }
   const asked = [!told && 'texts', !wanted.lang && !fs.existsSync(`${claudeDir}/statusline/lang`) && 'lang', !wanted.claudeLang && 'claude'].filter(Boolean);
   const first = elsewhere.length && !told ? 1 : 0, folder = short(claudeDir);
   if (elsewhere.length) {

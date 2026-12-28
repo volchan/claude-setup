@@ -35,8 +35,8 @@ already checked out.
   install in a terminal asks for it. If you installed before, nothing changes until you use the option. `--doctor` gives it
   as `claude_lang`.
 - `./install.sh --plain` asks and reports line by line, without a picture, for a screen reader for example.
-- On a terminal, updates, `--uninstall` and `--restore` end with a short summary, in the language of your first install. Warnings
-  and errors still show in full, in English. Without a terminal, the output stays the same.
+- On a terminal, updates, `--uninstall` and `--restore` end with a short summary, in the language you chose for your first install, else
+  that of your system. Warnings and errors still show in full, in English. Without a terminal, the output stays the same.
 - On a terminal, an install names all that is missing at once: git, Node.js, Claude Code.
 - `./install.sh --take commands/tutor.md` takes this setup's version of one file, or of a skill: `skills/create-orchestrator`.
 - `./install.sh --doctor` says whether a Claude dir is new, has its own config or has this setup, and names the files and
