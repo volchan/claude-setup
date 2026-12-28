@@ -33,8 +33,8 @@ First, when `state` is not `installed` and one of the `other_accounts` is: they 
 which they want.
 
 - Update the account that has the setup: `./install.sh --account <name>` for `~/.claude-<name>`,
-  `env -u CLAUDE_CONFIG_DIR ./install.sh` for `~/.claude`, `CLAUDE_CONFIG_DIR=<claude_dir> ./install.sh` for another folder or a
-  link. Write every later `./install.sh` command that way too. Nothing else to ask: go on with step 4.
+  `env -u CLAUDE_CONFIG_DIR ./install.sh` for `~/.claude`, `CLAUDE_CONFIG_DIR=<claude_dir> ./install.sh` for another folder, a
+  link or a name with upper-case letters. Write every later `./install.sh` command that way too. Nothing else to ask: go on with step 4.
 - Install in this config too: add `--here` to the install commands of step 4, `--dry-run` included, and go on below. A second
   account takes `--account <name>` instead: the two together give exit 1, and so does `--here` with `--restore`,
   `--uninstall` or `--doctor`.

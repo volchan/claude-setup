@@ -70,10 +70,12 @@ function target(p) {
   try { return slash(fs.realpathSync(p)); } catch { throw new Action(`${p} is a link to a missing file: repair or remove it, ${again}`); }
 }
 
-// Where a file is, or would be, once every link is followed.
-function realPath(p) {
+// Where a file is, or would be, once every link is followed, also a link to a missing file. links: how many more, for a loop.
+function realPath(p, links = 40) {
   const dir = path.dirname(p);
-  try { return slash(fs.realpathSync.native(p)); } catch { return dir === p ? p : `${realPath(dir)}/${path.basename(p)}`; }
+  try { return slash(fs.realpathSync.native(p)); } catch {}
+  if (links && isLink(p)) return realPath(slash(path.resolve(realPath(dir), fs.readlinkSync(p))), links - 1);
+  return dir === p ? p : `${realPath(dir, links)}/${path.basename(p)}`;
 }
 // The Claude dirs of the other accounts, with this setup or not. One made by hand can be a link, or have a name such as ~/.claude2.
 function otherDirs(...more) {
@@ -85,7 +87,8 @@ function otherDirs(...more) {
 function refuseShared(file) {
   if (!account || !file.startsWith(`${claudeDir}/`)) return;
   const at = file.slice(claudeDir.length), real = realPath(file), linked = real !== realPath(claudeDir) + at;
-  const other = otherDirs(firstDir).find(dir => (linked && real.startsWith(`${realPath(dir)}/`)) || real === realPath(dir + at));
+  // Of an account in the home itself, only the same file: the rest of the home is not its own.
+  const other = otherDirs(firstDir).find(dir => (linked && realPath(dir) !== realPath(home) && real.startsWith(`${realPath(dir)}/`)) || real === realPath(dir + at));
   if (other) throw new Action(`${file} is shared with ${other} through a link, so both accounts would change: replace the link with a copy${at.startsWith('/plugins/') ? ', or add --skip-plugins' : ''}, then run the same command again`);
 }
 
@@ -159,12 +162,18 @@ function checkAccountDir(claudeDir) {
 }
 
 const hasSetup = dir => { let files = new Map(); try { ({ files } = readManifest(`${stateOf(dir)}/manifest.json`)); } catch {} return isInstalled(dir, files); };
-// The other accounts with this setup, each with the command that updates it. The name of ~/.claude is empty.
+// The other accounts with this setup, each with the command that updates it. Only those that --account can start have a name.
 function accountsWithSetup() {
-  const update = name => (name ? `./install.sh --account ${name}` : `${envDir ? 'env -u CLAUDE_CONFIG_DIR ' : ''}./install.sh`);
-  // --account takes no link and no other name.
-  return otherDirs().map(dir => [dir, dir.slice(`${home}/.claude`.length)]).filter(([dir, end]) => (!end || (end[0] === '-' && NAME.test(end.slice(1)) && !isLink(dir))) && hasSetup(dir))
-    .map(([dir, end]) => ({ dir, name: end.slice(1), update: update(end.slice(1)) }));
+  const known = dir => {
+    const end = dir.slice(`${home}/.claude`.length), name = end.slice(1).toLowerCase(), small = `${home}/.claude-${name}`;
+    if (!end) return { dir, update: `${envDir ? 'env -u CLAUDE_CONFIG_DIR ' : ''}./install.sh` };
+    // --account takes no link and no other name.
+    if (end[0] !== '-' || !NAME.test(name) || isLink(dir)) return null;
+    // It takes no upper case either, but where the disk ignores the case it finds ~/.claude-Work as work.
+    if (!isLink(small) && realPath(small) === realPath(dir)) return { dir, name, update: `./install.sh --account ${name}` };
+    return { dir, update: `CLAUDE_CONFIG_DIR=${quoted(dir)} ./install.sh` };
+  };
+  return otherDirs().map(known).filter(a => a && hasSetup(a.dir));
 }
 // The lines that name them, but not in a run that startFor() began: it is one of several.
 function otherAccounts() {
@@ -738,12 +747,13 @@ async function separate() {
   return startFor(name);
 }
 
-// Starts again with the same options, for an account, or for ~/.claude without a name. Gives the exit code.
-function startFor(name) {
+// Starts again with the same options, for an account, or for the Claude dir `dir` without a name. Gives the exit code.
+function startFor(name, dir) {
   stopAsking();
   const [script, , ...programs] = process.argv.slice(1, 7), env = { ...process.env, VOLCHAN_CODE_STARTED: '1' };
-  if (!name) delete env.CLAUDE_CONFIG_DIR;
-  const args = [script, name ? firstDir : `${home}/.claude`, ...programs, ...given.filter(o => o !== '--here'), ...(name ? ['--account', name] : [])];
+  if (!name && dir === `${home}/.claude`) delete env.CLAUDE_CONFIG_DIR;
+  else if (!name) env.CLAUDE_CONFIG_DIR = dir;
+  const args = [script, name ? firstDir : dir, ...programs, ...given.filter(o => o !== '--here'), ...(name ? ['--account', name] : [])];
   const { status, signal, error } = spawnSync(process.execPath, args, { stdio: 'inherit', env });
   if (error) throw error;
   return status ?? { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 }[signal] ?? 1;
@@ -753,7 +763,7 @@ async function updateAll(accounts) {
   let code = 0;
   for (const { dir, name } of accounts) {
     console.log(`\nUpdating ${short(dir)}`);
-    code = startFor(name) || code;
+    code = startFor(name, dir) || code;
     if (code > 1) break;
     // A signal waits while an account is updated: it is handled here, before the next one.
     await breathe(); await breathe();

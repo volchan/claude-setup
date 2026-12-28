@@ -1131,6 +1131,15 @@ install_beside_another() {
   no_rights || { NODE_OPTIONS="--require \"$tmp/kill.cjs\"" asked - --skip-plugins > "$tmp/out" 2>&1; [ $? = 143 ] && updated third && ! updated work && outdated third || { cat "$tmp/out"; return 1; }; }
   echo '{"a": 1,}' > "$h/.claude-third/settings.json"; asked - --skip-plugins > "$tmp/out" 2>&1; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"--account third again" ]] && ! updated work || { cat "$tmp/out"; return 1; }
 }
+# A folder with upper-case letters: --account only finds it where the disk ignores the case.
+names_upper_case() {
+  new_home upper claude git; local first="$c" work="$h/.claude-Work" how; account="$work" run --lang en --skip-plugins || return 1
+  how="CLAUDE_CONFIG_DIR='$(cygpath -m "$h" 2>/dev/null || echo "$h")/.claude-Work' ./install.sh"; [ ! -e "$h/.claude-work" ] || how="./install.sh --account work"
+  refuses "in another account, so nothing was written. To update that one, run $how --lang en --skip-plugins. To" || return 1
+  # The update of the question reaches it, and so does the command.
+  rm "$work/statusline/statusline.sh"; asked - --skip-plugins > "$tmp/out" 2>&1 && [ -e "$work/statusline/statusline.sh" ] && [ ! -e "$first/statusline" ] && [ "$(find "$h" -maxdepth 1 -iname '.claude-work' | wc -l | tr -d ' ')" = 1 ] || { cat "$tmp/out"; return 1; }
+  run --here --lang en --skip-plugins && run --skip-plugins > "$tmp/out" && [ "$(grep -ci 'claude-work' "$tmp/out")" = 1 ] && grep -qF "/.claude-Work: $how" "$tmp/out" || { cat "$tmp/out"; return 1; }
+}
 # CLAUDE_CONFIG_DIR leads to an account without the setup, and ~/.claude has it.
 in_config_dir() { export CLAUDE_CONFIG_DIR="$c"; answer "$@"; }
 update_from_another_dir() {
@@ -1239,7 +1248,7 @@ refuses_other_owners() {
 }
 # An account made by hand can share files with another one through links: nothing is written there.
 refuses_shared_files() {
-  new_home shared claude git; plugin_claude; run --lang en || return 1; local pro="$h/.claude-pro" f; mkdir -p "$pro" "$h/dotfiles"; echo '{}' > "$pro/.claude.json"
+  new_home shared claude git; plugin_claude; run --lang en || return 1; local pro="$h/.claude-pro" f o; mkdir -p "$pro" "$h/dotfiles"; echo '{}' > "$pro/.claude.json"
   for f in settings.json statusline commands; do ln -s "../.claude/$f" "$pro/$f"; [ $f != commands ] || rm "$c/commands/tutor.md"
     refuses "is shared with $c through a link" --account pro && refuses "is shared with $c" --account pro --dry-run || return 1; rm "$pro/$f"; done
   ln -s ../.claude/plugins "$pro/plugins"; files > "$tmp/first"; run --account pro > "$tmp/out"; [ $? = 2 ] && unchanged first && grep -q '^ACTION: .*/plugins/installed_plugins.json is shared with' "$tmp/out" || return 1; rm "$pro/plugins"
@@ -1252,6 +1261,15 @@ refuses_shared_files() {
   echo '{}' > "$h/.claude-dotfiles/pro.json"; ln -s ../.claude-dotfiles/pro.json "$pro/settings.json"; run --account pro --dry-run > "$tmp/out" || { cat "$tmp/out"; return 1; }; rm "$pro/settings.json"
   # Without a link nothing is shared, also when the first account is the home.
   account="$h" run --account pro --dry-run > "$tmp/out" || { cat "$tmp/out"; return 1; }
+  # Then their own dotfiles are not the other account's, but its settings.json is.
+  echo '{}' > "$h/dotfiles/pro.json"; ln -s "$h/dotfiles/pro.json" "$pro/settings.json"; account="$h" run --account pro --dry-run > "$tmp/out" || { cat "$tmp/out"; return 1; }; rm "$pro/settings.json"
+  echo '{}' > "$h/settings.json"; ln -s ../settings.json "$pro/settings.json"; account="$h" refuses "/settings.json is shared with $h through" --account pro || return 1; rm "$pro/settings.json" "$h/settings.json"
+  # A link to a file that is not there yet, in either account. One that goes round is nobody's.
+  mv "$c/plugins" "$h/plugins kept"; mkdir "$c/plugins" "$pro/plugins"; f=plugins/installed_plugins.json
+  for o in "../../.claude/$f $pro" "../../.claude-pro/$f $c"; do ln -s "${o%% *}" "${o#* }/$f"; files > "$tmp/first"
+    run --account pro > "$tmp/out"; [ $? = 2 ] && unchanged first && grep -q "^ACTION: .*/$f is shared with .*/\.claude through" "$tmp/out" || { echo "$o"; cat "$tmp/out"; return 1; }; rm "${o#* }/$f"; done
+  ln -s installed_plugins.json "$pro/$f"; run --account pro --dry-run > "$tmp/out" || { cat "$tmp/out"; return 1; }
+  rm -r "$pro/plugins" "$c/plugins"; mv "$h/plugins kept" "$c/plugins"
   # Both lead to the same dotfiles.
   mv "$c/settings.json" "$h/dotfiles/"; ln -s "$h/dotfiles/settings.json" "$c/settings.json"; ln -s "$h/dotfiles/settings.json" "$pro/settings.json"; refuses "/settings.json is shared with $c" --account pro || return 1; rm "$pro/settings.json"
   # Their own dotfiles are fine, and so are shared plugins that stay as they are.
@@ -1313,6 +1331,7 @@ check "the menu makes a second account" menu_second_account
 check "an update leaves alone the config without the setup" update_after_separate
 check "an install beside another account is asked for" install_beside_another
 check "an update from another folder leaves it alone" update_from_another_dir
+check "an update names an account in upper case" names_upper_case
 check "an update asks nothing, nor an option that decides" no_question
 check "a cancelled question changes nothing" cancelled_questions
 if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
