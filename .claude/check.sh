@@ -37,6 +37,8 @@ new_home() {
 }
 # Node on Windows takes its home from USERPROFILE, not HOME.
 run_with_path() { local p=$1; shift; env -u CLAUDE_CONFIG_DIR -u HC_SESSION -u HC_TERMINAL_ID -u CLAUDECODE -u ANTHROPIC_DEFAULT_MODEL ${account:+CLAUDE_CONFIG_DIR="$account"} HOME="$h" USERPROFILE="$(cygpath -m "$h" 2>/dev/null || echo "$h")" PATH="$p" bash install.sh "$@" </dev/null; }
+# An earlier version $1 in the folder $2. No pipe: tar can end before git, which then fails with SIGPIPE.
+unpack() { git -c core.autocrlf=false archive -o "$tmp/$1.tar" "$1" install.sh setup home && tar -x -C "$2" -f - < "$tmp/$1.tar"; }
 # Only the stubs and the system tools: what this machine has installed does not count.
 run() { run_with_path "$h/bin:/usr/bin:/bin" "$@"; }
 # Checks on settings.json, as `s`, and the Claude dir, as `dir`.
@@ -435,7 +437,7 @@ old_install() {
   rm -rf "$tmp/old $1 home"; new_home "old $1" claude git rtk plannotator; mkdir -p "$tmp/$1"
   # On Windows the oldest ones look for programs with where.exe, which wants an extension.
   local system; system=$(cygpath -S 2>/dev/null); cp "$h/bin/rtk" "$h/bin/rtk.cmd"
-  git -c core.autocrlf=false archive "$1" install.sh setup home | tar -x -C "$tmp/$1" && (cd "$tmp/$1" && run_with_path "$h/bin:/usr/bin:/bin${system:+:$system}" --lang fr --skip-plugins)
+  unpack "$1" "$tmp/$1" && (cd "$tmp/$1" && run_with_path "$h/bin:/usr/bin:/bin${system:+:$system}" --lang fr --skip-plugins)
 }
 updates_older_installs() {
   local v
@@ -745,7 +747,7 @@ as_announced() {
   [ "$(sed 1d "$tmp/dry")" = "$(grep -vE '^(done|backups?):' "$tmp/out")" ] || { cat "$tmp/dry" "$tmp/out"; return 1; }
 }
 # Runs a past version, $1 its commit. fbdcf1f is the last one without theirs.json.
-past() { local v=$1; shift; mkdir -p "$tmp/$v"; git -c core.autocrlf=false archive "$v" install.sh setup home | tar -x -C "$tmp/$v" && (cd "$tmp/$v" && run "$@"); }
+past() { local v=$1; shift; mkdir -p "$tmp/$v"; unpack "$v" "$tmp/$v" && (cd "$tmp/$v" && run "$@"); }
 before_theirs() { past fbdcf1f "$@"; }
 # A Claude dir where this setup finds something of the person nearly everywhere.
 full_home() {
@@ -933,10 +935,10 @@ is_renamed() {
 }
 updates_old_name() {
   full_home renamed; tree bare; state start; old_name --lang en --skip-plugins --replace && old_name --lang fr --skip-plugins && state old && sums claude-setup > "$tmp/sums" && [ -s "$tmp/sums" ] && keep_home old || return 1
-  run --doctor | grep -q '"state": "installed"' && files > "$tmp/before" && run --skip-plugins --dry-run > "$tmp/out" && unchanged before && says "move: claude-setup/ to volchan-code/, with your backups" && says "add: rules/volchan-code.md" && says "remove: rules/claude-setup.md" || return 1
+  grep -q '"state": "installed"' <<<"$(run --doctor)" && files > "$tmp/before" && run --skip-plugins --dry-run > "$tmp/out" && unchanged before && says "move: claude-setup/ to volchan-code/, with your backups" && says "add: rules/volchan-code.md" && says "remove: rules/claude-setup.md" || return 1
   run --skip-plugins > "$tmp/out" && ! grep '^kept: rules' "$tmp/out" && says "move: claude-setup/ to volchan-code/, with your backups" && is_renamed && files > "$tmp/first" && run --skip-plugins > "$tmp/out" && unchanged first && ! grep -E '^(move|note: .*(both|not used))' "$tmp/out" || return 1
   # Undone, it is the older install again, which an update still recognises.
-  state new; run --restore && same_state old && run --doctor | grep -q '"state": "installed"' && run --skip-plugins && is_renamed && same_state new && run --restore original && same_state start && run --restore && run --uninstall && same_tree bare || return 1
+  state new; run --restore && same_state old && grep -q '"state": "installed"' <<<"$(run --doctor)" && run --skip-plugins && is_renamed && same_state new && run --restore original && same_state start && run --restore && run --uninstall && same_tree bare || return 1
   back_home old; run --skip-plugins && run --restore && renders || return 1
   # Without an install first.
   back_home old; as_announced --uninstall && same_tree bare && run --restore && same_state old || return 1
@@ -996,7 +998,7 @@ handles_both_folders() {
 # A clone of this setup in the Claude dir, under the old name: it stays there, with the record it may hold.
 keeps_a_clone_there() {
   new_home clone claude git; local there="$c/claude-setup" n; mkdir "$there" && cp -R install.sh setup home "$there" && (cd "$there" && run --lang en --skip-plugins) > "$tmp/out" && ! grep '^move:' "$tmp/out" && [ -e "$there/install.sh" ] && [ -e "$c/volchan-code/manifest.json" ] || return 1
-  rm -r "$c"; mkdir -p "$there"; git -c core.autocrlf=false archive 574d8b3 install.sh setup home | tar -x -C "$there" && (cd "$there" && run --lang en --skip-plugins) && rm -r "$there/setup" "$there/home" && cp -R install.sh setup home "$there" || return 1
+  rm -r "$c"; mkdir -p "$there"; unpack 574d8b3 "$there" && (cd "$there" && run --lang en --skip-plugins) && (cd "$there" && rm -r setup home) && cp -R install.sh setup home "$there" || return 1
   for n in 1 2; do (cd "$there" && run --skip-plugins) > "$tmp/out" && grep -q '^note: .*/claude-setup keeps its name, because this copy of the setup is in it$' "$tmp/out" && [ -e "$there/manifest.json" ] && [ ! -e "$c/volchan-code" ] && [ "$(ls "$c/rules")" = volchan-code.md ] || { cat "$tmp/out"; return 1; }; done
 }
 # A link to a folder: the link gets the new name, its folder stays where it is, and all goes through it.
