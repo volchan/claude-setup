@@ -69,6 +69,7 @@ export const TEXT = {
   separateIs: ['Another folder with its own login and its own command, such as claude-work.', 'Un autre dossier, avec sa connexion et sa commande, par exemple claude-work.'],
   separateKeeps: ['{0} stays exactly as it is.', '{0} reste exactement tel quel.'],
   whatMerge: ['What Merge adds', 'Ce que Fusionner ajoute'],
+  whatInstall: ['What the install adds', "Ce que l'installation ajoute"],
   files: ['Files', 'Fichiers'],
   settings: ['Settings', 'Réglages'],
   asksBefore: ['Asks before', 'Demande avant'],

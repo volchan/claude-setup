@@ -913,12 +913,16 @@ async function questions(wanted, elsewhere) {
   if (state === 'new') {
     if (told) return;
     const screen = () => {
-      const { lang, signedIn, wanted: { todo, theirs } } = ready, step = 'summary', keys = canGoBack ? { left: 'back' } : undefined;
+      const { lang, signedIn, wanted: { todo, theirs } } = ready, step = 'summary', keys = { ...(todo.length && { d: 'details' }), ...(canGoBack && { left: 'back' }) };
       if (account) return { step, title: t('secondNamed', account), note: t('notChanged', short(firstDir)), facts: [...aboutAccount(account, { plugins: todo.length, signedIn }), lineFact(lang)], action: t('create'), keys };
       return { step, title: t('goes', folder), note: t('empty'), facts: planOf(ready, { claudeLang: wanted.claudeLang, sources: pluginSources(todo, theirs), all: todo.length === allPlugins.length }), action: t('install'), foot: [t('later')], keys };
     };
-    for (let now; (now = screen(), (await ask(() => now)).key);) await goBack();
-    return;
+    for (;;) {
+      const now = screen(), { key } = await ask(() => now);
+      if (!key) return;
+      if (key === 'd') await reading(t('whatInstall'), details(ready));
+      else await goBack();
+    }
   }
   for (;;) {
     const here = whatIsHere(wanted.claudeLang), choice = await askMenu(ready, here, { folder, backup: short(ready.backup), canSeparate: account === undefined, canGoBack });
@@ -932,7 +936,7 @@ async function questions(wanted, elsewhere) {
     }
   }
 }
-// Every name of what Merge does.
+// Every name of what an install or Merge does.
 function details({ actions, settings, newCommands, revive, revivesGrok, wanted: { todo, theirs } }) {
   const files = verb => unitsOf(actions, verb), sources = pluginSources(todo, theirs);
   return table([

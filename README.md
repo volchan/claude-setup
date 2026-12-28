@@ -32,7 +32,7 @@ command with what it prints. If you already have a config, choose:
 - **Replace**: takes this setup's version of what differs, after a backup.
 - **Separate**: leaves this config alone and installs in [a second account](#a-second-account).
 
-There, `d` lists every file, setting and plugin that Merge adds.
+On that screen and on the one before a new install, `d` lists every file, setting and plugin that it adds, and the commit of each source.
 
 `←` goes back. Ctrl-C cancels: nothing is written, exit code 130. During the plugins, it stops there and says how to finish or
 remove. An update asks nothing, and neither does a first install with `--lang`, `--claude-lang` and one of `--take` or

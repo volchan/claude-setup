@@ -59,7 +59,7 @@ already checked out.
   reading your SSH, AWS and GPG keys and `.env.production`. They are added to your own rules. An ask rule wins over an allow rule:
   `claude -p` is refused these commands. To remove a rule, delete it in `settings.json`: updates do not bring it back.
 - The `typescript-lsp` and `pyright-lsp` plugins. They need `typescript-language-server` and `pyright-langserver` on your `PATH`.
-- The first install says how many plugins it adds and from how many sources.
+- The first install says how many plugins it adds and from whom, and lists their names on demand.
 - The status line shows the weekly quota of one model, for example Fable, when your plan has one. Claude Code does not send it
   to the status line, so it is asked for in the background, at most every 5 minutes, without calling a model.
 - **A command that asks a question no longer blocks an agent for ever**, for example `rm` when your shell makes it `rm -i`. A new hook
