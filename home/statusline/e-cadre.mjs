@@ -19,7 +19,7 @@ export function render(d) {
   // With one more gauge, the narrowest row gives up the reset times, then whole gauges from the end.
   const narrow = d.models.length ? [() => fit(in_, gauges(0, false, false).map((s, i) => [s, i]), '  ')] : [];
   return [
-    edge('╭', '╮', [[P.account(d), 0], [P.model(d), 0], [P.flags(d), 1]], [[P.dir(d), 0], [P.git(d), 0]]),
+    edge('╭', '╮', [[P.account(d), 0], [P.model(d), 0], [P.flags(d), 1]], [[P.dir(d), 0], [P.branch(d), 0]]),
     body(firstFit(in_, g(12, true), g(10, true), g(8, true), g(6, false), g(4, false), g(0, false), ...narrow)),
     body(fit(in_, [[P.proj(d.q5, 'warn', true, '5h'), 0], [P.proj(d.q7, 'warn', true, L.week), 0]], '   ')),
     body(fit(in_, [[P.tools(d, w < 100 ? 2 : 4), 0]])),

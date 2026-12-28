@@ -151,15 +151,14 @@ function readBadges(input) {
   return out;
 }
 
-function readGit(cwd) {
+function readBranch(cwd) {
   try {
     // Started in node's folder, which always exists: -C names the project.
-    const r = spawnSync('git', ['--no-optional-locks', '-C', path.resolve(cwd), 'status', '--porcelain=v1', '-b'], { cwd: path.dirname(process.execPath), encoding: 'utf8', timeout: 300, windowsHide: true });
-    if (r.status !== 0) return null;
-    const [head, ...rest] = r.stdout.split('\n').filter(Boolean);
-    const m = head.match(/^## (?:No commits yet on )?(.+?)(?:\.\.\.\S+)?(?: \[(?:ahead (\d+))?(?:, )?(?:behind (\d+))?\])?$/);
-    return { branch: m?.[1] ?? '?', dirty: rest.length, ahead: +(m?.[2] || 0), behind: +(m?.[3] || 0) };
-  } catch { return null; }
+    const r = spawnSync('git', ['-C', path.resolve(cwd), 'symbolic-ref', '-q', 'HEAD'], { cwd: path.dirname(process.execPath), encoding: 'utf8', timeout: 300, windowsHide: true });
+    // Detached: 1 and no message. macOS without its developer tools: 1 and a message.
+    if (r.status === 1 && !r.stderr) return 'HEAD (no branch)';
+    return r.status === 0 ? r.stdout.trim().replace(/^refs\/heads\//, '') : '';
+  } catch { return ''; }
 }
 
 // Tools / agents / todos / config counts: claude-hud 0.1.0's own parsers, vendored in ./hud (MIT) so every machine
@@ -238,7 +237,7 @@ export async function collect(input, { now = Date.now() / 1000, w = width() } = 
       warm: !!pc.warm && cacheLeft > 0, left: cacheLeft, ttl: pc.ttl || '', hit: Math.round((pc.hit_ratio ?? 0) * 100),
       misses: pc.misses || 0, recache: pc.recache_tokens_if_cold || 0,
     } : null,
-    git: readGit(cwd),
+    branch: readBranch(cwd),
     badges: readBadges(input),
     cfg,
     tools: tr.tools || [], agents: tr.agents || [], todos: tr.todos || [],
@@ -260,8 +259,7 @@ export const P = {
     d.style && fg(T.cyan, `style ${d.style}`), d.vim && fg(T.muted, d.vim), d.agentName && fg(T.muted, `@${d.agentName}`)].filter(Boolean).join(` ${dot} `),
   dir: (d, n = 28) => link('file:///' + d.cwd.replace(/\\/g, '/'), fg(T.fg, cut(d.dirName, n))) + (d.added ? fg(T.dim, ` +${d.added} ${L.dirs}`) : ''),
   repo: d => d.repo ? link(`https://${d.repo.host}/${d.repo.owner}/${d.repo.name}`, fg(T.muted, `${d.repo.owner}/${d.repo.name}`)) : '',
-  git: (d, n = 24) => !d.git ? '' : [fg(T.cyan, cut(d.git.branch, n)) + (d.git.dirty ? fg(T.warn, `*${d.git.dirty}`) : ''),
-    d.git.ahead && fg(T.ok, `↑${d.git.ahead}`), d.git.behind && fg(T.err, `↓${d.git.behind}`)].filter(Boolean).join(' '),
+  branch: (d, n = 24) => fg(T.cyan, cut(d.branch, n)),
   session: (d, n = 36) => d.session ? fg(T.muted, cut(d.session, n)) : '',
   dur: d => fg(T.muted, fmtDur(d.durSec)),
   api: d => d.apiPct == null ? '' : fg(T.dim, `API ${d.apiPct}%`),
@@ -434,7 +432,7 @@ export async function run(meta, render) {
   try { writeJsonAtomic(state, snapshot); } catch {}
   try { writeSession(snapshot); } catch {}
   const data = await collect(snapshot);
-  // Only the folders this status line fills, never their parents. No umask: git and shared parents would inherit it.
+  // Only the folders this status line fills, never their parents. No umask: shared parents would inherit it.
   for (const dir of [sessionDir(), ...['transcript-cache', 'config-cache'].map(c => path.join(CLAUDE_DIR, 'plugins', 'claude-hud', c))]) chmod(dir, 0o700);
   const lines = render(data);
   process.stdout.write(lines.filter(Boolean).map(l => l + '\x1b[0m').join('\n'));

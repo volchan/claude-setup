@@ -233,15 +233,38 @@ require('node:module').syncBuiltinESMExports();`);
   const failed = byHand();
   assert.deepEqual([failed.status, Object.keys(failed.out)], [1, ['context']]);
 
-  // The branch, for an absolute and a relative path.
-  const project = path.join(dir, 'project');
+  // The branch, and nothing else from git.
+  const project = path.join(dir, 'project'), under = (...p) => path.join(dir, ...p);
+  const git = (cwd, ...args) => {
+    const r = spawnSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { env: environment, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+  };
   if (spawnSync('git', ['init', '-q', project]).status === 0) {
-    fs.writeFileSync(path.join(project, '.git', 'HEAD'), 'ref: refs/heads/trunk\n');
-    if (process.platform === 'win32') fs.copyFileSync(path.join(process.env.SystemRoot, 'System32', 'whoami.exe'), path.join(project, 'git.exe'));
-    const row = cwd => strip(spawnSync(process.execPath, [fileURLToPath(new URL('./e-cadre.mjs', import.meta.url))],
-      { cwd: project, env: { ...environment, COLUMNS: '160' }, encoding: 'utf8', input: JSON.stringify({ cwd }) }).stdout);
-    // A busy machine can go over the time git has.
-    for (const cwd of [project, '.']) assert.ok(Array.from({ length: 5 }).some(() => row(cwd).includes('trunk')), `the branch of ${cwd}`);
+    const repo = (name, branch) => { git(dir, 'init', '-q', name); git(under(name), 'symbolic-ref', 'HEAD', `refs/heads/${branch}`); };
+    const commit = name => git(under(name), 'commit', '-q', '--allow-empty', '-m', 'a');
+    repo('project', 'trunk'); commit('project'); git(project, 'tag', 'trunk');
+    fs.writeFileSync(under('project', 'new file'), '');
+    if (windows) fs.copyFileSync(path.join(process.env.SystemRoot, 'System32', 'whoami.exe'), path.join(project, 'git.exe'));
+    repo('unborn', 'feat/first');
+    repo('detached', 'trunk'); commit('detached'); git(under('detached'), 'checkout', '-q', '--detach');
+    git(project, 'worktree', 'add', '-q', '-b', 'linked-branch', under('linked'));
+    fs.mkdirSync(under('plain'));
+    const shows = (cwd, end, extra) => {
+      const top = () => strip(spawnSync(process.execPath, [fileURLToPath(new URL('./e-cadre.mjs', import.meta.url))],
+        { cwd: project, env: { ...environment, COLUMNS: '160', ...extra }, encoding: 'utf8', input: JSON.stringify({ cwd }) }).stdout).split('\n')[0];
+      // A busy machine can go over the time git has.
+      let last;
+      assert.ok(Array.from({ length: 5 }).some(() => (last = top()).endsWith(`─ ${end} ─╮`)), `${cwd}: ${last}`);
+    };
+    for (const [cwd, end] of [[project, 'project · trunk'], ['.', '. · trunk'], [under('unborn'), 'unborn · feat/first'],
+      [under('detached'), 'detached · HEAD (no branch)'], [under('linked'), 'linked · linked-branch'], [under('plain'), 'plain']]) shows(cwd, end);
+    shows(project, 'project', { PATH: under('plain') });
+    if (!windows) {
+      const log = under('git-calls'), stub = body => { fs.writeFileSync(under('plain', 'git'), `#!/bin/sh\necho "$*" >> "${log}"\n${body}\n`, { mode: 0o755 }); return { PATH: under('plain') }; };
+      shows(project, 'project · stub', stub('echo refs/heads/stub'));
+      shows(project, 'project', stub('echo "no developer tools" >&2; exit 1'));
+      assert.deepEqual([...new Set(fs.readFileSync(log, 'utf8').trim().split('\n'))], [`-C ${project} symbolic-ref -q HEAD`], 'the only git command');
+    }
   }
 } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 
