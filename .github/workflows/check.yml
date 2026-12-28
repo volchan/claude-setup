@@ -52,3 +52,50 @@ jobs:
         run: |
           node -v
           .claude/check.sh
+
+  # The same checks on other distributions, as a normal user, with their own Node. No longer than the windows job.
+  distribution:
+    name: distribution (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: debian
+            image: debian:13@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c
+            packages: apt-get update && apt-get install -y --no-install-recommends git nodejs
+          - name: ubuntu
+            image: ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+            packages: apt-get update && apt-get install -y --no-install-recommends git nodejs
+          - name: alpine
+            image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+            packages: apk add --no-cache bash git nodejs util-linux-misc
+          - name: fedora
+            image: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+            packages: dnf install -y git nodejs util-linux-script
+          - name: arch
+            image: archlinux:latest@sha256:ff915a70e9b20e35d4bd0b596df4d5955ad252c3df03b9fcc8f71890ea5ae334
+            # The keys first: those of an older image do not sign the packages of today.
+            packages: pacman -Sy --noconfirm archlinux-keyring && pacman -Su --noconfirm git nodejs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: install the packages
+        env:
+          IMAGE: ${{ matrix.image }}
+          PACKAGES: ${{ matrix.packages }}
+        run: |
+          docker build -t distribution -f - . <<EOF
+          FROM $IMAGE
+          RUN $PACKAGES
+          # check.sh skips the terminal checks without it: fail here rather than lose them silently.
+          RUN command -v script
+          RUN useradd -m ci || adduser -D ci
+          USER ci
+          COPY --chown=ci . /repo
+          WORKDIR /repo
+          EOF
+      - run: docker run --rm distribution sh -c 'node -v && .claude/check.sh'

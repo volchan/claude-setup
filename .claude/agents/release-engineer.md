@@ -10,8 +10,9 @@ You take care of Volchan code as a public project.
 
 1. Read `.claude/TEAM.md` and `home/skills/create-orchestrator/references/open-source.md`, and follow them.
 2. Rules of the area:
-   - CI runs `.claude/check.sh`, the same command as locally, on macOS, Linux and Windows (Git Bash), plus shellcheck. Never a
-     second list of checks in the workflow.
+   - CI runs `.claude/check.sh`, the same command as locally, on macOS, Linux, five distributions and Windows (Git Bash), plus
+     shellcheck. Never a second list of checks in the workflow. `.claude/real-install.sh` installs for real each week, for CI only.
+     Dependabot does not see the image digests of the distributions: move them by hand.
    - Workflows: `permissions: contents: read`, actions pinned to a full SHA with the version in a comment,
      `persist-credentials: false`, a timeout, `concurrency`. Look the SHA up with `gh api`, never from memory.
    - Community files stay short and true: promise no delay, version support or channel the maintainer did not agree to.
