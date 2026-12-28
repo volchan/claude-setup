@@ -163,6 +163,7 @@ Update if you installed before 2026-12-28: `git pull && ./install.sh`. No use of
 
 ### Fixed
 
+- Status line: an agent in the background shows as running until it ends, and a finished tool no longer shows as running.
 - The herdr design hook is installed only with the herdr desktop app. Without it, an update removes the hook from your
   `settings.json`, and the file `hooks/herdr-design-gate.sh` if you did not change it. With herdr, an
   update leaves one entry, and a prompt about a `mods/` folder of another project is no longer blocked.
