@@ -21,6 +21,9 @@ before the first batch, once, then write the answer there.
 With an external tracker, it is the truth: read it at session start, move the ticket when the status changes, link the PR.
 Creating or updating tickets of an approved batch needs no new question; closing, deleting or answering someone else's does.
 
+A GitHub Project with a `Backlog` status: only `Todo` is work. `Backlog` is received, `Todo` accepted. The user's reports and
+approved batches go to `Todo`; anyone else's ticket, and what you or an agent found, to `Backlog`, until the user moves it.
+
 ## Backlog
 
 - `{{TEAM_DIR}}/backlog.md` is local, not in git: worktrees do not hold it, so only you write it. Local tracker: it is the board.

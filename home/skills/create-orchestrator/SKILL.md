@@ -1,6 +1,6 @@
 ---
 name: create-orchestrator
-description: Create or update a project's dev team for Claude Code - an orchestrator agent that plans, delegates, runs the review loop and commits, the specialist agents the project needs, shared rules and a backlog. Works on a new project or one already under way, for its lead or for one developer of a team that has its own board. Use when asked to create an orchestrator, a project manager agent, a team of agents, or to add a role to an existing team ("crée un agent orchestrateur", "set up agents for this repo").
+description: Create or update a project's dev team for Claude Code - an orchestrator agent that plans, delegates, runs the review loop and commits, the specialist agents the project needs, shared rules and a backlog; offers a lead the GitHub setup (board, branch protection, security). Works on a new project or one already under way, for its lead or for one developer of a team that has its own board. Use when asked to create an orchestrator, a project manager agent, a team of agents, or to add a role to an existing team ("crée un agent orchestrateur", "set up agents for this repo").
 argument-hint: "[what the project is or needs, or the folder of its team; optional]"
 ---
 
@@ -92,9 +92,9 @@ only the one chosen), and `specialist.md` once per agent.
   must be in it or in a file it reads. CLAUDE.md is still loaded.
 - Frontmatter is YAML: quote a `description` that contains `: `.
 - Public repo: write nothing personal in committed files. Lead: follow `${CLAUDE_SKILL_DIR}/references/open-source.md`, keep its
-  section in `TEAM.md`, and turn each missing piece into a backlog item.
+  section in `TEAM.md`, and turn each missing piece into a backlog item (repository settings wait for step 6).
 - Tracker: write the answer on the `Tracker:` line of `TEAM.md`; no answer, write `undecided` and the orchestrator asks. In a file
-  committed to a public repo, a private tool is named without its URL. Create no project or ticket now.
+  committed to a public repo, a private tool is named without its URL. Create no ticket now, and no project before step 6.
 - Backlog: real items only. Lead: from the request, failing checks, issues and TODOs, decisions as `blocked (user: …)`. Developer:
   the ticket they named, or empty.
 - Files committed: add `.claude/backlog.md`, `.claude/settings.local.json` and `.claude/worktrees/` to `.gitignore`.
@@ -110,13 +110,30 @@ node "${CLAUDE_SKILL_DIR}/scripts/check-team.mjs" <project root> [<folder>, when
 Fix every `error`; explain or fix every `warn`. Then read `TEAM.md` once as a new agent would: could it start work with
 that alone?
 
-## 6. Report
+## 6. Set up GitHub, for a lead
+
+Never proposed to a developer, nor for a repository hosted elsewhere. `TEAM.md` has a `GitHub setup:` line: ask nothing, unless
+the request is about it.
+
+- No remote and the tracker is GitHub: ask whether to create the repository, with its owner, name, and public or private
+  (private when not said). No: write `GitHub setup: declined` under `Tracker:`, and stop. Only after an explicit yes: `git init`
+  if needed, then `gh repo create <owner>/<name> --private --source . --remote origin` (`--public` if chosen), without `--push`.
+  Public: apply step 4's public repo line.
+- `gh repo view --json viewerPermission` must say `ADMIN`. It does not, or `gh` is missing or signed out: say so in the report.
+- Otherwise read `${CLAUDE_SKILL_DIR}/references/github-setup.md` and follow it: a look that changes nothing, then one question
+  (all that is missing, chosen groups, nothing), apart from those of step 2. Change nothing there before the answer. It records
+  the answer on the `GitHub setup:` line of `TEAM.md`. Run step 5's check again.
+
+## 7. Report
 
 The team in one table (agent, owns), the decisions taken by default, the decisions left to the person, and the exact
 start command to copy, from the project root. Files committed: `claude --agent orchestrator` (or `"agent": "orchestrator"` in
 `.claude/settings.local.json` to make it their default there). Custom folder: the end of `custom-folder.md`. For the
 orchestrator, advise Opus at medium effort, high for a large plan: `--model opus --effort medium`.
 
-Say it when it applies: team files that go in the repository must be on the main branch before the first item (a developer:
-through their own pull request), since a new worktree holds only committed files. If writes to `.claude/` were refused, give the
-draft's location and the command to install it.
+After step 6: what was set and read back, what was refused and why, where the earlier values are saved, the command that removes
+a scheduled job, and what only the person can do, with links.
+
+Say it when it applies: team files that go in the repository must be on the main branch before the first item (a developer, or
+a protected branch: through a pull request), since a new worktree holds only committed files. If writes to `.claude/` were
+refused, give the draft's location and the command to install it.
