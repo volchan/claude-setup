@@ -24,7 +24,8 @@ Code older than 2.1.324, it installs all but the third-party [plugins](#plugins)
 
 In a terminal, the first install asks three languages, English or French: its own, the one of the status line, and the one Claude
 answers in, where you can type any other. Then it shows what goes into your config. Enter accepts each step, and nothing is
-written before the last one. The plugins take 2 to 5 minutes. If you already have a config, choose:
+written before the last one. The plugins take 2 to 5 minutes: you see each `claude` command and what it prints. If you
+already have a config, choose:
 
 - **Merge**, also when you just press Enter: it adds what is missing and keeps everything of yours.
 - **Choose**: keep yours or take this setup's, one difference at a time, with both in view.
@@ -56,7 +57,7 @@ by itself in a window under 80 columns or 24 rows. `NO_COLOR` removes the colour
 | `install.sh`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
 | `setup/menu.mjs`, `setup/report.mjs` | The questions of the first install, and what a person reads during and after a run |
 | `setup/texts.mjs` | Those texts, in English and French |
-| `setup/stage.mjs`, `setup/intro.mjs` | The window of the first install (keys, colours), and its picture |
+| `setup/stage.mjs`, `setup/intro.mjs`, `setup/live.mjs` | The window of the first install (keys, colours), its picture, and the commands that run, with what they print |
 | `setup/files.mjs`, `setup/known-files.json` | Decides which files are added, updated, kept or removed; the list recognises installs older than `manifest.json`, and the rules under their old name |
 | `setup/merge.mjs` | Merges the settings into `settings.json` with this machine's paths |
 

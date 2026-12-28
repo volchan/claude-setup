@@ -68,8 +68,21 @@ export function bar(part, size) {
 let indent = 0;
 export const say = (...rows) => { for (const row of rows) out.write(`${row ? ' '.repeat(indent) + row : ''}\n`); };
 export const write = text => out.write(text);
-// A line that takes the place of the last one, or goes without a text.
-export const replaceLine = (text = '') => { if (!plain) out.write(`\r\x1b[K${text && ' '.repeat(indent) + text}`); };
+// Without the window: rows that are drawn again in place while a program runs. They go without `next`.
+let below = 0, ticking;
+export function showBelow(next) {
+  if (plain) return;
+  clearInterval(ticking);
+  let last;
+  const put = () => {
+    const rows = next?.() ?? [], text = rows.map(row => `${LEFT}${row}\n`).join('');
+    if (text === last) return;
+    out.write(`${below ? `\x1b[${below}A` : ''}\r\x1b[J${last = text}`);
+    below = rows.length;
+  };
+  put();
+  if (next) ticking = setInterval(put, 200);
+}
 
 // The keyboard.
 let held = false, onKey, typed = [], heard = '', partial = '', pasting = false;

@@ -1,7 +1,7 @@
 // What the installer says on a terminal while it works, and once it is done. Without one, it prints its own lines instead.
 import { unit } from './files.mjs';
 import { adds, named, yours } from './menu.mjs';
-import { bar, bold, ends, fill, ink, plain, replaceLine, rule, say, show, sign, up, WIDE, wrap } from './stage.mjs';
+import { bar, bold, ends, fill, ink, plain, rule, say, show, showBelow, sign, up, WIDE, wrap } from './stage.mjs';
 import { listed, spoken, t } from './texts.mjs';
 
 const bare = name => name.replace(/@.*/, ''), clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -12,15 +12,16 @@ const rows = all => all.filter(([, text]) => text).forEach(([label, text]) => ro
 const told = notes => notes.flatMap(note => note.split('\n')).map(l => `    ${l}`);
 const finished = (what, next, ...more) => say('', `  ${ink.green('✓')} ${bold(what)} ${next}`, ...more, '');
 const later = (what, command) => `    ${ink.quiet(what)} ${command}`;
-export const meter = (what, i, n) => replaceLine(`  ${fill(what, 18)}${bar((i - 1) / n, 40)} ${ink.quiet(t('of', i, n))}`);
+// live: from liveLog().
+export const meter = (live, what, i, n) => showBelow(() => [`${fill(what, 18)}${bar((i - 1) / n, 40)} ${ink.quiet(t('of', i, n))}`, '', ...live.rows()]);
 
 // Follows an install: under the picture, as lines, or on one line for an update. A source weighs five plugins: it is a whole clone.
 // Gives begin(name, again) and end(name), called for each source and plugin.
-export function follow({ sources, todo, updates }, isNew) {
+export function follow({ sources, todo, updates }, isNew, live) {
   const start = Date.now(), all = { source: Object.keys(sources), plugin: [...updates, ...todo] }, weight = { source: 5, plugin: 1 };
   const total = all.source.length * weight.source + all.plugin.length, past = () => (Date.now() - start) / 1000;
   let doing = t('yourFiles'), done = 0, plugins = 0;
-  if (up) show(() => [`${bar(total ? done / total : 1, WIDE - 6)} ${ink.quiet(clock(past()).padStart(5))}`, '', doing, '', ink.quiet(t(`tip${1 + (Math.floor(past() / 9) % 5)}`))]);
+  if (up) show(() => [`${bar(total ? done / total : 1, WIDE - 6)} ${ink.quiet(clock(past()).padStart(5))}`, '', doing, '', ...live.rows(), '', ink.quiet(t(`tip${1 + (Math.floor(past() / 9) % 5)}`))]);
   else if (isNew && total) say('', t('installing'), `  ${t('filesDone')}`);
   const kindOf = name => (all.source.includes(name) ? 'source' : 'plugin');
   return {
@@ -30,11 +31,11 @@ export function follow({ sources, todo, updates }, isNew) {
     begin(name, again) {
       const kind = kindOf(name), n = all[kind].indexOf(name) + 1, label = t(`${kind}Of`, n, all[kind].length);
       if (up) doing = fill(again ? t('again') : label, 28) + ink.cyan(bare(name));
-      else if (!isNew) meter(todo.length ? t('newPlugin_', todo.length) : 'Plugins', kind === 'source' ? 1 : n, Math.max(1, all.plugin.length));
+      else if (!isNew) meter(live, todo.length ? t('newPlugin_', todo.length) : 'Plugins', kind === 'source' ? 1 : n, Math.max(1, all.plugin.length));
       else if (!again && (kind === 'source' ? n === 1 : n % 10 === 1)) say(`  ${label}`);
     },
     end(name) { const kind = kindOf(name); done += weight[kind]; if (kind === 'plugin') plugins++; },
-    close() { replaceLine(); doing = t(done === total ? 'allIn' : 'stopping'); },
+    close() { showBelow(); doing = t(done === total ? 'allIn' : 'stopping'); },
   };
 }
 

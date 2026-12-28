@@ -12,7 +12,8 @@ import { aboutAccount, ask, askMenu, askName, askUpdate, Cancelled, choose, lang
 import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadRtk, has, herdr, home, ID, languageName, LANGUAGE_SIGNS, marketplaceOf, nodeDir, OLD_ID, pinOf, plan, plannotatorCli, plannotatorFiles, plannotatorInstaller, planPlugins, plugins as allPlugins, pluginSources,
   pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups } from './merge.mjs';
 import { follow, meter, restored, stoppedAt, theEnd, title, uninstalled, updated } from './report.mjs';
-import { askGround, closeStage, openStage, replaceLine, up, useTerminal } from './stage.mjs';
+import { liveLog, withoutSecrets } from './live.mjs';
+import { askGround, closeStage, openStage, showBelow, up, useTerminal } from './stage.mjs';
 import { speak, spoken, t } from './texts.mjs';
 
 const [firstDir, claude, inside, terminal, onPath, ...options] = process.argv.slice(2), given = [...options];
@@ -51,7 +52,7 @@ const takeNotes = () => notes.splice(0);
 // Back to plain lines: for an error, or when nothing else said them.
 function leaveScreen() {
   closeStage();
-  replaceLine();
+  showBelow();
   console.log = log;
   takeNotes().forEach(line => print(line));
 }
@@ -197,7 +198,7 @@ for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]
   process.on(signal, () => {
     stopChild();
     closeStage();
-    replaceLine();
+    showBelow();
     cleanUp();
     if (!asks && !onScreen) sayStopped();
     // Before the first change, nothing is written, whatever this run was about to do.
@@ -267,12 +268,14 @@ function moveState(dryRun) {
 
 // Under the picture, a program gets no terminal: it cannot ask, nor print there, and Ctrl-C does not reach it.
 let child, apart;
+const live = liveLog();
 const run = (program, args) => new Promise((resolve, reject) => {
   apart = up && process.platform !== 'win32';
   child = spawn(program, args, { cwd: nodeDir, stdio: ['ignore', 'pipe', 'pipe'], detached: apart });
+  live.begin((program === 'bash' ? ['claude', ...args.slice(CLAUDE.length)] : [path.basename(program), ...args]).join(' '));
   const said = { stdout: '', stderr: '' };
-  for (const name of ['stdout', 'stderr']) child[name].setEncoding('utf8').on('data', data => { said[name] += data; });
-  child.on('error', reject).on('close', code => { child = undefined; if (code === 0) resolve(); else reject(Object.assign(new Error(`exit code ${code}`), { code, ...said })); });
+  for (const name of ['stdout', 'stderr']) child[name].setEncoding('utf8').on('data', data => { live.print(name, data); if (said[name].length < 1e6) said[name] += data; });
+  child.on('error', reject).on('close', code => { child = undefined; live.end(); if (code === 0) resolve(); else reject(Object.assign(new Error(`exit code ${code}`), { code, ...said })); });
 });
 function stopChild() {
   if (!child?.pid) return;
@@ -303,10 +306,7 @@ async function claudePlugin(...args) {
   } catch (e) {
     const lines = stripVTControlCharacters(`${e.stderr ?? ''}\n${e.stdout ?? ''}`).split(/[\r\n]+/).filter(l => l.trim());
     const line = lines.find(l => /✘|fail|error|fatal|denied|not found/i.test(l)) ?? lines[0] ?? `no reason given (exit code ${e.code})`;
-    // git's configuration and the proxy address may hold a password or a token.
-    return line.replace(/^.*✘/, '').replace(/\/\/[^/\s]*@/g, '//').replace(/[^\s/'"]+:[^\s/'"]+@/g, '')
-      .replace(/authorization: *(\w+ +)?\S+|\b(gh[a-z]_|github_pat_|glpat-|sk-)[\w-]+|(?<=[?&][^=\s]*=)[^&\s'"]+/gi, '***')
-      .replace(/[\x00-\x1f\x7f-\x9f]/g, '').trim().slice(0, 500);
+    return withoutSecrets(line.replace(/^.*✘/, '')).replace(/[\x00-\x1f\x7f-\x9f]/g, '').trim().slice(0, 500);
   }
 }
 
@@ -545,7 +545,7 @@ function sayer() {
 async function removePlugins({ plugins, marketplaces }) {
   const failed = [];
   for (const [i, p] of plugins.entries()) {
-    if (onScreen) meter('Plugins', i + 1, plugins.length);
+    if (onScreen) meter(live, 'Plugins', i + 1, plugins.length);
     const reason = await claudePlugin('uninstall', p, '--scope', 'user');
     if (reason && claudePlugins(claudeDir).installed(p)) failed.push([p, reason]);
   }
@@ -697,7 +697,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   let missing = [];
   if (removesPlugins && !byHand) {
     missing = await removePlugins(leaving);
-    if (onScreen) replaceLine();
+    if (onScreen) showBelow();
     const now = claudePlugins(claudeDir);
     settings = planSettings(leaving.plugins.filter(p => !now.installed(p)), leaving.marketplaces.filter(m => !now.knows(m)));
     settings.write();
@@ -1106,7 +1106,7 @@ async function install(options) {
   for (const s of staged) if (s !== ahead && !moved.includes(s)) put(s);
   stopped = ONLY_PLUGINS;
 
-  if (onScreen) progress = follow(wanted, isNew);
+  if (onScreen) progress = follow(wanted, isNew, live);
   // Time to read what is done.
   if (up) await sleep(700);
   // Recorded one by one, so that Ctrl-C loses none. What was there before is not this setup's to remove one day.

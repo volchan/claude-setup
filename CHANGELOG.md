@@ -27,9 +27,9 @@ already checked out.
 - Global instructions: a Plannotator workflow for plans and diffs, and port rules for background agents.
 - `./install.sh --dry-run` shows what would change and writes nothing. `--help` lists the options.
 - `./install.sh --take model,theme` takes this setup's value for these settings, after a backup. `--take all` takes them all.
-- In a terminal, a first install is guided, in English or French: a picture, one question at a time, the progress of the plugins, then a
-  short summary with what to do next. Enter accepts each step. With a config of yours, it merges and keeps everything of
-  yours; you can also choose one by one, replace, or install in a second account. An update asks nothing, and neither does an
+- In a terminal, a first install is guided, in English or French: a picture, one question at a time, the commands that install the
+  plugins with what they print, then a short summary with what to do next. Enter accepts each step. With a config of yours,
+  it merges and keeps everything of yours; you can also choose one by one, replace, or install in a second account. An update asks nothing, and neither does an
   install without a terminal. A script that runs a first install in a terminal is now asked: add `</dev/null`.
 - `./install.sh --claude-lang fr`, or any other language, sets `language` in `settings.json`: Claude and its agents answer in it. A first
   install in a terminal asks for it. If you installed before, nothing changes until you use the option. `--doctor` gives it
