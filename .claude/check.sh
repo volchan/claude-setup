@@ -942,7 +942,7 @@ updates_old_name() {
   back_home old; run --skip-plugins && run --restore && renders || return 1
   # Without an install first.
   back_home old; as_announced --uninstall && same_tree bare && run --restore && same_state old || return 1
-  back_home old; as_announced --restore original && same_state start && [ ! -e "$c/claude-setup" ] && run --restore && same_state old || return 1
+  back_home old; as_announced --restore original && grep -q '^restore: .*/volchan-code/backups/original$' "$tmp/out" && same_state start && [ ! -e "$c/claude-setup" ] && run --restore && same_state old || return 1
   back_home old; local id; id=$(cd "$c/claude-setup/backups" && ls -d 2* | tail -n 1); as_announced "--restore=$id" && ! same_state old > /dev/null && run --restore && same_state old || return 1
   # After an uninstall of the old version, and with a first state it had not finished to rename.
   back_home old; old_name --uninstall && mkdir "$c/claude-setup/backups/original" && touch "$c/claude-setup/backups/original/claude-setup-moved" "$c/claude-setup/backups/original/x" && keep_home gone && run --restore && same_state old || return 1
@@ -975,6 +975,17 @@ finishes_the_rename() {
   back_home old; local refused="const fs = require('fs'), rename = fs.renameSync; fs.renameSync = (...a) => { if (/claude-setup$/.test(a[0])) throw Object.assign(new Error('EXDEV'), { code: 'EXDEV' }); rename(...a); }"
   run_with_fault "$refused" --skip-plugins > "$tmp/out" && grep -q '^note: .*/claude-setup could not be renamed to volchan-code (EXDEV)' "$tmp/out" && [ ! -e "$c/volchan-code" ] && same_state new && run_with_fault "$refused" --restore && same_state old && run --skip-plugins && is_renamed
 }
+# Killed while it made its files, the version with the old name left them, also behind a link and next to a command.
+removes_old_temps() {
+  new_home temps claude git; local fault="const fs = require('fs'), rename = fs.renameSync; fs.renameSync = (...a) => { if (/unfinished$/.test(a[0])) process.kill(process.pid, 'SIGKILL'); return rename(...a); }" old=claude-setup-tmp f
+  mkdir -p "$h/dotfiles" "$tmp/574d8b3" "$h/.claude-work"; echo '{}' > "$h/.claude-work/.claude.json"; echo '{}' > "$h/dotfiles/settings.json"; ln -s "$h/dotfiles/settings.json" "$c/settings.json"
+  unpack 574d8b3 "$tmp/574d8b3"; (cd "$tmp/574d8b3" && run_with_fault "$fault" --lang en --skip-plugins; run_with_fault "$fault" --account work --lang en --skip-plugins) > "$tmp/out" 2>&1
+  for f in "$c/rules/claude-setup.md" "$c/commands/tutor.md" "$h/.local/bin/claude-work"; do [ -e "$f.$old" ] || { echo "no $f.$old"; cat "$tmp/out"; return 1; }; done
+  # Git Bash copies instead of linking.
+  [ ! -L "$c/settings.json" ] || touch "$h/dotfiles/settings.json.$old"; touch "$c/commands/mine.md.$old" "$c/notes.$old"; rm "$c/commands/fix-code.md.$old"; mkdir "$c/commands/fix-code.md.$old"
+  run --lang en --skip-plugins --dry-run && [ -e "$c/rules/claude-setup.md.$old" ] && run --here --lang en --skip-plugins && run --account work --lang en --skip-plugins || return 1
+  [ "$(cd "$h" && find . -name "*$old" | sort)" = "$(printf './.claude/%s\n' "commands/fix-code.md.$old" "commands/mine.md.$old" "notes.$old")" ] || { (cd "$h" && find . -name "*$old"); return 1; }
+}
 updates_old_accounts() {
   new_home accounts claude git; old_name --lang en --skip-plugins --account work && others others || return 1; local first="$c" work="$h/.claude-work"
   refuses "but in another account, so nothing was written" && old_name --here --lang en --skip-plugins && others others && keep_home old || return 1
@@ -989,7 +1000,7 @@ handles_both_folders() {
   local o name; for o in --dry-run "" --restore --uninstall; do run --skip-plugins $o > "$tmp/out" && grep -q '^note: .*/claude-setup is not used, .*/volchan-code is\.' "$tmp/out" && [ "$(cd "$c/claude-setup" && find . -type f -exec cksum {} + | sort)" = "$(cd "$tmp/older" && find . -type f -exec cksum {} + | sort)" ] || { echo "both, $o"; cat "$tmp/out"; return 1; }
     [ -n "$o" ] || [ "$(ls "$c/rules")" = volchan-code.md ] || return 1; done
   # One that holds no record does not hide the old one, and is not written over.
-  back_home old; mkdir "$c/volchan-code"; echo mine > "$c/volchan-code/mine"; run --skip-plugins > "$tmp/out" && grep -q 'claude-setup could not be renamed' "$tmp/out" && [ "$(ls "$c/volchan-code")" = mine ] && [ -e "$c/claude-setup/backups/original" ] && [ "$(ls "$c/rules")" = volchan-code.md ] || { cat "$tmp/out"; return 1; }
+  back_home old; mkdir "$c/volchan-code"; echo mine > "$c/volchan-code/mine"; run --skip-plugins --dry-run > "$tmp/dry" && run --skip-plugins > "$tmp/out" && for name in dry out; do grep -q '^note: .*/claude-setup keeps its name .* already a .*/volchan-code, .* Move that one away' "$tmp/$name" && ! grep '^move:' "$tmp/$name" || return 1; done && [ "$(ls "$c/volchan-code")" = mine ] && [ -e "$c/claude-setup/backups/original" ] && [ "$(ls "$c/rules")" = volchan-code.md ] || { cat "$tmp/out"; return 1; }
   for name in claude-setup volchan-code; do
     back_home old; rm -r "$c/claude-setup"; echo mine > "$c/$name"; refuses "/$name is not a folder" && refuses "/$name is not a folder" --dry-run || return 1; rm "$c/$name"
     ln -s "$h/none" "$c/$name"; [ ! -L "$c/$name" ] || refuses "/$name is not a folder" || return 1
@@ -1377,6 +1388,7 @@ check "update moves an install with the old name" updates_old_name
 check "update keeps rules changed under the old name" keeps_changed_rules
 check "a rename killed midway finishes next time" finishes_the_rename
 check "update of accounts with the old name" updates_old_accounts
+check "install removes the temporary files of the old name" removes_old_temps
 check "two folders, or a file under either name" handles_both_folders
 check "update from a clone in the old folder" keeps_a_clone_there
 check "update renames a link to the old folder" renames_a_link

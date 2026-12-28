@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile, spawnSync } from 'node:child_process';
 import { isDeepStrictEqual, promisify, stripVTControlCharacters } from 'node:util';
-import { accountCommands, countTheirs, fileName, fileNames, isInstalled, manifestText, ourScript, ownFiles, planBack, planFiles, readManifest, hasState, removeFolders, shippedFile, snapshots, stateOf } from './files.mjs';
+import { accountCommands, countTheirs, fileName, fileNames, hasState, isInstalled, manifestText, names, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, shippedFile, snapshots, stateOf } from './files.mjs';
 import { asking, askLanguage, askMenu, askName, askUpdate, Cancelled, CANCELLED, choose, confirm, showAccount, showDetails, showNew, stopAsking } from './menu.mjs';
 import { Action, claudePlugins, covers, doctor, has, herdr, home, ID, OLD_ID, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginsToRemove, quoted, readTheirs,
   refuseOthers, removeSettings, restoreSettings, settingKeys, slash, theirSettings, theirsFromBackups } from './merge.mjs';
@@ -133,6 +133,14 @@ function stage(dest, data, mode, exact) {
   if (exact) fs.chmodSync(tmp, mode);
 }
 const put = ({ tmp, dest }) => fs.renameSync(tmp, dest);
+// What a killed run left under the old name of this setup, only next to a file that this setup writes.
+function removeOldTemps(commands) {
+  const inDir = [...names, 'settings.json'].flatMap(f => [`${claudeDir}/${f}`, `${original}/${f}`]);
+  for (const file of [...inDir, manifestFile, theirsFile, ...commands.map(c => c.file)]) {
+    const tmp = `${realPath(file)}.${OLD_ID}-tmp`;
+    try { if (fs.lstatSync(tmp).isFile()) fs.rmSync(tmp); } catch {}
+  }
+}
 // Stages a file of the record when what it says changes.
 function stageText(file, text) {
   try { if (isDeepStrictEqual(JSON.parse(fs.readFileSync(file, 'utf8')), JSON.parse(text))) return null; } catch {}
@@ -189,6 +197,11 @@ function moveState(dryRun) {
     // Renamed, the files this run still has to read would be gone.
     if (realPath(slash(process.argv[1])).startsWith(`${realPath(old)}/`)) {
       console.log(`note: ${old} keeps its name, because this copy of the setup is in it`);
+      return old;
+    }
+    // A rename only takes the place of an empty folder.
+    if (isLink(now) || (fs.existsSync(now) && fs.readdirSync(now).length)) {
+      console.log(`note: ${old} keeps its name and is used as it is, because there is already a ${now}, which this setup leaves alone. Move that one away if you want the next run to rename ${old}`);
       return old;
     }
     // A container refuses it for a folder of its image, Windows while a file of the folder is open.
@@ -483,8 +496,8 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   }
 
   if (dryRun) console.log(`dry run: nothing is written. This is what the ${task} would do and say.`);
-  if (!uninstall) say(`restore: the state saved in ${backups}/${from}`);
-  moveState(dryRun);
+  const folder = moveState(dryRun);
+  if (!uninstall) say(`restore: the state saved in ${folder}/backups/${from}`);
   const backup = `${backups}/${id}`;
   for (const { verb, f } of actions) say(`${verb}: ${f}`);
   lines.forEach(say);
@@ -530,6 +543,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   unfinishedBackup = `${backups}/unfinished`;
   fs.rmSync(unfinishedBackup, { recursive: true, force: true });
   removeMoved();
+  removeOldTemps(commands);
   await makeBackup(unfinishedBackup, { files: [...ownFiles(claudeDir, manifest.files), ...actions.map(a => a.f)], settings, theirs });
   for (const { f, next, mode, exact } of actions) {
     await breathe();
@@ -845,6 +859,7 @@ async function install(options) {
   stopped = 'your files are unchanged, so no backup is kept';
   fs.mkdirSync(claudeDir, { recursive: true });
   removeMoved();
+  removeOldTemps(commands);
   const saveState = folder => makeBackup(folder, { files: [...ownFiles(claudeDir, manifest.files), ...saved.map(a => a.f)], settings, theirs, made: first ? id : undefined });
   if (changing) {
     if (saved.length || savesSettings) announceBackup();
