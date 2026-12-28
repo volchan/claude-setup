@@ -71,11 +71,12 @@ try {
     message: { content: [{ type: 'tool_result', tool_use_id: id, is_error }] } });
   const note = (task, id, status = 'completed') => `<task-notification>\n<task-id>${task}</task-id>\n<tool-use-id>${id}</tool-use-id>\n<status>${status}</status>\n</task-notification>`;
   const queued = (s, content) => entry(s, { type: 'queue-operation', operation: 'enqueue', content });
-  const attached = (s, prompt) => entry(s, { type: 'attachment', attachment: { type: 'queued_command', prompt } });
+  const attached = (s, prompt) => entry(s, { type: 'attachment', attachment: { type: 'queued_command', commandMode: 'task-notification', prompt } });
   const delivered = (s, content) => entry(s, { type: 'user', origin: { kind: 'task-notification' }, message: { content } });
+  const blob = (...entries) => ({ type: 'api-request-blob', message: { content: entries.flatMap(e => e.message.content) } });
   const launch = (s, id, agentId) => [call(s, id, 'Agent'), reply(s, id, { status: 'async_launched', agentId })];
   const parse = entries => {
-    fs.writeFileSync(file, entries.map(e => JSON.stringify(e) + '\n').join(''));
+    if (entries) fs.writeFileSync(file, entries.map(e => JSON.stringify(e) + '\n').join(''));
     const code = `const m = await import(${JSON.stringify(new URL('./hud/transcript.js', import.meta.url).href)});
       console.log(JSON.stringify(await m.parseTranscript(${JSON.stringify(file)})));`;
     const r = spawnSync(process.execPath, ['--input-type=module', '-e', code],
@@ -91,6 +92,12 @@ try {
     assert.deepEqual(states([...started, end]), ['completed'], 'its notification ends it');
   }
   assert.deepEqual(states([...started, queued(5, `quoting ${note('a1', 'c1')}`)]), ['running'], 'a quoted notification ends nothing');
+  const typed = { type: 'queued_command', commandMode: 'prompt', prompt: note('a1', 'c1') };
+  for (const pasted of [{ type: 'attachment', attachment: typed }, { type: 'user', origin: { kind: 'human' }, message: { content: note('a1', 'c1') } }]) {
+    assert.deepEqual(states([...started, entry(5, pasted)]), ['running'], 'a pasted notification ends nothing');
+  }
+  const bare = '<task-notification>\n<task-id>a1</task-id>\n<status>completed</status>\n<result>' + note('b', 'x') + '</result>\n</task-notification>';
+  assert.deepEqual(states([...started, queued(5, bare)]), ['completed'], 'tags quoted in the result of the agent are not read');
   assert.deepEqual(states([...started, call(10, 's', 'TaskStop'), reply(5, 's', { task_id: 'a1' })]), ['completed'], 'stopped');
 
   const ended = [...started, queued(50, note('a1', 'c1'))];
@@ -98,21 +105,26 @@ try {
   assert.deepEqual(states(resumed), ['running'], 'resumed by SendMessage');
   assert.deepEqual(states([...resumed, attached(30, note('a1', 'c1'))]), ['running'], 'a late copy of the earlier end is ignored');
   assert.deepEqual(states([...resumed, queued(20, note('a1', 'm'))]), ['completed'], 'the resumed run ends');
-  assert.deepEqual(states([...resumed, queued(20, note('a1', 'm')), resumed.at(-1)]), ['completed'], 'a result logged again resumes nothing');
+  assert.deepEqual(states([...resumed, queued(20, note('a1', 'm')), blob(resumed.at(-1))]), ['completed'], 'a repeated result resumes nothing');
 
   const old = [call(60, 'o', 'Agent', { run_in_background: true }), reply(60, 'o', undefined)];
   assert.deepEqual(states(old), ['running'], 'run_in_background, as older versions record it');
   assert.deepEqual(states([...old, queued(5, note('t', 'o'))]), ['completed']);
   assert.deepEqual(states([old[0], reply(60, 'o', 'Error', true)]), ['completed'], 'a launch that failed');
 
-  assert.deepEqual(states(launch(7200, 'c1', 'a1')), [], 'silent for too long: its session is gone');
-  fs.mkdirSync(path.join(scratch, 'session', 'subagents'), { recursive: true });
-  fs.writeFileSync(path.join(scratch, 'session', 'subagents', 'agent-a1.jsonl'), '');
-  assert.deepEqual(states(launch(7200, 'c1', 'a1')), ['running'], 'long but still writing');
+  assert.deepEqual(states(launch(74 * 60, 'c1', 'a1')), ['running'], 'a long silence is not an end');
+  assert.deepEqual(states(launch(3 * 3600, 'c1', 'a1')), [], 'silent for too long: its session is gone');
+  const written = path.join(scratch, 'session', 'subagents', 'agent-a1.jsonl');
+  fs.mkdirSync(path.dirname(written), { recursive: true });
+  fs.writeFileSync(written, '');
+  assert.deepEqual(states(launch(3 * 3600, 'c1', '/../agent-a1')), [], 'an id is not a path');
+  assert.deepEqual(states(launch(3 * 3600, 'c1', 'a1')), ['running'], 'long but still writing');
+  fs.utimesSync(written, 1, 1);
+  assert.deepEqual(states(), [], 'then silent, with the transcript unchanged and read from the cache');
 
   const read = call(30, 'r', 'Read'), created = call(30, 'k', 'TaskCreate', { subject: 'one' });
-  const again = parse([read, created, reply(20, 'r'), reply(20, 'k'), read, created]);
-  assert.deepEqual([again.tools.map(t => t.status), again.todos.length], [['completed'], 1], 'a call logged again after its result stays finished');
+  const again = parse([read, created, reply(20, 'r'), reply(20, 'k'), blob(read, created)]);
+  assert.deepEqual([again.tools.map(t => t.status), again.todos.length], [['completed'], 1], 'a call repeated after its result stays finished');
 } finally {
   fs.rmSync(scratch, { recursive: true, force: true });
 }

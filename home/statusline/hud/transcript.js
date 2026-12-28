@@ -11,7 +11,7 @@ const TRANSCRIPT_CACHE_VERSION = 8;
 // string through the JSON cache and onto every statusline refresh.
 const ADVISOR_MODEL_MAX_LEN = 64;
 // volchan-code: a session closed under a background agent records no end. One that wrote nothing for this long is gone.
-const AGENT_SILENCE_MS = 60 * 60 * 1000;
+const AGENT_SILENCE_MS = 2 * 60 * 60 * 1000;
 let createReadStreamImpl = fs.createReadStream;
 function normalizeTokenCount(value) {
     if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -165,7 +165,6 @@ export async function parseTranscript(transcriptPath) {
     const agentMap = new Map();
     let latestTodos = [];
     const taskIdToIndex = new Map();
-    const seen = new Set(); // volchan-code: Claude Code can log a call or a result again
     let latestSlug;
     let customTitle;
     let latestAdvisorModel;
@@ -242,7 +241,7 @@ export async function parseTranscript(transcriptPath) {
                         }
                     }
                 }
-                processEntry(entry, toolMap, agentMap, taskIdToIndex, latestTodos, result, seen);
+                processEntry(entry, toolMap, agentMap, taskIdToIndex, latestTodos, result);
             }
             catch {
                 lastUsageKey = undefined;
@@ -298,16 +297,16 @@ function endNotifiedAgent(entry, timestamp, agentMap) {
     if (entry.type === 'queue-operation' && entry.operation === 'enqueue') {
         text = entry.content;
     }
-    else if (entry.attachment?.type === 'queued_command') {
+    else if (entry.attachment?.commandMode === 'task-notification') {
         text = entry.attachment.prompt;
     }
     else if (entry.origin?.kind === 'task-notification') {
         text = entry.message?.content;
     }
-    if (typeof text !== 'string' || !text.startsWith('<task-notification>'))
+    if (typeof text !== 'string')
         return;
-    const taskId = text.match(/<task-id>([^<]+)<\/task-id>/)?.[1];
-    const toolUseId = text.match(/<tool-use-id>([^<]+)<\/tool-use-id>/)?.[1];
+    // Only the head: the rest is the agent's own text, which can quote these tags.
+    const [, taskId, toolUseId] = text.match(/^<task-notification>\s*<task-id>([^<]+)<\/task-id>(?:\s*<tool-use-id>([^<]+)<\/tool-use-id>)?/) ?? [];
     const agent = findAgent(agentMap, taskId) ?? agentMap.get(toolUseId);
     if (agent && (!toolUseId || toolUseId === (agent.runId ?? agent.id))) {
         agent.endTime ?? (agent.endTime = timestamp);
@@ -330,19 +329,18 @@ function trackAgents(block, outcome, timestamp, agentMap) {
     }
     const resumed = findAgent(agentMap, outcome?.resumedAgentId);
     if (resumed) {
-        Object.assign(resumed, {
-            status: 'running', background: true, runId: block.tool_use_id, startTime: timestamp, endTime: undefined,
-        });
         // Last again: only the most recent agents are kept.
         agentMap.delete(resumed.id);
-        agentMap.set(resumed.id, resumed);
+        agentMap.set(resumed.id, {
+            ...resumed, background: true, runId: block.tool_use_id, startTime: timestamp, endTime: undefined,
+        });
     }
     const stopped = findAgent(agentMap, outcome?.task_id);
     if (stopped) {
         stopped.endTime ?? (stopped.endTime = timestamp);
     }
 }
-function processEntry(entry, toolMap, agentMap, taskIdToIndex, latestTodos, result, seen) {
+function processEntry(entry, toolMap, agentMap, taskIdToIndex, latestTodos, result) {
     const timestamp = entry.timestamp ? new Date(entry.timestamp) : new Date();
     const hasValidTimestamp = !Number.isNaN(timestamp.getTime());
     if (!result.sessionStart && entry.timestamp && hasValidTimestamp) {
@@ -352,12 +350,14 @@ function processEntry(entry, toolMap, agentMap, taskIdToIndex, latestTodos, resu
         result.lastAssistantResponseAt = timestamp;
     }
     endNotifiedAgent(entry, timestamp, agentMap);
+    // volchan-code: an api-request-blob entry repeats earlier calls and results, without their time.
+    if (entry.type !== 'assistant' && entry.type !== 'user')
+        return;
     const content = entry.message?.content;
     if (!content || !Array.isArray(content))
         return;
     for (const block of content) {
-        if (block.type === 'tool_use' && block.id && block.name && !seen.has(block.id)) {
-            seen.add(block.id);
+        if (block.type === 'tool_use' && block.id && block.name) {
             const toolEntry = {
                 id: block.id,
                 name: block.name,
@@ -451,9 +451,7 @@ function processEntry(entry, toolMap, agentMap, taskIdToIndex, latestTodos, resu
                 toolMap.set(block.id, toolEntry);
             }
         }
-        if (block.type === 'tool_result' && block.tool_use_id && !seen.has(`result:${block.tool_use_id}`)) {
-            seen.add(`result:${block.tool_use_id}`);
-            seen.add(block.tool_use_id);
+        if (block.type === 'tool_result' && block.tool_use_id) {
             const tool = toolMap.get(block.tool_use_id);
             if (tool) {
                 tool.status = block.is_error ? 'error' : 'completed';
