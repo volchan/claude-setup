@@ -698,7 +698,7 @@ quota_hook() {
     measures && grep -q '"additionalContext":"5-hour quota: 90% used' <<<"$(quota_says $shell prompt 2>&1)" && grep -q '"permissionDecision":"ask".*Fable quota: 90% used' <<<"$(quota_says $shell agent 2>&1)" && [ -e "$h/found" ] && rm "$h/found" || { echo "$shell"; quota_says $shell prompt; return 1; }
     # An empty PATH is not the current folder.
     mkdir -p "$tmp/project"; printf '#!/bin/sh\n: > "$HOME/project"\n' > "$tmp/project/node"; chmod +x "$tmp/project/node"
-    measures && (cd "$tmp/project" && from="" quota_says $shell prompt) | grep -q '90% used' && [ ! -e "$h/project" ] || { echo "$shell, empty PATH"; return 1; }
+    measures && grep -q '90% used' <<<"$(cd "$tmp/project" && from="" quota_says $shell prompt)" && [ ! -e "$h/project" ] || { echo "$shell, empty PATH"; return 1; }
     # Without node, or without the script, nothing is said and nothing waits.
     for when in prompt agent; do measures && [ -z "$(quota_says $shell $when no-such-node 2>/dev/null)" ] && quota_says $shell $when no-such-node 2>/dev/null || { echo "$shell, $when without node"; return 1; }; done
   done
