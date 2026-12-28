@@ -37,6 +37,8 @@ Paths do not overlap.
   `env -u CLAUDE_CONFIG_DIR -u HC_SESSION -u HC_TERMINAL_ID -u CLAUDECODE HOME=<scratch> …`. Never write in `~/.claude`.
 - Never copy something from the live `~/.claude` into the repo without reading it: it holds private project rules.
 - Never print, commit or send a secret. Stop only the processes you started.
+- `rm`, `mv` and `cp` may be interactive aliases that wait for ever: `command rm -f`, `command cp -f`. Scratch files go in `mktemp -d`.
+  No test opens a window or asks the person for something (sudo, keychain, login).
 
 ## Git
 
