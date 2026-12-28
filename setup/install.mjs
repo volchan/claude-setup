@@ -604,7 +604,7 @@ async function main() {
   const wanted = { lang, take, replace, skipPlugins, dryRun };
   if (here) command = './install.sh --here';
   // A config left alone, by Separate for example, stays so unless the person asks: what they update is the other account.
-  const elsewhere = account !== undefined || here || take.length || replace || isHere(readState(true)) ? [] : accountsWithSetup();
+  const elsewhere = account !== undefined || here || take.length || replace || startedHere() ? [] : accountsWithSetup();
   if (elsewhere.length && !terminal) {
     const one = elsewhere.length === 1, same = given.map(o => ` ${o}`).join('');
     throw new Action(`this setup is not in ${claudeDir}, but in ${one ? 'another account' : 'other accounts'}, so nothing was written. To update ${one ? 'that one' : 'them'}, run ${elsewhere.map(a => a.update + same).join(', then ')}. To install in ${claudeDir} too, run ./install.sh --here${same}`);
@@ -612,7 +612,7 @@ async function main() {
   if (terminal) {
     let code;
     try {
-      if (elsewhere.length && await askUpdate(short(claudeDir), elsewhere.map(a => short(a.dir)))) return updateAll(elsewhere);
+      if (elsewhere.length && await askUpdate(short(claudeDir), elsewhere.map(a => short(a.dir)))) return await updateAll(elsewhere);
       if (!dryRun) code = await questions(wanted);
     } finally { stopAsking(); }
     if (code !== undefined) return code;
@@ -628,18 +628,24 @@ function readState(dryRun) {
   return { past, manifest, first, ...readRecord(first, manifest), updating: isInstalled(claudeDir, manifest.files) };
 }
 
-const isHere = ({ updating, manifest }) => updating || manifest.files.size + manifest.settings.size > 0 || !!manifest.broken;
+const isHere = manifest => isInstalled(claudeDir, manifest.files) || manifest.files.size + manifest.settings.size > 0 || !!manifest.broken;
+// Also after a first install that stopped: its backup is there before its manifest. Does not read settings.json, which only an
+// install here needs.
+function startedHere() {
+  const past = history();
+  return past.original || isHere(manifestNow(past, true));
+}
 const short = dir => (dir.startsWith(`${home}/`) ? `~${dir.slice(home.length)}` : dir);
 
 // What an install finds here, for --doctor and for the questions: names and counts, never a value.
 function whatIsHere() {
-  const now = readState(true), { manifest, first, theirs } = now;
+  const { manifest, first, theirs } = readState(true);
   const { differ } = planFiles({ claudeDir, lang: 'en', before: manifest.files, made: theirs.folders });
   // As if the files were all taken: the status line of this setup is one of them.
   const settings = plan(claudeDir, { ourScript: true, take: [], before: manifest.settings, first, wrote: theirs.wrote, reading: true });
   const yours = { ...countTheirs(claudeDir, ownFiles(claudeDir, manifest.files), differ), ...Object.fromEntries(Object.entries(settings.theirs).filter(([, n]) => n)) };
   return {
-    state: isHere(now) ? 'installed' : Object.keys(yours).length || differ.size || settings.differ.length || !settings.empty ? 'own_config' : 'new',
+    state: isHere(manifest) ? 'installed' : Object.keys(yours).length || differ.size || settings.differ.length || !settings.empty ? 'own_config' : 'new',
     files_differ: [...differ.keys()],
     settings_differ: settings.differ,
     yours,
@@ -711,12 +717,14 @@ function startFor(name) {
   return status ?? { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 }[signal] ?? 1;
 }
 // A plugin that failed does not stop the others. What the person must do does: it stays the last line.
-function updateAll(accounts) {
+async function updateAll(accounts) {
   let code = 0;
   for (const { dir, name } of accounts) {
     console.log(`\nUpdating ${short(dir)}`);
     code = startFor(name) || code;
     if (code > 1) break;
+    // A signal waits while an account is updated: it is handled here, before the next one.
+    await breathe(); await breathe();
   }
   return code;
 }

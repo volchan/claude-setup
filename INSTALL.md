@@ -33,13 +33,15 @@ First, when `state` is not `installed` and one of the `other_accounts` is: they 
 which they want.
 
 - Update the account that has the setup: `./install.sh --account <name>` for `~/.claude-<name>`,
-  `env -u CLAUDE_CONFIG_DIR ./install.sh` for `~/.claude`. Nothing else to ask: go on with step 4.
+  `env -u CLAUDE_CONFIG_DIR ./install.sh` for `~/.claude`, `CLAUDE_CONFIG_DIR=<claude_dir> ./install.sh` for another folder or a
+  link. Write every later `./install.sh` command that way too. Nothing else to ask: go on with step 4.
 - Install in this config too: add `--here` to the install commands of step 4, `--dry-run` included, and go on below. A second
   account takes `--account <name>` instead: the two together give exit 1, and so does `--here` with `--restore`,
   `--uninstall` or `--doctor`.
 
 Without `--account`, `--here`, `--take` or `--replace`, `./install.sh` then writes nothing: exit 2, and the `ACTION:` line gives
-both commands.
+both commands. Only for an account in `~/.claude` or `~/.claude-<name>`: for another folder or a link it would install here, so ask
+first.
 
 Then, by `state`:
 
@@ -51,7 +53,7 @@ Then, by `state`:
 
 | Choice | Options |
 |--------|---------|
-| Merge (recommended, and the default): add what is missing, keep everything of theirs | none |
+| Merge (recommended): add what is missing, keep everything of theirs | none |
 | Choose: keep theirs or take the setup's, for each name that differs | `--take <names>`, those to take: `--take commands/tutor.md,theme` |
 | Replace: take the setup's version of all that differs, after a backup | `--replace` |
 | Separate: leave this config alone, install in a second account | `--account <name>`, made of `a-z`, `0-9`, `-` and `_` |

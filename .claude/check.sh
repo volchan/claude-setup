@@ -1018,15 +1018,23 @@ update_after_separate() {
   outdated work; asked 2 --dry-run --lang en --skip-plugins > "$tmp/out" 2>&1 && same_others && says "add: rules/claude-setup.md" && ! updated work || { cat "$tmp/out"; return 1; }
   asked $'2\n-\n-' --skip-plugins > "$tmp/out" 2>&1 && grep -q '1) Merge' "$tmp/out" && [ -e "$c/rules/claude-setup.md" ] && ! updated work || { cat "$tmp/out"; return 1; }
   run --skip-plugins > "$tmp/out" && grep -q 'account work$' "$tmp/out" && ! updated work || return 1
+  # What is wrong in the config left alone does not matter to the others.
+  only_work wrong && echo '{"a": 1,}' > "$c/settings.json" && refuses "run ./install.sh --account work --lang en --skip-plugins. To"
 }
 install_beside_another() {
   local o; for o in --here "--take model" --replace; do only_work "beside ${#o}" && run --skip-plugins $o > "$tmp/out" && [ -e "$c/rules/claude-setup.md" ] && ! updated work || { cat "$tmp/out"; return 1; }; done
+  # One that stopped before its first file is finished by the command it gives.
+  only_work stopped; run_with_fault "const fs = require('fs'), rename = fs.renameSync; let n = 0; fs.renameSync = (...a) => { if (++n > 2) throw Object.assign(new Error('EIO'), { code: 'EIO' }); rename(...a); }" --here --lang en --skip-plugins > "$tmp/out" 2>&1
+  grep -q 'run ./install.sh again to finish$' "$tmp/out" && [ ! -e "$c/rules" ] && run --skip-plugins > "$tmp/out" && [ -e "$c/rules/claude-setup.md" ] && ! updated work || { cat "$tmp/out"; return 1; }
   # On a terminal the option leads to the menu, where Separate still works.
   only_work menu && asked $'4\nthird\n-\n-' --here --skip-plugins > "$tmp/out" 2>&1 && ! grep -q '1) Update' "$tmp/out" && updated third && [ ! -e "$c/rules" ] || { cat "$tmp/out"; return 1; }
   # Several: all of them, also after a plugin that failed, but not after one that needs the person.
   c="$h/.claude" outdated third; refuses "run ./install.sh --account third --lang en --skip-plugins, then ./install.sh --account work --lang en --skip-plugins. To" || return 1
   printf '#!/bin/sh\nexit 1\n' > "$h/bin/claude"; asked - > "$tmp/out" 2>&1; [ $? = 1 ] && updated third && updated work && ! grep 'in other accounts' "$tmp/out" || { cat "$tmp/out"; return 1; }
-  outdated third work; echo '{"a": 1,}' > "$h/.claude-third/settings.json"; asked - --skip-plugins > "$tmp/out" 2>&1; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"--account third again" ]] && ! updated work || { cat "$tmp/out"; return 1; }
+  # A signal that only this process gets while it updates the first one: on Windows it ends at once.
+  outdated third work; echo "if (process.env.CLAUDE_SETUP_STARTED) process.kill(process.ppid, 'SIGTERM')" > "$tmp/kill.cjs"
+  no_rights || { NODE_OPTIONS="--require \"$tmp/kill.cjs\"" asked - --skip-plugins > "$tmp/out" 2>&1; [ $? = 143 ] && updated third && ! updated work && outdated third || { cat "$tmp/out"; return 1; }; }
+  echo '{"a": 1,}' > "$h/.claude-third/settings.json"; asked - --skip-plugins > "$tmp/out" 2>&1; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"--account third again" ]] && ! updated work || { cat "$tmp/out"; return 1; }
 }
 # CLAUDE_CONFIG_DIR leads to an account without the setup, and ~/.claude has it.
 in_config_dir() { export CLAUDE_CONFIG_DIR="$c"; answer "$@"; }
