@@ -6,7 +6,8 @@ import { END, look, LOOP, ROWS, W } from './intro.mjs';
 import { t } from './texts.mjs';
 
 const input = process.stdin, { env } = process;
-export const WIDE = 76;
+// The columns of a step, and the rows of what the commands print.
+export const WIDE = 76, LOG = 6;
 const LEFT = '  ';
 // Where the texts go. The answers can come from a terminal while the output goes to a file: then the questions still show.
 let out = process.stderr;
@@ -153,7 +154,7 @@ export const keys = answer => new Promise((resolve, reject) => {
 
 // The window, from its first row: the picture, then the step. Only the rows that change are written.
 // STEP: the rows of the longest step, with the empty one above it.
-const STEP = 18;
+const STEP = Math.max(18, LOG + 7);
 export let up = false;
 let picture, page, shown, timer, counts, frame = END, still = false;
 const room = () => look({ ground, few: depth < 24, counts });
@@ -222,7 +223,7 @@ function resized() {
 const head = () => ['', LEFT + ends(sign(), ink.quiet('github.com/volchan/volchan-code')), LEFT + ink.violet('━'.repeat(WIDE))];
 function draw() {
   if (!up) return;
-  const margin = side(), to = Math.min(out.columns, margin + W);
+  const margin = side(), to = Math.min(out.columns, margin + 2 * LEFT.length + WIDE);
   let rows = ['', LEFT + t('tooSmall')], text = '';
   if (out.columns >= W && out.rows >= 24) {
     const over = picture ? [...Array(above()).fill(''), ...picture(frame, still ? 0 : Math.floor(Date.now() / 100) % LOOP)] : head();

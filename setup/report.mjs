@@ -6,7 +6,7 @@ import { listed, spoken, t } from './texts.mjs';
 
 const bare = name => name.replace(/@.*/, ''), clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const title = (folder, what) => say('', `  ${ends(`${sign('Volchan code')}  ${folder}`, ink.quiet(what))}`, '');
-const row = (label, text) => wrap(text, 62).forEach((l, i) => say(`  ${fill(i ? '' : ink.quiet(label), 14)}${l}`));
+const row = (label, text) => wrap(text, WIDE - 14).forEach((l, i) => say(`  ${fill(i ? '' : ink.quiet(label), 14)}${l}`));
 const rows = all => all.filter(([, text]) => text).forEach(([label, text]) => row(label, text));
 // Last, on their own lines: a long command must stay whole to be copied.
 const told = notes => notes.flatMap(note => note.split('\n')).map(l => `    ${l}`);
@@ -65,7 +65,7 @@ export function theEnd({ ready, result, seconds, installed, folder, backup, comm
   ].filter(Boolean);
   say(
     '', `  ${ends(`${missing ? ink.amber('!') : ink.green('✓')} ${bold(t('installed', folder) + (missing ? t('without', t('plugin_', missing)) : ''))}`, ink.quiet(time))}`, '',
-    ...facts.flatMap(([label, text, name = 'quiet']) => wrap(text, 62).map((l, i) => `    ${fill(i ? '' : ink[name](label), 12)}${l}`)), ...(notes.length ? ['', ...told(notes)] : []),
+    ...facts.flatMap(([label, text, name = 'quiet']) => wrap(text, WIDE - 14).map((l, i) => `    ${fill(i ? '' : ink[name](label), 12)}${l}`)), ...(notes.length ? ['', ...told(notes)] : []),
     ...(plain ? [''] : ['', `  ${rule()}`]), `  ${bold(t('now'))}`, ...next.map(l => `  ${l}`), '', ...(caveman ? [`  ${ink.quiet(t('headsUp'))}`, ''] : []),
   );
 }

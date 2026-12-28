@@ -1,8 +1,8 @@
 // The commands that a run starts and what they print, as a few rows that the person can follow, in the colours of their terminal. Other
 // programs write this text: of their escape codes only plain colours stay, secrets are taken out, and only the last lines are kept.
-import { cut, ends, tint, WIDE } from './stage.mjs';
+import { cut, ends, LOG, tint, WIDE } from './stage.mjs';
 
-const ROWS = 6, LONGEST = 2000;
+const LONGEST = 2000;
 // git's configuration and the proxy address may hold a password or a token.
 export const withoutSecrets = text => text.replace(/\/\/[^/\s]*@/g, '//').replace(/[^\s/'"]+:[^\s/'"]+@/g, '')
   .replace(/authorization: *(\w+ +)?\S+|\b(gh[a-z]_|github_pat_|glpat-|sk-)[\w-]+|(?<=[?&][^=\s]*=)[^&\s'"]+/gi, '***');
@@ -43,7 +43,7 @@ const highlighted = command => command.replace(/^\S+/, m => tint(32, m)).replace
 export function liveLog() {
   const lines = [];
   let open = {}, command = {};
-  const add = line => { lines.push(line); lines.splice(0, lines.length - ROWS); return line; };
+  const add = line => { lines.push(line); lines.splice(0, lines.length - LOG); return line; };
   return {
     begin(text) { open = {}; command = add({ text: highlighted(withoutSecrets(plainText(text))), start: Date.now() }); },
     end(failed) { command.took = Date.now() - command.start; command.failed = failed; },
@@ -63,7 +63,7 @@ export function liveLog() {
     },
     // Always as many, so that nothing under them moves. The seconds of a command say that it is alive.
     rows() {
-      return Array.from({ length: ROWS }, (_, i) => {
+      return Array.from({ length: LOG }, (_, i) => {
         const { text = '', start, took, failed } = lines[i] ?? {}, seconds = start ? Math.floor((took ?? Date.now() - start) / 1000) : 0;
         // No colour goes past the end of a row, also when it is cut.
         return ends(tint(0, cut((start ? `${tint(failed ? 31 : 2, '$')} ` : '') + text, WIDE - 8)), seconds ? tint(2, `${seconds} s`) : '');
