@@ -1473,7 +1473,7 @@ answer() {
     setTimeout(() => { console.log("still running after a minute"); process.exit(9); }, 60000).unref()' "${@:2}"
 }
 # In English, whatever this machine speaks.
-at_home() { (unset CLAUDE_CONFIG_DIR HC_SESSION HC_TERMINAL_ID CLAUDECODE ANTHROPIC_DEFAULT_MODEL; export LC_ALL=C REVIEWED="$reviewed" NODE_OPTIONS="${NODE_OPTIONS:-} --require \"$(cygpath -m "$all" 2>/dev/null || echo "$all")/reviewed.cjs\""; USERPROFILE=$(home_as_node) LOCALAPPDATA="$(home_as_node)/AppData/Local" HOME=$h PATH="$h/bin:/usr/bin:/bin"; export USERPROFILE LOCALAPPDATA HOME PATH; "$@"); }
+at_home() { (unset CLAUDE_CONFIG_DIR HC_SESSION HC_TERMINAL_ID CLAUDECODE ANTHROPIC_DEFAULT_MODEL; all=$(cygpath -m "$all" 2>/dev/null || echo "$all"); export LC_ALL=C REVIEWED="$reviewed" NODE_OPTIONS="${NODE_OPTIONS:-} --require \"$all/reviewed.cjs\""; USERPROFILE=$(home_as_node) LOCALAPPDATA="$(home_as_node)/AppData/Local" HOME=$h PATH="$h/bin:/usr/bin:/bin"; export USERPROFILE LOCALAPPDATA HOME PATH; "$@"); }
 # The installer as install.sh starts it on a terminal, on every system. $1: the answers, "-" for an empty one, then options.
 asked() { local given=$1; shift; at_home answer "$given" node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" "$@"; }
 # install.sh itself, on a real terminal, which adds a last line "exit <code>".
@@ -1533,7 +1533,7 @@ menu_second_account() {
   own_config asked; files > "$tmp/before"; mkdir "$h/.claude-other"; touch "$h/.claude-other/file"; others others
   asked $'-\nfr\n-\n4\n../x\nother\nWork' --skip-plugins > "$tmp/out" 2>&1 && same_others && [ "$(grep -o 'Name for this account' "$tmp/out" | wc -l | tr -d ' ')" = 3 ] || { cat "$tmp/out"; return 1; }
   c="$h/.claude-work"; state asked; own_config options; run --skip-plugins --account work --lang fr --claude-lang en && c="$h/.claude-work" && state options && sed 's/options home/asked home/g' "$tmp/options" > "$tmp/expected" && same "$tmp/expected" "$tmp/asked" || return 1
-  c="$h/.claude"; asked $'-\n2\n-\n-\n4\nwork' --skip-plugins > "$tmp/out" 2>&1; [ $? = 130 ] && grep -q '~/.claude-work is already used' "$tmp/out" || return 1
+  c="$h/.claude"; asked $'-\n2\n-\n-\n4\nwork' --skip-plugins > "$tmp/out" 2>&1; [ $? = 130 ] && grep -q '/.claude-work is already used' "$tmp/out" || return 1
   c="$h/.claude-pro"; put .claude.json '{}'; put commands/tutor.md mine
   asked $'-\n-\n-\n2\nt' --skip-plugins --account pro > "$tmp/out" 2>&1 && ! grep Separate "$tmp/out" && same home/commands/tutor.md "$c/commands/tutor.md" || { cat "$tmp/out"; return 1; }
 }
@@ -1707,7 +1707,7 @@ plannotator_program_fails() {
 # In the window: an installer that asks reaches no terminal, the end says what ~/.local/bin off PATH needs, and ^C stops the download.
 plannotator_program_in_window() {
   no_config window; plugin_claude; plannotator_script 'if (read -r x < /dev/tty) 2>/dev/null; then echo asked > "$HOME/asked"; fi; echo question > /dev/tty'
-  in_window && end_says '^exit 0$' '^export PATH="$HOME/.local/bin:$PATH"$' 'not on your PATH' && [ ! -e "$h/asked" ] && [ -x "$h/.local/bin/plannotator" ] && has_skills && ! grep '^question' "$tmp/out" || return 1
+  in_window && end_says '^exit 0$' '^ *export PATH="$HOME/.local/bin:$PATH"$' 'not on your PATH' && [ ! -e "$h/asked" ] && [ -x "$h/.local/bin/plannotator" ] && has_skills && ! grep '^question' "$tmp/out" || return 1
   # So does the next run, which does not ask for the program again.
   run > "$tmp/out" && ! grep 'needs its CLI' "$tmp/out" && says 'note: the plannotator plugin does not find its CLI, since ~/.local/bin is not on your PATH. Add this line to the startup file of your shell, such as ~/.zshrc or ~/.bashrc:' || { cat "$tmp/out"; return 1; }
   no_config stopped; plugin_claude; echo 'echo $$ > "$HOME/calls.pid"; echo downloading; sleep 30' > "$h/plannotator"

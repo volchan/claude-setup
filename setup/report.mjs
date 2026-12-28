@@ -127,8 +127,8 @@ const aboutProgram = ({ reason, state, noSkills, skills, command }, run) => [
   ...(reason ? [t('programFailed', reason)] : []), ...(noSkills ? [t('programNoSkills', noSkills)] : []),
   ...(command ? [state === 'offPath' ? t('programOffPath') : t(process.platform === 'win32' ? 'programNeededWindows' : 'programNeeded', run('./install.sh'))] : []),
 ];
-// From the first column and never folded by us: copied from the screen, it is one line.
-const commandOf = ({ command }) => (command ? [ink.cyan(command)] : []);
+// Under the text when it fits, else from the first column. Never folded by us: copied from the screen, it is one line.
+const commandOf = ({ command }) => (command ? [(command.length + 16 <= flow() ? ' '.repeat(16) : '') + ink.cyan(command)] : []);
 
 // A first install. Normal text, which stays in the terminal. What to do next is last: it is the closest to the prompt.
 // result: from installPlugins. command: what starts Claude Code. program: about that of plannotator, see aboutProgram(). run(text): the commands of this account.
