@@ -107,10 +107,11 @@ measure: the hook is not added.
 ## Commands that ask a question
 
 A command that Claude runs can ask something that nobody sees, for example `rm` when your shell makes it `rm -i`. An agent could then
-wait for ever. A hook now gives these commands an empty input, so the question ends without an answer: `rm -i` keeps the file.
-Pipes, `< file` and heredocs still work.
+wait for ever. A hook now gives these commands an empty input, so the question ends without an answer: `rm -i` keeps the file,
+without an error, so Claude can believe that it is gone. Pipes, `< file` and heredocs still work.
 
-It does nothing for a question in a window (Touch ID, a password), nor on Windows, where the hook is not installed.
+It does nothing for a question in a window (Touch ID, a password), nor on Windows, where the hook is not installed. If you turned on
+Claude Code's PowerShell tool on macOS or Linux, its commands no longer get the variables kept in `CLAUDE_ENV_FILE`: remove the hook.
 
 **To remove it**, delete the entry with `close-stdin.mjs` under `hooks` in `settings.json`: updates leave it that way.
 `./install.sh --take hooks.close-stdin` brings it back.
