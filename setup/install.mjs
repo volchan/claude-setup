@@ -14,7 +14,7 @@ import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadR
 import { follow, restored, stoppedAt, theEnd, title, uninstalled, updated } from './report.mjs';
 import { liveLog, withoutSecrets } from './live.mjs';
 import { askGround, closeStage, coloured, openStage, plain, showBelow, up, useTerminal } from './stage.mjs';
-import { speak, spoken, t } from './texts.mjs';
+import { speak, spoken, stays, t } from './texts.mjs';
 
 const [firstDir, claude, inside, terminal, onPath, ...options] = process.argv.slice(2), given = [...options];
 // Read before the other options: all the rest is about its Claude dir.
@@ -48,7 +48,7 @@ let onScreen = false, notes = [];
 const { log } = console;
 function useScreen() {
   onScreen = true;
-  console.log = line => { if (!COVERED.test(line) && !(task === 'install' && KEPT.test(line))) notes.push(forAccount(line)); };
+  console.log = line => { if (!COVERED.test(line) && !(task === 'install' && KEPT.test(line))) notes.push(stays(forAccount(line))); };
 }
 const takeNotes = () => notes.splice(0);
 // Back to plain lines: for an error, or when nothing else said them.

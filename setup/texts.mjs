@@ -216,6 +216,20 @@ export const TEXT = {
   restoreDone: ['Restored.', 'Restauré.'],
   toUndo: ['To undo this:', 'Pour annuler :'],
 };
+// What an uninstall or a restore prints about what stays, as in the code that prints it, then in French.
+export const STAYS = [
+  ['kept: {0}, which you changed', 'gardé : {0}, que tu as modifié'],
+  ['kept: {0}, yours or changed by you', 'gardé : {0}, à toi ou modifié par toi'],
+  ['kept: {0}, reached through a link: remove it yourself if you do not need it', "gardé : {0}, atteint par un lien : retire-le toi-même si tu n'en as pas besoin"],
+  ['kept: {0}, which this version of the setup does not know', 'gardé : {0}, que cette version du setup ne connaît pas'],
+  ['kept: {0}, which could not be removed ({1})', "gardé : {0}, qui n'a pas pu être retiré ({1})"],
+  ['kept: settings that an earlier version of this setup may have added: {0}. Delete them from settings.json if you do not want them', "gardé : des réglages qu'une ancienne version de ce setup a pu ajouter : {0}. Efface-les de settings.json si tu n'en veux pas"],
+  ['kept: marketplaces that your other plugins need: {0}', 'gardé : les marketplaces dont tes autres plugins ont besoin : {0}'],
+  ['kept: plugins that an earlier version of this setup may have added: {0}. To remove one, run: {1}', "gardé : des plugins qu'une ancienne version de ce setup a pu ajouter : {0}. Pour en retirer un : {1}"],
+  ['kept: marketplaces that an earlier version of this setup may have added: {0}. To remove one and all its plugins, yours too, run: {1}', "gardé : des marketplaces qu'une ancienne version de ce setup a pu ajouter : {0}. Pour en retirer une et tous ses plugins, les tiens aussi : {1}"],
+  ["kept: what plannotator's own installer added, which an earlier version of this setup may have run: {0}", "gardé : ce que l'installeur de plannotator a ajouté, qu'une ancienne version de ce setup a pu lancer : {0}"],
+  ['kept: {0}, with its history and its login', 'gardé : {0}, avec son historique et sa connexion'],
+];
 
 const { LC_ALL, LC_MESSAGES, LANG } = process.env, NAMES = ['en', 'fr'];
 let at;
@@ -224,11 +238,19 @@ export function speak(given) { at = NAMES.includes(given) ? NAMES.indexOf(given)
 export const spoken = () => at;
 speak();
 
+// A line of STAYS in the language of the texts. Any other one stays as it is.
+export function stays(line) {
+  for (const [english, french] of at ? STAYS : []) {
+    const found = new RegExp(`^${english.split(/\{\d\}/).map(part => part.replace(/[.()]/g, '\\$&')).join('(.+)')}$`).exec(line);
+    if (found) return filled(french, found.slice(1));
+  }
+  return line;
+}
+const filled = (text, values) => (at ? text.replace(/ ([:;!?%])/g, '\u00a0$1') : text).replace(/\{(\d)\}/g, (_, i) => values[i]);
 // A French sign such as ":" never starts a line: the space before it does not break.
 export function t(key, ...values) {
   const forms = TEXT[key][at].split('|'), many = at ? values[0] >= 2 : values[0] !== 1;
-  const text = many ? forms[forms.length - 1] : forms[0];
-  return (at ? text.replace(/ ([:;!?%])/g, '\u00a0$1') : text).replace(/\{(\d)\}/g, (_, i) => values[i]);
+  return filled(many ? forms[forms.length - 1] : forms[0], values);
 }
 // "a, b and c".
 export const listed = names => names.join(', ').replace(/, ([^,]*)$/, ` ${t('and')} $1`);

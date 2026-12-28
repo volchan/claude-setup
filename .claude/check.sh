@@ -1552,8 +1552,9 @@ cancelled_questions() {
 }
 real_terminal() {
   no_config asked; on_terminal $'fr\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1 && grep -q '^exit 0' "$tmp/out" && state asked && no_config options && run --skip-plugins --lang fr --claude-lang fr && state options && sed 's/options home/asked home/g' "$tmp/options" > "$tmp/expected" && same "$tmp/expected" "$tmp/asked" || { cat "$tmp/out"; return 1; }
-  # The summary of an uninstall names what stays of this setup.
-  echo mine >> "$c/commands/tutor.md"; on_terminal "" --uninstall --skip-plugins > "$tmp/out" 2>&1; grep -q 'kept: commands/tutor.md, which you changed' "$tmp/out" && [ -e "$c/commands/tutor.md" ] || { cat "$tmp/out"; return 1; }
+  # The summary of an uninstall names what stays of this setup, in the language of the person.
+  no_config speaks; on_terminal $'fr\n-\n-\n-' --skip-plugins > /dev/null 2>&1; echo mine >> "$c/commands/tutor.md"
+  on_terminal "" --uninstall --skip-plugins > "$tmp/out" 2>&1; grep -q 'gardé.*: commands/tutor.md, que tu as modifié' "$tmp/out" && [ -e "$c/commands/tutor.md" ] || { cat "$tmp/out"; return 1; }
 }
 # The window of a first install, in a terminal of a size that holds it. Enter, again and again. $1: the text that gets a ^C. Leaves
 # $tmp/out, and $tmp/end: what stays on the screen, without colours. The terminal must get back its cursor, its keys and its settings.
