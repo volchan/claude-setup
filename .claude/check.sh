@@ -228,6 +228,15 @@ run_with_fault() {
   printf '%s\n' "$1" > "$tmp/fault.cjs"; shift
   NODE_OPTIONS="--require \"$(cygpath -m "$tmp" 2>/dev/null || echo "$tmp")/fault.cjs\"" run "$@"
 }
+# On Windows, where a program can hold a file or a folder for a moment, a rename is tried again. Elsewhere, and when it lasts, it stops there.
+rename_again() {
+  local held='const fs = require("fs"), rename = fs.renameSync, tries = {}; fs.renameSync = (from, to) => { if ((tries[from] = (tries[from] ?? 0) + 1) <= TIMES) throw Object.assign(new Error("EPERM"), { code: "EPERM" }); rename(from, to); };'
+  new_home held claude git; run --lang en --skip-plugins && files > "$tmp/first" || return 1
+  if no_rights; then run_with_fault "${held/TIMES/3}" --restore && [ ! -e "$c/rules" ] && run_with_fault "${held/TIMES/3}" --lang en --skip-plugins && [ -e "$c/rules/volchan-code.md" ] || return 1; files > "$tmp/first"; fi
+  run_with_fault "${held/TIMES/99}" --restore > "$tmp/out" 2>&1; [ $? = 1 ] && grep -q 'your files are unchanged' "$tmp/out" || return 1
+  # `restoring` tells the next run where this one was going.
+  files | grep -v '/backups/restoring$' > "$tmp/after"; same "$tmp/first" "$tmp/after" && run --restore && [ ! -e "$c/rules" ]
+}
 # A disk that fills up during the backup, then while the new files are made.
 stops_without_change() {
   local broken
@@ -500,8 +509,8 @@ updates_older_installs() {
 moves_rules_at_once() {
   local n places; for n in 1 2 3 4 5 6 rm; do
     old_install 23fd41e || return 1
-    run_with_fault "const fs = require('fs'), fail = () => { throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); }, rename = fs.renameSync, rm = fs.rmSync; let n = 0;
-      fs.renameSync = (...a) => { if (++n === Number('$n')) fail(); rename(...a); }; fs.rmSync = (f, o) => { if ('$n' === 'rm' && /CLAUDE.md$/.test(f)) fail(); rm(f, o); }" --skip-plugins > "$tmp/out" 2>&1; [ $? = 1 ] || return 1
+    run_with_fault "const fs = require('fs'), fail = () => { throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); }, rename = fs.renameSync, rm = fs.rmSync; let n = 0, held;
+      fs.renameSync = (...a) => { if (a[0] === held || ++n === Number('$n')) { held = a[0]; fail(); } rename(...a); }; fs.rmSync = (f, o) => { if ('$n' === 'rm' && /CLAUDE.md$/.test(f)) fail(); rm(f, o); }" --skip-plugins > "$tmp/out" 2>&1; [ $? = 1 ] || return 1
     places=$(cd "$c" && ls CLAUDE.md rules/volchan-code.md 2>/dev/null) || true
     case "$places" in CLAUDE.md|rules/volchan-code.md) ;; *) echo "rename $n: $places"; return 1 ;; esac
     run --skip-plugins && [ ! -e "$c/CLAUDE.md" ] && same home/rules/volchan-code.md "$c/rules/volchan-code.md" || return 1
@@ -1780,6 +1789,7 @@ if [ -n "$has_script" ]; then check "the questions work on a real terminal" real
 check "the language of the answers is a setting like the others" claude_language
 check "doctor tells the three states apart" doctor_states
 check "install runs no third-party script" no_third_party_script
+check "a rename that Windows refuses for a moment" rename_again
 check "install refuses a bad settings.json" refuses_bad_settings
 check "install saves what it replaces" saves_replaced_files
 check "install keeps a skill it does not ship here" keeps_other_showcase

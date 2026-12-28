@@ -10,7 +10,7 @@ import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { accountCommands, countTheirs, fileName, fileNames, hasState, isInstalled, manifestText, names, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, shippedFile, snapshots, stateOf, unit } from './files.mjs';
 import { aboutAccount, ask, askMenu, askName, askUpdate, Cancelled, choose, languages, lineFact, planOf, reading, stopAsking, table } from './menu.mjs';
 import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadRtk, has, herdr, home, ID, languageName, LANGUAGE_SIGNS, marketplaceOf, nodeDir, OLD_ID, pinOf, plan, plannotatorCli, plannotatorFiles, plannotatorInstaller, planPlugins, plugins as allPlugins, pluginSources,
-  pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups } from './merge.mjs';
+  pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, rename, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups } from './merge.mjs';
 import { follow, meter, restored, stoppedAt, theEnd, title, uninstalled, updated } from './report.mjs';
 import { liveLog, withoutSecrets } from './live.mjs';
 import { askGround, closeStage, coloured, openStage, showBelow, up, useTerminal } from './stage.mjs';
@@ -168,7 +168,7 @@ function stage(dest, data, mode, exact) {
   fs.writeFileSync(tmp, data, { mode });
   if (exact) fs.chmodSync(tmp, mode);
 }
-const put = ({ tmp, dest }) => fs.renameSync(tmp, dest);
+const put = ({ tmp, dest }) => rename(tmp, dest);
 // What a killed run left under the old name of this setup, only next to a file that this setup writes.
 function removeOldTemps(commands) {
   const inDir = [...names, 'settings.json'].flatMap(f => [`${claudeDir}/${f}`, `${original}/${f}`]);
@@ -189,7 +189,7 @@ let undo = () => {};
 function cleanUp() {
   try { undo(); } catch {}
   for (const { tmp } of staged) fs.rmSync(tmp, { force: true });
-  if (unfinishedBackup) fs.rmSync(unfinishedBackup, { recursive: true, force: true });
+  if (unfinishedBackup) fs.rmSync(unfinishedBackup, { recursive: true, force: true, maxRetries: 5 });
   // Those that got no file.
   for (const d of newFolders.sort((a, b) => b.length - a.length)) try { fs.rmdirSync(d); } catch {}
 }
@@ -256,7 +256,7 @@ function moveState(dryRun) {
       return old;
     }
     // A container refuses it for a folder of its image, Windows while a file of the folder is open.
-    try { if (!dryRun) fs.renameSync(old, now); } catch (e) {
+    try { if (!dryRun) rename(old, now); } catch (e) {
       console.log(`note: ${old} could not be renamed to ${ID} (${e.code}). It is used as it is, and the next run tries again`);
       return old;
     }
@@ -429,10 +429,10 @@ function isMoved(id) {
 }
 function move(a, b) {
   if (!fs.existsSync(`${backups}/${a}`) || fs.existsSync(`${backups}/${b}`)) return;
-  try { fs.renameSync(`${backups}/${a}`, `${backups}/${b}`); return; } catch (e) { if (e.code !== 'EXDEV') throw e; }
+  try { rename(`${backups}/${a}`, `${backups}/${b}`); return; } catch (e) { if (e.code !== 'EXDEV') throw e; }
   unfinishedBackup = `${backups}/unfinished`;
   copyTree(`${backups}/${a}`, unfinishedBackup);
-  fs.renameSync(unfinishedBackup, `${backups}/${b}`);
+  rename(unfinishedBackup, `${backups}/${b}`);
   unfinishedBackup = '';
   fs.writeFileSync(`${backups}/${a}/${MOVED}`, '');
   removeMoved();
@@ -679,7 +679,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   if (!uninstall) mark(from);
   else if (!byUninstall || !past.dated.includes(goal)) mark(`${id} uninstall`);
   await breathe();
-  fs.renameSync(unfinishedBackup, backup);
+  rename(unfinishedBackup, backup);
   unfinishedBackup = '';
   stopped = `some files may be ${uninstall ? 'removed' : 'restored'}: run ${command} again to finish`;
   // settings.json changes when the scripts it ran and those it will run are both there.
@@ -1084,7 +1084,7 @@ async function install(options) {
   const ahead = stageText(theirsFile, theirsNow());
   stageText(manifestFile, manifestText(record));
   await breathe();
-  if (changing) fs.renameSync(unfinishedBackup, backup);
+  if (changing) rename(unfinishedBackup, backup);
   unfinishedBackup = '';
   stopped = 'some files may be installed: run ./install.sh again to finish';
   mark();

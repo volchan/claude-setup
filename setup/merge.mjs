@@ -17,6 +17,16 @@ export class Action extends Error {}
 // For a command to paste in a shell.
 export const quoted = f => `'${f.replace(/'/g, "'\\''")}'`;
 
+// On Windows, an antivirus or an indexer can hold for a moment what was just written: the rename is tried again for a second.
+export function rename(from, to) {
+  for (let left = 20; ; left--) {
+    try { fs.renameSync(from, to); return; } catch (e) {
+      if (process.platform !== 'win32' || !left || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+}
+
 // Stops when p, or the folder it cannot be reached through, belongs to someone else, and says how to take it back.
 export function refuseOthers(claudeDir, p) {
   let command;
@@ -139,7 +149,7 @@ function change({ claudeDir, file, real, exists, stop, raw }, text, reading) {
       try {
         fs.writeFileSync(tmp, text, { mode: rights, flag: 'wx' });
         fs.chmodSync(tmp, rights);
-        fs.renameSync(tmp, real);
+        rename(tmp, real);
       } catch (e) {
         fs.rmSync(tmp, { force: true });
         throw e;
