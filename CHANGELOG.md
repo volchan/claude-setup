@@ -57,7 +57,8 @@ already checked out.
   - `claude-setup/` becomes `volchan-code/`, with its backups. `--restore` and `--uninstall` work with them, also before an update.
   - `rules/claude-setup.md` and `rules/claude-setup-rtk.md` become `rules/volchan-code.md` and `rules/volchan-code-rtk.md`. One you
     changed stays under its old name, with a `kept:` line, and the new one is not added. One you deleted stays deleted.
-  - `claude-setup/` keeps its name when your clone of this setup is that folder, or when the system refuses to rename it. A `note:` says so.
+  - `claude-setup/` keeps its name when your clone of this setup is that folder, when you have a `volchan-code/` folder of your own there,
+    or when the system refuses to rename it. A `note:` says so.
   - Do not run an older copy of this setup afterwards: it does not see the new folder, and starts another record.
 - **When this config lacks the setup and another account has it**, `./install.sh` no longer goes straight to an install here. In a
   terminal it asks whether to update that account, the default, or to install here too. Without one it writes nothing, gives both

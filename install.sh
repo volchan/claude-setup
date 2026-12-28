@@ -33,12 +33,13 @@ windows_program() {
   # /c instead of /mnt/c: wsl.conf can move the drives.
   case "$p" in /mnt/[a-z]/*|/[a-z]/*|*.exe) return 0 ;; *) return 1 ;; esac
 }
-# Reads paths, one per line, and sets $found to the first program that runs here.
+# Reads paths, one per line, and sets $found to the first program that runs here. Reads them all: where SIGPIPE is ignored, as
+# in some CI, what writes them would else print an error.
 find_program() {
   local p; found="" inside=""
   while IFS= read -r p; do
-    { [ -f "$p" ] && [ -x "$p" ]; } || continue
-    if windows_program "$p"; then inside=" inside WSL"; else found=$p; return; fi
+    { [ -z "$found" ] && [ -f "$p" ] && [ -x "$p" ]; } || continue
+    if windows_program "$p"; then inside=" inside WSL"; else found=$p; fi
   done
 }
 

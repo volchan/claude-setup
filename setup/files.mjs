@@ -25,7 +25,7 @@ const walk = (dir, at = '') => fs.readdirSync(dir, { withFileTypes: true }).flat
   e.isDirectory() ? walk(`${dir}/${e.name}`, `${at}${e.name}/`) : e.isFile() && e.name !== '.DS_Store' ? [at + e.name] : []);
 
 // Every name this setup ever shipped, on any system. Uninstall and restore remove nothing else, whatever the manifest says.
-const names = [...new Set([...walk(home), ...known.keys(), ...renamed.keys(), LANG])];
+export const names = [...new Set([...walk(home), ...known.keys(), ...renamed.keys(), LANG])];
 export const shippedFile = f => `${home}/${renamed.get(f) ?? f}`;
 const shippedHash = f => (fs.existsSync(shippedFile(f)) ? hash(fs.readFileSync(shippedFile(f))) : undefined);
 const isOurs = (before, f, data) => (f === LANG ? /^(en|fr)\s*$/.test(String(data)) : [before.get(f), shippedHash(f), ...(known.get(f) ?? [])].includes(hash(data)));

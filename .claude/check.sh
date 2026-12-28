@@ -305,17 +305,19 @@ JS
 taken_back() { eval "echo $(sed -n 's/^ACTION: .* belongs to another user.* sudo chown \(.*\), then run .* again$/\1/p' "$tmp/out")"; }
 lang_errors() {
   new_home "it's \$HOME" claude git; local args
-  for args in --lang --lang=; do run "$args" > "$tmp/out" 2>&1; [ $? = 1 ] && [ "$(cat "$tmp/out")" = "--lang needs a value: en or fr" ] || return 1; done
-  mkdir -p "$c/statusline/lang"; run > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"/statusline/lang must be a file"* ]] || return 1
+  for args in --lang --lang=; do run "$args" > "$tmp/out" 2>&1; [ $? = 1 ] && [ "$(cat "$tmp/out")" = "--lang needs a value: en or fr" ] || { cat "$tmp/out"; return 1; }; done
+  # Nor an error of the search for node, slowed down here, where SIGPIPE is ignored.
+  (trap '' PIPE; printf() { sleep 0.2; builtin printf "$@"; }; export -f printf; run --lang > "$tmp/out" 2>&1); [ "$(cat "$tmp/out")" = "--lang needs a value: en or fr" ] || { cat "$tmp/out"; return 1; }
+  mkdir -p "$c/statusline/lang"; run > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"/statusline/lang must be a file"* ]] || { cat "$tmp/out"; return 1; }
   rmdir "$c/statusline/lang"
-  [ "$(id -u)" = 0 ] || no_rights || { echo fr > "$c/statusline/lang"; chmod 000 "$c/statusline/lang"; run > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"/statusline/lang must be a file"* ]] || return 1
+  [ "$(id -u)" = 0 ] || no_rights || { echo fr > "$c/statusline/lang"; chmod 000 "$c/statusline/lang"; run > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"/statusline/lang must be a file"* ]] || { cat "$tmp/out"; return 1; }
     # Files that a run with sudo left to root. A folder outside the Claude dir is not one to take.
     echo '{}' > "$c/settings.json"; chmod 000 "$c/settings.json"
     local option others="{ const fs = require('fs'), stat = fs.statSync; fs.statSync = (p, ...a) => { const s = stat(p, ...a); if (s && /closed|settings.json$|.lang$/.test(p)) s.uid = 1; return s; }; }"
     for option in "--lang fr" --uninstall; do run_with_fault "$others" $option > "$tmp/out"; [ $? = 2 ] && [ "$(taken_back)" = "-R $(id -un) $(cd "$c" && pwd -P)" ] || { cat "$tmp/out"; return 1; }; done
     # Nor with the HOME of someone else.
-    run_with_fault "$others process.getuid = () => 2;" > "$tmp/out"; [ $? = 2 ] && ! grep chown "$tmp/out" || return 1
-    mkdir "$h/closed" "$tmp/closed"; chmod 500 "$h/closed" "$tmp/closed"; for option in "$h/closed/dir" "$tmp/closed"; do account=$option run_with_fault "$others" > "$tmp/out"; [ $? = 2 ] && ! grep chown "$tmp/out" || return 1; done; }
+    run_with_fault "$others process.getuid = () => 2;" > "$tmp/out"; [ $? = 2 ] && ! grep chown "$tmp/out" || { cat "$tmp/out"; return 1; }
+    mkdir "$h/closed" "$tmp/closed"; chmod 500 "$h/closed" "$tmp/closed"; for option in "$h/closed/dir" "$tmp/closed"; do account=$option run_with_fault "$others" > "$tmp/out"; [ $? = 2 ] && ! grep chown "$tmp/out" || { cat "$tmp/out"; return 1; }; done; }
 }
 # A run that writes stops before it looks for anything. One that only reads goes on, and so does root without sudo.
 refuses_sudo() {
@@ -942,7 +944,7 @@ updates_old_name() {
   back_home old; run --skip-plugins && run --restore && renders || return 1
   # Without an install first.
   back_home old; as_announced --uninstall && same_tree bare && run --restore && same_state old || return 1
-  back_home old; as_announced --restore original && same_state start && [ ! -e "$c/claude-setup" ] && run --restore && same_state old || return 1
+  back_home old; as_announced --restore original && grep -q '^restore: .*/volchan-code/backups/original$' "$tmp/out" && same_state start && [ ! -e "$c/claude-setup" ] && run --restore && same_state old || return 1
   back_home old; local id; id=$(cd "$c/claude-setup/backups" && ls -d 2* | tail -n 1); as_announced "--restore=$id" && ! same_state old > /dev/null && run --restore && same_state old || return 1
   # After an uninstall of the old version, and with a first state it had not finished to rename.
   back_home old; old_name --uninstall && mkdir "$c/claude-setup/backups/original" && touch "$c/claude-setup/backups/original/claude-setup-moved" "$c/claude-setup/backups/original/x" && keep_home gone && run --restore && same_state old || return 1
@@ -975,6 +977,17 @@ finishes_the_rename() {
   back_home old; local refused="const fs = require('fs'), rename = fs.renameSync; fs.renameSync = (...a) => { if (/claude-setup$/.test(a[0])) throw Object.assign(new Error('EXDEV'), { code: 'EXDEV' }); rename(...a); }"
   run_with_fault "$refused" --skip-plugins > "$tmp/out" && grep -q '^note: .*/claude-setup could not be renamed to volchan-code (EXDEV)' "$tmp/out" && [ ! -e "$c/volchan-code" ] && same_state new && run_with_fault "$refused" --restore && same_state old && run --skip-plugins && is_renamed
 }
+# Killed while it made its files, the version with the old name left them, also behind a link and next to a command.
+removes_old_temps() {
+  new_home temps claude git; local fault="const fs = require('fs'), rename = fs.renameSync; fs.renameSync = (...a) => { if (/unfinished$/.test(a[0])) process.kill(process.pid, 'SIGKILL'); return rename(...a); }" old=claude-setup-tmp f
+  mkdir -p "$h/dotfiles" "$tmp/574d8b3" "$h/.claude-work"; echo '{}' > "$h/.claude-work/.claude.json"; echo '{}' > "$h/dotfiles/settings.json"; ln -s "$h/dotfiles/settings.json" "$c/settings.json"
+  unpack 574d8b3 "$tmp/574d8b3"; (cd "$tmp/574d8b3" && run_with_fault "$fault" --lang en --skip-plugins; run_with_fault "$fault" --account work --lang en --skip-plugins) > "$tmp/out" 2>&1
+  for f in "$c/rules/claude-setup.md" "$c/commands/tutor.md" "$h/.local/bin/claude-work"; do [ -e "$f.$old" ] || { echo "no $f.$old"; cat "$tmp/out"; return 1; }; done
+  # Git Bash copies instead of linking.
+  [ ! -L "$c/settings.json" ] || touch "$h/dotfiles/settings.json.$old"; touch "$c/commands/mine.md.$old" "$c/notes.$old"; rm "$c/commands/fix-code.md.$old"; mkdir "$c/commands/fix-code.md.$old"
+  run --lang en --skip-plugins --dry-run && [ -e "$c/rules/claude-setup.md.$old" ] && run --here --lang en --skip-plugins && run --account work --lang en --skip-plugins || return 1
+  [ "$(cd "$h" && find . -name "*$old" | sort)" = "$(printf './.claude/%s\n' "commands/fix-code.md.$old" "commands/mine.md.$old" "notes.$old")" ] || { (cd "$h" && find . -name "*$old"); return 1; }
+}
 updates_old_accounts() {
   new_home accounts claude git; old_name --lang en --skip-plugins --account work && others others || return 1; local first="$c" work="$h/.claude-work"
   refuses "but in another account, so nothing was written" && old_name --here --lang en --skip-plugins && others others && keep_home old || return 1
@@ -989,7 +1002,9 @@ handles_both_folders() {
   local o name; for o in --dry-run "" --restore --uninstall; do run --skip-plugins $o > "$tmp/out" && grep -q '^note: .*/claude-setup is not used, .*/volchan-code is\.' "$tmp/out" && [ "$(cd "$c/claude-setup" && find . -type f -exec cksum {} + | sort)" = "$(cd "$tmp/older" && find . -type f -exec cksum {} + | sort)" ] || { echo "both, $o"; cat "$tmp/out"; return 1; }
     [ -n "$o" ] || [ "$(ls "$c/rules")" = volchan-code.md ] || return 1; done
   # One that holds no record does not hide the old one, and is not written over.
-  back_home old; mkdir "$c/volchan-code"; echo mine > "$c/volchan-code/mine"; run --skip-plugins > "$tmp/out" && grep -q 'claude-setup could not be renamed' "$tmp/out" && [ "$(ls "$c/volchan-code")" = mine ] && [ -e "$c/claude-setup/backups/original" ] && [ "$(ls "$c/rules")" = volchan-code.md ] || { cat "$tmp/out"; return 1; }
+  back_home old; mkdir "$c/volchan-code"; echo mine > "$c/volchan-code/mine"; run --skip-plugins --dry-run > "$tmp/dry" && run --skip-plugins > "$tmp/out" && for name in dry out; do grep -q '^note: .*/claude-setup keeps its name .* already a .*/volchan-code, .* Move that one away' "$tmp/$name" && ! grep '^move:' "$tmp/$name" || return 1; done && [ "$(ls "$c/volchan-code")" = mine ] && [ -e "$c/claude-setup/backups/original" ] && [ "$(ls "$c/rules")" = volchan-code.md ] || { cat "$tmp/out"; return 1; }
+  # Nor one that cannot be read.
+  back_home old; mkdir "$c/volchan-code"; touch "$c/volchan-code/mine"; chmod 300 "$c/volchan-code"; run --skip-plugins > "$tmp/out"; o=$?; chmod 700 "$c/volchan-code"; [ $o = 0 ] && grep -q '^note: .*/claude-setup keeps its name' "$tmp/out" || { cat "$tmp/out"; return 1; }
   for name in claude-setup volchan-code; do
     back_home old; rm -r "$c/claude-setup"; echo mine > "$c/$name"; refuses "/$name is not a folder" && refuses "/$name is not a folder" --dry-run || return 1; rm "$c/$name"
     ln -s "$h/none" "$c/$name"; [ ! -L "$c/$name" ] || refuses "/$name is not a folder" || return 1
@@ -1131,6 +1146,15 @@ install_beside_another() {
   no_rights || { NODE_OPTIONS="--require \"$tmp/kill.cjs\"" asked - --skip-plugins > "$tmp/out" 2>&1; [ $? = 143 ] && updated third && ! updated work && outdated third || { cat "$tmp/out"; return 1; }; }
   echo '{"a": 1,}' > "$h/.claude-third/settings.json"; asked - --skip-plugins > "$tmp/out" 2>&1; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"--account third again" ]] && ! updated work || { cat "$tmp/out"; return 1; }
 }
+# A folder with upper-case letters: --account only finds it where the disk ignores the case.
+names_upper_case() {
+  new_home upper claude git; local first="$c" work="$h/.claude-Work" how; account="$work" run --lang en --skip-plugins || return 1
+  how="CLAUDE_CONFIG_DIR='$(cygpath -m "$h" 2>/dev/null || echo "$h")/.claude-Work' ./install.sh"; [ ! -e "$h/.claude-work" ] || how="./install.sh --account work"
+  refuses "in another account, so nothing was written. To update that one, run $how --lang en --skip-plugins. To" || return 1
+  # The update of the question reaches it, and so do the commands that this one names.
+  rm "$work/statusline/statusline.sh"; asked - --skip-plugins > "$tmp/out" 2>&1 && grep -qF "note: $how --restore undoes" "$tmp/out" && [ -e "$work/statusline/statusline.sh" ] && [ ! -e "$first/statusline" ] && [ "$(find "$h" -maxdepth 1 -iname '.claude-work' | wc -l | tr -d ' ')" = 1 ] || { cat "$tmp/out"; return 1; }
+  run --here --lang en --skip-plugins && run --skip-plugins > "$tmp/out" && [ "$(grep -ci 'claude-work' "$tmp/out")" = 1 ] && grep -qF "/.claude-Work: $how" "$tmp/out" || { cat "$tmp/out"; return 1; }
+}
 # CLAUDE_CONFIG_DIR leads to an account without the setup, and ~/.claude has it.
 in_config_dir() { export CLAUDE_CONFIG_DIR="$c"; answer "$@"; }
 update_from_another_dir() {
@@ -1239,7 +1263,7 @@ refuses_other_owners() {
 }
 # An account made by hand can share files with another one through links: nothing is written there.
 refuses_shared_files() {
-  new_home shared claude git; plugin_claude; run --lang en || return 1; local pro="$h/.claude-pro" f; mkdir -p "$pro" "$h/dotfiles"; echo '{}' > "$pro/.claude.json"
+  new_home shared claude git; plugin_claude; run --lang en || return 1; local pro="$h/.claude-pro" f o; mkdir -p "$pro" "$h/dotfiles"; echo '{}' > "$pro/.claude.json"
   for f in settings.json statusline commands; do ln -s "../.claude/$f" "$pro/$f"; [ $f != commands ] || rm "$c/commands/tutor.md"
     refuses "is shared with $c through a link" --account pro && refuses "is shared with $c" --account pro --dry-run || return 1; rm "$pro/$f"; done
   ln -s ../.claude/plugins "$pro/plugins"; files > "$tmp/first"; run --account pro > "$tmp/out"; [ $? = 2 ] && unchanged first && grep -q '^ACTION: .*/plugins/installed_plugins.json is shared with' "$tmp/out" || return 1; rm "$pro/plugins"
@@ -1252,11 +1276,30 @@ refuses_shared_files() {
   echo '{}' > "$h/.claude-dotfiles/pro.json"; ln -s ../.claude-dotfiles/pro.json "$pro/settings.json"; run --account pro --dry-run > "$tmp/out" || { cat "$tmp/out"; return 1; }; rm "$pro/settings.json"
   # Without a link nothing is shared, also when the first account is the home.
   account="$h" run --account pro --dry-run > "$tmp/out" || { cat "$tmp/out"; return 1; }
+  # Then their own dotfiles are not the other account's, but its settings.json is.
+  echo '{}' > "$h/dotfiles/pro.json"; ln -s "$h/dotfiles/pro.json" "$pro/settings.json"; account="$h" run --account pro --dry-run > "$tmp/out" || { cat "$tmp/out"; return 1; }; rm "$pro/settings.json"
+  echo '{}' > "$h/settings.json"; ln -s ../settings.json "$pro/settings.json"; account="$h" refuses "/settings.json is shared with $h through" --account pro || return 1; rm "$pro/settings.json" "$h/settings.json"
+  mkdir -p "$h/commands/shared"; ln -s ../commands/shared "$pro/commands"; account="$h" refuses "/commands/fix-code.md is shared with $h through" --account pro || return 1; rm -r "$pro/commands" "$h/commands"
+  # A link to a file that is not there yet, in either account. One that goes round is nobody's.
+  mv "$c/plugins" "$h/plugins kept"; mkdir "$c/plugins" "$pro/plugins"; f=plugins/installed_plugins.json
+  for o in "../../.claude/$f $pro" "../../.claude-pro/$f $c"; do ln -s "${o%% *}" "${o#* }/$f"; files > "$tmp/first"
+    run --account pro > "$tmp/out"; [ $? = 2 ] && unchanged first && grep -q "^ACTION: .*/$f is shared with .*/\.claude through" "$tmp/out" || { echo "$o"; cat "$tmp/out"; return 1; }; rm "${o#* }/$f"; done
+  ln -s installed_plugins.json "$pro/$f"; run --account pro --dry-run > "$tmp/out" || { cat "$tmp/out"; return 1; }
+  rm -r "$pro/plugins" "$c/plugins"; mv "$h/plugins kept" "$c/plugins"
   # Both lead to the same dotfiles.
   mv "$c/settings.json" "$h/dotfiles/"; ln -s "$h/dotfiles/settings.json" "$c/settings.json"; ln -s "$h/dotfiles/settings.json" "$pro/settings.json"; refuses "/settings.json is shared with $c" --account pro || return 1; rm "$pro/settings.json"
   # Their own dotfiles are fine, and so are shared plugins that stay as they are.
   echo '{"model":"mine"}' > "$h/dotfiles/pro.json"; ln -s "$h/dotfiles/pro.json" "$pro/settings.json"; ln -s ../.claude/plugins "$pro/plugins"; cp "$h/dotfiles/settings.json" "$tmp/first.json"
-  run --account pro --skip-plugins && [ -L "$pro/settings.json" ] && grep -q '"model": "mine"' "$h/dotfiles/pro.json" && same "$tmp/first.json" "$c/settings.json" && run --account pro --uninstall --skip-plugins && same "$tmp/first.json" "$c/settings.json"
+  run --account pro --skip-plugins && [ -L "$pro/settings.json" ] && grep -q '"model": "mine"' "$h/dotfiles/pro.json" && same "$tmp/first.json" "$c/settings.json" && run --account pro --uninstall --skip-plugins && same "$tmp/first.json" "$c/settings.json" || return 1
+  # Shared commands that need no change are left whole.
+  f="$c/commands/fix-code.md.claude-setup-tmp"; run --account pro --lang en --skip-plugins && rm -r "$pro/commands" && ln -s ../.claude/commands "$pro/commands" && touch "$f" && run --account pro --skip-plugins && [ -e "$f" ]
+}
+# A claude.exe on PATH, without the script that npm installs: the installer finds it and runs it, and so does the command of an account.
+finds_claude_exe() {
+  new_home exe claude git; rm "$h/bin/claude"; cp "$(command -v node)" "$h/bin/claude.exe"
+  local record="if (/claude\.exe$/i.test(process.execPath)) { require('fs').appendFileSync(process.env.USERPROFILE + '/calls', process.argv.slice(2).join(' ') + '\n'); process.exit(0); }"
+  run --doctor > "$tmp/out" && grep -q '"claude": true' "$tmp/out" && run_with_fault "$record" --lang en --account work > "$tmp/out" && grep -qx 'install caveman@caveman --scope user' "$h/calls" || { cat "$tmp/out"; return 1; }
+  NODE_OPTIONS="--require \"$(cygpath -m "$tmp" 2>/dev/null || echo "$tmp")/fault.cjs\"" account_command x through the command && grep -qx 'through the command' "$h/calls" || { cat "$h/calls"; return 1; }
 }
 # In cmd, whatever the code page: the program in ~/.local/bin, then the script that npm installs, also after the claude.exe of WindowsApps, unless another one comes first on PATH, then neither. Never one of the current folder.
 account_in_cmd() {
@@ -1268,8 +1311,8 @@ account_in_cmd() {
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(path|claude_config_dir)$/i.test(k)));
     Object.assign(env, { USERPROFILE: h, PATH: [h + "\\WindowsApps", "", "\"" + h + "\\winget\\\"", h + "\\npm", path.dirname(process.execPath), process.env.SystemRoot + "\\System32"].join(";") });
     const run = (args, page) => spawnSync(process.env.ComSpec, ["/d", "/s", "/c", `"chcp ${page} >nul & "${h}\\.local\\bin\\claude-work.cmd" ${args}"`], { env, cwd: h + "\\project", windowsVerbatimArguments: true, encoding: "utf8" });
-    // Windows can hold a program for a moment after it ran. Node only tries again with recursive.
-    const remove = file => fs.rmSync(file, { recursive: true, maxRetries: 10, retryDelay: 100 });
+    // Windows can hold a program for a moment after it ran. Deleted then, it keeps its name until it is free: rename it.
+    const remove = (file, left = 50) => { try { fs.renameSync(file, file + ".gone"); } catch (e) { if (!left) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); remove(file, left - 1); } };
     const text = "\"a & b\" \"(50%) é\" -p", wanted = [h + "\\.claude-work", "a & b", "(50%) é", "-p"];
     for (const args of [`"${h}\\npm\\probe.js" `, ""]) {
       for (const page of [437, 850, 1252, 65001]) { const { status, stdout, stderr } = run(args + text, page); deepEqual([status, stderr, JSON.parse(stdout || "null")], [7, "", wanted], String(page)); }
@@ -1313,6 +1356,7 @@ check "the menu makes a second account" menu_second_account
 check "an update leaves alone the config without the setup" update_after_separate
 check "an install beside another account is asked for" install_beside_another
 check "an update from another folder leaves it alone" update_from_another_dir
+check "an update names an account in upper case" names_upper_case
 check "an update asks nothing, nor an option that decides" no_question
 check "a cancelled question changes nothing" cancelled_questions
 if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
@@ -1322,7 +1366,7 @@ check "install refuses a bad settings.json" refuses_bad_settings
 check "install saves what it replaces" saves_replaced_files
 check "install keeps a skill it does not ship here" keeps_other_showcase
 check "install finds claude" finds_claude
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, with sudo, install in WSL, Ctrl-C, no Node.js (Windows)"; check "install explains a missing drive" missing_drive; check "the command of an account works in cmd" account_in_cmd ;; *) check "sudo is refused before any write" refuses_sudo; check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights; check "uninstall with links and a second account" uninstalls_with_links; check "a second account refuses files shared through links" refuses_shared_files ;; esac
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, with sudo, install in WSL, Ctrl-C, no Node.js (Windows)"; check "install explains a missing drive" missing_drive; check "install finds a claude.exe without npm" finds_claude_exe; check "the command of an account works in cmd" account_in_cmd ;; *) check "sudo is refused before any write" refuses_sudo; check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights; check "uninstall with links and a second account" uninstalls_with_links; check "a second account refuses files shared through links" refuses_shared_files ;; esac
 check "every version before the manifest is known" known_files
 check "update recognises older installs" updates_older_installs
 check "update moves the instructions at once" moves_rules_at_once
@@ -1358,6 +1402,7 @@ check "update moves an install with the old name" updates_old_name
 check "update keeps rules changed under the old name" keeps_changed_rules
 check "a rename killed midway finishes next time" finishes_the_rename
 check "update of accounts with the old name" updates_old_accounts
+check "install removes the temporary files of the old name" removes_old_temps
 check "two folders, or a file under either name" handles_both_folders
 check "update from a clone in the old folder" keeps_a_clone_there
 check "update renames a link to the old folder" renames_a_link
