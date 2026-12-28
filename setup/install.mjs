@@ -8,7 +8,7 @@ import { execFile, spawnSync } from 'node:child_process';
 import { isDeepStrictEqual, promisify, stripVTControlCharacters } from 'node:util';
 import { accountCommands, countTheirs, fileName, fileNames, hasState, isInstalled, manifestText, names, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, shippedFile, snapshots, stateOf } from './files.mjs';
 import { asking, askLanguage, askMenu, askName, askUpdate, Cancelled, CANCELLED, choose, confirm, showAccount, showDetails, showNew, stopAsking } from './menu.mjs';
-import { Action, claudePlugins, covers, doctor, hadRtk, has, herdr, home, ID, OLD_ID, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginsToRemove, quoted, readTheirs,
+import { Action, breaksQuotes, claudePlugins, covers, doctor, hadRtk, has, herdr, home, ID, OLD_ID, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginsToRemove, quoted, readTheirs,
   refuseOthers, removeSettings, restoreSettings, settingKeys, slash, theirSettings, theirsFromBackups } from './merge.mjs';
 
 const [firstDir, claude, inside, terminal, onPath, ...options] = process.argv.slice(2), given = [...options];
@@ -666,6 +666,8 @@ async function main() {
     command = `./install.sh ${chosen[0]}${restore ? ` ${restore}` : ''}`;
     return goBack({ restore, dryRun, skipPlugins });
   }
+  // The commands in settings.json hold this path. An install that is already there can still be removed.
+  if (breaksQuotes(path.resolve(claudeDir))) throw new Action(`${claudeDir} has a $, a \` or a " in its path, which the shell that runs the status line and the hooks would not read as it is: rename that folder, or set CLAUDE_CONFIG_DIR to another one, ${again}`);
   const wanted = { lang, take, replace, skipPlugins, dryRun };
   if (here) command = './install.sh --here';
   // A config left alone, by Separate for example, stays so unless the person asks: what they update is the other account.
@@ -707,7 +709,7 @@ function whatIsHere() {
   const { manifest, first, theirs } = readState(true);
   const { differ } = planFiles({ claudeDir, lang: 'en', before: manifest.files, made: theirs.folders });
   // As if the files were all taken: the status line of this setup is one of them.
-  const settings = plan(claudeDir, { ourScript: true, take: [], before: manifest.settings, first, wrote: theirs.wrote, theirs: theirs.settings, reading: true });
+  const settings = plan(claudeDir, { ourScript: () => true, take: [], before: manifest.settings, first, wrote: theirs.wrote, theirs: theirs.settings, reading: true });
   const yours = { ...countTheirs(claudeDir, ownFiles(claudeDir, manifest.files), differ), ...Object.fromEntries(Object.entries(settings.theirs).filter(([, n]) => n)) };
   return {
     state: isHere(manifest) ? 'installed' : Object.keys(yours).length || differ.size || settings.differ.length || !settings.empty ? 'own_config' : 'new',
@@ -823,14 +825,14 @@ function prepare({ lang, take, replace, skipPlugins, dryRun }) {
   const backup = first ? original : `${backups}/${id}`;
   mustBeWritable(`${backup}/settings.json`);
   const { actions, lines, files, folders } = planFiles({ claudeDir, lang, replace, take, before: manifest.files, made: theirs.folders });
-  const ownLine = files.has('statusline/statusline.sh');
+  const ownScript = f => files.has(f);
   if (replace) take = [...take, 'all'];
-  const settings = plan(claudeDir, { ourScript: ownLine, take, before: manifest.settings, first, wrote: theirs.wrote, theirs: theirs.settings });
+  const settings = plan(claudeDir, { ourScript: ownScript, take, before: manifest.settings, first, wrote: theirs.wrote, theirs: theirs.settings });
   const was = claudePlugins(claudeDir);
   const wanted = skipPlugins ? { record: was.exists ? manifest.plugins : new Map(), todo: [], sources: {} } : planPlugins(was, manifest.plugins);
   const record = { files, settings: settings.record, plugins: wanted.record, marketplaces: manifest.marketplaces.filter(was.knows) };
   for (const { f } of actions) mustBeWritable(`${claudeDir}/${f}`);
-  return { commands, newCommands, signedIn, asksLang, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownLine, take, settings, was, wanted, record };
+  return { commands, newCommands, signedIn, asksLang, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownScript, take, settings, was, wanted, record };
 }
 
 async function install(options) {
@@ -840,7 +842,7 @@ async function install(options) {
   else prepare({ ...options, dryRun: true });
   const folder = moveState(dryRun);
   const ready = prepare(options);
-  const { commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownLine, take, was, wanted, record } = ready;
+  const { commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownScript, take, was, wanted, record } = ready;
   let { settings } = ready;
   const say = sayer();
   const saved = actions.filter(a => fs.existsSync(`${claudeDir}/${a.f}`));
@@ -931,7 +933,7 @@ async function install(options) {
   });
   stopped = '';
   // The plugins just installed can make some old hooks useless.
-  settings = plan(claudeDir, { ourScript: ownLine, take, before: record.settings });
+  settings = plan(claudeDir, { ourScript: ownScript, take, before: record.settings });
   if (settings.changed) {
     // Settings made by this very install are not a state to go back to.
     if (hadSettings) {
