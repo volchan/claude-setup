@@ -1,6 +1,6 @@
 ## Language
 
-Write everything in English: code, comments, documentation, commit messages, PR titles and descriptions, file contents. The only exception is the conversation with the user, which follows the user's language.
+Write every file in English, whatever the `language` setting says: code, comments, documentation, commit messages, PR titles and descriptions. Talk to the user in the language of that setting, or in theirs when it is not set. When you give a task to a subagent, tell it to report in that same language.
 
 ## Code Style
 

@@ -77,7 +77,8 @@ export function stateOf(dir) {
 //   settings: { "<model, env.X, statusLine, hooks.X…>": { wrote: <value of this setup> }, or {} when offered but not written },
 //   plugins: { "<plugin>": { added: true }, or {} when it was there or the person removed it },
 //   marketplaces: [<those this setup added>],
-//   pins: { "<marketplace>": "<the commit this setup put it at>" } }
+//   pins: { "<marketplace>": "<the commit this setup put it at>" },
+//   speaks: <the language of the installer on a terminal, en or fr, once the person chose it> }
 export function readManifest(file) {
   const entries = v => new Map(Object.entries(v !== null && typeof v === 'object' && !Array.isArray(v) ? v : {}));
   let m = {}, broken;
@@ -89,11 +90,11 @@ export function readManifest(file) {
       broken = `note: ${file} is damaged and is made again. What you deleted of this setup comes back this time`;
     }
   }
-  return { files: entries(m.files), settings: entries(m.settings), plugins: entries(m.plugins), marketplaces: Array.isArray(m.marketplaces) ? m.marketplaces : [], pins: entries(m.pins), broken };
+  return { files: entries(m.files), settings: entries(m.settings), plugins: entries(m.plugins), marketplaces: Array.isArray(m.marketplaces) ? m.marketplaces : [], pins: entries(m.pins), speaks: m.speaks, broken };
 }
-export function manifestText({ files, settings, plugins, marketplaces, pins }) {
+export function manifestText({ files, settings, plugins, marketplaces, pins, speaks }) {
   const sorted = map => Object.fromEntries([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
-  return JSON.stringify({ format: FORMAT, files: sorted(files), settings: sorted(settings), plugins: sorted(plugins), marketplaces, pins: sorted(pins) }, null, 2) + '\n';
+  return JSON.stringify({ format: FORMAT, files: sorted(files), settings: sorted(settings), plugins: sorted(plugins), marketplaces, pins: sorted(pins), speaks }, null, 2) + '\n';
 }
 
 // herdr-showcase drives the macOS window capture: other systems do not get it. merge.mjs says why Windows has no close-stdin.

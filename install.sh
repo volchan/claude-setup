@@ -2,7 +2,7 @@
 # Installs, restores or removes this Claude Code setup on macOS, Linux or Windows (Git Bash). It only asks
 # questions in a terminal, when the config does not have this setup yet.
 # Exit codes: 0 done, 1 error, 2 the person must act (last line starts with "ACTION:"), 130 cancelled at a question.
-# Usage: ./install.sh [--uninstall | --restore [id]] [--dry-run] [--take names] [--replace] [--lang en|fr] [--skip-plugins] [--account name | --here] [--doctor] [--help]
+# Usage: ./install.sh [--uninstall | --restore [id]] [--dry-run] [--take names] [--replace] [--lang en|fr] [--claude-lang language] [--plain] [--skip-plugins] [--account name | --here] [--doctor] [--help]
 # Finds Node.js and claude, then setup/install.mjs does the work.
 set -euo pipefail
 
@@ -92,5 +92,5 @@ if [ "$found" = "$HOME/.local/bin/claude" ]; then PATH="$PATH:$HOME/.local/bin";
 
 # Windows node wants Windows paths. Only bash knows a Git Bash window is a terminal.
 winpath() { if [ "$os" = windows ]; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
-terminal=""; if [ -t 0 ]; then terminal=1; fi
+terminal=""; if [ -t 0 ]; then terminal=1; if [ -t 1 ]; then terminal=2; fi; fi
 exec "$node" "$(winpath "$repo/setup/install.mjs")" "$(winpath "${CLAUDE_CONFIG_DIR:-$HOME/.claude}")" "$found" "$inside" "$terminal" "$on_path" "$@"

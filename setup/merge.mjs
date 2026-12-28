@@ -186,6 +186,8 @@ export function doctor(claudeDir, claude) {
     herdr_setup_clone: fs.existsSync(herdrPlugins),
     statusline: (cur.statusLine?.command || '').includes('/statusline/statusline.sh'),
     statusline_lang: lang,
+    // What the person set, or this setup for them.
+    claude_lang: languageName(cur.language) || null,
     design_gate_hook: hooks.includes('herdr-design-gate.sh'),
     quota_hook: hooks.includes('quota-check.mjs'),
     stdin_hook: hooks.includes('close-stdin.mjs'),
@@ -256,24 +258,33 @@ function dropHooks(H, unwanted) {
 const flat = H => Object.entries(H ?? {}).flatMap(([ev, list]) => list.flatMap(({ hooks, ...m }) => hooks.map(h => ({ ev, m, h, id: JSON.stringify([ev, m, h]) }))));
 const among = (list, { id }) => list.some(x => x.id === id);
 
+// The language of the answers of Claude, as settings.json has it: free text, which Claude Code gives to Claude as it is. This setup
+// writes one only when the person says which. A name for a file and for the screen: no control character, 30 characters at most.
+export const LANGUAGE_SIGNS = /[\p{L}\p{M} '()-]/u;
+export function languageName(text) {
+  const name = [...String(text ?? '').normalize('NFC').replace(/\p{C}/gu, '').trim()].slice(0, 30).join('').trim();
+  return [['english', /^(en|english)$/i], ['french', /^(fr|french|français)$/i]].find(([, is]) => is.test(name))?.[0] ?? name;
+}
+
 // The names --take knows here. A name also stands for everything under it, such as `env`.
 export const settingKeys = () => [...ours().map(([at]) => at.join('.')), 'statusLine', ...ourHooks('').map(h => `hooks.${h.name}`)];
 // The value this setup gives, when it is short and simple: never a path or a command.
-export const simpleValue = key => leaves(values).find(([at, v]) => at.join('.') === key && /^[\w.-]{1,20}$/.test(v))?.[1];
+const short = v => (/^[\w.-]{1,20}$/.test(v) ? v : undefined);
+export const simpleValue = key => short(leaves(values).find(([at]) => at.join('.') === key)?.[1]);
 export const covers = (name, key) => name === 'all' || key === name || key.startsWith(`${name}.`);
 
 // What the person set wins, except for the keys in `take`. Nothing is written before `backup` and `write`.
 // before: the settings of the manifest. ourScript: whether a script is this setup's, or will be.
 // first: no version that keeps a record or an original backup ran here.
 // wrote: the one of theirs.json. theirs: settings.json without this setup, from theirSettings.
-// reading: only to know, so a file that cannot be written is fine.
-export function plan(claudeDir, { ourScript, take, before, first, wrote: pending = {}, theirs, reading }) {
+// reading: only to know, so a file that cannot be written is fine. claudeLang: the language of the answers, when the person gave it.
+export function plan(claudeDir, { ourScript, take, before, first, wrote: pending = {}, theirs, reading, claudeLang }) {
   const source = read(claudeDir), { exists, cur } = source;
   // Without the file, it starts again: that is not a choice about each setting.
   if (!exists) before = new Map();
   const dir = slash(path.resolve(claudeDir));
   const said = [], added = [], updated = [], kept = [], differ = [], out = structuredClone(cur), record = new Map(before);
-  const taken = key => take.some(name => covers(name, key));
+  const taken = key => key === 'language' || take.some(name => covers(name, key));
 
   // One thing this setup sets. mine: what the person has, undefined for nothing. isOurs: it can be updated.
   // The record says that it was offered, and what this setup wrote as long as it is still there: never a value of the person.
@@ -316,6 +327,14 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
       o[at[at.length - 1]] = value;
     }, { shown: `${key}=${value}` });
   }
+
+  // A run that stopped had it from the person too. Their own spelling of the same language stays.
+  const chosen = claudeLang ?? (before.has('language') ? undefined : pending.language), last = pending.language ?? before.get('language')?.wrote;
+  const theirLanguage = cur.language === last ? undefined : languageName(cur.language) || undefined;
+  if (chosen) {
+    const value = languageName(cur.language) === chosen ? cur.language : chosen;
+    settle('language', cur.language, value, () => { out.language = value; }, { shown: `language=${value}` });
+  } else if (before.has('language') && cur.language !== last) record.set('language', {});
 
   const had = cur.permissions?.allow ?? [];
   // Every version that added these rules also left one of these two. Without them, or later on, such a rule is the person's.
@@ -416,6 +435,13 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
     removed: oldRules,
     // The names of the values of the person that stay where this setup has its own, and how many settings and plugins it has nothing about.
     differ,
+    // Those said to be kept: at the first install, and when they change.
+    kept,
+    // A value to show, when it is short and simple.
+    value: key => short(leaves(cur).find(([at]) => at.join('.') === key)?.[1]),
+    // The language of the answers from now on, and the one of the person.
+    language: languageName(out.language),
+    theirLanguage,
     theirs: { settings: Object.keys(cur).filter(k => (['permissions', 'hooks'].includes(k) ? theirs?.[k] !== undefined : same(k)) && !roots.includes(k) && !['enabledPlugins', 'extraKnownMarketplaces'].includes(k)).length, plugins: theirPlugins },
     empty: isEmpty(cur),
     hooks: out.hooks ?? null,
@@ -455,12 +481,13 @@ export function readTheirs(file) {
 // theirs: the last theirs.json. before: the settings of the manifest. ourScript: whether a script is this setup's.
 // untracked: no version that keeps a record ran here. theirRtk: from hadRtk. plugins, marketplaces: those to take out as well.
 function without(dir, cur, { settings, hooks: left, wrote }, before, { ourScript, untracked, theirRtk, plugins = [], marketplaces = [] }) {
-  const out = structuredClone(cur), theirs = settings ?? {}, keys = [];
+  const out = structuredClone(cur), theirs = settings ?? {}, keys = [], given = [];
+  let rules = 0;
   const written = (key, v) => v != null && (before.get(key)?.wrote === v || wrote?.[key] === v);
   const runsHere = (command, script) => ourScript(script) && scriptOf(dir, command) === `${dir}/${script}`;
-  const back = (key, at, value) => { set(out, at, value); keys.push(key); };
+  const back = (key, at, value) => { set(out, at, value); keys.push(key); if (value !== undefined) given.push(key); };
 
-  for (const [at] of ours(true)) if (written(at.join('.'), get(cur, at))) back(at.join('.'), at, get(theirs, at));
+  for (const [at] of [...ours(true), [['language']]]) if (written(at.join('.'), get(cur, at))) back(at.join('.'), at, get(theirs, at));
 
   // Versions without a record wrote this line and these hooks too.
   const line = cur.statusLine?.command, older = !written('statusLine', line) && runsHere(line, LINE);
@@ -497,7 +524,10 @@ function without(dir, cur, { settings, hooks: left, wrote }, before, { ourScript
     const all = get(out, ['permissions', list]);
     if (!Array.isArray(all)) continue;
     const kept = all.filter(r => get(theirs, ['permissions', list])?.includes(r) || !(written(ruleKey(list, r), true) || (list === 'allow' && older && untracked && setup.retired.allow.includes(r))));
-    if (kept.length < all.length) back(`permissions.${list}`, ['permissions', list], kept);
+    if (kept.length === all.length) continue;
+    set(out, ['permissions', list], kept);
+    keys.push(`permissions.${list}`);
+    rules += all.length - kept.length;
   }
 
   for (const p of plugins) delete out.enabledPlugins?.[p];
@@ -510,7 +540,7 @@ function without(dir, cur, { settings, hooks: left, wrote }, before, { ourScript
     const value = get(theirs, at);
     if (isEmpty(get(out, at)) && (!isEmpty(get(cur, at)) || (settings !== undefined && /^(enabledP|extraK)/.test(at[0]))) && (value == null || typeof value !== 'object')) set(out, at, value);
   }
-  return { out, keys };
+  return { out, keys, given, rules };
 }
 
 // The settings of the next theirs.json. how: see `without`.
@@ -536,17 +566,18 @@ export function theirsFromBackups(claudeDir, backups, how) {
 
 // Uninstall. original: the settings.json from before this setup, given back as it was when nothing else changed.
 // recorded: everything this setup ever added here is in its record. older: `original` holds what a version without one added.
-// Gives in `had`, unless recorded, what is known of the settings from before this setup, and in `unsure` what it may have added.
+// Gives in `back` the settings that are the person's again, in `rules` how many permission rules go,
+// in `had`, unless recorded, what is known of the settings from before this setup, and in `unsure` what it may have added.
 export function removeSettings(claudeDir, theirs, before, how, original, { recorded, older }) {
   const source = read(claudeDir), { cur, exists } = source, dir = slash(path.resolve(claudeDir));
-  const { out, keys } = without(dir, cur, theirs, before, how);
+  const { out, keys, given: back, rules: dropped } = without(dir, cur, theirs, before, how);
   let text = isDeepStrictEqual(out, cur) ? source.raw : json(out);
   if (exists && theirs.settings === null && isEmpty(out)) text = null;
   else if (exists && fs.existsSync(original)) {
     const old = fs.readFileSync(original, 'utf8');
     try { if (isDeepStrictEqual(parse(old), out)) text = old; } catch {}
   }
-  const settings = { ...change(source, text), keys, unsure: [], oldLine: lostStatusLine(claudeDir, dir, cur, out) };
+  const settings = { ...change(source, text), keys, back, rules: dropped, unsure: [], oldLine: lostStatusLine(claudeDir, dir, cur, out) };
   if (recorded) return settings;
   let had = {};
   try { if (!older) had = parse(fs.readFileSync(original, 'utf8')); } catch {}
@@ -584,7 +615,7 @@ function lostStatusLine(claudeDir, dir, cur, out) {
 // Restore. from: the settings.json to go back to, null for no file, undefined to leave it as it is. Plugins stay as they are.
 export function restoreSettings(claudeDir, from) {
   const source = read(claudeDir), { cur, raw } = source;
-  if (from === undefined) return change(source, raw);
+  if (from === undefined) return { ...change(source, raw), keys: [] };
   const old = from && fs.readFileSync(from, 'utf8');
   let was = {};
   // The parser's own message quotes the file.
@@ -594,7 +625,7 @@ export function restoreSettings(claudeDir, from) {
     if (cur[k] === undefined) delete out[k];
     else if (k in was || !isEmpty(cur[k])) out[k] = cur[k];
   }
-  return change(source, isDeepStrictEqual(out, was) ? old : json(out));
+  return { ...change(source, isDeepStrictEqual(out, was) ? old : json(out)), keys: Object.keys({ ...cur, ...out }).filter(k => !isDeepStrictEqual(cur[k], out[k])) };
 }
 
 // What Claude Code says of the plugins and marketplaces of this account.
