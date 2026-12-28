@@ -208,7 +208,7 @@ export async function choose(differences) {
 }
 
 // What a second account is. plugins: how many it gets. signedIn: it was used before.
-export const aboutAccount = (name, { plugins, signedIn }) => [[t('folder'), `~/.claude-${name}`], [t('command'), `claude-${name}`, t('shell')], ...(signedIn ? [] : [[t('login'), t('loginFact')]]), ...(plugins ? [['Plugins', t('morePlugins', plugins, t('cost'))]] : [])];
+export const aboutAccount = (name, { plugins, signedIn }) => [[t('folder'), `~/.claude-${name}`], [t('command'), `claude-${name}`], ...(signedIn ? [] : [[t('login'), t('loginFact')]]), ...(plugins ? [['Plugins', t('morePlugins', plugins, t('cost'))]] : [])];
 // The name of a second account. refuse(name): why it cannot be used, or nothing.
 export async function askName(refuse, { folder, plugins }) {
   if (!up) {
@@ -231,10 +231,10 @@ export async function askName(refuse, { folder, plugins }) {
 }
 
 // Whether to install the program that the plugin of plannotator needs. wants: the answer it had before.
-// skills: how many come with it, and callable: how many of them Claude can start.
-export const askProgram = ({ release, folder, skills, callable, wants, canGoBack }) => ask(() => ({
+// skills: how many come with it, and callable: how many of them Claude can start. startup: the file that gets a line for the PATH, if any.
+export const askProgram = ({ release, folder, startup, skills, callable, wants, canGoBack }) => ask(() => ({
   step: 'plannotator', title: t('programTitle'), start: wants === false ? 1 : 0, keys: canGoBack && { left: 'back' },
-  facts: [[null, t('programWhy')], [t('programRuns'), t('programRunsFact', release)], [t('programSize'), t('programSizeFact')], [t('programFolder'), process.platform === 'win32' ? t('programPath', folder) : folder], [t('programBrings'), t('programBringsFact', skills, callable)], [t('programSends'), t('programSendsFact')]],
+  facts: [[null, t('programWhy')], [t('programRuns'), t('programRunsFact', release)], [t('programSize'), t('programSizeFact')], [t('programFolder'), process.platform === 'win32' ? t('programPath', folder) : folder], ...(startup ? [[t('programAdds'), t('programAddsFact', startup)]] : []), [t('programBrings'), t('programBringsFact', skills, callable)], [t('programSends'), t('programSendsFact')]],
   options: [{ name: t('yes'), text: t('programYes') }, { name: t('no'), text: t('programNo') }],
 }));
 

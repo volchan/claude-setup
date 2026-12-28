@@ -16,8 +16,6 @@ export function programState(onPath) {
   if (at && (onPath || at !== programFile)) return 'ready';
   return isThere ? onPath ? 'ready' : 'offPath' : 'missing';
 }
-// For the startup file of a shell that does not have this folder on its PATH.
-export const pathLine = 'export PATH="$HOME/.local/bin:$PATH"';
 // What the person runs, in PowerShell on Windows.
 export const command = win ? `& ([scriptblock]::Create((irm ${script}))) -Minimal -Version ${release}` : `curl -fsSL ${script} | bash -s -- --minimal --version ${release}`;
 // The same in two steps, for this installer. Minimal: the program alone. Without it, plannotator's installer

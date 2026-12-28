@@ -125,7 +125,8 @@ To undo or remove it, only when the person asks. Both commands ask nothing and g
   `--restore <id>`: a folder of `volchan-code/backups/`; an unknown one gives exit 1 and the list. It saves the current state
   first, then replaces also what the person edited since (`replaced:` lines). Plugins are not touched.
 - `./install.sh --uninstall`: removes what this setup added and puts back what it replaced. `kept:` lines say what stays,
-  also what an earlier version may have added without a record: remove that only if the person agrees.
+  also what an earlier version may have added without a record: remove that only if the person agrees. In the startup file of their
+  shell, it removes only the line that this setup added for the `PATH`. `--restore original` does the same.
   Nothing to remove is exit 0. Exit 1 with `not removed` lists the plugins and marketplaces that are left: the rest is done.
   Solve the reason, or install `claude` when it was not found, then run it again. `--skip-plugins` leaves them on purpose.
 
@@ -145,5 +146,7 @@ an error.
   runs plannotator's own installer, 70 to 110 MB, and this CLI sends usage counts to its author, which `NO_ANON_PING=1` in their
   environment stops. After their yes, run it, then `./install.sh` again: it adds six skills of plannotator, of which Claude can start five by
   itself.
+- plannotator CLI there, but `~/.local/bin` not on `PATH`: a `note:` gives the line to add to the startup file of their shell. Without a terminal
+  the installer never adds it: ask the person first. A line without ` # volchan-code` at its end is theirs, and an uninstall leaves it.
 - `typescript-lsp`, `pyright-lsp`, `ruby-lsp` and `rust-analyzer-lsp` need their language server on `PATH`, for the languages they use.
 - CodeRabbit plugin: sign in with its `/coderabbit:setup` command when first used.

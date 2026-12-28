@@ -4,6 +4,7 @@
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 unset CLAUDE_CONFIG_DIR # Run from a Claude session, it names the live config: the stubs below would write in it.
+unset ZDOTDIR; export SHELL=/bin/sh # The startup file of the person: ZDOTDIR leads out of a scratch HOME. The installer writes in none for sh.
 all=$(mktemp -d) || exit 1; trap 'stop; rm -rf "$all"' EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
 n=0 slots=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || slots=${NUMBER_OF_PROCESSORS:-4}
 # One check per processor at a time, each with its own temp folder and process group. The lines come in the order they end.
@@ -1715,6 +1716,113 @@ plannotator_program_in_window() {
   # The next run finishes: with the program there, the skills come.
   has_program; run > "$tmp/out" && has_skills || { cat "$tmp/out"; return 1; }
 }
+# The line for the PATH, in the startup file of the shell. startup_home NAME: a home whose shell is zsh, or $login. startup: its file. adds: an
+# install where the person says yes. line_there: once, as the last line.
+LINE='export PATH="$HOME/.local/bin:$PATH" # volchan-code'
+startup_home() {
+  export SHELL="/bin/${login:-zsh}"; no_config "$1"; plugin_claude; startup="$h/${file:-.zshrc}"
+  # The installer only asks it whether a text parses.
+  [ -x /bin/zsh ] || [ -x /usr/bin/zsh ] || { printf '#!/bin/sh\nexec bash "$@"\n' > "$h/bin/zsh"; chmod +x "$h/bin/zsh"; }
+}
+adds() { asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && program_there || { cat "$tmp/out"; return 1; }; }
+line_there() { [ "$(tail -n 1 "$startup")" = "$LINE" ] && [ "$(grep -cF 'volchan-code' "$startup")" = 1 ] || { echo "no line in $startup"; cat "$startup" "$tmp/out"; return 1; }; }
+# A missing file makes grep fail also when another one has the line.
+no_line() { local found; found=$(grep -F volchan-code "$h"/.zshrc "$h"/.zdot/.zshrc "$h"/.bash* "$h"/.profile 2>/dev/null); [ -z "$found" ] || { echo "$found"; return 1; }; }
+# What the shell $1 finds in a new terminal.
+finds_program() { (cd "$h" && env -i HOME="$h" PATH=/usr/bin:/bin "$@" 'command -v plannotator' 2>/dev/null) | grep -qx "$h/.local/bin/plannotator" || { echo "not found by: $*"; return 1; }; }
+gone() { grep -qF "$1" "$tmp/out" || { echo "expected: $1"; cat "$tmp/out"; return 1; }; }
+path_line_added() {
+  local file="" login="" startup
+  # One line, the rest as it was, and a copy in the backup. The question names the file, and so does the end.
+  startup_home plain; printf 'a=1\r\n# export PATH=$HOME/.local/bin:$PATH\nb=\351\n' > "$startup"; chmod 640 "$startup"; cp -p "$startup" "$tmp/mine"
+  adds && line_there && { cat "$tmp/mine"; echo "$LINE"; } > "$tmp/expected" && same "$tmp/expected" "$startup" && [ "$(ls -l "$startup" | cut -c1-10)" = -rw-r----- ] && same "$tmp/mine" "$c/volchan-code/backups/original/volchan-code/.zshrc" || return 1
+  says '  Adds: one line to ~/.zshrc, to put it on your PATH' && says 'note: the plannotator plugin finds its CLI in a new terminal: a line added to ~/.zshrc puts ~/.local/bin on your PATH' && ! grep 'Add this line' "$tmp/out" && manifest 'require("assert").match(m.plannotator.path.file, /\/\.zshrc$/)' || { cat "$tmp/out"; return 1; }
+  # Again, also in the terminal that lacks the folder: no second line. Deleted, it does not come back.
+  cp "$startup" "$tmp/first"; run > "$tmp/out" && same "$tmp/first" "$startup" && gone 'Add this line to the startup file' && asked "" > "$tmp/out" 2>&1 && same "$tmp/first" "$startup" && gone 'in a new terminal: ~/.zshrc puts' || return 1
+  cp "$tmp/mine" "$startup"; run > "$tmp/out" && asked "" > "$tmp/out" 2>&1 && same "$tmp/mine" "$startup" || return 1
+  # No newline at the end: it is back after an uninstall. A file made for the line goes with it.
+  startup_home cut; printf 'a=1\nb=2' > "$startup"; cp "$startup" "$tmp/mine"; adds && line_there && [ "$(sed -n 2p "$startup")" = b=2 ] && run --uninstall > "$tmp/out" && same "$tmp/mine" "$startup" || return 1
+  startup_home none; adds && line_there && run --uninstall > "$tmp/out" && [ ! -e "$startup" ] || return 1
+  # Through a link, which stays one.
+  startup_home link; mkdir "$h/dotfiles"; echo a=1 > "$h/dotfiles/zshrc"; ln -s dotfiles/zshrc "$startup"; adds && line_there && [ -L "$startup" ] && [ ! -L "$h/dotfiles/zshrc" ] && run --uninstall > "$tmp/out" && [ -L "$startup" ] && [ "$(cat "$h/dotfiles/zshrc")" = a=1 ] || return 1
+}
+# Nothing is written, nor said in the question, without a terminal, with a no, with the folder on PATH, or in a file that has it or cannot be written.
+path_line_not_added() {
+  local file="" login="" startup
+  startup_home quiet; echo a=1 > "$startup"; run --lang en > "$tmp/out" && no_line || return 1
+  startup_home refused; echo a=1 > "$startup"; asked $'-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && no_line || return 1
+  startup_home onpath; at_home answer $'-\n-\n-\n-\n-' node setup/install.mjs "$c" "$h/bin/claude" "" 1 1 > "$tmp/out" 2>&1 && program_there && no_line && ! grep 'Adds:' "$tmp/out" || return 1
+  startup_home has; echo 'export PATH="$HOME/.local/bin:$PATH"' > "$startup"; adds && no_line && ! grep 'Adds:' "$tmp/out" && gone 'in a new terminal: ~/.zshrc puts' || return 1
+  # With the program there before the first install, there is no question, so no yes.
+  startup_home there; echo a=1 > "$startup"; mkdir -p "$h/.local/bin"; printf '#!/bin/sh\n' > "$h/.local/bin/plannotator"; chmod +x "$h/.local/bin/plannotator"; cp -R "$h" "$tmp/there"
+  run --lang en > "$tmp/out" && no_line && gone 'Add this line to the startup file' && rm -rf "$h" && mv "$tmp/there" "$h" && asked $'-\n-\n-\n-' > "$tmp/out" 2>&1 && no_line && gone 'Add this line to the startup file' || return 1
+  startup_home readonly; echo a=1 > "$startup"; chmod 400 "$startup"; [ -w "$startup" ] || { adds && no_line && ! grep 'Adds:' "$tmp/out" && gone 'Add this line to the startup file' || return 1; }
+  startup_home broken; ln -s missing "$startup"; adds && [ -L "$startup" ] && [ ! -e "$h/missing" ] && gone 'Add this line to the startup file' || return 1
+  # Where the line would be a part of a command, and a file with two names, that a rename would part.
+  startup_home open; printf 'cat <<E\na\n' > "$startup"; cp "$startup" "$tmp/mine"; adds && same "$tmp/mine" "$startup" && ! grep 'Adds:' "$tmp/out" && gone 'Add this line to the startup file' || return 1
+  startup_home hard; echo a=1 > "$startup"; ln "$startup" "$h/other"; adds && no_line && [ "$startup" -ef "$h/other" ] && gone 'Add this line to the startup file' || return 1
+  # Changed by another program just before ours takes its place.
+  startup_home race; echo a=1 > "$startup"; NODE_OPTIONS="--require \"$(changes_startup)\"" adds && [ "$(cat "$startup")" = $'a=1\nb=2' ] && gone 'Add this line to the startup file'
+}
+# A module that adds a line to the startup file as soon as ours is ready next to it.
+changes_startup() {
+  printf '%s\n' 'const fs = require("fs"), write = fs.writeFileSync; fs.writeFileSync = (f, ...a) => { write(f, ...a); if (/\.zshrc\.volchan-code-tmp$/.test(f)) fs.appendFileSync(f.replace(/\.volchan-code-tmp$/, ""), "b=2\n"); };' > "$tmp/changes.cjs"; echo "$tmp/changes.cjs"
+}
+# The file that a new terminal reads, for each shell, and never one that hides another.
+path_line_files() {
+  local file login startup f
+  login=zsh file=.zdot/.zshrc; startup_home zdotdir; mkdir "$h/.zdot"; (export ZDOTDIR="$h/.zdot"; adds) && line_there && [ ! -e "$h/.zshrc" ] || return 1
+  # Set where we cannot see it, the file is not known.
+  file=""; startup_home zshenv; echo 'ZDOTDIR=$HOME/.zdot' > "$h/.zshenv"; adds && no_line && gone 'Add this line to the startup file' || return 1
+  startup_home zsh; adds && line_there && { ! command -v zsh > /dev/null || finds_program "$(command -v zsh)" -ic; } || return 1
+  login=bash
+  if [ "$(uname -s)" = Darwin ]; then
+    for f in .bash_profile .bash_login .profile; do file=$f; startup_home "bash $f"; echo a=1 > "$startup"; echo b=1 > "$h/.profile"; adds && line_there && [ "$(grep -lF volchan-code "$h"/.bash* "$h/.profile" 2>/dev/null)" = "$startup" ] && finds_program /bin/bash -lc || return 1; done
+    file=.bash_profile; startup_home "bash none"; adds && line_there || return 1
+  else file=.bashrc; startup_home bash; echo a=1 > "$h/.profile"; adds && line_there && [ "$(cat "$h/.profile")" = a=1 ] && finds_program /bin/bash -ic || return 1; fi
+  file=""; login=fish; startup_home fish; adds && no_line && [ ! -e "$h/.config" ] && gone 'Add this line to the startup file'
+}
+# An uninstall works on the file of now: never an older copy.
+path_line_removed() {
+  local file="" login="" startup args
+  startup_home with; printf 'a=1\nb=2\n' > "$startup"; adds && line_there && cp -Rp "$h" "$tmp/with line" || return 1
+  back() { rm -rf "$h"; cp -Rp "$tmp/with line" "$h"; }
+  for args in --uninstall '--restore original'; do
+    # Changed elsewhere, or moved: the rest does not move. A dry run says it and writes nothing.
+    back; { echo "$LINE"; printf 'a=1\nc=3\n'; } > "$startup"; files > "$tmp/before"; run $args --dry-run > "$tmp/out" && unchanged before && says 'remove: the line in ~/.zshrc that puts ~/.local/bin on your PATH' || return 1
+    run $args > "$tmp/out" && [ "$(cat "$startup")" = $'a=1\nc=3' ] && says 'remove: the line in ~/.zshrc that puts ~/.local/bin on your PATH' && program_there && gone 'run: ~/.local/bin/plannotator uninstall' || return 1
+    grep -qxF "$LINE" "$(find "$c/volchan-code/backups" -path '*/backups/2*/volchan-code/.zshrc')" || { echo "no copy in the backup"; return 1; }
+    # Changed, it is theirs. Deleted, there is nothing to do.
+    back; printf 'a=1\n%s\n' "${LINE/:\$PATH/:/x:\$PATH}" > "$startup"; cp "$startup" "$tmp/mine"; run $args > "$tmp/out" && same "$tmp/mine" "$startup" && says 'kept: the line of this setup in ~/.zshrc, which you changed' || return 1
+    back; echo a=2 > "$startup"; run $args > "$tmp/out" && [ "$(cat "$startup")" = a=2 ] && ! grep -F .zshrc "$tmp/out" || { cat "$tmp/out"; return 1; }
+    # Other programs need it, but not a file that is none.
+    back; echo x > "$h/.local/bin/env"; cp "$h/bin/claude" "$h/.local/bin/claude"; cp "$startup" "$tmp/mine"; run $args > "$tmp/out" && same "$tmp/mine" "$startup" && says 'kept: the line in ~/.zshrc that puts ~/.local/bin on your PATH, which other programs there need' || return 1
+    back; echo x > "$h/.local/bin/env"; run $args > "$tmp/out" && [ "$(cat "$startup")" = $'a=1\nb=2' ] || return 1
+  done
+  # What a restore brings back is the setup, not the line.
+  run --restore > "$tmp/out" && [ "$(cat "$startup")" = $'a=1\nb=2' ] && [ -e "$c/rules/volchan-code.md" ] || return 1
+  # A file that cannot be changed keeps the line, and the uninstall goes on.
+  local stuck='kept: the line in ~/.zshrc that puts ~/.local/bin on your PATH, since the file cannot be changed. Remove it yourself if you do not need it'
+  back; chmod 400 "$startup"; [ -w "$startup" ] || { run --uninstall > "$tmp/out" && line_there && says "$stuck" && [ ! -e "$c/rules/volchan-code.md" ] || return 1; }
+  back; chmod 000 "$startup"; [ -r "$startup" ] || { run --uninstall > "$tmp/out" && says "$stuck" && [ ! -e "$c/rules/volchan-code.md" ] && chmod 600 "$startup" && line_there || return 1; }
+  back; NODE_OPTIONS="--require \"$(changes_startup)\"" run --uninstall > "$tmp/out" && says "$stuck" && [ "$(tail -n 1 "$startup")" = b=2 ] && grep -qxF "$LINE" "$startup" && [ ! -e "$c/rules/volchan-code.md" ] || return 1
+  # Another account needs it: the last one takes it away, whichever that is, and its command does not count.
+  for args in "" "--account work"; do
+    back; run --account work --skip-plugins --lang en > "$tmp/out" && run $args --uninstall > "$tmp/out" && line_there || return 1
+    if [ -n "$args" ]; then args=""; else says 'kept: the line in ~/.zshrc that puts ~/.local/bin on your PATH, which another account with this setup needs' && args="--account work" || return 1; fi
+    run $args --uninstall > "$tmp/out" && [ "$(cat "$startup")" = $'a=1\nb=2' ] || { echo "last: $args"; cat "$tmp/out"; return 1; }
+  done
+  # Its record cannot be written: the uninstall goes on, and leaves it as it was.
+  back; run --account work --skip-plugins --lang en > "$tmp/out" || return 1
+  local other="$h/.claude-work/volchan-code/manifest.json"; cp "$other" "$tmp/mine"; chmod 400 "$other"
+  [ -w "$other" ] || { run --uninstall > "$tmp/out" && line_there && same "$tmp/mine" "$other" && [ ! -e "$c/rules/volchan-code.md" ] || return 1; }
+}
+# On a real terminal, the end names the file and asks for a new terminal, in the language of the person.
+path_line_in_window() {
+  local file="" login="" startup
+  startup_home window; echo a=1 > "$startup"; in_window && end_says '^exit 0$' 'Plannotator  *a line added to ~/.zshrc puts its program on your PATH' '1  Close the Claude Code sessions that are open, then open a new terminal' '2  Then, in one of your projects:' '3  Ask it' && line_there && ! grep -E 'export PATH|not on your PATH' "$tmp/end" || return 1
+  on_terminal "" --uninstall > "$tmp/out" 2>&1; grep -q 'Removed .*the line in' <(tr -d '\r\n' < "$tmp/out") && [ "$(cat "$startup")" = a=1 ] || { cat "$tmp/out"; return 1; }
+}
 # Its skills: Claude can start them, the files of the person stay, and they follow the commit of the plugin.
 plannotator_skills() {
   no_config skills; plugin_claude; has_program; put skills/plannotator-last/SKILL.md mine; put skills/plannotator-other/SKILL.md mine
@@ -1915,6 +2023,7 @@ check "picture of the first install" node setup/intro.test.mjs
 check "what the commands print" node setup/live.test.mjs
 check "panel of the install" node setup/report.test.mjs
 check "skills that could run something by themselves" node setup/plannotator.test.mjs
+check "line for the PATH" node setup/startup.test.mjs
 check "status line render" render
 check "quota hook tests" node home/hooks/quota-check.test.mjs
 check "stdin hook tests" node home/hooks/close-stdin.test.mjs
@@ -1945,6 +2054,7 @@ check "the details show on the screen" details_on_screen
 check "the plugins show before an install" plugins_on_screen
 check "the program of plannotator comes when the person says so" plannotator_program
 check "the skills of plannotator come with its program and follow its commit" plannotator_skills
+if ! no_rights; then check "the line for the PATH goes in once, and only with a yes" path_line_added; check "the line for the PATH stays out of the other cases" path_line_not_added; check "the line for the PATH goes in the file that the shell reads" path_line_files; check "an uninstall takes the line for the PATH out of the file of now" path_line_removed; else echo "skip  the line for the PATH (Windows adds none)"; fi
 check "the menu makes a second account" menu_second_account
 check "an update leaves alone the config without the setup" update_after_separate
 check "an install beside another account is asked for" install_beside_another
@@ -1952,7 +2062,7 @@ check "an update from another folder leaves it alone" update_from_another_dir
 check "an update names an account in upper case" names_upper_case
 check "an update asks nothing, nor an option that decides" no_question
 check "a cancelled question changes nothing" cancelled_questions
-if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; check "the window of a first install gives the terminal back" full_window; check "the end gives the command of plannotator whole" gives_plannotator_command; check "the program of plannotator can fail" plannotator_program_fails; check "the installer of plannotator cannot ask, and stops with ours" plannotator_program_in_window; check "an install names all that is missing" names_all_missing; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
+if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; check "the window of a first install gives the terminal back" full_window; check "the end gives the command of plannotator whole" gives_plannotator_command; check "the program of plannotator can fail" plannotator_program_fails; check "the installer of plannotator cannot ask, and stops with ours" plannotator_program_in_window; check "the end asks for a new terminal after the line for the PATH" path_line_in_window; check "an install names all that is missing" names_all_missing; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
 check "the language of the answers is a setting like the others" claude_language
 check "doctor tells the three states apart" doctor_states
 check "install runs no third-party script" no_third_party_script

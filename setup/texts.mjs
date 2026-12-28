@@ -100,7 +100,6 @@ export const TEXT = {
   usedName: ['{0} is already used. Choose another name.', '{0} est déjà pris. Choisis un autre nom.'],
   folder: ['Folder', 'Dossier'],
   command: ['Command', 'Commande'],
-  shell: ['your shell files are not changed', 'tes fichiers de shell ne changent pas'],
   login: ['Login', 'Connexion'],
   loginFact: ['its own: you sign in once more', 'la sienne : tu te connectes encore une fois'],
   morePlugins: ['{0} more: {1}', '{0} de plus : {1}'],
@@ -151,6 +150,8 @@ export const TEXT = {
   programSizeFact: ['70 to 110 MB to download, 200 to 225 MB on disk', '70 à 110 Mo à télécharger, 200 à 225 Mo sur le disque'],
   programFolder: ['Goes in', 'Va dans'],
   programPath: ['{0}, added to your PATH', '{0}, ajouté à ton PATH'],
+  programAdds: ['Adds', 'Ajoute'],
+  programAddsFact: ['one line to {0}, to put it on your PATH', 'une ligne à {0}, qui le met dans ton PATH'],
   programBrings: ['Brings', 'Apporte'],
   programBringsFact: ['{0} skills. Claude can start {1} of them by itself', '{0} skills. Claude peut en lancer {1} tout seul'],
   programSends: ['Sends', 'Envoie'],
@@ -165,6 +166,8 @@ export const TEXT = {
   programNeeded: ['the plugin does not work without its program. Run this, then {0}:', 'le plugin ne marche pas sans son programme. Lance ceci, puis {0} :'],
   programNeededWindows: ['the plugin does not work without its program. Run this in PowerShell, then {0}:', 'le plugin ne marche pas sans son programme. Lance ceci dans PowerShell, puis {0} :'],
   programOffPath: ['the plugin does not find its program: ~/.local/bin is not on your PATH. Add this line to the startup file of your shell, such as ~/.zshrc or ~/.bashrc:', "le plugin ne trouve pas son programme : ~/.local/bin n'est pas dans ton PATH. Ajoute cette ligne au fichier de démarrage de ton shell, comme ~/.zshrc ou ~/.bashrc :"],
+  programLine: ['a line added to {0} puts its program on your PATH. It works in a new terminal, not in this one', 'une ligne ajoutée à {0} met son programme dans ton PATH. Il marche dans un nouveau terminal, pas dans celui-ci'],
+  programLineThere: ['{0} puts its program on your PATH. It works in a new terminal, not in this one', '{0} met son programme dans ton PATH. Il marche dans un nouveau terminal, pas dans celui-ci'],
   programSkills: ['its program was here already, so its {0} skills are added', 'son programme était déjà là, donc ses {0} skills sont ajoutés'],
   programNoSkills: ['skills are missing: {0}', 'des skills manquent : {0}'],
   // the end
@@ -184,6 +187,8 @@ export const TEXT = {
   allUndo: ['all of it: {0}', 'tout : {0}'],
   now: ['Now', 'Maintenant'],
   close: ['Close the Claude Code sessions that are open.', 'Ferme les sessions Claude Code ouvertes.'],
+  closeAndOpen: ['Close the Claude Code sessions that are open, then open a new terminal.', 'Ferme les sessions Claude Code ouvertes, puis ouvre un nouveau terminal.'],
+  openTerminal: ['Open a new terminal.', 'Ouvre un nouveau terminal.'],
   inProject: ['In one of your projects:', 'Dans un de tes projets :'],
   thenInProject: ['Then, in one of your projects:', 'Puis, dans un de tes projets :'],
   signIn: ['Sign in: this account has its own login.', 'Connecte-toi : ce compte a sa propre connexion.'],
@@ -226,6 +231,7 @@ export const TEXT = {
   restart: ['Restart the Claude Code sessions that are open.', 'Relance les sessions Claude Code ouvertes.'],
   uninstallTitle: ['uninstall', 'désinstallation'],
   removed: ['Removed', 'Retiré'],
+  lineIn: ['the line in {0}', 'la ligne dans {0}'],
   putBack: ['Put back', 'Remis'],
   putBackFact: ['your {1}', 'ton {1}|tes {1}'],
   backups: ['Backups', 'Sauvegardes'],
@@ -245,6 +251,10 @@ export const TEXT = {
 };
 // What an uninstall or a restore prints about what stays, as in the code that prints it, then in French.
 export const STAYS = [
+  ['kept: the line of this setup in {0}, which you changed', 'gardé : la ligne de ce setup dans {0}, que tu as modifiée'],
+  ['kept: the line in {0} that puts ~/.local/bin on your PATH, which other programs there need', "gardé : la ligne dans {0} qui met ~/.local/bin dans ton PATH, dont d'autres programmes ont besoin"],
+  ['kept: the line in {0} that puts ~/.local/bin on your PATH, which another account with this setup needs', 'gardé : la ligne dans {0} qui met ~/.local/bin dans ton PATH, dont un autre compte avec ce setup a besoin'],
+  ['kept: the line in {0} that puts ~/.local/bin on your PATH, since the file cannot be changed. Remove it yourself if you do not need it', "gardé : la ligne dans {0} qui met ~/.local/bin dans ton PATH, car le fichier ne peut pas être modifié. Retire-la toi-même si tu n'en as pas besoin"],
   ['kept: {0}, which you changed', 'gardé : {0}, que tu as modifié'],
   ['kept: {0}, yours or changed by you', 'gardé : {0}, à toi ou modifié par toi'],
   ['kept: {0}, reached through a link: remove it yourself if you do not need it', "gardé : {0}, atteint par un lien : retire-le toi-même si tu n'en as pas besoin"],
