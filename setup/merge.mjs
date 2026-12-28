@@ -90,11 +90,11 @@ function place(text, message) {
 }
 
 // What to do with settings.json: text is its new content, null to remove it.
-function change({ claudeDir, file, real, exists, stop, raw }, text) {
+function change({ claudeDir, file, real, exists, stop, raw }, text, reading) {
   // Never through a link when removing.
   if (text === null && exists && real !== file && fs.lstatSync(file).isSymbolicLink()) text = '{}\n';
   const changed = text !== raw;
-  if (changed && exists) {
+  if (changed && exists && !reading) {
     try {
       fs.accessSync(real, fs.constants.W_OK);
       fs.accessSync(path.dirname(real), fs.constants.W_OK);
@@ -216,18 +216,20 @@ function dropHooks(H, unwanted) {
 
 // The names --take knows here. A name also stands for everything under it, such as `env`.
 export const settingKeys = () => [...ours().map(([at]) => at.join('.')), 'statusLine', ...ourHooks('').map(h => `hooks.${h.name}`)];
+// The value this setup gives, when it is short and simple: never a path or a command.
+export const simpleValue = key => leaves(values).find(([at, v]) => at.join('.') === key && /^[\w.-]{1,20}$/.test(v))?.[1];
 export const covers = (name, key) => name === 'all' || key === name || key.startsWith(`${name}.`);
 
 // What the person set wins, except for the keys in `take`. Nothing is written before `backup` and `write`.
 // before: the settings of the manifest. ourScript: statusline/statusline.sh is this setup's, or will be.
 // first: no version that keeps a record or an original backup ran here.
-// wrote: the one of theirs.json.
-export function plan(claudeDir, { ourScript, take, before, first, wrote: pending = {} }) {
+// wrote: the one of theirs.json. reading: only to know, so a file that cannot be written is fine.
+export function plan(claudeDir, { ourScript, take, before, first, wrote: pending = {}, reading }) {
   const source = read(claudeDir), { exists, cur } = source;
   // Without the file, it starts again: that is not a choice about each setting.
   if (!exists) before = new Map();
   const dir = slash(path.resolve(claudeDir));
-  const said = [], added = [], updated = [], kept = [], out = structuredClone(cur), record = new Map(before);
+  const said = [], added = [], updated = [], kept = [], differ = [], out = structuredClone(cur), record = new Map(before);
   const taken = key => take.some(name => covers(name, key));
 
   // One thing this setup sets. mine: what the person has, undefined for nothing. isOurs: it can be updated.
@@ -240,24 +242,31 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
       put(value);
       record.set(key, { wrote: value });
       (mine === undefined ? added : updated).push(shown);
-    } else if (mine !== undefined && !quiet && (!last || last.wrote !== undefined)) kept.push(key);
+    } else if (mine !== undefined) {
+      differ.push(key);
+      if (!quiet && (!last || last.wrote !== undefined)) kept.push(key);
+    }
   };
 
-  const hidden = new Set();
+  // With the choice of the person, when it is known.
+  const hidden = new Map();
   // This variable beats the setting, which would only be noise.
-  if ('CLAUDE_CODE_AUTO_COMPACT_WINDOW' in (cur.env ?? {})) hidden.add('autoCompactWindow');
+  if ('CLAUDE_CODE_AUTO_COMPACT_WINDOW' in (cur.env ?? {})) hidden.set('autoCompactWindow');
   // This one is the person's choice of model, and the setting would hide it.
-  if ('ANTHROPIC_DEFAULT_MODEL' in { ...process.env, ...cur.env }) hidden.add('model');
+  if ('ANTHROPIC_DEFAULT_MODEL' in { ...process.env, ...cur.env }) hidden.set('model');
   // Older Claude Code versions saved these two choices in .claude.json, where any value in settings.json hides them.
   let saved = {};
   try { saved = JSON.parse(fs.readFileSync(path.join(process.env.CLAUDE_CONFIG_DIR ? claudeDir : home, '.claude.json'), 'utf8')); } catch {}
-  for (const k of ['theme', 'agentPushNotifEnabled']) if (saved?.[k] != null) hidden.add(k);
+  for (const k of ['theme', 'agentPushNotifEnabled']) if (saved?.[k] != null) hidden.set(k, saved[k]);
 
   for (const [at, value] of ours()) {
     const key = at.join('.');
-    if (hidden.has(key) && !taken(key)) continue;
     // Something else than an object on the way there, such as "env": null, is a value of theirs too.
     const mine = at.reduce((o, k) => (o === undefined ? o : isObject(o) ? o[k] : null), cur);
+    if (hidden.has(key) && !taken(key)) {
+      if (mine !== value && hidden.get(key) !== value) differ.push(key);
+      continue;
+    }
     settle(key, mine, value, () => {
       let o = out;
       for (const k of at.slice(0, -1)) o = isObject(o[k]) ? o[k] : (o[k] = {});
@@ -324,16 +333,23 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
   if (updated.length) said.push(`note: settings updated to the value of this setup: ${updated.join(', ')}`);
   if (kept.length) said.push(`kept: your own ${kept.join(', ')}. To take the value of this setup, run ./install.sh --take ${kept.join(',')}`);
 
-  const settings = change(source, JSON.stringify(out) === JSON.stringify(cur) ? source.raw : json(out));
+  const settings = change(source, JSON.stringify(out) === JSON.stringify(cur) ? source.raw : json(out), reading);
   if (settings.changed) said.push(`settings merged into ${slash(source.file)}`);
 
+  const same = k => JSON.stringify(cur[k]) === JSON.stringify(out[k]), roots = [...ours().map(([at]) => at[0]), 'statusLine', ...differ.map(key => key.split('.')[0])];
+  const theirPlugins = Object.keys(cur.enabledPlugins ?? {}).filter(p => !plugins.includes(p)).length;
   return {
     ...settings,
     said,
     record,
+    added,
+    // The names of the values of the person that stay where this setup has its own, and how many settings and plugins it has nothing about.
+    differ,
+    theirs: { settings: Object.keys(cur).filter(k => same(k) && !roots.includes(k) && !['enabledPlugins', 'extraKnownMarketplaces'].includes(k)).length, plugins: theirPlugins },
+    empty: isEmpty(cur),
     hooks: out.hooks ?? null,
     // The top level keys that `write` changes.
-    keys: Object.keys({ ...cur, ...out }).filter(k => JSON.stringify(cur[k]) !== JSON.stringify(out[k])),
+    keys: Object.keys({ ...cur, ...out }).filter(k => !same(k)),
     enabled: plugin => !!cur.enabledPlugins?.[plugin],
     rtkHook: Object.values(H).flat().some(m => m.hooks.some(rtk.is)),
   };

@@ -22,8 +22,14 @@ already checked out.
 - Global instructions: a Plannotator workflow for plans and diffs, and port rules for background agents.
 - `./install.sh --dry-run` shows what would change and writes nothing. `--help` lists the options.
 - `./install.sh --take model,theme` takes this setup's value for these settings, after a backup. `--take all` takes them all.
-- `./install.sh --replace` does the same for all settings and for the files you also have, changed or deleted. It does not
-  replace your `CLAUDE.md` or your permissions.
+- In a terminal, a first install shows what it found and asks what to do: merge, choose one by one, replace, install in a second
+  account, see the details or cancel. Enter merges and keeps everything of yours. An update asks nothing, and neither does an
+  install without a terminal. A script that runs a first install in a terminal is now asked: add `</dev/null`.
+- `./install.sh --take commands/tutor.md` takes this setup's version of one file, or of a skill: `skills/create-orchestrator`.
+- `./install.sh --doctor` says whether a Claude dir is new, has its own config or has this setup, and names the files and
+  settings that differ, without their values.
+- `./install.sh --replace` does `--take all`, and the same for the files you also have, changed or deleted. It does not replace
+  your `CLAUDE.md` or your permissions.
 - `./install.sh --uninstall` removes what this setup added, plugins included, and puts back what it replaced. What you changed
   stays. If you installed before, the settings, plugins and marketplaces added then stay too, and the output lists them, with
   what this setup no longer ships and what plannotator's own installer added. If an earlier version replaced your status

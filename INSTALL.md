@@ -1,8 +1,11 @@
 # Install this setup (procedure for an agent)
 
-You install this Claude Code setup on the person's machine. It runs with no interactive question; when the person
-is needed, `install.sh` stops with exit code 2 and a last line `ACTION: …`: tell them exactly that action, wait
-until they did it, then run the same command again.
+You install this Claude Code setup on the person's machine. Without a terminal, `install.sh` asks nothing: you ask the
+person, in their language, then run the command that does what they chose. When only they can act, it stops with exit code 2
+and a last line `ACTION: …`: tell them exactly that action, wait until they did it, then run the same command again.
+
+If your shell could be a terminal, add `</dev/null` to every `./install.sh` command: a first install would wait for an answer
+there. `Cancelled: nothing was written.`, exit 130, means that this happened and the input ended.
 
 On Windows, run every command below in Git Bash, not in PowerShell. It comes with Git for Windows (https://git-scm.com),
 which Claude Code itself does not require but this setup does. In WSL, Node.js and Claude Code must be installed inside
@@ -13,32 +16,47 @@ WSL: the Windows ones are not used.
 If it is not cloned yet: `git clone https://github.com/volchan/claude-setup.git ~/claude-setup`. Work from the root of
 the clone and keep it: updates go through it (`git pull`, then install again).
 
-## 2. Starting state
+## 2. Look
 
-`./install.sh --doctor` prints JSON: OS, Claude dir, tools found (`git`, `claude`, `rtk`, `plannotator`, `jq`),
-whether the herdr desktop app and a `~/herdr-setup` clone are present, and which plugins are missing. Without Node.js 18 or
-newer it prints the `ACTION:` line instead, exit 2.
+`./install.sh --doctor` only reads, and prints JSON. When something blocks it, it prints an `ACTION:` line instead, exit 2.
 
-## 3. Choose the status line language
+- `state`: `new` (no config yet), `own_config` (the person has one, without this setup) or `installed`.
+- `files_differ`, `settings_differ`: what the person has and this setup too, with something else in it. A name that ends with
+  `/` is a folder whose files go together. Names only: never show the values of `settings.json`, it may hold tokens.
+- `yours`: how many files, settings and plugins only they have. An install leaves them alone.
+- `other_accounts`: their other Claude dirs, and whether this setup is in them.
+- The tools found, the status line and its language, the hooks, `herdr_app`, `herdr_setup_clone` and `missing_plugins`.
 
-Ask the person which language the status line labels should use: English (`en`) or French (`fr`). If they do not
-answer, keep the current one (`statusline_lang` from `--doctor`), or English on a new machine.
+## 3. Ask, in one round
+
+- `installed`: ask nothing, it is an update. Go on with `./install.sh`.
+- `new`: say what it adds (global instructions, commands, skills, a status line, settings, `missing_plugins`), then ask whether to
+  install it and the language of the status line, English (`en`, the default) or French (`fr`).
+- `own_config`: say what is only theirs and name what differs. Ask for the language, and which of these they want:
+
+| Choice | Options |
+|--------|---------|
+| Merge (recommended, and the default): add what is missing, keep everything of theirs | none |
+| Choose: keep theirs or take the setup's, for each name that differs | `--take <names>`, those to take: `--take commands/tutor.md,theme` |
+| Replace: take the setup's version of all that differs, after a backup | `--replace` |
+| Separate: leave this config alone, install in a second account | `--account <name>`, made of `a-z`, `0-9`, `-` and `_` |
+| Cancel | run nothing |
+
+Without a clear answer, merge. To show how a file differs: `git diff --no-index <claude_dir>/<file> home/<file>`.
+
+A second account uses the folder `~/.claude-<name>` and the command `claude-<name>`, and downloads the plugins again. The other
+accounts are not changed. Add `--account <name>` to every command, starting with `--doctor`: if its `state` is `own_config`, ask
+again for that folder, without Separate. At the end, relay the command, the sign-in, and the alias when there is one.
 
 ## 4. Install
 
-First `./install.sh --lang <en|fr> --dry-run`: it writes nothing and lists what would be added, updated, replaced, removed
-and kept. Tell the person which of their files and settings are kept (`kept:`).
+Run the command with `--dry-run` first, for example `./install.sh --lang en --take theme --dry-run`: it writes nothing and lists
+what would be added, updated, replaced, removed and kept. Tell the person what is replaced and kept, then run it without
+`--dry-run`.
 
-To install in a second account, only when the person asks, add `--account <name>` to every `./install.sh` command, `--doctor`
-included. It uses the folder `~/.claude-<name>` and adds the command `claude-<name>`. The name is made of `a-z`, `0-9`, `-` and
-`_`. The other accounts are not changed. Relay the end of the output: the command, the sign-in, and the alias when there is one.
-
-Then `./install.sh --lang <en|fr>`. Two options replace what is theirs, after a backup. Add one only if the person asks:
-
-- `--take <names>`: this setup's value for these settings, also those they deleted. `model,theme`, `env.PLANNOTATOR_PORT`,
-  `statusLine`, a group such as `env` or `hooks` (with rtk or herdr), or `all`. The `kept:` line gives the exact command.
-  An unknown name writes nothing, exit 1, and the error lists the names.
-- `--replace`: `--take all`, and the same for the files they also have, changed or deleted. Not their `CLAUDE.md`.
+`--take` also brings back what they deleted. It takes groups such as `env` or `hooks`, and `all` for every setting. An unknown
+name writes nothing, exit 1, and the error lists the names. `--replace` never touches their `CLAUDE.md`. On an update, add one of
+them only if the person asks. `--skip-plugins` does everything but the marketplaces and plugins.
 
 Then, by exit code:
 
@@ -51,19 +69,10 @@ Then, by exit code:
   lines under it give each name and its reason. The installer already tried them twice, except when the network looked
   down. Solve the reason (network, proxy, access to GitHub), then run it again.
 
-What it does: checks `settings.json` and every destination, and stops before writing anything if one is unusable
-(exit 2); copies `home/` into the Claude dir (`$CLAUDE_CONFIG_DIR` or `~/.claude`), keeping the files that are the person's or
-that they changed, and never writing their `CLAUDE.md`; merges `setup/settings.json` into
-`settings.json` with this machine's paths, keeping what the person set, changed or deleted (a `note:` lists the settings it
-adds or updates: relay it); installs the plugins, except those the person turned off or uninstalled, from their own sources,
-with the marketplaces they need; wires herdr's revive mod if the herdr
-app is installed. Files it replaces or removes are saved first in `claude-setup/backups/` in the Claude dir: relay the
-`backup:` line to the person.
-
-The global instructions go in `rules/claude-setup.md`, which Claude Code loads next to `CLAUDE.md`. If a `note:` says that
-the person's `CLAUDE.md` holds the same paragraphs, show them, and remove them from `CLAUDE.md` only if they agree.
-
-`./install.sh --skip-plugins` (with `--lang`) does everything but the marketplaces and plugins.
+It checks every destination first, and writes nothing if one is unusable (exit 2). Relay the `backup:` line, which says where
+the files it replaced are, and the `note:` that lists the settings it added or updated. It never writes in their `CLAUDE.md`: the
+global instructions are in `rules/claude-setup.md`, which Claude Code loads next to it. If a `note:` says that `CLAUDE.md` holds
+the same paragraphs, show them, and remove them only if they agree.
 
 To undo or remove it, only when the person asks. Both commands ask nothing and go neither together nor with `--take`,
 `--replace` or `--lang` (exit 1). Run them with `--dry-run` first and show the person the result: it is what the run does.

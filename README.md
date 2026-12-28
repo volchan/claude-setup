@@ -21,6 +21,18 @@ there, not in PowerShell. To have an agent do it, give it this repo and say "ins
 
 The installer needs git, Claude Code and Node.js 18 or newer. If one is missing, it stops and says what to install.
 
+In a terminal, the first install shows what it found and asks before it writes anything. If you already have a config, choose:
+
+- **Merge**, also when you just press Enter: it adds what is missing and keeps everything of yours.
+- **Choose**: keep yours or take this setup's, one difference at a time. It can show how a file differs.
+- **Replace**: takes this setup's version of what differs, after a backup.
+- **Separate**: leaves this config alone and installs in [a second account](#a-second-account).
+- **Details**: shows every change, writes nothing, then asks again.
+
+`q`, Ctrl-C or Ctrl-D cancels: nothing is written, exit code 130. An update asks nothing. A first install with
+`--take` or `--replace` only asks for the language of the status line, unless `--lang` gives it. Without a terminal
+(`./install.sh --lang en </dev/null`), it asks nothing and merges.
+
 ## Contents
 
 | Path | What |
@@ -32,6 +44,7 @@ The installer needs git, Claude Code and Node.js 18 or newer. If one is missing,
 | `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line runs it in the background, at most every 5 minutes and never with Haiku, for the weekly quota of one model (for example Fable), which Claude Code does not send it. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
 | `setup/settings.json` | Settings, marketplaces and plugins, and the permission rules of older versions to remove |
 | `install.sh`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
+| `setup/menu.mjs` | The questions of the first install |
 | `setup/files.mjs`, `setup/known-files.json` | Decides which files are added, updated, kept or removed; the list recognises installs older than `manifest.json` and does not change |
 | `setup/merge.mjs` | Merges the settings into `settings.json` with this machine's paths |
 
@@ -46,7 +59,7 @@ by themselves. What you already set is kept, and the installer lists what it add
   the status line this setup adds. A setting the installer added and you leave alone is updated when its value changes here.
 - **To take some**, name them: `./install.sh --take model,theme` replaces your value, or brings back what you deleted.
   `env.PLANNOTATOR_PORT` and `statusLine` are names too, a group such as `env` or `hooks` (with rtk or herdr) takes all that
-  this setup sets in it, and `all` takes everything. Add `--dry-run` to look first.
+  this setup sets in it, and `all` takes every setting. Add `--dry-run` to look first.
 - **Plugins** you turn off or uninstall are not installed again. `claude plugin install <name>` brings one back.
 
 If you delete the whole `settings.json`, the next install starts again with everything.
@@ -54,8 +67,8 @@ If you delete the whole `settings.json`, the next install starts again with ever
 ## Per machine
 
 - **Status line language**: English or French labels. `./install.sh --lang en|fr` sets it. Without the option
-  the installer keeps the previous choice; when there is none, it asks on a terminal and uses English elsewhere. It is
-  stored in `statusline/lang` in the Claude dir.
+  the installer keeps the previous choice; when there is none, a first install asks on a terminal, and it is English
+  elsewhere. It is stored in `statusline/lang` in the Claude dir.
 - **Account badge**: `~/.claude` shows `Personal` (`Perso` in French). Another Claude dir shows the name of its folder,
   without the leading dot and `claude-`: `~/.claude-work` shows `Work`.
 - **herdr**: with the herdr desktop app, the installer also adds the design hook, `herdr-open-url` (artifacts,
@@ -88,6 +101,8 @@ are not changed.
   and in each skill, files work together: when one is kept, the others are not updated either.
 - **Files you deleted stay deleted**, except in `statusline/` and `hooks/`, which `settings.json` runs.
 - **Your `CLAUDE.md` is never written.** Only the one an earlier version of this setup installed, unchanged, is removed.
+- **`./install.sh --take commands/tutor.md`** takes this setup's version of one file, or brings it back. A skill and the
+  status line are taken whole: `skills/create-orchestrator`, `statusline/`. Yours is saved first.
 - **`./install.sh --replace`** takes this setup's version of all these files, and its settings as `--take all` does. Your
   `CLAUDE.md`, your permissions and your other settings stay.
 - **Backups** are in `claude-setup/backups/` in the Claude dir: `original/` is the state before the first install and always
