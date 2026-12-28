@@ -19,7 +19,8 @@ git clone https://github.com/volchan/volchan-code.git ~/volchan-code
 On Windows, install [Git for Windows](https://git-scm.com), open **Git Bash** from the Start menu and run these commands
 there, not in PowerShell. To have an agent do it, give it this repo and say "install this setup": it follows `INSTALL.md`.
 
-The installer needs git, Claude Code and Node.js 18 or newer. If one is missing, it stops and says what to install.
+The installer needs git, Claude Code and Node.js 18 or newer. If one is missing, it stops and says what to install. With a Claude
+Code older than 2.1.324, it installs all but the third-party [plugins](#plugins), and says how to get them.
 
 In a terminal, the first install shows what it found and asks before it writes anything. If you already have a config, choose:
 
@@ -62,9 +63,27 @@ by themselves. What you already set is kept, and the installer lists what it add
 - **To take some**, name them: `./install.sh --take model,theme` replaces your value, or brings back what you deleted.
   `env.PLANNOTATOR_PORT` and `statusLine` are names too, a group such as `env` or `hooks` takes all that
   this setup sets in it, and `all` takes every setting. Add `--dry-run` to look first.
-- **Plugins** you turn off or uninstall are not installed again. `claude plugin install <name>` brings one back.
 
 If you delete the whole `settings.json`, the next install starts again with everything.
+
+## Plugins
+
+A plugin is code from someone else that runs on your machine. The first install says how many it adds and from whom, and lists their
+names on demand, before it installs any. Each third-party source is at a commit that this setup reviewed, in
+`setup/settings.json`: what its author publishes later reaches you only when an update of this setup moves that commit. A security fix
+waits for that too. `claude-plugins-official` cannot have a commit: it follows Anthropic.
+
+- **Your choices win.** A plugin you turn off or uninstall is not installed again: `claude plugin install <name>` brings one back. A
+  marketplace that you added yourself, or set to another source or commit, stays as it is, with a `kept:` line.
+- **caveman and ponytail** add their writing and coding rules to each session.
+- **ponytail** records each session on your machine, in `~/.config/ponytail/band/`: its title or the first 60 characters of your first
+  prompt, the project, the cost and the tokens. Nothing is sent unless you set a webhook. Its `ledger` option turns this off.
+  An uninstall leaves the folder.
+- **plannotator** needs its own CLI: a `note:` gives the command, for the release that goes with the plugin. That CLI sends
+  usage counts to its author: `NO_ANON_PING=1` in your environment stops them.
+- **coderabbit** sends your code to CodeRabbit once you sign in and ask for a review.
+- **The language plugins** run a server that you install yourself: `typescript-language-server`, `pyright-langserver`, `ruby-lsp`,
+  `rust-analyzer`.
 
 ## Quota warnings
 
@@ -165,7 +184,8 @@ Both commands ask nothing. Add `--dry-run` to look first.
   the first install, `--restore <id>` to a folder of `volchan-code/backups/`. Files that the undone runs added are removed,
   unless you changed them. Plugins stay as they are.
 - **`./install.sh --uninstall`** removes the files, settings, hooks and plugins this setup added, and puts back what it
-  replaced. What you changed since stays, with a `kept:` line. `--skip-plugins` leaves the plugins.
+  replaced. What you changed since stays, with a `kept:` line. `--skip-plugins` leaves the plugins. A marketplace that another
+  plugin of yours needs stays too, at the commit of this setup.
   `volchan-code/backups/` stays: delete it when you no longer need it. Until then, `--restore` brings the files and settings
   of this setup back, then an install brings the plugins.
 

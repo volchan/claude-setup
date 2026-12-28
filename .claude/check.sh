@@ -28,11 +28,13 @@ personal_data() { ! git grep --untracked -nIE '/Users/[a-z]|/home/[a-z]|sk-ant-[
 # No pipe into grep -q: under pipefail its early exit can fail the writer.
 render() { local out; out=$(echo '{"model":{"display_name":"Opus"},"context_window":{"used_percentage":40}}' |
   env -u HC_TERMINAL_ID CLAUDE_CONFIG_DIR="$tmp/render" HOME="$tmp" COLUMNS=100 bash home/statusline/statusline.sh) && grep -q Opus <<<"$out"; }
+# How a stub answers --version: with the file "version" of the HOME, or nothing. It is not in "calls".
+says_version='[ "$*" != --version ] || { echo asked >> "$HOME/calls.version"; [ ! -e "$HOME/version" ] || cat "$HOME/version"; exit 0; }'
 # A scratch HOME with a space, a stub for each command given, and `c`, its Claude dir. No network, no real plugin.
 new_home() {
   h="$tmp/$1 home" c="$tmp/$1 home/.claude"; shift
   mkdir -p "$h/bin" "$c"
-  local s; for s in "$@"; do printf '#!/bin/sh\necho "%s $*" >> "$HOME/calls"\n' "$s" > "$h/bin/$s"; chmod +x "$h/bin/$s"; done
+  local s; for s in "$@"; do printf '#!/bin/sh\n%s\necho "%s $*" >> "$HOME/calls"\n' "$says_version" "$s" > "$h/bin/$s"; chmod +x "$h/bin/$s"; done
   printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v node)" > "$h/bin/node"; chmod +x "$h/bin/node"
 }
 # Node on Windows takes its home from USERPROFILE, not HOME.
@@ -49,7 +51,7 @@ settings() { node -e 'const assert = require("assert"), fs = require("fs"), dir 
 # diff and cmp are missing on some minimal systems.
 same() { [ "$(cksum < "$1")" = "$(cksum < "$2")" ] || { echo "$1 and $2 differ"; return 1; }; }
 unchanged() { files > "$tmp/after"; same "$tmp/$1" "$tmp/after"; }
-files() { (cd "$h" && find . ! -path ./calls | sort && find . -type f ! -path ./calls -exec cksum {} + | sort); }
+files() { (cd "$h" && find . ! -path './calls*' | sort && find . -type f ! -path './calls*' -exec cksum {} + | sort); }
 backups() { find "$c/volchan-code/backups" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l | tr -d ' '; }
 
 scratch_install() {
@@ -241,7 +243,14 @@ stops_on_ctrl_c() {
   run_with_fault "require('child_process').spawnSync = (sh, args) => { if (args[1].includes('git')) process.kill(process.pid, 'SIGINT'); return {}; }" --lang en > "$tmp/out" 2>&1; [ $? = 130 ] && ! grep ACTION "$tmp/out" || return 1
   # During the plugins: those already installed are in the record.
   new_home interruptplugins claude git; plugin_claude 'case "$*" in *install*ponytail*) kill -INT "$PPID"; sleep 1; exit 1 ;; esac'
-  run --lang en > "$tmp/out" 2>&1; [ $? = 130 ] && grep -q '^error: .*your files and settings are in place.*run ./install.sh again to finish$' "$tmp/out" && manifest 'require("assert").deepEqual([m.plugins, m.marketplaces.length], [{ "caveman@caveman": { added: true } }, 7])'
+  run --lang en > "$tmp/out" 2>&1; [ $? = 130 ] && grep -q '^error: .*your files and settings are in place.*run ./install.sh again to finish$' "$tmp/out" && manifest 'require("assert").deepEqual([m.plugins, m.marketplaces.length], [{ "caveman@caveman": { added: true } }, 7])' || return 1
+  # While a marketplace, then a plugin, goes to its commit: what was there stays, and the next run finishes.
+  local at; for at in 'marketplace add backnotprop' 'install ponytail'; do
+    unpinned_install "interrupt $at"; plugin_claude "case \"\$*\" in *\"$at\"*) kill -INT \"\$PPID\"; sleep 1; exit 1 ;; esac"
+    run > "$tmp/out" 2>&1; [ $? = 130 ] && plugins_as "$tmp/now" && { [ "$at" = 'install ponytail' ] || plugin_state 'assert.deepEqual([k.plannotator.source.ref, s.extraKnownMarketplaces.plannotator, at("caveman@caveman")], [undefined, { source: { source: "github", repo: "backnotprop/plannotator" } }, "head"])'; } &&
+      plugin_state 'assert.deepEqual([at("ponytail@ponytail"), s.enabledPlugins["ponytail@ponytail"], s.pluginConfigs], ["head", false, { "ponytail@ponytail": { options: { ledger: false } } }])' || { cat "$tmp/out"; return 1; }
+    plugin_claude; run > "$tmp/out" && plugin_state "$all_pinned" || { cat "$tmp/out"; return 1; }
+  done
 }
 # The hook for a session started in the folder $1, with the prompt $2.
 gate() { CWD=$1 PROMPT=$2 node -e 'console.log(JSON.stringify({ cwd: process.env.CWD, tool_input: { prompt: process.env.PROMPT } }))' | sh home/hooks/herdr-design-gate.sh 2>/dev/null; }
@@ -270,7 +279,7 @@ gate_only_with_herdr() {
 }
 # $1: shell code for the stub, which sees the arguments as $* and how often it got the same ones as $n.
 failing_claude() {
-  printf '#!/bin/sh\necho "claude $*" >> "$HOME/calls"\nn=$(grep -cxF "claude $*" "$HOME/calls")\n%s\n' "$1" > "$h/bin/claude"
+  printf '#!/bin/sh\n%s\necho "claude $*" >> "$HOME/calls"\nn=$(grep -cxF "claude $*" "$HOME/calls")\n%s\n' "$says_version" "$1" > "$h/bin/claude"
 }
 calls() { grep -cF "claude plugin $1" "$h/calls"; }
 retries_plugins() {
@@ -281,7 +290,7 @@ retries_plugins() {
   # These fail each time.
   rm "$h/calls"
   failing_claude 'case "$*" in *" i-have-adhd"|*ayghri*|*i-have-adhd@*) echo "Adding marketplace…✘ Failed to add: no route to https://me:s@cret@github.com/x?token=s3cret via me:s@cret@proxy:80, Authorization: Basic s3cret, ghp_s3cret"; echo more; exit 1 ;; *ponytail@ponytail*) echo Installing >&2; echo "fatal: broken" >&2; exit 1 ;; esac'
-  run > "$tmp/out"; [ $? = 1 ] && [ "$(calls 'marketplace add ayghri') $(calls 'install ponytail') $(calls 'install i-have-adhd')" = "2 2 1" ] && same home/rules/volchan-code.md "$c/rules/volchan-code.md" || return 1
+  run > "$tmp/out"; [ $? = 1 ] && [ "$(calls 'marketplace add ayghri') $(calls 'install ponytail') $(calls 'install i-have-adhd')" = "2 2 0" ] && same home/rules/volchan-code.md "$c/rules/volchan-code.md" || return 1
   [ "$(sed -n '/^not installed:/,$p' "$tmp/out")" = "not installed:
   i-have-adhd: Failed to add: no route to https://github.com/x?token=*** via proxy:80, *** ***
     and its plugins: i-have-adhd@i-have-adhd
@@ -861,18 +870,31 @@ updates_older_settings() {
   # The original state is saved whole, even when only files change.
   old_install b9fef33 && edit_settings 'delete s.hooks' && cp "$c/settings.json" "$tmp/mine.json" && run --skip-plugins && edit_settings 'delete s.permissions; delete s.hooks' && MINE="$tmp/mine.json" settings 'assert.deepEqual(s, JSON.parse(fs.readFileSync(process.env.MINE, "utf8")))' && same "$tmp/mine.json" "$c/volchan-code/backups/original/settings.json"
 }
+# The source of the marketplace $1, as shipped, and its commit.
+source_of() { node -p 'JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8")).marketplaces[process.argv[1]]' "$1"; }
+pin_of() { local s; s=$(source_of "$1"); echo "${s#*#}"; }
 # A claude that keeps the state of its plugins in the same files as the real one. Git Bash does not convert a path with a quote for
 # node, which takes its home from USERPROFILE: some checks call this with HOME only.
 plugin_claude() {
   cat > "$h/claude.js" <<JS
 const fs = require("fs"), dir = process.env.CLAUDE_CONFIG_DIR || require("os").homedir() + "/.claude", sources = $(node -p 'JSON.stringify(JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8")).marketplaces)');
-const [, verb, name, source] = process.argv.slice(2), load = (f, v) => { try { return JSON.parse(fs.readFileSync(dir + f, "utf8")); } catch { return v; } }, save = (f, v) => fs.writeFileSync(dir + f, JSON.stringify(v));
+const [, verb, name, source] = process.argv.slice(2), marketplace = name?.split("@")[1], load = (f, v) => { try { return JSON.parse(fs.readFileSync(dir + f, "utf8")); } catch { return v; } }, save = (f, v) => fs.writeFileSync(dir + f, JSON.stringify(v));
 fs.mkdirSync(dir + "/plugins", { recursive: true });
+// Two can run at once, as with the real one.
+for (;;) try { fs.mkdirSync(dir + "/plugins/lock"); break; } catch (e) { if (e.code !== "EEXIST") throw e; }
+process.on("exit", () => fs.rmdirSync(dir + "/plugins/lock"));
 const s = load("/settings.json", {}), i = load("/plugins/installed_plugins.json", { version: 2, plugins: {} }), k = load("/plugins/known_marketplaces.json", {});
 s.enabledPlugins ??= {};
-if (verb === "marketplace" && name === "remove") { delete k[source]; for (const p in i.plugins) if (p.endsWith("@" + source)) { delete i.plugins[p]; delete s.enabledPlugins[p]; } }
-else if (verb === "marketplace") k[Object.keys(sources).find(n => sources[n] === source)] = { source };
-if (verb === "install") { s.enabledPlugins[name] = true; i.plugins[name] = [{ scope: "user" }]; }
+if (verb === "marketplace" && name === "remove") { delete k[source]; delete s.extraKnownMarketplaces?.[source]; for (const p in i.plugins) if (p.endsWith("@" + source)) { delete i.plugins[p]; delete s.enabledPlugins[p]; } }
+else if (verb === "marketplace" && name === "add") {
+  const [repo, ref] = source.split("#"), n = Object.keys(sources).find(n => sources[n].split("#")[0] === repo), was = s.extraKnownMarketplaces?.[n]?.source, now = { source: "github", repo, ...(ref ? { ref } : {}) };
+  if (was && was.ref !== ref) { console.error('Cannot add marketplace "' + n + '": its source doesn\'t match its extraKnownMarketplaces entry in user or managed settings'); process.exit(1); }
+  k[n] = { source: now }; s.extraKnownMarketplaces = { ...s.extraKnownMarketplaces, [n]: { source: now } };
+}
+// Before 2.1.358, an update leaves alone a plugin whose version did not change: here, that is ponytail.
+const at = { scope: "user", gitCommitSha: k[marketplace]?.source?.ref ?? "head" };
+if (verb === "update" && name !== "ponytail@ponytail") i.plugins[name] = [at];
+if (verb === "install") { s.enabledPlugins[name] = true; i.plugins[name] = [...(i.plugins[name] ?? []).filter(e => e.scope !== "user"), ...((i.plugins[name] ?? []).filter(e => e.scope === "user").concat(at).slice(0, 1))]; }
 if (verb === "uninstall") { delete s.enabledPlugins[name]; delete i.plugins[name]; }
 save("/settings.json", s); save("/plugins/installed_plugins.json", i); save("/plugins/known_marketplaces.json", k);
 JS
@@ -899,13 +921,82 @@ claude plugin install coderabbit@claude-plugins-official --scope user" ] || { ca
   rm "$h/calls"; files > "$tmp/first"; run --replace > "$tmp/out" && unchanged first && ! grep 'uninstalled' "$tmp/out" && [ ! -e "$h/calls" ] || return 1
   # The marketplace goes with its plugins, and the note names it.
   (export HOME="$h"; PATH="$h/bin:$PATH"; claude plugin marketplace remove i-have-adhd); rm "$h/calls"
-  run > "$tmp/out" && says "note: not installed again, since you uninstalled them: i-have-adhd@i-have-adhd. To get one back, run claude plugin marketplace add ayghri/i-have-adhd, then claude plugin install <name>" && [ ! -e "$h/calls" ] &&
+  run > "$tmp/out" && says "note: not installed again, since you uninstalled them: i-have-adhd@i-have-adhd. To get one back, run claude plugin marketplace add $(source_of i-have-adhd), then claude plugin install <name>" && [ ! -e "$h/calls" ] &&
     manifest 'require("assert").deepEqual(m.marketplaces, ["claude-plugins-official", "claude-code-workflows"])' || return 1
   # Turned off later: still what this setup installed.
   edit_settings 's.enabledPlugins["coderabbit@claude-plugins-official"] = false'; files > "$tmp/first"; run && unchanged first && [ ! -e "$h/calls" ] && manifest 'require("assert").deepEqual(m.plugins["coderabbit@claude-plugins-official"], { added: true })' || return 1
   # Without settings.json all starts again, and what was already on this machine is still not this setup's.
   rm "$c/settings.json"; run > "$tmp/out" && ! grep 'uninstalled' "$tmp/out" && manifest 'const p = m.plugins; require("assert").deepEqual([p["caveman@caveman"], p["coderabbit@claude-plugins-official"], p["plannotator@plannotator"]], [{}, { added: true }, { added: true }])' || return 1
-  rm "$c/settings.json" "$h/calls"; run --skip-plugins && run > "$tmp/out" && ! grep 'uninstalled' "$tmp/out" && [ "$(calls install)" = 34 ]
+  rm "$c/settings.json" "$h/calls"; run --skip-plugins && run > "$tmp/out" && ! grep 'uninstalled' "$tmp/out" && [ "$(calls install)" = 34 ] || { grep -c . "$h/calls"; calls install; tail -40 "$h/calls"; return 1; }
+}
+# An install of the last version without pins, with an option of a plugin, one turned off and one of the marketplace that is theirs.
+unpinned_install() {
+  new_home "$1" claude git; plugin_claude; past 0b70be9 --lang en > "$tmp/out" || return 1
+  edit_settings 's.pluginConfigs = { "ponytail@ponytail": { options: { ledger: false } } }; s.enabledPlugins["claude-hud@claude-hud"] = s.enabledPlugins["ponytail@ponytail"] = false' &&
+    rm "$h/calls" && plugins_as "$tmp/unpinned"
+}
+# What Claude Code knows of the plugins, in the file $1.
+plugins_as() { settings 'const load = f => JSON.parse(fs.readFileSync(`${dir}/plugins/${f}.json`, "utf8"));
+  console.log(JSON.stringify([s.enabledPlugins, s.extraKnownMarketplaces, s.pluginConfigs, load("known_marketplaces"), load("installed_plugins")], null, 1))' > "$1"; }
+# $1: what to assert, with `at` the commit of a plugin, `ref` that of a marketplace in both files, and the shipped `pins`.
+plugin_state() { settings 'const load = f => JSON.parse(fs.readFileSync(`${dir}/plugins/${f}.json`, "utf8")), i = load("installed_plugins").plugins, k = load("known_marketplaces"), shipped = JSON.parse(fs.readFileSync("setup/settings.json", "utf8")),
+  pins = Object.fromEntries(Object.entries(shipped.marketplaces).map(([m, from]) => [m, from.split("#")[1]])), at = p => i[p]?.[0].gitCommitSha, ref = m => { assert.deepEqual(s.extraKnownMarketplaces[m].source, k[m].source); return k[m].source.ref; };'"$1"; }
+all_pinned='for (const m in pins) assert.equal(ref(m), pins[m], m); for (const p of [...shipped.plugins, "conductor@claude-code-workflows"]) { const m = p.split("@")[1]; assert(i[p].length === 1 && (!pins[m] || at(p) === pins[m]), p); }'
+shipped_pins() { node -e 'const assert = require("assert"), s = JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8"));
+  for (const [m, from] of Object.entries(s.marketplaces)) assert.equal(/^[\w.-]+\/[\w.-]+#[0-9a-f]{40}$/.test(from), m !== "claude-plugins-official", from);
+  assert(/^v\d+\.\d+\.\d+$/.test(s.plannotatorCli)); assert.equal(s.plugins.length, 34)'; }
+updates_to_pins() {
+  unpinned_install pins || return 1
+  run --dry-run > "$tmp/out" && grep -q '^plugins to bring to the commits this setup reviewed: caveman@caveman, ponytail@ponytail, ' "$tmp/out" && [ ! -e "$h/calls" ] && plugins_as "$tmp/now" && same "$tmp/unpinned" "$tmp/now" || return 1
+  run > "$tmp/out" && says "plugins: now at the commits this setup reviewed: caveman, ponytail, claude-hud, plannotator, claude-code-workflows, i-have-adhd (30 updated)" && grep -qx 'plugin typescript-lsp@claude-plugins-official' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  # What the person chose stays, and so does a plugin this setup no longer has.
+  plugin_state "$all_pinned"' assert.deepEqual([s.pluginConfigs, ...["ponytail@ponytail", "claude-hud@claude-hud", "conductor@claude-code-workflows"].map(p => s.enabledPlugins[p])], [{ "ponytail@ponytail": { options: { ledger: false } } }, false, false, true])' || return 1
+  rm "$h"/calls*; files > "$tmp/first"; run > "$tmp/out" && unchanged first && [ -z "$(ls "$h"/calls* 2>/dev/null)" ] && ! grep '^plugin' "$tmp/out" || return 1
+  # The next pin is followed too, but not by a marketplace that the person took off the last one.
+  next_version 's.marketplaces.caveman = s.marketplaces.caveman.replace(/#.*/, "#" + "a".repeat(40)); s.marketplaces["i-have-adhd"] = s.marketplaces["i-have-adhd"].replace(/#.*/, "#" + "b".repeat(40))'
+  edit_settings 'delete s.extraKnownMarketplaces["i-have-adhd"].source.ref'
+  run_next > "$tmp/out" && says "plugins: now at the commits this setup reviewed: caveman (1 updated)" && says "kept: your own marketplaces, not at a commit this setup reviewed: i-have-adhd" && [ "$(grep -c . "$h/calls")" = 2 ] &&
+    plugin_state 'assert.deepEqual([ref("caveman"), at("caveman@caveman"), at("i-have-adhd@i-have-adhd")], ["a".repeat(40), "a".repeat(40), pins["i-have-adhd"]])' || { cat "$tmp/out" "$h/calls"; return 1; }
+  # Uninstalled with the rest, conductor included.
+  run_next --uninstall > "$tmp/out" && settings 'assert(!Object.values(s.enabledPlugins ?? {}).length)'
+}
+# A failure, in the marketplace or in the plugin, leaves what was there.
+keeps_plugins_on_failure() {
+  unpinned_install broken; plugin_claude 'case "$*" in *" marketplace "*) echo "fatal: unable to access"; exit 1 ;; esac'
+  run > "$tmp/out"; [ $? = 1 ] && grep -q '^not installed: the network looks down' "$tmp/out" && says "  caveman: fatal: unable to access (the version you had stays)" && plugins_as "$tmp/now" && same "$tmp/unpinned" "$tmp/now" || { cat "$tmp/out"; diff "$tmp/unpinned" "$tmp/now"; return 1; }
+  plugin_claude 'case "$*" in *" install ponytail"*) echo "fatal: no space left"; exit 1 ;; esac'
+  run > "$tmp/out"; [ $? = 1 ] && says "  ponytail@ponytail: fatal: no space left (the version you had stays)" && plugin_state 'assert.deepEqual([at("ponytail@ponytail"), s.enabledPlugins["ponytail@ponytail"], !!s.pluginConfigs["ponytail@ponytail"], at("caveman@caveman")], ["head", false, true, pins.caveman])' || { cat "$tmp/out"; return 1; }
+  rm "$h/calls"; plugin_claude; run > "$tmp/out" && plugin_state "$all_pinned" && [ "$(cat "$h/calls")" = "claude plugin update ponytail@ponytail --scope user
+claude plugin install ponytail@ponytail --scope user" ]
+}
+# Before 2.1.324, Claude Code cannot add a marketplace at a commit: nothing is installed without one.
+asks_for_newer_claude() {
+  new_home oldclaude claude git; plugin_claude; echo "2.1.323 (Claude Code)" > "$h/version"
+  run --lang en --dry-run > "$tmp/out" && grep -q '^plugins that need Claude Code 2.1.324 or newer: caveman@caveman, ' "$tmp/out" && [ ! -e "$h/calls" ] || return 1
+  run --lang en > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: update Claude Code, "*"2.1.323 "*"2.1.324 "*" caveman@caveman, "*"Everything else is installed" ]] && [ "$(calls 'marketplace add') $(calls install)" = "1 6" ] && same home/rules/volchan-code.md "$c/rules/volchan-code.md" || { cat "$tmp/out"; return 1; }
+  asked $'fr\nn' > "$tmp/out" 2>&1; rm "$h"/calls*; files > "$tmp/first"; run > "$tmp/out"; [ $? = 2 ] && unchanged first && [ ! -e "$h/calls" ] || return 1
+  echo "2.2.0 (Claude Code)" > "$h/version"; run > "$tmp/out" && plugin_state "${all_pinned/, \"conductor@claude-code-workflows\"/}" && [ "$(calls install)" = 28 ] || return 1
+  # An older install is left as it is too, and an update says so.
+  unpinned_install oldupdate; echo "2.0.99 (Claude Code)" > "$h/version"
+  run > "$tmp/out"; [ $? = 2 ] && [ "$(calls 'marketplace add')" = 1 ] && plugin_state 'assert.deepEqual([ref("caveman"), at("caveman@caveman"), at("typescript-lsp@claude-plugins-official")], [undefined, "head", "head"])'
+}
+# A marketplace that was there before this setup, from another source, or at another commit, stays. Only what the person turned on
+# themselves is installed from it.
+keeps_their_marketplaces() {
+  new_home theirs claude git; plugin_claude
+  put plugins/known_marketplaces.json '{"caveman":{"source":{"source":"github","repo":"JuliusBrussee/caveman"}},"ponytail":{"source":{"source":"github","repo":"me/ponytail"}},"claude-hud":{"source":{"source":"github","repo":"jarrodwatts/claude-hud","ref":"v1"}}}'
+  put plugins/installed_plugins.json '{"version":2,"plugins":{"caveman@caveman":[{"scope":"user","gitCommitSha":"theirs"}]}}'
+  put settings.json '{"enabledPlugins":{"caveman@caveman":true,"i-have-adhd@i-have-adhd":true},"extraKnownMarketplaces":{"i-have-adhd":{"source":{"source":"github","repo":"ayghri/i-have-adhd"}}}}'
+  run --lang en > "$tmp/out" && says "kept: your own marketplaces, not at a commit this setup reviewed: caveman, ponytail, claude-hud, i-have-adhd. So these plugins of this setup are not installed: ponytail@ponytail, claude-hud@claude-hud. To install one, run claude plugin install <name>" || { cat "$tmp/out"; return 1; }
+  plugin_state 'assert.deepEqual([at("caveman@caveman"), at("ponytail@ponytail"), at("claude-hud@claude-hud"), at("i-have-adhd@i-have-adhd"), at("plannotator@plannotator"), k.ponytail.source.repo, k.caveman.source.ref, k["i-have-adhd"].source.ref], ["theirs", undefined, undefined, "head", pins.plannotator, "me/ponytail", undefined, undefined])' &&
+    manifest 'require("assert").deepEqual(m.marketplaces.sort(), ["claude-code-workflows", "claude-plugins-official", "plannotator"])' || return 1
+  rm "$h/calls"; files > "$tmp/first"; run > "$tmp/out" && unchanged first && [ ! -e "$h/calls" ]
+}
+# Since 2.1.352, two commands at once.
+two_at_a_time() {
+  new_home together claude git; plugin_claude 'case "$*" in *add*) echo "+" >> "$HOME/calls.at"; sleep 0.3 ;; esac'; echo "2.1.352 (Claude Code)" > "$h/version"
+  sed 's/^USERPROFILE/case "$*" in *add*) echo "-" >> "$HOME\/calls.at" ;; esac; &/' "$h/bin/claude" > "$h/claude" && cat "$h/claude" > "$h/bin/claude"
+  run --lang en > "$tmp/out" && plugin_state "${all_pinned/, \"conductor@claude-code-workflows\"/}" && [ "$(head -n 2 "$h/calls.at" | tr -d '\n')" = "++" ] && ! grep -q '+++' <<< "$(tr -d '\n' < "$h/calls.at")" && manifest 'require("assert").deepEqual([Object.keys(m.plugins).length, m.marketplaces.length, Object.keys(m.pins).length], [34, 7, 6])' || { cat "$tmp/out" "$h/calls.at"; return 1; }
 }
 # The Claude dir with its rights, links and empty folders, but not the record of this setup. $1: the file to write it in.
 tree() { node -e 'const fs = require("fs"), walk = (d, at) => fs.readdirSync(d).sort().forEach(n => { const p = d + "/" + n, s = fs.lstatSync(p); if (["volchan-code", "claude-setup"].includes(at + n)) return;
@@ -1045,6 +1136,13 @@ claude plugin marketplace remove ponytail" ] && settings 'assert.deepEqual(s, { 
   run --uninstall > "$tmp/out"; [ $? = 1 ] && says "  claude plugin uninstall ponytail@ponytail" && says "  claude plugin marketplace remove plannotator" && [ ! -e "$c/statusline" ] || return 1
   mv "$h/claude" "$h/bin/claude"; run --uninstall --skip-plugins > "$tmp/out" && grep -q '^nothing to remove' "$tmp/out" && grep -q '^note: its plugins and marketplaces are still there' "$tmp/out" && [ ! -e "$h/calls" ] || return 1
   run --lang en --skip-plugins && [ -d "$c/volchan-code/backups/original" ] && run --uninstall && [ "$(calls uninstall)" = 3 ] && settings 'assert.deepEqual(s, { enabledPlugins: { "own@caveman": true, "claude-hud@claude-hud": true } })'
+}
+# plannotator adds a second plugin by itself: it goes with ours, not with the one of the person.
+uninstalls_companion() {
+  new_home companion claude git; plugin_claude; run --lang en > "$tmp/out" && (export HOME="$h"; PATH="$h/bin:$PATH"; claude plugin install plannotator-run@plannotator) && cp -R "$h" "$tmp/with companion" || return 1
+  run --uninstall > "$tmp/out" && grep -q '^plugins: remove .*plannotator-run@plannotator$' "$tmp/out" && grep -q '^marketplaces: remove .*plannotator' "$tmp/out" && settings 'assert(!Object.keys(s.enabledPlugins ?? {}).length)' || { cat "$tmp/out"; return 1; }
+  rm -rf "$h"; cp -R "$tmp/with companion" "$h"; manifest 'm.plugins["plannotator@plannotator"] = {}; m.marketplaces = m.marketplaces.filter(n => n !== "plannotator")'
+  run --uninstall > "$tmp/out" && settings 'assert.deepEqual(s.enabledPlugins, { "plannotator@plannotator": true, "plannotator-run@plannotator": true })'
 }
 # The tree and the record, which must agree.
 state() { tree "$1" && node -e 'try { const fs = require("fs"), [file] = ["volchan-code", "claude-setup"].map(n => process.argv[1] + `/${n}/manifest.json`).filter(fs.existsSync), m = JSON.parse(fs.readFileSync(file, "utf8")); console.log(JSON.stringify([m.files, m.settings])); } catch { console.log("none"); }' "$c" >> "$tmp/$1"; }
@@ -1316,6 +1414,14 @@ details_on_screen() {
   # Their own status line: the question says what the setup offers, without a path of this machine.
   put settings.json '{"statusLine":{"type":"command","command":"secret-value"}}'; asked $'2\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1; grep -qF "the setting statusLine (the setup's: the framed one in statusline/)" "$tmp/out" || { cat "$tmp/out"; return 1; }
 }
+# How many plugins, from whom, and their names on demand, before anything is installed. Enter accepts.
+plugins_on_screen() {
+  new_home new claude git; plugin_claude; files > "$tmp/before"
+  asked $'en\nd\nn' > "$tmp/out" 2>&1; [ $? = 130 ] && unchanged before && [ ! -e "$h/calls" ] && grep -q '^  plugins  *34 to install, .*, from anthropics, JuliusBrussee,$' "$tmp/out" && [ "$(grep -o 'Install? ' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] &&
+    grep -qE '^  DietrichGebert/ponytail +4b36f09: ponytail$' "$tmp/out" && grep -qE '^  anthropics/claude-plugins-official +follows its source: coderabbit,$' "$tmp/out" && grep -qE '^ +web-scripting$' "$tmp/out" && [ -z "$(awk 'length > 79 && !/^Status/' "$tmp/out")" ] || { cat "$tmp/out"; return 1; }
+  asked $'-\n-' > "$tmp/out" 2>&1 && [ "$(calls install)" = 34 ] || return 1
+  own_config own; asked 5 > "$tmp/out" 2>&1; grep -q '^  plugins  *34 to add, .*, from anthropics,$' "$tmp/out" && grep -qE '^  ayghri/i-have-adhd +658a9d0: i-have-adhd$' "$tmp/out"
+}
 # The second account from the menu, then one that has a config already: it gets the menu too, without a third account.
 menu_second_account() {
   own_config asked; files > "$tmp/before"; mkdir "$h/.claude-other"; touch "$h/.claude-other/file"; others others
@@ -1413,7 +1519,7 @@ doctor_states() {
   no_rights || { put settings.json '{"model":"secret-value"}'; chmod 400 "$c/settings.json"; doctor 'assert.deepEqual(d.settings_differ, ["model", "theme"])'; }
 }
 # Everything but the account "work" and its command: the other accounts, their login and their plugins.
-others() { (cd "$h" && find . -type f ! -path './.claude-work/*' ! -path './.local/bin/claude-work*' ! -path ./calls -exec cksum {} + | sort) > "$tmp/$1"; }
+others() { (cd "$h" && find . -type f ! -path './.claude-work/*' ! -path './.local/bin/claude-work*' ! -path './calls*' -exec cksum {} + | sort) > "$tmp/$1"; }
 same_others() { others now_others; same "$tmp/others" "$tmp/now_others"; }
 # Runs the command of the account, as a shell does.
 account_command() { env -u CLAUDE_CONFIG_DIR HOME="$h" USERPROFILE="$(cygpath -w "$h" 2>/dev/null || echo "$h")" PATH="$h/bin:/usr/bin:/bin" "$h/.local/bin/claude-work" "$@"; }
@@ -1566,6 +1672,7 @@ check "install removes caveman's old hooks at once" removes_caveman_copies
 check "install explains a missing or unreadable language" lang_errors
 check "each answer of the menu does the same as the options" menu_like_options
 check "the details show on the screen" details_on_screen
+check "the plugins show before an install" plugins_on_screen
 check "the menu makes a second account" menu_second_account
 check "an update leaves alone the config without the setup" update_after_separate
 check "an install beside another account is asked for" install_beside_another
@@ -1616,10 +1723,17 @@ check "install ignores false claims of the manifest" ignores_false_claims
 check "update keeps the settings of older installs" updates_older_settings
 check "install removes old rules from copied settings" retires_copied_rules
 check "install keeps the choice of plugins" keeps_plugin_choices
+check "each marketplace has its commit" shipped_pins
+check "update brings the plugins to their commits" updates_to_pins
+check "a failure leaves the plugins as they were" keeps_plugins_on_failure
+check "an older Claude Code gets no plugin without a commit" asks_for_newer_claude
+check "install keeps the marketplaces of the person" keeps_their_marketplaces
+check "a recent Claude Code adds two marketplaces at a time" two_at_a_time
 check "uninstall gives the starting folder back" uninstall_gives_back
 check "uninstall keeps what the person changed" uninstall_keeps_changes
 check "uninstall removes an older install" uninstalls_older_installs
 check "uninstall removes the plugins it added" uninstalls_plugins
+check "uninstall removes the plugin that plannotator adds" uninstalls_companion
 check "restore goes back and forth" restores
 check "restore goes back to an earlier install" restores_another_install
 check "restore reads the backups of older versions" restores_older_backups

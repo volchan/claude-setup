@@ -49,8 +49,8 @@ Then, by `state`:
 - `new`: say what it adds (global instructions, commands, skills, a status line, a hook that warns about high quotas,
   `missing_plugins`, and the settings, as below), then ask whether to install it and the language of the status line, English
   (`en`, the default) or French (`fr`).
-- `own_config`: say what is only theirs, name what differs and the settings it adds, as below. Ask for the language, and which
-  of these they want:
+- `own_config`: say what is only theirs, name what differs, the plugins and the settings it adds, as below. Ask for the language, and
+  which of these they want:
 
 | Choice | Options |
 |--------|---------|
@@ -59,6 +59,10 @@ Then, by `state`:
 | Replace: take the setup's version of all that differs, after a backup | `--replace` |
 | Separate: leave this config alone, install in a second account | `--account <name>`, made of `a-z`, `0-9`, `-` and `_` |
 | Cancel | run nothing |
+
+**The plugins it adds**: `missing_plugins` names them, and `marketplaces` in `setup/settings.json` says whose they are. They are code from
+other people that runs on the person's machine, each source at a commit this setup reviewed except `claude-plugins-official`, which
+follows Anthropic. Say how many and from whom, and give the names if they ask. Their yes covers them. Without it: `--skip-plugins`.
 
 **The settings it adds**: before you ask, run `./install.sh --dry-run`, with `--here` or `--account <name>` when it applies. It writes
 nothing, and its line `note: settings of this setup added where you had none: …` gives each one with its value. Name them to the
@@ -91,12 +95,13 @@ Then, by exit code:
 - Exit 0: go on. Lines starting with `warn:`, `note:`, `kept:`, `move:` or `remove:` are things to report, not failures.
 - Exit 2: relay the `ACTION:` line, then run it again. When it says that the setup is in another account, ask which one they
   mean (step 3). Never use sudo: the installer refuses it. When Node.js is missing or older than 18, the line gives
-  the command for this system when there is one: the installer never runs it.
+  the command for this system when there is one: the installer never runs it. When it says to update Claude Code, everything but
+  the third-party plugins is installed: they need 2.1.324 or newer.
 - Exit 1: read the error; fix it if it is yours to fix (network, folder rights), otherwise report it as is.
   A line `error: the install stopped before the end, …` says whether the person's files were changed.
   A line starting with `not installed:` means that only marketplaces or plugins failed: everything else is installed. The
   lines under it give each name and its reason. The installer already tried them twice, except when the network looked
-  down. Solve the reason (network, proxy, access to GitHub), then run it again.
+  down. A plugin that could not be updated keeps the version it had. Solve the reason (network, proxy, access to GitHub), then run it again.
 
 It checks every destination first, and writes nothing if one is unusable (exit 2). Relay the `backup:` line, which says where
 the files it replaced are, and the `note:` lines that list the settings and permission rules it added or updated. To remove a
@@ -127,5 +132,7 @@ person deleted, turned off or uninstalled is not an error.
 
 - Restart running Claude Code sessions.
 - plannotator CLI missing: a `note:` gives the command. It downloads and runs plannotator's own installer: relay it, do
-  not run it yourself unless the person asks.
+  not run it yourself unless the person asks. Say that this CLI sends usage counts to its author, and that `NO_ANON_PING=1` in
+  their environment stops them.
+- `typescript-lsp`, `pyright-lsp`, `ruby-lsp` and `rust-analyzer-lsp` need their language server on `PATH`, for the languages they use.
 - CodeRabbit plugin: sign in with its `/coderabbit:setup` command when first used.
