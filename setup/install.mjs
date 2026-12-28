@@ -9,7 +9,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { accountCommands, BAND, countTheirs, fileName, fileNames, hash, hasState, isInstalled, manifestText, names, ourScript, ownFiles, planBack, planFiles, planSkills, readManifest, removeFolders, shippedFile, snapshots, stateOf, unitsOf } from './files.mjs';
-import { aboutAccount, ask, askMenu, askName, askProgram, askUpdate, Cancelled, choose, goThrough, languages, lineFact, planOf, reading, stopAsking, table } from './menu.mjs';
+import { aboutAccount, ask, askMenu, askName, askPathLine, askProgram, askUpdate, Cancelled, choose, goThrough, languages, lineFact, planOf, reading, stopAsking, table } from './menu.mjs';
 import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadRtk, has, herdr, home, ID, languageName, LANGUAGE_SIGNS, marketplaceOf, nodeDir, OLD_ID, pinOf, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginSources,
   pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, rename, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups } from './merge.mjs';
 import { callable, command as programCommand, download, isReviewed, isSkill, PLUGIN as PLANNOTATOR, programFile, programState, release, scriptName, skillFiles, skillNames, start as startProgram, startEnv } from './plannotator.mjs';
@@ -1017,9 +1017,13 @@ async function questions(wanted, elsewhere) {
   };
   const { state } = whatIsHere();
   // Only when nothing says otherwise: without curl, plannotator's installer cannot work.
-  const asksProgram = !wanted.take.length && !wanted.replace && ready.wanted.todo.includes(PLANNOTATOR) && programState(onPath) === 'missing' && has('curl');
-  const shell = asksProgram && !onPath ? startup() : undefined, pathFile = shell && !shell.isThere ? shell.file : undefined;
-  goThrough(asked.length && 'languages', ...(state === 'new' ? [asksProgram && 'plannotator', 'summary'] : ['yourConfig', asksProgram && 'plannotator']), 'theInstall');
+  const mayAsk = !wanted.take.length && !wanted.replace, comes = ready.wanted.todo.includes(PLANNOTATOR), found = programState(onPath);
+  const asksProgram = mayAsk && comes && found === 'missing' && has('curl');
+  // The program can be there already, as after an uninstall: then only the line for the PATH is asked about.
+  const lacksLine = mayAsk && (comes || ready.was.enabled(PLANNOTATOR)) && found === 'offPath';
+  const shell = (asksProgram && !onPath) || lacksLine ? startup() : undefined, pathFile = shell && !shell.isThere ? shell.file : undefined;
+  const hasQuestion = asksProgram || (lacksLine && !!pathFile);
+  goThrough(asked.length && 'languages', ...(state === 'new' ? [hasQuestion && 'plannotator', 'summary'] : ['yourConfig', hasQuestion && 'plannotator']), 'theInstall');
   await answer();
   isNew = true;
   if (wanted.take.length || wanted.replace) return;
@@ -1027,24 +1031,28 @@ async function questions(wanted, elsewhere) {
   const canGoBack = asked.length > first, goBack = () => answer(asked.length - 1);
   // Gives false when the person goes back to the question before.
   const program = async hasPast => {
-    if (!asksProgram) return true;
-    const { key, place } = await askProgram({ release, folder: short(path.posix.dirname(programFile)), startup: pathFile && short(pathFile), skills: skillNames.length, callable: callable.length, wants: wanted.program, canGoBack: hasPast });
-    if (!key) Object.assign(wanted, { program: place === 0, pathFile });
+    if (!hasQuestion) return true;
+    const screen = { folder: short(path.posix.dirname(programFile)), startup: pathFile && short(pathFile), canGoBack: hasPast };
+    const { key, place } = await (asksProgram ? askProgram({ ...screen, release, skills: skillNames.length, callable: callable.length, wants: wanted.program }) : askPathLine({ ...screen, wants: wanted.addsLine }));
+    if (!key) {
+      const yes = place === 0;
+      Object.assign(wanted, asksProgram ? { program: yes } : { addsLine: yes }, { pathFile: yes ? pathFile : undefined });
+    }
     return !key;
   };
   if (state === 'new') {
     while (!await program(canGoBack)) await goBack();
     if (told) return;
     const screen = () => {
-      const { lang, signedIn, wanted: { todo, theirs } } = ready, step = 'summary', keys = { ...(todo.length && { d: 'details' }), ...((canGoBack || asksProgram) && { left: 'back' }) };
+      const { lang, signedIn, wanted: { todo, theirs } } = ready, step = 'summary', keys = { ...(todo.length && { d: 'details' }), ...((canGoBack || hasQuestion) && { left: 'back' }) };
       if (account) return { step, title: t('secondNamed', account), note: t('notChanged', short(firstDir)), facts: [...aboutAccount(account, { plugins: todo.length, signedIn }), lineFact(lang)], action: t('create'), keys };
-      return { step, title: t('goes', folder), note: t('empty'), facts: planOf(ready, { claudeLang: wanted.claudeLang, sources: pluginSources(todo, theirs), all: todo.length === allPlugins.length, program: wanted.program, skills: skillNames.length }), action: t('install'), foot: [t('later')], keys };
+      return { step, title: t('goes', folder), note: t('empty'), facts: planOf(ready, { claudeLang: wanted.claudeLang, sources: pluginSources(todo, theirs), all: todo.length === allPlugins.length, program: wanted.program, skills: skillNames.length, startup: wanted.addsLine && short(wanted.pathFile) }), action: t('install'), foot: [t('later')], keys };
     };
     for (;;) {
       const now = screen(), { key } = await ask(() => now);
       if (!key) return;
-      if (key === 'd') await reading(t('whatInstall'), details(ready, wanted.program, pathFile));
-      else if (!asksProgram) await goBack();
+      if (key === 'd') await reading(t('whatInstall'), details(ready, wanted.program, wanted.pathFile));
+      else if (!hasQuestion) await goBack();
       else while (!await program(canGoBack)) await goBack();
     }
   }
@@ -1065,7 +1073,7 @@ async function questions(wanted, elsewhere) {
 function details({ actions, settings, newCommands, hidesBand, revive, revivesGrok, record, wanted: { todo, theirs } }, program, pathFile) {
   const files = verb => unitsOf(actions, verb), sources = pluginSources(todo, theirs), comes = record.plannotator.noSkills && (program || programState(onPath) !== 'missing');
   return table([
-    [t('files'), [...files('add'), ...(hidesBand ? [BAND.file] : []), ...newCommands.map(c => short(c.file)), ...(program ? [programFile, pathFile].filter(Boolean).map(short) : []), ...(comes ? skillNames.map(name => `skills/${name}/`) : [])].join(', ')], [t('settings'), [...settings.added, ...(fs.existsSync(revive) && !revivesGrok ? ["hooks of herdr's revive mod"] : [])].join(', ')],
+    [t('files'), [...files('add'), ...(hidesBand ? [BAND.file] : []), ...newCommands.map(c => short(c.file)), ...[program && programFile, pathFile].filter(Boolean).map(short), ...(comes ? skillNames.map(name => `skills/${name}/`) : [])].join(', ')], [t('settings'), [...settings.added, ...(fs.existsSync(revive) && !revivesGrok ? ["hooks of herdr's revive mod"] : [])].join(', ')],
     [t('updated'), [...files('update'), ...settings.updated].join(', ')], [t('removed'), [...files('remove'), ...settings.removed].join(', ')],
     [t('asksBefore'), settings.rules.ask.join(', ')], [t('refuses'), settings.rules.deny.length ? t('refusesFact') : ''],
     ['Plugins', sources.flatMap(s => s.plugins).join(', ')], ['Sources', sources.map(({ from, commit, isTheirs }) => (commit && !isTheirs ? `${from}#${commit.slice(0, 7)}` : from)).join(', ')],
@@ -1281,7 +1289,7 @@ async function install(options) {
   if (addsProgram && !plannotator.reason) record.plannotator.added = true;
   // Only in the file that the question named. The record comes first: what stops here leaves no line without one.
   let isAdded = false;
-  const shell = addsProgram && pathFile && plannotator.state === 'offPath' && startup();
+  const shell = pathFile && plannotator.state === 'offPath' && startup();
   if (shell && shell.file === pathFile && !shell.isThere) {
     try {
       await saveLater();

@@ -37,10 +37,10 @@ already checked out.
   install without a terminal. A script that runs a first install in a terminal is now asked: add `</dev/null`.
 - On a terminal, a first install offers the program that the plannotator plugin needs, Yes by default: it runs plannotator's official
   installer, at the release that goes with the plugin. Six skills of plannotator come with it, and Claude can start five by itself. An
-  uninstall removes the skills and leaves the program. If you already have the plugin, nothing is added.
+  uninstall removes the skills and leaves the program. If you already have the plugin, the program is not installed.
 - When `~/.local/bin`, where that program goes, is not on your `PATH`, the same question names the startup file of your shell, zsh or bash,
   and your Yes also adds one line to it, after a backup. An uninstall removes that line and nothing else, or keeps it when `--skip-plugins` leaves the plugin.
-  If you installed before, nothing is added.
+  If you installed before, nothing is added. When the program is there already, a first install asks about that line alone.
 - `./install.sh --claude-lang fr`, or any other language, sets `language` in `settings.json`: Claude and its agents answer in it. A first
   install in a terminal asks for it. If you installed before, nothing changes until you use the option. `--doctor` gives it
   as `claude_lang`.

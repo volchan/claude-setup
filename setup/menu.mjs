@@ -156,13 +156,13 @@ export function adds({ actions, settings, wanted: { todo } }) {
 }
 export const lineFact = lang => [t('line'), t('lineFact', bold(named(lang)))];
 // What the setup is for a new config: { sources, all: whether all its plugins are to install, program: the answer about that of plannotator,
-// skills: how many come with it }.
-export function planOf(ready, { claudeLang, sources, all, program, skills }) {
+// skills: how many come with it. startup: the file that gets a line for a program that is there already }.
+export function planOf(ready, { claudeLang, sources, all, program, skills, startup }) {
   const { lang, settings, wanted: { todo } } = ready, { of } = adds(ready), some = [['model=opus', 'Opus'], ['tui=fullscreen', t('fullScreen')]].filter(([name]) => settings.added.includes(name)).map(([, text]) => text);
   return [
     lineFact(lang), [t('setting_', settings.added.length), [t('answersIn', bold(named(claudeLang))), ...some, '…'].join(', ')], [t('instructions'), t('instructionsFact')], [t('safety'), t('safetyFact')],
     [t('command_', of('commands').length), of('commands').map(f => `/${f.slice('commands/'.length, -'.md'.length)}`).join('  ')], [t('skill_', of('skills').length), of('skills').map(f => f.split('/')[1]).join('  ')],
-    ...(todo.length ? [[t('plugin_', todo.length), `${t('pluginsFact', t('source_', sources.length))}${all ? `. ${t('cost')}` : ''}`]] : []), ...(program === undefined ? [] : [['Plannotator', program ? t('programPlan', skills) : t('programNot')]]),
+    ...(todo.length ? [[t('plugin_', todo.length), `${t('pluginsFact', t('source_', sources.length))}${all ? `. ${t('cost')}` : ''}`]] : []), ...(program === undefined ? [] : [['Plannotator', program ? t('programPlan', skills) : t('programNot')]]), ...(startup ? [['Plannotator', t('programAddsFact', startup)]] : []),
   ];
 }
 // What only the person has, in words: from whatIsHere().
@@ -230,12 +230,21 @@ export async function askName(refuse, { folder, plugins }) {
   });
 }
 
-// Whether to install the program that the plugin of plannotator needs. wants: the answer it had before.
+// A yes or no about the program of plannotator. wants: the answer it had before. screen(): { title, facts, yes, no }.
+const askAboutProgram = ({ wants, canGoBack }, screen) => ask(() => {
+  const { title, facts, yes, no } = screen();
+  return { step: 'plannotator', title, facts, start: wants === false ? 1 : 0, keys: canGoBack && { left: 'back' }, options: [{ name: t('yes'), text: yes }, { name: t('no'), text: no }] };
+});
+const addsLine = startup => [t('programAdds'), t('programAddsFact', startup)];
+// Whether to install the program that the plugin of plannotator needs.
 // skills: how many come with it, and callable: how many of them Claude can start. startup: the file that gets a line for the PATH, if any.
-export const askProgram = ({ release, folder, startup, skills, callable, wants, canGoBack }) => ask(() => ({
-  step: 'plannotator', title: t('programTitle'), start: wants === false ? 1 : 0, keys: canGoBack && { left: 'back' },
-  facts: [[null, t('programWhy')], [t('programRuns'), t('programRunsFact', release)], [t('programSize'), t('programSizeFact')], [t('programFolder'), process.platform === 'win32' ? t('programPath', folder) : folder], ...(startup ? [[t('programAdds'), t('programAddsFact', startup)]] : []), [t('programBrings'), t('programBringsFact', skills, callable)], [t('programSends'), t('programSendsFact')]],
-  options: [{ name: t('yes'), text: t('programYes') }, { name: t('no'), text: t('programNo') }],
+export const askProgram = ({ release, folder, startup, skills, callable, ...answer }) => askAboutProgram(answer, () => ({
+  title: t('programTitle'), yes: t('programYes'), no: t('programNo'),
+  facts: [[null, t('programWhy')], [t('programRuns'), t('programRunsFact', release)], [t('programSize'), t('programSizeFact')], [t('programFolder'), process.platform === 'win32' ? t('programPath', folder) : folder], ...(startup ? [addsLine(startup)] : []), [t('programBrings'), t('programBringsFact', skills, callable)], [t('programSends'), t('programSendsFact')]],
+}));
+// The program is there, in a folder that is not on the PATH: whether to add the line for it.
+export const askPathLine = ({ folder, startup, ...answer }) => askAboutProgram(answer, () => ({
+  title: t('pathTitle'), yes: t('pathYes'), no: t('pathNo'), facts: [[null, t('pathWhy', folder)], addsLine(startup)],
 }));
 
 // This config lacks the setup and the accounts in these folders have it. Says whether to update those, and not to install here.

@@ -148,6 +148,6 @@ an error.
   environment stops. After their yes, run it, then `./install.sh` again: it adds six skills of plannotator, of which Claude can start five by
   itself.
 - plannotator CLI there, but `~/.local/bin` not on `PATH`: a `note:` gives the line to add to the startup file of their shell. Without a terminal
-  the installer never adds it: ask the person first. A line without ` # volchan-code` at its end is theirs, and an uninstall leaves it.
+  the installer never adds it: ask the person first. A first install on a terminal asks them itself. A line without ` # volchan-code` at its end is theirs, and an uninstall leaves it.
 - `typescript-lsp`, `pyright-lsp`, `ruby-lsp` and `rust-analyzer-lsp` need their language server on `PATH`, for the languages they use.
 - CodeRabbit plugin: sign in with its `/coderabbit:setup` command when first used.

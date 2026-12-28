@@ -1754,9 +1754,8 @@ path_line_not_added() {
   startup_home refused; echo a=1 > "$startup"; asked $'-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && no_line || return 1
   startup_home onpath; at_home answer $'-\n-\n-\n-\n-' node setup/install.mjs "$c" "$h/bin/claude" "" 1 1 > "$tmp/out" 2>&1 && program_there && no_line && ! grep 'Adds:' "$tmp/out" || return 1
   startup_home has; echo 'export PATH="$HOME/.local/bin:$PATH"' > "$startup"; adds && no_line && ! grep 'Adds:' "$tmp/out" && gone 'in a new terminal: ~/.zshrc puts' || return 1
-  # With the program there before the first install, there is no question, so no yes.
-  startup_home there; echo a=1 > "$startup"; mkdir -p "$h/.local/bin"; printf '#!/bin/sh\n' > "$h/.local/bin/plannotator"; chmod +x "$h/.local/bin/plannotator"; cp -R "$h" "$tmp/there"
-  run --lang en > "$tmp/out" && no_line && gone 'Add this line to the startup file' && rm -rf "$h" && mv "$tmp/there" "$h" && asked $'-\n-\n-\n-' > "$tmp/out" 2>&1 && no_line && gone 'Add this line to the startup file' || return 1
+  # With the program there, no terminal means no question, so no yes.
+  startup_home there; echo a=1 > "$startup"; program_at_home; run --lang en > "$tmp/out" && no_line && gone 'Add this line to the startup file' || return 1
   startup_home readonly; echo a=1 > "$startup"; chmod 400 "$startup"; [ -w "$startup" ] || { adds && no_line && ! grep 'Adds:' "$tmp/out" && gone 'Add this line to the startup file' || return 1; }
   startup_home broken; ln -s missing "$startup"; adds && [ -L "$startup" ] && [ ! -e "$h/missing" ] && gone 'Add this line to the startup file' || return 1
   # Where the line would be a part of a command, and a file with two names, that a rename would part.
@@ -1764,6 +1763,25 @@ path_line_not_added() {
   startup_home hard; echo a=1 > "$startup"; ln "$startup" "$h/other"; adds && no_line && [ "$startup" -ef "$h/other" ] && gone 'Add this line to the startup file' || return 1
   # Changed by another program just before ours takes its place.
   startup_home race; echo a=1 > "$startup"; NODE_OPTIONS="--require \"$(changes_startup)\"" adds && [ "$(cat "$startup")" = $'a=1\nb=2' ] && gone 'Add this line to the startup file'
+}
+# A program that is in ~/.local/bin already, which the PATH lacks.
+program_at_home() { mkdir -p "$h/.local/bin"; printf '#!/bin/sh\necho plannotator 0.1\n' > "$h/.local/bin/plannotator"; chmod +x "$h/.local/bin/plannotator"; }
+# It is there at a first install: one question, for the line alone.
+path_line_alone() {
+  local file="" login="" startup title='The Plannotator plugin does not find its program'
+  # Enter is yes. The same line, backup, record and end as with the program's question, and nothing is downloaded.
+  startup_home yes; echo a=1 > "$startup"; cp "$startup" "$tmp/mine"; program_at_home; asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && line_there && [ ! -e "$h/calls.curl" ] && gone "$title" && gone 'one line to ~/.zshrc, to put it on your PATH' &&
+    same "$tmp/mine" "$c/volchan-code/backups/original/volchan-code/.zshrc" && says 'note: the plannotator plugin finds its CLI in a new terminal: a line added to ~/.zshrc puts ~/.local/bin on your PATH' && manifest 'require("assert").match(m.plannotator.path.file, /\/\.zshrc$/)' || { cat "$tmp/out"; return 1; }
+  # Deleted, it does not come back with an update. An uninstall, then a first install, ask again.
+  cp "$tmp/mine" "$startup"; run > "$tmp/out" && asked "" > "$tmp/out" 2>&1 && same "$tmp/mine" "$startup" && ! grep "$title" "$tmp/out" || { cat "$tmp/out"; return 1; }
+  run --uninstall > "$tmp/out" && program_there && asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && line_there && run --uninstall > "$tmp/out" && same "$tmp/mine" "$startup" || { cat "$tmp/out"; return 1; }
+  # The uninstall of an install that brought the program leaves it: the next install asks for the line alone.
+  startup_home again; adds && line_there && run --uninstall > "$tmp/out" && no_line && asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && line_there && gone "$title" && [ "$(downloads)" = 1 ] || { cat "$tmp/out"; return 1; }
+  # With a config of theirs, after the choice to merge.
+  startup_home mine; echo a=1 > "$startup"; put CLAUDE.md mine; program_at_home; asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && line_there && gone "$title" || { cat "$tmp/out"; return 1; }
+  startup_home no; echo a=1 > "$startup"; program_at_home; asked $'-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && no_line && gone "$title" && gone 'Add this line to the startup file' || return 1
+  startup_home has; echo 'export PATH="$HOME/.local/bin:$PATH"' > "$startup"; program_at_home; asked $'-\n-\n-\n-' > "$tmp/out" 2>&1 && no_line && ! grep "$title" "$tmp/out" && gone 'in a new terminal: ~/.zshrc puts' || return 1
+  file="" login=fish; startup_home fish; program_at_home; asked $'-\n-\n-\n-' > "$tmp/out" 2>&1 && no_line && ! grep "$title" "$tmp/out" && gone 'Add this line to the startup file'
 }
 # A module that adds a line to the startup file as soon as ours is ready next to it.
 changes_startup() {
@@ -2059,7 +2077,7 @@ check "the details show on the screen" details_on_screen
 check "the plugins show before an install" plugins_on_screen
 check "the program of plannotator comes when the person says so" plannotator_program
 check "the skills of plannotator come with its program and follow its commit" plannotator_skills
-if ! no_rights; then check "the line for the PATH goes in once, and only with a yes" path_line_added; check "the line for the PATH stays out of the other cases" path_line_not_added; check "the line for the PATH goes in the file that the shell reads" path_line_files; check "an uninstall takes the line for the PATH out of the file of now" path_line_removed; else echo "skip  the line for the PATH (Windows adds none)"; fi
+if ! no_rights; then check "the line for the PATH goes in once, and only with a yes" path_line_added; check "a program that is there already gets a question for its line" path_line_alone; check "the line for the PATH stays out of the other cases" path_line_not_added; check "the line for the PATH goes in the file that the shell reads" path_line_files; check "an uninstall takes the line for the PATH out of the file of now" path_line_removed; else echo "skip  the line for the PATH (Windows adds none)"; fi
 check "the menu makes a second account" menu_second_account
 check "an update leaves alone the config without the setup" update_after_separate
 check "an install beside another account is asked for" install_beside_another
