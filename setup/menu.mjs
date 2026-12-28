@@ -1,6 +1,7 @@
 // The questions of a first install in a terminal. The answers become options of install.mjs, which does the rest.
 // All of it goes to stderr: the questions still show when the output goes to a file.
 import { createInterface } from 'node:readline';
+import { unit } from './files.mjs';
 import { simpleValue } from './merge.mjs';
 
 export class Cancelled extends Error {}
@@ -78,6 +79,31 @@ export function showAccount(folder, { command, signedIn, plugins }) {
     ['login', signedIn ? 'as before' : `the first ${command} asks you to sign in`], ['plugins', plugins]]);
 }
 
+// This config lacks the setup and the accounts in these folders have it. Says whether to update those, and not to install here.
+export async function askUpdate(folder, folders) {
+  const one = folders.length === 1;
+  say(`claude-setup → ${folder}\nThis setup is not in this config, but in ${one ? 'another account' : `${folders.length} other accounts`} of yours.`);
+  table([[one ? 'account' : 'accounts', folders.join(', ')]]);
+  say(`  1) Update   ${one ? 'update that account' : 'update those accounts'}, leave this config alone   (recommended)`);
+  say('  2) Install  install in this config too\n  q) Cancel');
+  return await ask('Choice [1]: ', ['1', '2']) === '1';
+}
+
+// What this setup has for a setting, without the paths of this machine.
+const offered = name => (name === 'statusLine' ? 'the framed one in statusline/' : simpleValue(name));
+// What each choice of the menu changes. actions: { verb, f } of the files. settings: those added, updated and removed by a merge.
+export function showDetails({ files_differ: files, settings_differ: differ }, { actions, settings, plugins, others }) {
+  const list = names => [...new Set(names)].join(', '), named = verb => list(actions.filter(a => a.verb === verb).map(a => unit(a.f)));
+  const rows = all => table(all.filter(([, text]) => text));
+  say('\nMerge keeps everything of yours, and adds:');
+  rows([['files', named('add') || 'none'], ['settings', list(settings.added) || 'none'], ['plugins', plugins], ['also', list(others)],
+    ['updates', list([named('update'), ...settings.updated].filter(Boolean))], ['removes', list([named('remove'), ...settings.removed].filter(Boolean))]]);
+  if (!files.length && !differ.length) return;
+  say("Choose does the same, and asks for each of these: yours or the setup's?");
+  rows([['files', list(files)], ['settings', list(differ.map(name => name + (offered(name) === undefined ? '' : ` (the setup's: ${offered(name)})`)))]]);
+  say("Replace does the same, and takes the setup's version of these, after a backup.\n");
+}
+
 // Gives merge, choose, replace, separate or details. here: what --doctor says.
 export async function askMenu(folder, { files_differ: files, settings_differ: settings, yours }, canSeparate) {
   const n = files.length + settings.length, one = n === 1;
@@ -94,7 +120,7 @@ export async function askMenu(folder, { files_differ: files, settings_differ: se
     n && ['Choose', one ? 'decide about this difference' : `go through the ${n} differences one by one`],
     n && ['Replace', one ? "take the setup's version of it; yours is saved first" : `take the setup's version of those ${n}; yours are saved first`],
     canSeparate && ['Separate', 'leave this config alone, install in a second account'],
-    ['Details', 'show every change, write nothing'],
+    ['Details', 'list what each choice changes, write nothing'],
   ].filter(Boolean);
   choices.forEach(([name, text], i) => say(`  ${i + 1}) ${name.padEnd(8)}  ${text}`));
   say('  q) Cancel');
@@ -107,7 +133,7 @@ export async function choose({ files_differ: files, settings_differ: settings },
   for (const [i, name] of all.entries()) {
     // Without the script of this setup, its line in settings.json has nothing to run.
     if (name === 'statusLine' && files.includes('statusline/') && !take.includes('statusline/')) continue;
-    const isFile = i < files.length, value = isFile ? undefined : simpleValue(name);
+    const isFile = i < files.length, value = isFile ? undefined : offered(name);
     say(`\n${i + 1}/${all.length}  ${isFile ? name : `the setting ${name}`}${name.endsWith('/') ? ', its files go together' : ''}${value === undefined ? '' : ` (the setup's: ${value})`}`);
     let given;
     do {

@@ -14,7 +14,7 @@ const LANG = 'statusline/lang', RULES = 'rules/claude-setup.md', RTK_RULES = 'ru
 // The installer that wrote format 1 or 2 would not keep theirs.json up to date, so it must refuse this one.
 const FORMAT = 3;
 // The files of such a folder work together: they are all updated, or none is.
-const unit = f => /^(statusline|skills\/[^/]+)\//.exec(f)?.[0] ?? f;
+export const unit = f => /^(statusline|skills\/[^/]+)\//.exec(f)?.[0] ?? f;
 // Nothing else is ever removed, whatever the manifest says.
 const places = /^((CLAUDE|RTK)\.md$|(commands|hooks|rules|skills|statusline)\/)/;
 
@@ -255,7 +255,9 @@ fi
 exec "$claude" "$@"
 ` };
   // The folder of PATH is searched, never the current one. npm installs a script: in its own cmd, it does not end this one, and
-  // the @ keeps cmd from taking quotes away. It comes first: a claude.exe on PATH can be the alias of Claude Desktop.
+  // the @ keeps cmd from taking quotes away. The first of the two on PATH wins, but for the claude.exe in WindowsApps, which can
+  // be the alias of Claude Desktop: it comes last.
+  // ponytail: a PATH of nearly 8191 characters, the longest line of cmd, does not fit in this loop.
   if (win) texts[`claude-${name}.cmd`] = `@echo off
 rem ${mark}
 rem ${what}
@@ -263,8 +265,12 @@ setlocal EnableExtensions DisableDelayedExpansion
 set "CLAUDE_CONFIG_DIR=%USERPROFILE%\\.claude-${name}"
 set "claude=%USERPROFILE%\\.local\\bin\\claude.exe"
 if exist "%claude%" goto program
-for %%P in (claude.cmd) do set "claude=%%~$PATH:P"
-if defined claude goto script
+set "dirs=%PATH:"=%"
+set "dirs=%dirs:\\;=;%"
+for %%D in ("%dirs:;=" "%") do if not "%%~D"=="" if /i not "%%~nxD"=="WindowsApps" (
+  if exist "%%~D\\claude.exe" set "claude=%%~D\\claude.exe"& goto program
+  if exist "%%~D\\claude.cmd" set "claude=%%~D\\claude.cmd"& goto script
+)
 for %%P in (claude.exe) do set "claude=%%~$PATH:P"
 if defined claude goto program
 >&2 echo ${missing}

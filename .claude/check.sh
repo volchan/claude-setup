@@ -104,7 +104,7 @@ keeps_older_choices() {
   run --lang en --skip-plugins && settings 'assert(!("theme" in s) && !("agentPushNotifEnabled" in s) && s.model === "opus")' || return 1
   # A second account has its own file, and a broken one is ignored without a word.
   mkdir "$h/work"; echo '{"theme": secret-value' > "$h/work/.claude.json"
-  c="$h/work"; account="$c" run --lang en --skip-plugins > "$tmp/out" 2>&1 && ! grep secret-value "$tmp/out" && settings 'assert.equal(s.theme, "auto")' || return 1
+  c="$h/work"; account="$c" run --here --lang en --skip-plugins > "$tmp/out" 2>&1 && ! grep secret-value "$tmp/out" && settings 'assert.equal(s.theme, "auto")' || return 1
   echo '{"theme":"light"}' > "$c/.claude.json"; rm "$c/settings.json"
   account="$c" run --skip-plugins && settings 'assert(!("theme" in s) && s.agentPushNotifEnabled === false)' && [ "$(cat "$c/.claude.json")" = '{"theme":"light"}' ]
 }
@@ -921,7 +921,7 @@ goes_back_after_errors() {
 }
 refuses_mixed_options() {
   new_home mixed claude git; local o; files > "$tmp/before"
-  for o in "--uninstall --restore" "--uninstall --take all" "--restore --replace" "--uninstall --lang=fr"; do run $o > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged before && grep -q "^--.* and --.* cannot be used together$" "$tmp/out" || { echo "$o"; cat "$tmp/out"; return 1; }; done
+  for o in "--here --uninstall" "--here --restore" "--here --doctor" "--here --account work" "--uninstall --restore" "--uninstall --take all" "--restore --replace" "--uninstall --lang=fr"; do run $o > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged before && grep -q "^--.* and --.* cannot be used together$" "$tmp/out" || { echo "$o"; cat "$tmp/out"; return 1; }; done
   run --restore > "$tmp/out" 2>&1; [ $? = 1 ] && grep -q '^There is no backup' "$tmp/out" && run --uninstall > "$tmp/out" && grep -q '^nothing to remove' "$tmp/out" && unchanged before || return 1
   echo '{"a": 1,}' > "$c/settings.json"; run --uninstall > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"then run ./install.sh --uninstall again" ]]
 }
@@ -977,26 +977,64 @@ same_as_options() {
 no_config() { new_home "$1" claude git; }
 menu_like_options() {
   same_as_options no_config $'francais\nfr\n-' --lang fr && [ "$(grep -o 'en/fr' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] && grep -qx '  settings  12 settings (model: opus, theme: auto, …)' "$tmp/out" && grep -q '^  add       global instructions, 3 commands, [23] skills, the status line$' "$tmp/out" || return 1
-  same_as_options own_config $'-\n-' && same_as_options own_config $'9\n5\n1\nfr' --lang fr && grep -q 'dry run: nothing is written' "$tmp/out" && same_as_options own_config $'3\nEN' --replace || return 1
+  same_as_options own_config $'-\n-' && same_as_options own_config $'9\n5\n1\nfr' --lang fr && grep -q 'Merge keeps everything of yours' "$tmp/out" && same_as_options own_config $'3\nEN' --replace || return 1
   # One file and one setting taken, one of each kept, then an update.
   same_as_options own_config $'2\nx\nd\nt\nk\nd\nt\n-\n-' --take commands/tutor.md,model && { grep -q '^-mine$' "$tmp/out" || no_rights; } && grep -qxF "3/4  the setting model (the setup's: opus)" "$tmp/out" || return 1
   run --skip-plugins && same_state options && same home/commands/tutor.md "$c/commands/tutor.md" && [ "$(cat "$c/skills/create-orchestrator/SKILL.md")" = mine ] && settings 'assert.deepEqual([s.model, s.theme], ["opus", "secret-value"])' || return 1
   # A folder is taken whole, by its name or by one of its files.
   local name; for name in skills/create-orchestrator skills/create-orchestrator/SKILL.md; do own_config "folder ${#name}"; run --skip-plugins --take $name && same home/skills/create-orchestrator/SKILL.md "$c/skills/create-orchestrator/SKILL.md" && [ -d "$c/skills/create-orchestrator/references" ] && [ "$(cat "$c/commands/tutor.md")" = mine ] || return 1; done
 }
-# With the output in a file, the details still show with the questions.
+# With the output in a file, the details still show with the questions. A short list for the three choices, without an option, in 80 columns.
 details_on_screen() {
   own_config screen; printf '5\n' | at_home node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" --skip-plugins > "$tmp/out" 2> "$tmp/screen"
-  [ ! -s "$tmp/out" ] && grep -q '^kept: commands/tutor.md' "$tmp/screen"
+  [ ! -s "$tmp/out" ] && ! grep -E 'secret-value|install\.sh|backup:|dry run' "$tmp/screen" && [ "$(grep -cE '^(Merge|Choose|Replace) ' "$tmp/screen")" = 3 ] && grep -qxF "  settings  model (the setup's: opus), theme (the setup's: auto)" "$tmp/screen" &&
+    grep -q '^  files .*commands/fix-code.md' "$tmp/screen" && grep -q autoCompactWindow=400000 "$tmp/screen" &&
+    node -e 'const lines = require("fs").readFileSync(0, "utf8").split("\n"), long = lines.filter(l => l.length > 79); if (long.length || lines.length > 55) { console.log(lines.length, long); process.exit(1); }' < "$tmp/screen" || { cat "$tmp/screen"; return 1; }
+  # Their own status line: the question says what the setup offers, without a path of this machine.
+  put settings.json '{"statusLine":{"type":"command","command":"secret-value"}}'; asked $'2\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1; grep -qF "the setting statusLine (the setup's: the framed one in statusline/)" "$tmp/out" || { cat "$tmp/out"; return 1; }
 }
 # The second account from the menu, then one that has a config already: it gets the menu too, without a third account.
 menu_second_account() {
   own_config asked; files > "$tmp/before"; mkdir "$h/.claude-other"; touch "$h/.claude-other/file"; others others
   asked $'4\nWork\n../x\nother\n-\nwork\nfr\ny' --skip-plugins > "$tmp/out" 2>&1 && same_others && [ "$(grep -o 'Name for this account' "$tmp/out" | wc -l | tr -d ' ')" = 5 ] || { cat "$tmp/out"; return 1; }
   c="$h/.claude-work"; state asked; own_config options; run --skip-plugins --account work --lang fr && c="$h/.claude-work" && state options && sed 's/options home/asked home/g' "$tmp/options" > "$tmp/expected" && same "$tmp/expected" "$tmp/asked" || return 1
-  c="$h/.claude"; asked $'4\nwork' --skip-plugins > "$tmp/out" 2>&1; [ $? = 130 ] && grep -q 'The account work already has this setup' "$tmp/out" || return 1
+  c="$h/.claude"; asked $'2\n4\nwork' --skip-plugins > "$tmp/out" 2>&1; [ $? = 130 ] && grep -q 'The account work already has this setup' "$tmp/out" || return 1
   c="$h/.claude-pro"; put .claude.json '{}'; put commands/tutor.md mine
   asked $'2\nt\n-' --skip-plugins --account pro > "$tmp/out" 2>&1 && ! grep Separate "$tmp/out" && same home/commands/tutor.md "$c/commands/tutor.md" || { cat "$tmp/out"; return 1; }
+}
+# The setup is in the account "work" only. Each file of its status line that goes comes back with an update.
+only_work() { own_config "$1"; asked $'4\nwork\nen\ny' --skip-plugins > "$tmp/out" 2>&1 && says "  update   git pull && ./install.sh --account work" && others others && outdated work; }
+outdated() { local a; for a; do rm "$h/.claude-$a/statusline/statusline.sh" || return 1; done; }
+updated() { [ -e "$h/.claude-$1/statusline/statusline.sh" ]; }
+update_after_separate() {
+  only_work kept || { cat "$tmp/out"; return 1; }
+  # Without a terminal: nothing, and the commands with the same options.
+  refuses "run ./install.sh --account work --lang en --skip-plugins. To install in $(cygpath -m "$c" 2>/dev/null || echo "$c") too, run ./install.sh --here --lang en --skip-plugins" && refuses "./install.sh --here --lang en --skip-plugins --dry-run" --dry-run || return 1
+  # In one, cancelled, looked at, then updated. The account left alone stays as it is.
+  asked q > "$tmp/out" 2>&1; [ $? = 130 ] && unchanged before && grep -qxF '  account  ~/.claude-work' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  asked - --skip-plugins --dry-run > "$tmp/out" 2>&1 && unchanged before && says "add: statusline/statusline.sh" || return 1
+  asked - --skip-plugins > "$tmp/out" 2>&1 && same_others && updated work && says "Updating ~/.claude-work" && [ "$(grep -c Choice "$tmp/out")" = 1 ] || { cat "$tmp/out"; return 1; }
+  # Asked for, it installs here: from the question, which leads to the menu, or with the option. Then it is an update again.
+  outdated work; asked 2 --dry-run --lang en --skip-plugins > "$tmp/out" 2>&1 && same_others && says "add: rules/claude-setup.md" && ! updated work || { cat "$tmp/out"; return 1; }
+  asked $'2\n-\n-' --skip-plugins > "$tmp/out" 2>&1 && grep -q '1) Merge' "$tmp/out" && [ -e "$c/rules/claude-setup.md" ] && ! updated work || { cat "$tmp/out"; return 1; }
+  run --skip-plugins > "$tmp/out" && grep -q 'account work$' "$tmp/out" && ! updated work || return 1
+}
+install_beside_another() {
+  local o; for o in --here "--take model" --replace; do only_work "beside ${#o}" && run --skip-plugins $o > "$tmp/out" && [ -e "$c/rules/claude-setup.md" ] && ! updated work || { cat "$tmp/out"; return 1; }; done
+  # On a terminal the option leads to the menu, where Separate still works.
+  only_work menu && asked $'4\nthird\n-\n-' --here --skip-plugins > "$tmp/out" 2>&1 && ! grep -q '1) Update' "$tmp/out" && updated third && [ ! -e "$c/rules" ] || { cat "$tmp/out"; return 1; }
+  # Several: all of them, also after a plugin that failed, but not after one that needs the person.
+  c="$h/.claude" outdated third; refuses "run ./install.sh --account third --lang en --skip-plugins, then ./install.sh --account work --lang en --skip-plugins. To" || return 1
+  printf '#!/bin/sh\nexit 1\n' > "$h/bin/claude"; asked - > "$tmp/out" 2>&1; [ $? = 1 ] && updated third && updated work && ! grep 'in other accounts' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  outdated third work; echo '{"a": 1,}' > "$h/.claude-third/settings.json"; asked - --skip-plugins > "$tmp/out" 2>&1; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: "*"--account third again" ]] && ! updated work || { cat "$tmp/out"; return 1; }
+}
+# CLAUDE_CONFIG_DIR leads to an account without the setup, and ~/.claude has it.
+in_config_dir() { export CLAUDE_CONFIG_DIR="$c"; answer "$@"; }
+update_from_another_dir() {
+  no_config first; run --lang en --skip-plugins && rm "$c/statusline/statusline.sh" || return 1
+  c="$h/.claude-work"; mkdir "$c"; echo '{}' > "$c/.claude.json"
+  account=$c refuses "To update that one, run env -u CLAUDE_CONFIG_DIR ./install.sh --lang en --skip-plugins. To" || return 1
+  at_home in_config_dir - node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" --skip-plugins > "$tmp/out" 2>&1 && [ -e "$h/.claude/statusline/statusline.sh" ] && [ "$(ls -A "$c")" = .claude.json ] || { cat "$tmp/out"; return 1; }
 }
 # Neither an update, whatever it lacks, nor an option that already says what to do.
 no_question() {
@@ -1117,22 +1155,23 @@ refuses_shared_files() {
   echo '{"model":"mine"}' > "$h/dotfiles/pro.json"; ln -s "$h/dotfiles/pro.json" "$pro/settings.json"; ln -s ../.claude/plugins "$pro/plugins"; cp "$h/dotfiles/settings.json" "$tmp/first.json"
   run --account pro --skip-plugins && [ -L "$pro/settings.json" ] && grep -q '"model": "mine"' "$h/dotfiles/pro.json" && same "$tmp/first.json" "$c/settings.json" && run --account pro --uninstall --skip-plugins && same "$tmp/first.json" "$c/settings.json"
 }
-# In cmd, whatever the code page: the program in ~/.local/bin, then the script that npm installs, also after a claude.exe on PATH, then neither. Never one of the current folder.
+# In cmd, whatever the code page: the program in ~/.local/bin, then the script that npm installs, also after the claude.exe of WindowsApps, unless another one comes first on PATH, then neither. Never one of the current folder.
 account_in_cmd() {
   new_home "it's é" claude git; run --lang en --skip-plugins --account work > "$tmp/out" && grep -q '^  function claude-work { & ' "$tmp/out" || return 1
-  mkdir "$h/npm" "$h/project" "$h/desktop"; cp "$(command -v node)" "$h/desktop/claude.exe"; printf '@exit /b 99\r\n' > "$h/project/claude.cmd"; cp "$(command -v node)" "$h/.local/bin/claude.exe"
+  mkdir "$h/npm" "$h/project" "$h/WindowsApps" "$h/winget"; cp "$(command -v node)" "$h/WindowsApps/claude.exe"; printf '@exit /b 99\r\n' > "$h/project/claude.cmd"; cp "$(command -v node)" "$h/.local/bin/claude.exe"
   echo 'console.log(JSON.stringify([process.env.CLAUDE_CONFIG_DIR, ...process.argv.slice(2)])); process.exit(7)' > "$h/npm/probe.js"; printf '@node "%%~dp0probe.js" %%*\r\n' > "$h/npm/claude.cmd"
   h=$(cygpath -w "$h") node -e '
     const { deepEqual, match } = require("assert"), { spawnSync } = require("child_process"), fs = require("fs"), path = require("path"), h = process.env.h;
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(path|claude_config_dir)$/i.test(k)));
-    Object.assign(env, { USERPROFILE: h, PATH: [h + "\\desktop", h + "\\npm", path.dirname(process.execPath), process.env.SystemRoot + "\\System32"].join(";") });
+    Object.assign(env, { USERPROFILE: h, PATH: [h + "\\WindowsApps", "", "\"" + h + "\\winget\\\"", h + "\\npm", path.dirname(process.execPath), process.env.SystemRoot + "\\System32"].join(";") });
     const run = (args, page) => spawnSync(process.env.ComSpec, ["/d", "/s", "/c", `"chcp ${page} >nul & "${h}\\.local\\bin\\claude-work.cmd" ${args}"`], { env, cwd: h + "\\project", windowsVerbatimArguments: true, encoding: "utf8" });
     const text = "\"a & b\" \"(50%) é\" -p", wanted = [h + "\\.claude-work", "a & b", "(50%) é", "-p"];
     for (const args of [`"${h}\\npm\\probe.js" `, ""]) {
       for (const page of [437, 850, 1252, 65001]) { const { status, stdout, stderr } = run(args + text, page); deepEqual([status, stderr, JSON.parse(stdout || "null")], [7, "", wanted], String(page)); }
       if (args) fs.rmSync(h + "\\.local\\bin\\claude.exe");
     }
-    fs.rmSync(h + "\\npm\\claude.cmd"); fs.rmSync(h + "\\desktop\\claude.exe"); const { status, stderr } = run("", 850); deepEqual(status, 127); match(stderr, /Claude Code was not found/)'
+    fs.copyFileSync(process.execPath, h + "\\winget\\claude.exe"); deepEqual(run("-p 1+1", 850).stdout.trim(), "2"); fs.rmSync(h + "\\winget\\claude.exe");
+    fs.rmSync(h + "\\npm\\claude.cmd"); deepEqual(run("-p 1+1", 850).stdout.trim(), "2"); fs.rmSync(h + "\\WindowsApps\\claude.exe"); const { status, stderr } = run("", 850); deepEqual(status, 127); match(stderr, /Claude Code was not found/)'
 }
 quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/claude-setup.md); grep -q 'Only when the snapshot holds `rate_limits`' <<<"$s" && grep -q '`rate_limits.model_scoped`.*`model` override' <<<"$s" && grep -q '`model_scoped_captured_at`' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
 documented_address() { grep -q 'git clone https://github.com/volchan/claude-setup.git' README.md && grep -q 'git clone https://github.com/volchan/claude-setup.git' INSTALL.md && ! grep -n '<url>' README.md INSTALL.md; }
@@ -1166,6 +1205,9 @@ check "install explains a missing or unreadable language" lang_errors
 check "each answer of the menu does the same as the options" menu_like_options
 check "the details show on the screen" details_on_screen
 check "the menu makes a second account" menu_second_account
+check "an update leaves alone the config without the setup" update_after_separate
+check "an install beside another account is asked for" install_beside_another
+check "an update from another folder leaves it alone" update_from_another_dir
 check "an update asks nothing, nor an option that decides" no_question
 check "a cancelled question changes nothing" cancelled_questions
 if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
