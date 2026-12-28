@@ -7,8 +7,8 @@ import { Action, hasHerdr, home as userHome, ID, OLD_ID, slash } from './merge.m
 
 const setup = path.dirname(fileURLToPath(import.meta.url)), win = process.platform === 'win32';
 const home = slash(path.join(setup, '../home'));
-// Hashes of every version shipped before the manifest existed, to recognise those installs. The list is complete: what came
-// later is in the manifest.
+// Hashes of every version shipped before the manifest existed, to recognise those installs, and of the rules under their old name:
+// an older copy of this setup can write them again, in its own record. The list is complete: what came later is in the manifest.
 const known = new Map(Object.entries(JSON.parse(fs.readFileSync(path.join(setup, 'known-files.json'), 'utf8'))));
 // The rtk guide, which this setup no longer ships, moved there from RTK.md with the same text.
 for (const id of [ID, OLD_ID]) known.set(`rules/${id}-rtk.md`, known.get('RTK.md'));
@@ -25,9 +25,11 @@ const places = /^((CLAUDE|RTK)\.md$|(commands|hooks|rules|skills|statusline)\/)/
 const hash = data => crypto.createHash('sha256').update(data.toString('latin1').replace(/\r\n/g, '\n'), 'latin1').digest('hex');
 const walk = (dir, at = '') => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? walk(`${dir}/${e.name}`, `${at}${e.name}/`) : e.isFile() && e.name !== '.DS_Store' ? [at + e.name] : []);
+// The tests stay in the repo.
+const toInstall = walk(home).filter(f => !f.endsWith('.test.mjs'));
 
 // Every name this setup ever shipped, on any system. Uninstall and restore remove nothing else, whatever the manifest says.
-export const names = [...new Set([...walk(home), ...known.keys(), ...renamed.keys(), LANG])];
+export const names = [...new Set([...toInstall, ...known.keys(), ...renamed.keys(), LANG])];
 export const shippedFile = f => `${home}/${renamed.get(f) ?? f}`;
 const shippedHash = f => (fs.existsSync(shippedFile(f)) ? hash(fs.readFileSync(shippedFile(f))) : undefined);
 // No version with a record wrote RTK.md: next to one, this text comes from rtk's own installer.
@@ -96,7 +98,7 @@ export function manifestText({ files, settings, plugins, marketplaces }) {
 // herdr-showcase drives the macOS window capture: other systems do not get it.
 const forHere = f => (f.startsWith('skills/herdr-showcase/') ? process.platform === 'darwin' : f === 'hooks/herdr-design-gate.sh' ? hasHerdr : true);
 // The names --take knows here for the files: a file, or a folder whose files work together, with its last slash.
-export const fileNames = () => [...new Set(walk(home).filter(forHere).map(unit))];
+export const fileNames = () => [...new Set(toInstall.filter(forHere).map(unit))];
 export const fileName = name => fileNames().find(u => u === unit(name) || u === `${name}/`);
 
 // before: the files of the manifest. made: the folders of theirs.json. take: names, those of fileNames among them. Gives what to
@@ -104,7 +106,7 @@ export const fileName = name => fileNames().find(u => u === unit(name) || u === 
 // this setup has its own: { name: [files] }.
 export function planFiles({ claudeDir, lang, replace, take = [], before, made }) {
   const { exists, read, inside } = disk(claudeDir);
-  const ours = (f, data) => [before.get(f), renamed.has(f) && shippedHash(f), ...knownHashes(before, f)].includes(hash(data));
+  const ours = (f, data) => [before.get(f), ...knownHashes(before, f)].includes(hash(data));
 
   const claudeMd = read('CLAUDE.md');
   const oldRules = claudeMd && inside('CLAUDE.md') && ours('CLAUDE.md', claudeMd);
@@ -114,7 +116,7 @@ export function planFiles({ claudeDir, lang, replace, take = [], before, made })
   // rtk's own installer writes it too: it only goes with the CLAUDE.md of an older install, not when theirs imports it.
   const keepsRtk = importsRtk(theirRules) || !isInstalled(claudeDir, before);
 
-  const shipped = walk(home).filter(forHere);
+  const shipped = toInstall.filter(forHere);
   const retired = [...new Set([...before.keys(), ...known.keys(), ...renamed.keys()])].filter(f =>
     places.test(f) && !shipped.includes(f) && f !== LANG && !(f === 'RTK.md' && keepsRtk) && (inside(f) || f.startsWith('rules/')) && read(f));
 

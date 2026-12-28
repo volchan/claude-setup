@@ -175,12 +175,13 @@ export function doctor(claudeDir, claude) {
     statusline: (cur.statusLine?.command || '').includes('/statusline/statusline.sh'),
     statusline_lang: lang,
     design_gate_hook: hooks.includes('herdr-design-gate.sh'),
+    quota_hook: hooks.includes('quota-check.mjs'),
     plugins_enabled: plugins.filter(p => cur.enabledPlugins?.[p]).length + '/' + plugins.length,
     missing_plugins: plugins.filter(p => !cur.enabledPlugins?.[p]),
   };
 }
 
-const GATE = 'hooks/herdr-design-gate.sh', LINE = 'statusline/statusline.sh';
+const GATE = 'hooks/herdr-design-gate.sh', QUOTA = 'hooks/quota-check.mjs', LINE = 'statusline/statusline.sh';
 // Whether a command only runs this script of this setup: the one of this Claude dir, or of another one that moved or was
 // copied here. A script of the person with the same name is still there, without this setup next to it.
 function runs(dir, command, script) {
@@ -188,8 +189,8 @@ function runs(dir, command, script) {
   if (p === `${dir}/${script}`) return true;
   if (!p.endsWith(`/${script}`) || !/^(\/|[a-z]:\/)[^$`]*$/i.test(p) || !/^((ba)?sh )?("[^"]*"|'[^']*'|[^\s"';&|<>()])+$/.test(command)) return false;
   if (fs.existsSync(p)) return fs.existsSync(p.slice(0, -script.length) + 'statusline/e-cadre.mjs');
-  // Gone: only the gate has a name of its own. A status line must be written the way this setup does.
-  return script === GATE || /^bash "/.test(command);
+  // Gone: these two have a name of their own. A status line must be written the way this setup does.
+  return script !== LINE || /^bash "/.test(command);
 }
 // The quotes of the command go first: a home can hold one.
 const expand = (dir, command) => slash(String(command ?? '')).replace(/["']/g, '').replace(/\$(CLAUDE_CONFIG_DIR|\{CLAUDE_CONFIG_DIR(:-[^}]*)?\})/g, () => dir)
@@ -200,14 +201,19 @@ const leaves = (o, at = []) => Object.entries(o).flatMap(([k, v]) => (isObject(v
 const { permissions, ...values } = setup.settings;
 // all: also what only other machines get.
 const ours = all => leaves({ ...values, env: { ...values.env, ...(all || fs.existsSync(openUrl) ? { PLANNOTATOR_BROWSER: win ? openUrl + '.vbs' : openUrl } : {}) } });
-// Its hooks. `is` recognises one that does the same job, however it is written. all: also the retired one.
+// Its hooks. `is` recognises one that does the same job, however it is written. script: the one of this setup that it runs. all: also the retired one.
 const ourHooks = (dir, all) => [
   all && retired.rtk(dir),
-  (all || hasHerdr) && { name: 'herdr-design-gate', event: 'PreToolUse', matcher: 'Agent', hook: { type: 'command', command: `sh "${dir}/${GATE}"` },
+  (all || hasHerdr) && { name: 'herdr-design-gate', script: GATE, event: 'PreToolUse', matcher: 'Agent', hook: { type: 'command', command: `sh "${dir}/${GATE}"` },
     is: h => runs(dir, h.command, GATE) },
   (all || fs.existsSync(openUrl)) && { name: 'herdr-open-url', event: 'PostToolUse', matcher: 'Artifact|mcp__.*artifacts.*__(publish_version|publish_files|edit_version|create_from_type)',
     hook: { type: 'command', command: `${win ? `"${slash(process.execPath)}" ` : ''}"${openUrl}" --hook`, timeout: 5 },
     is: h => /^([^;&|]*[/ ])?herdr-open-url --hook$/.test(expand(dir, h.command)) },
+  // The last word tells the two apart: a hook is found by its command, whatever its event. PATH can be minimal on macOS, as for
+  // the status line. Without node or the script, the prompt or the agent goes on.
+  ...[['prompt', 'UserPromptSubmit'], ['agent', 'PreToolUse', 'Agent']].map(([when, event, matcher]) => ({ name: `quota-check.${when}`, script: QUOTA, event, matcher,
+    hook: { type: 'command', command: `PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/${QUOTA}" ${when} || exit 0`, timeout: 5 },
+    is: h => { const [, script, word] = /^(?:PATH="[^"]*" )?node (.+) (prompt|agent)(?: \|\| exit 0)?$/.exec(h.command) ?? []; return word === when && runs(dir, script, QUOTA); } })),
 ].filter(Boolean);
 
 // Takes hooks out of the lists of settings.json. Gives the events it changed, or nothing.
@@ -233,7 +239,7 @@ export const simpleValue = key => leaves(values).find(([at, v]) => at.join('.') 
 export const covers = (name, key) => name === 'all' || key === name || key.startsWith(`${name}.`);
 
 // What the person set wins, except for the keys in `take`. Nothing is written before `backup` and `write`.
-// before: the settings of the manifest. ourScript: statusline/statusline.sh is this setup's, or will be.
+// before: the settings of the manifest. ourScript: whether a script is this setup's, or will be.
 // first: no version that keeps a record or an original backup ran here.
 // wrote: the one of theirs.json. theirs: settings.json without this setup, from theirSettings.
 // reading: only to know, so a file that cannot be written is fine.
@@ -298,7 +304,7 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
     said.push(`removed the permission rules an earlier version of this setup added: ${oldRules.join(', ')}`);
   }
 
-  if (ourScript) {
+  if (ourScript(LINE)) {
     const line = cur.statusLine === undefined ? undefined : cur.statusLine?.command ?? null;
     settle('statusLine', line, `bash "${dir}/${LINE}"`, command => { out.statusLine = { ...cur.statusLine, type: 'command', command }; },
       { isOurs: runs(dir, line, LINE) });
@@ -327,19 +333,22 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
     else drop(x => x === h);
   }
   record.delete('hooks.rtk');
-  for (const { name, event, matcher, hook, is } of ourHooks(dir)) {
-    const isGate = name === 'herdr-design-gate', seen = new Set();
+  // The quota hook reads what the status line of this setup writes: it only comes with it.
+  const measures = ourScript(LINE) && ourScript(QUOTA) && runs(dir, out.statusLine?.command, LINE);
+  if (!measures && take.some(name => name.startsWith('hooks.quota-check'))) said.push('note: the quota hook only comes with the status line of this setup, which writes what it reads: take statusLine too');
+  for (const { name, script, event, matcher, hook, is } of ourHooks(dir).filter(({ script }) => script !== QUOTA || measures)) {
+    const seen = new Set();
     // Older installs could leave several that only differ in how the command is written: the first one stays.
     drop((h, m, ev) => {
       if (!is(h)) return false;
-      const job = isGate || JSON.stringify([ev, { ...m, hooks: 0 }, { ...h, command: 0 }]);
+      const job = script ?? JSON.stringify([ev, { ...m, hooks: 0 }, { ...h, command: 0 }]);
       return seen.has(job) || !seen.add(job);
     });
     const found = Object.values(H).flat().flatMap(m => m.hooks).find(is);
     settle(`hooks.${name}`, cur.hooks === null ? null : found?.command, hook.command, command => {
       if (found) found.command = command;
       else (H[event] ??= []).push({ matcher, hooks: [hook] });
-    }, { isOurs: isGate && !!found || undefined, quiet: !!found });
+    }, { isOurs: script && !!found || undefined, quiet: !!found });
   }
 
   if (Object.keys(H).length || isObject(cur.hooks)) out.hooks = H;
@@ -381,7 +390,7 @@ export function plan(claudeDir, { ourScript, take, before, first, wrote: pending
     removed: oldRules,
     // The names of the values of the person that stay where this setup has its own, and how many settings and plugins it has nothing about.
     differ,
-    theirs: { settings: Object.keys(cur).filter(k => (k === 'permissions' ? theirs?.permissions !== undefined : same(k)) && !roots.includes(k) && !['enabledPlugins', 'extraKnownMarketplaces'].includes(k)).length, plugins: theirPlugins },
+    theirs: { settings: Object.keys(cur).filter(k => (['permissions', 'hooks'].includes(k) ? theirs?.[k] !== undefined : same(k)) && !roots.includes(k) && !['enabledPlugins', 'extraKnownMarketplaces'].includes(k)).length, plugins: theirPlugins },
     empty: isEmpty(cur),
     hooks: out.hooks ?? null,
     // The top level keys that `write` changes.

@@ -41,8 +41,9 @@ run_with_path() { local p=$1; shift; env -u CLAUDE_CONFIG_DIR -u HC_SESSION -u H
 unpack() { git -c core.autocrlf=false archive -o "$tmp/$1.tar" "$1" install.sh setup home && tar -x -C "$2" -f - < "$tmp/$1.tar"; }
 # Only the stubs and the system tools: what this machine has installed does not count.
 run() { run_with_path "$h/bin:/usr/bin:/bin" "$@"; }
-# Checks on settings.json, as `s`, and the Claude dir, as `dir`.
-settings() { node -e 'const assert = require("assert"), fs = require("fs"), dir = process.argv[1], s = JSON.parse(fs.readFileSync(dir + "/settings.json", "utf8")); eval(process.argv[2])' "$(cygpath -m "$c" 2>/dev/null || echo "$c")" "$1"; }
+# Checks on settings.json, as `s`, and the Claude dir, as `dir`. others(event): its hooks without the quota one, which has its own checks.
+settings() { node -e 'const assert = require("assert"), fs = require("fs"), dir = process.argv[1], s = JSON.parse(fs.readFileSync(dir + "/settings.json", "utf8")),
+  others = ev => (s.hooks?.[ev] ?? []).filter(m => !m.hooks.some(h => h.command.includes("/hooks/quota-check.mjs"))); eval(process.argv[2])' "$(cygpath -m "$c" 2>/dev/null || echo "$c")" "$1"; }
 # diff and cmp are missing on some minimal systems.
 same() { [ "$(cksum < "$1")" = "$(cksum < "$2")" ] || { echo "$1 and $2 differ"; return 1; }; }
 unchanged() { files > "$tmp/after"; same "$tmp/$1" "$tmp/after"; }
@@ -70,7 +71,7 @@ adds_defaults() {
   run --lang en --skip-plugins > "$tmp/out" && settings '
     const ours = JSON.parse(fs.readFileSync("setup/settings.json", "utf8")).settings;
     const { hooks, statusLine, ...got } = s; assert.deepEqual(got, ours)' || return 1
-  [ "$(grep -c '^note: settings of this setup added' "$tmp/out")" = 1 ] && grep -qF 'model=opus, effortLevel=medium, modelSettings.claude-opus-5-5.effortLevel=high, autoCompactWindow=400000, enableWorkflows=true, switchModelsOnFlag=false, agentPushNotifEnabled=false, tui=fullscreen, theme=auto, env.CLAUDE_CODE_ARTIFACT_AUTO_OPEN=0, env.PLANNOTATOR_PORT=0, statusLine. To refuse one, change it or delete it in' "$tmp/out" || return 1
+  [ "$(grep -c '^note: settings of this setup added' "$tmp/out")" = 1 ] && grep -qF 'model=opus, effortLevel=medium, modelSettings.claude-opus-5-5.effortLevel=high, autoCompactWindow=400000, enableWorkflows=true, switchModelsOnFlag=false, agentPushNotifEnabled=false, tui=fullscreen, theme=auto, env.CLAUDE_CODE_ARTIFACT_AUTO_OPEN=0, env.PLANNOTATOR_PORT=0, statusLine, hooks.quota-check.prompt, hooks.quota-check.agent. To refuse one, change it or delete it in' "$tmp/out" || return 1
   run --skip-plugins > "$tmp/out" && ! grep -i setting "$tmp/out"
 }
 fills_model_settings() {
@@ -253,17 +254,17 @@ design_gate() {
 gate_only_with_herdr() {
   new_home gate claude git
   local dir; dir=$(cygpath -m "$c" 2>/dev/null || echo "$c")
-  run --lang en --skip-plugins && [ ! -e "$c/hooks/herdr-design-gate.sh" ] && settings 'assert(!JSON.stringify(s).includes("design-gate") && !("hooks" in s))' || return 1
+  run --lang en --skip-plugins && [ ! -e "$c/hooks/herdr-design-gate.sh" ] && settings 'assert(!JSON.stringify(s).includes("design-gate"))' || return 1
   D=$dir node -e 'const D = process.env.D, hook = command => ({ type: "command", command });
     console.log(JSON.stringify({ hooks: { PreToolUse: [
       { matcher: "Agent", hooks: [hook(`sh ${D}/hooks/herdr-design-gate.sh`)] }, { matcher: "Agent", hooks: [hook(`sh "${D}/hooks/herdr-design-gate.sh"`), hook("mine")] },
       { matcher: "Agent", hooks: [hook("sh ~/.claude/hooks/herdr-design-gate.sh")] }, { matcher: "Agent", hooks: [hook("sh \"$HOME/.claude/hooks/herdr-design-gate.sh\"")] },
       { matcher: "Agent", hooks: [hook("sh ~/mine/herdr-design-gate.sh")] }] } }))' > "$tmp/gates.json"
   cp "$tmp/gates.json" "$c/settings.json"
-  run --skip-plugins && settings 'assert.deepEqual(s.hooks.PreToolUse.flatMap(m => m.hooks.map(h => h.command)), ["mine", "sh ~/mine/herdr-design-gate.sh"])' || return 1
+  run --skip-plugins && settings 'assert.deepEqual(others("PreToolUse").flatMap(m => m.hooks.map(h => h.command)), ["mine", "sh ~/mine/herdr-design-gate.sh"])' || return 1
   mkdir -p "$h/.config/herdr-app"; cp "$tmp/gates.json" "$c/settings.json"
-  run --skip-plugins && [ -x "$c/hooks/herdr-design-gate.sh" ] && settings 'assert.deepEqual(s.hooks.PreToolUse.flatMap(m => m.hooks.map(h => h.command)), [`sh "${dir}/hooks/herdr-design-gate.sh"`, "mine", "sh ~/mine/herdr-design-gate.sh"])' || return 1
-  rm "$c/settings.json"; run --skip-plugins && settings 'assert.deepEqual(s.hooks.PreToolUse, [{ matcher: "Agent", hooks: [{ type: "command", command: `sh "${dir}/hooks/herdr-design-gate.sh"` }] }])'
+  run --skip-plugins && [ -x "$c/hooks/herdr-design-gate.sh" ] && settings 'assert.deepEqual(others("PreToolUse").flatMap(m => m.hooks.map(h => h.command)), [`sh "${dir}/hooks/herdr-design-gate.sh"`, "mine", "sh ~/mine/herdr-design-gate.sh"])' || return 1
+  rm "$c/settings.json"; run --skip-plugins && settings 'assert.deepEqual(others("PreToolUse"), [{ matcher: "Agent", hooks: [{ type: "command", command: `sh "${dir}/hooks/herdr-design-gate.sh"` }] }])'
 }
 # $1: shell code for the stub, which sees the arguments as $* and how often it got the same ones as $n.
 failing_claude() {
@@ -422,15 +423,17 @@ links_and_rights() {
   [ "$(id -u)" = 0 ] || { new_home readonly claude git; mkdir "$c/commands"; echo mine > "$c/commands/tutor.md"; chmod 400 "$c/commands/tutor.md"; refuses "$c/commands/tutor.md must be a file" --replace || return 1
     new_home readonlyset claude git; echo '{}' > "$c/settings.json"; chmod 400 "$c/settings.json"; refuses "settings.json: it is read-only"; }
 }
-# The list holds what was shipped before the manifest existed, up to b9fef33: later versions are in the manifest.
+# The list holds what was shipped before the manifest existed, up to b9fef33, and the rules until 1840dd2 renamed them: later versions are
+# in the manifest.
 known_files() { node -e '
   const { execFileSync } = require("child_process"), git = (...a) => execFileSync("git", a, { maxBuffer: 1e8 }), found = {};
-  for (const line of String(git("log", "--format=", "--raw", "--no-renames", "--no-abbrev", "b9fef33", "--", "home")).split("\n")) {
+  const log = (...a) => String(git("log", "--format=", "--raw", "--no-renames", "--no-abbrev", ...a)).split("\n");
+  for (const line of [...log("b9fef33", "--", "home"), ...log("1840dd2", "--", "home/rules/claude-setup.md")]) {
     const [, blob, f] = /^:\d+ \d+ \w+ (\w+) [AMT]\thome\/(.+)$/.exec(line) ?? [];
     if (f) (found[f] ??= new Set()).add(require("crypto").createHash("sha256").update(git("cat-file", "blob", blob).toString("latin1").replace(/\r\n/g, "\n"), "latin1").digest("hex"));
   }
   for (const f in found) found[f] = [...found[f]].sort();
-  const assert = require("assert"); assert(found["CLAUDE.md"].length > 10); assert.deepEqual(JSON.parse(require("fs").readFileSync("setup/known-files.json", "utf8")), found)'; }
+  const assert = require("assert"); assert(found["CLAUDE.md"].length > 10); assert.equal(found["rules/claude-setup.md"].length, 3); assert.deepEqual(JSON.parse(require("fs").readFileSync("setup/known-files.json", "utf8")), found)'; }
 # $1: file of the Claude dir, $2: its lines. The status line of this Claude dir shows the model.
 put() { mkdir -p "$(dirname "$c/$1")" && printf '%s\n' "$2" > "$c/$1"; }
 renders() { local out; out=$(echo '{"model":{"display_name":"Opus"}}' | env -u HC_TERMINAL_ID CLAUDE_CONFIG_DIR="$c" HOME="$h" COLUMNS=100 bash "$(cygpath -m "$c" 2>/dev/null || echo "$c")/statusline/statusline.sh" 2>&1) && grep -q Opus <<<"$out"; }
@@ -591,7 +594,7 @@ keeps_deleted_settings() {
   run --skip-plugins --replace && ALL="$tmp/all.json" node -e 'const load = f => JSON.parse(require("fs").readFileSync(f, "utf8")); require("assert").deepEqual(load(process.argv[1]), load(process.env.ALL))' "$c/settings.json" || return 1
   # Whole groups, and a file that is gone altogether: that one starts again.
   edit_settings 'delete s.env; delete s.modelSettings; s.hooks = {}; delete s.permissions' && stays_after_updates || return 1
-  rm "$c/settings.json"; run --skip-plugins && settings 'assert(s.model === "opus" && s.statusLine && s.hooks.PreToolUse.length === 1 && s.permissions.ask.length === 11)'
+  rm "$c/settings.json"; run --skip-plugins && settings 'assert(s.model === "opus" && s.statusLine && others("PreToolUse").length === 1 && s.permissions.ask.length === 11)'
 }
 # A new value of this setup reaches what this setup wrote and nobody changed, and nothing else.
 updates_settings() {
@@ -611,7 +614,7 @@ takes_settings() {
   t='{"zeta":null,"model":"","effortLevel":null,"theme":0,"tui":false,"enableWorkflows":false,"env":{"MINE":"","PLANNOTATOR_PORT":"5"},"modelSettings":null,"statusLine":{"type":"command","command":"mine","padding":0},"permissions":{"defaultMode":"plan","deny":["a"],"ask":["b"]},"hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"}]}]}}'
   printf '%s' "$t" > "$c/settings.json"; cp "$c/settings.json" "$tmp/mine.json"; files > "$tmp/before"
   for option in modle constructor __proto__ hooks.rtk env.MINE env. '' model,,theme --dry-run; do
-    run --skip-plugins --take "$option" > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged before && grep -q '^--take does not know ".*model, effortLevel, .*env.PLANNOTATOR_PORT, statusLine\.' "$tmp/out" || { echo "$option"; cat "$tmp/out"; return 1; }
+    run --skip-plugins --take "$option" > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged before && grep -q '^--take does not know ".*model, effortLevel, .*env.PLANNOTATOR_PORT, statusLine, hooks.quota-check.prompt, hooks.quota-check.agent\.' "$tmp/out" || { echo "$option"; cat "$tmp/out"; return 1; }
   done
   run --take > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged before || return 1
   run --lang en --skip-plugins > "$tmp/out" && settings 'const before = JSON.parse(fs.readFileSync(process.argv[1] + "/../../mine.json", "utf8"));
@@ -652,15 +655,77 @@ sh /gone/run.sh /gone/hooks/herdr-design-gate.sh
 echo x; herdr-open-url --hook
 CASES
   node -e 'console.log(JSON.stringify({ hooks: { PreToolUse: require("fs").readFileSync(0, "utf8").trim().split("\n").map(command => ({ matcher: "Agent", hooks: [{ type: "command", command }] })) } }))' < "$tmp/text" > "$c/settings.json"
-  rm -rf "$c/volchan-code"; run --skip-plugins && run --skip-plugins --take all && settings 'const mine = fs.readFileSync(dir + "/../../text", "utf8").trim().split("\n"), all = Object.values(s.hooks).flat().flatMap(m => m.hooks.map(h => h.command)); assert.equal(all.length, 9, all.join("\n")); assert.deepEqual(all.slice(0, 7), mine)' || return 1
+  rm -rf "$c/volchan-code"; run --skip-plugins && run --skip-plugins --take all && settings 'const mine = fs.readFileSync(dir + "/../../text", "utf8").trim().split("\n"), all = Object.values(s.hooks).flat().flatMap(m => m.hooks.map(h => h.command)); assert.equal(all.length, 11, all.join("\n")); assert.deepEqual(all.slice(0, 7), mine)' || return 1
   # Dropping a double leaves the rest of the list, an empty group included.
   echo '{"hooks":{"PreToolUse":[{"matcher":"X","hooks":[]},{"matcher":"Agent","hooks":[{"type":"command","command":"sh ~/.claude/hooks/herdr-design-gate.sh"},{"type":"command","command":"sh ~/.claude/hooks/herdr-design-gate.sh"},{"type":"command","command":"mine"}]}]}}' > "$c/settings.json"
   run --skip-plugins && settings 'assert.deepEqual(s.hooks.PreToolUse.slice(0, 2).map(m => [m.matcher, m.hooks.map(h => h.command)]), [["X", []], ["Agent", [`sh "${dir}/hooks/herdr-design-gate.sh"`, "mine"]]])'
 }
+# Runs a quota hook of $h as Claude Code does, by the shell $1, with no program on PATH. $2: prompt or agent. $3: another name for node.
+quota_says() {
+  local sh command input='{"session_id":"a","hook_event_name":"UserPromptSubmit","prompt":"x"}'; sh=$(command -v "$1") || return 1
+  [ "$2" = prompt ] || input='{"session_id":"a","hook_event_name":"PreToolUse","tool_name":"Agent","model":"claude-opus-5-6","tool_input":{"model":"fable"}}'
+  command=$(WHEN=$2 settings 'process.stdout.write(Object.values(s.hooks).flat().flatMap(m => m.hooks).find(h => h.command.endsWith(process.env.WHEN + " || exit 0")).command)') || return 1
+  printf '%s' "$input" | HOME="$h" USERPROFILE="$(cygpath -m "$h" 2>/dev/null || echo "$h")" PATH=/none CLAUDE_CODE_ENTRYPOINT=cli STATUSLINE_REFRESH=1 "$sh" -c "${command/ node / ${3:-node} }"
+}
+# The status line of $h measures 90% of the 5-hour quota, and the last refresh 90% of Fable's. STATUSLINE_REFRESH: it starts none.
+measures() {
+  rm -rf "$c/statusline-sessions"
+  put statusline-sessions/quotas.json "$(node -p 'const now = Math.floor(Date.now() / 1000); JSON.stringify({ captured_at: now, model_scoped_captured_at: now, rate_limits: { model_scoped: [{ display_name: "Fable", used_percentage: 90, resets_at: now + 3600 }] } })')"
+  node -p 'JSON.stringify({ session_id: "a", model: { id: "claude-opus-5-6" }, rate_limits: { five_hour: { used_percentage: 90, resets_at: Math.floor(Date.now() / 1000) + 3600 } } })' > "$tmp/input"
+  HOME="$h" USERPROFILE="$(cygpath -m "$h" 2>/dev/null || echo "$h")" STATUSLINE_REFRESH=1 COLUMNS=100 bash "$c/statusline/statusline.sh" < "$tmp/input" > /dev/null
+}
+quota_hook() {
+  new_home quota claude git; mkdir -p "$h/.local/bin"; printf '#!/bin/sh\n: > "$HOME/found"\nexec "%s" "$@"\n' "$(command -v node)" > "$h/.local/bin/node"; chmod +x "$h/.local/bin/node"
+  echo '{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"mine"}]}],"PreToolUse":[{"matcher":"Agent","hooks":[{"type":"command","command":"mine 2"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"mine 3"}]}]}}' > "$c/settings.json"; tree start
+  past 0b70be9 --lang en --skip-plugins && state before && run --skip-plugins > "$tmp/out" && grep -q '^note: settings of this setup added where you had none: hooks.quota-check.prompt, hooks.quota-check.agent\. ' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  # After theirs, in the order they gave them.
+  settings 'const { UserPromptSubmit: prompt, PreToolUse: agent } = s.hooks, command = when => `PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/hooks/quota-check.mjs" ${when} || exit 0`;
+    assert.deepEqual([...prompt, ...agent].map(m => [m.matcher, m.hooks.map(h => h.command)]), [[undefined, ["mine"]], [undefined, [command("prompt")]], ["Agent", ["mine 2"]], ["Bash", ["mine 3"]], ["Agent", [command("agent")]]])' || return 1
+  files > "$tmp/first"; run --skip-plugins > "$tmp/out" && unchanged first && ! grep -i setting "$tmp/out" && grep -q '"quota_hook": true' <<<"$(run --doctor)" && ! grep '"hooks\.' <<<"$(run --doctor)" || return 1
+  cp -R "$h" "$tmp/quota kept"; state after && run --restore && same_state before && run --restore && same_state after && as_announced --uninstall && grep -q '^settings: removed.* hooks.quota-check.prompt, hooks.quota-check.agent' "$tmp/out" && same_tree start || return 1
+  rm -rf "$h"; cp -R "$tmp/quota kept" "$h"
+  local shell when; for shell in sh bash dash zsh; do
+    command -v $shell > /dev/null || continue
+    measures && grep -q '"additionalContext":"5-hour quota: 90% used' <<<"$(quota_says $shell prompt 2>&1)" && grep -q '"permissionDecision":"ask".*Fable quota: 90% used' <<<"$(quota_says $shell agent 2>&1)" && [ -e "$h/found" ] && rm "$h/found" || { echo "$shell"; quota_says $shell prompt; return 1; }
+    # Without node, or without the script, nothing is said and nothing waits.
+    for when in prompt agent; do measures && [ -z "$(quota_says $shell $when no-such-node 2>/dev/null)" ] && quota_says $shell $when no-such-node 2>/dev/null || { echo "$shell, $when without node"; return 1; }; done
+  done
+  mv "$c/hooks/quota-check.mjs" "$tmp/away"; for when in prompt agent; do quota_says sh $when > "$tmp/said" 2>/dev/null && [ ! -s "$tmp/said" ] || return 1; done; mv "$tmp/away" "$c/hooks/quota-check.mjs"
+  # One they delete does not come back, unless they ask.
+  edit_settings 's.hooks.UserPromptSubmit.pop()' && stays_after_updates && settings 'assert.equal(s.hooks.PreToolUse.length, 3)' && run --skip-plugins --take hooks.quota-check && settings 'assert.equal(s.hooks.UserPromptSubmit.length, 2)'
+}
+# With a status line of theirs there is nothing to read: the hook is not added, or stays silent. The same for a script of theirs with its name.
+quota_hook_needs_line() {
+  new_home noline claude git; echo '{"statusLine":{"type":"command","command":"mine"}}' > "$c/settings.json"; run --lang en --skip-plugins > "$tmp/out" && ! grep quota "$tmp/out" && settings 'assert(!s.hooks)' && files > "$tmp/first" && run --skip-plugins && unchanged first || return 1
+  run --skip-plugins --take hooks.quota-check > "$tmp/out" && grep -q '^note: the quota hook only comes with the status line' "$tmp/out" && unchanged first || return 1
+  run --skip-plugins --take statusLine && settings 'assert(s.hooks.UserPromptSubmit && s.hooks.PreToolUse)' && edit_settings 's.statusLine.command = "mine"' && stays_after_updates && settings 'assert(s.hooks.UserPromptSubmit && s.hooks.PreToolUse)' || return 1
+  local when; for when in prompt agent; do quota_says sh $when > "$tmp/said" 2>&1 && [ ! -s "$tmp/said" ] || { cat "$tmp/said"; return 1; }; done
+  new_home noscript claude git; put hooks/quota-check.mjs mine; run --lang en --skip-plugins && settings 'assert(s.statusLine && !s.hooks)' && run --skip-plugins --take hooks/quota-check.mjs && settings 'assert(s.hooks.UserPromptSubmit)' && run --uninstall && [ "$(cat "$c/hooks/quota-check.mjs")" = mine ] || return 1
+  # The files of an old status line that they changed: nothing breaks.
+  old_install 23fd41e && echo '// mine' >> "$c/statusline/lib.mjs" && run --skip-plugins && for when in prompt agent; do quota_says sh $when > "$tmp/said" 2>&1 && [ ! -s "$tmp/said" ] || { cat "$tmp/said"; return 1; }; done
+}
+# However it is written, also from a Claude dir that was moved or copied. One that only looks like it stays.
+one_quota_hook() {
+  new_home onequota claude git; mkdir -p "$h/work/hooks" "$h/work/statusline" "$h/mine/hooks"; touch "$h/work/hooks/quota-check.mjs" "$h/work/statusline/e-cadre.mjs" "$h/mine/hooks/quota-check.mjs"
+  node -e 'const hooks = (...all) => all.map(command => ({ hooks: [{ type: "command", command }] }));
+    console.log(JSON.stringify({ hooks: { UserPromptSubmit: hooks("node ~/mine/hooks/quota-check.mjs prompt", "true; node ~/.claude/hooks/quota-check.mjs prompt", "node ~/.claude/hooks/quota-check.mjs prompt", "node \"$HOME/work/hooks/quota-check.mjs\" prompt || exit 0"),
+      PreToolUse: hooks("PATH=\"/x\" node \"/gone/.claude/hooks/quota-check.mjs\" agent || exit 0") } }))' > "$c/settings.json"
+  run --lang en --skip-plugins && settings 'const all = ev => s.hooks[ev].flatMap(m => m.hooks.map(h => h.command)), ours = when => `PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/hooks/quota-check.mjs" ${when} || exit 0`;
+    assert.deepEqual([all("UserPromptSubmit"), all("PreToolUse")], [["node ~/mine/hooks/quota-check.mjs prompt", "true; node ~/.claude/hooks/quota-check.mjs prompt", ours("prompt")], [ours("agent")]])'
+}
+# An update takes out the test that earlier versions installed, unless the person changed it: that does not stop the other files.
+installs_no_test() {
+  new_home notest claude git; run --lang en --skip-plugins && [ -z "$(find "$c" -name '*.test.mjs')" ] || return 1
+  local v; for v in 23fd41e 0b70be9; do
+    rm -rf "$h"; new_home "notest $v" claude git; past $v --lang en --skip-plugins && [ -e "$c/statusline/lib.test.mjs" ] && cp -R "$h" "$tmp/tests" || return 1
+    run --skip-plugins > "$tmp/out" && says "remove: statusline/lib.test.mjs" && [ ! -e "$c/statusline/lib.test.mjs" ] || return 1
+    rm -rf "$h"; mv "$tmp/tests" "$h"; echo '// mine' >> "$c/statusline/lib.test.mjs"; cp "$c/statusline/lib.test.mjs" "$tmp/mine.mjs"; run --skip-plugins > "$tmp/out" && same "$tmp/mine.mjs" "$c/statusline/lib.test.mjs" && same home/statusline/lib.mjs "$c/statusline/lib.mjs" && files > "$tmp/first" && run --skip-plugins && unchanged first && run --uninstall && same "$tmp/mine.mjs" "$c/statusline/lib.test.mjs" || return 1
+  done
+}
 # herdr that goes and comes back is not the person's choice: its hook follows.
 hook_follows_herdr() {
-  new_home follows claude git; mkdir -p "$h/.config/herdr-app"; run --lang en --skip-plugins && rm -r "${h:?}/.config" && run --skip-plugins && settings 'assert(!s.hooks?.PreToolUse)' || return 1
-  mkdir -p "$h/.config/herdr-app"; run --skip-plugins && settings 'assert.equal(s.hooks.PreToolUse.length, 1); delete s.hooks; fs.writeFileSync(dir + "/settings.json", JSON.stringify(s))' && run --skip-plugins || return 1
+  new_home follows claude git; mkdir -p "$h/.config/herdr-app"; run --lang en --skip-plugins && rm -r "${h:?}/.config" && run --skip-plugins && settings 'assert.deepEqual(others("PreToolUse"), [])' || return 1
+  mkdir -p "$h/.config/herdr-app"; run --skip-plugins && settings 'assert.equal(others("PreToolUse").length, 1); delete s.hooks; fs.writeFileSync(dir + "/settings.json", JSON.stringify(s))' && run --skip-plugins || return 1
   rm -r "${h:?}/.config"; run --skip-plugins; mkdir -p "$h/.config/herdr-app"; run --skip-plugins && settings 'assert(!s.hooks)'
 }
 # Nothing of rtk is in the Claude dir, but for the backups.
@@ -679,7 +744,7 @@ removes_old_rtk() {
     # The second run of it leaves a copy with the hook of the first.
     old_install $v && past $v --lang en --skip-plugins && grep -q 'rtk hook claude' "$c/settings.json" && [ -n "$(find "$c" -iname '*rtk*.md')" ] && tree old || return 1
     [ -z "$gone" ] || rm "${h:?}/bin/rtk"
-    run --skip-plugins --dry-run > "$tmp/out" && says "$line" && run --skip-plugins > "$tmp/out" && says "$line" && has_no_rtk && settings 'assert(!("hooks" in s))' || { echo "$v $gone"; cat "$tmp/out"; return 1; }
+    run --skip-plugins --dry-run > "$tmp/out" && says "$line" && run --skip-plugins > "$tmp/out" && says "$line" && has_no_rtk && settings 'assert.deepEqual(others("PreToolUse"), [])' || { echo "$v $gone"; cat "$tmp/out"; return 1; }
     files > "$tmp/first"; run --skip-plugins > "$tmp/out" && unchanged first && ! grep -i rtk "$tmp/out" || { echo "$v $gone, again"; return 1; }
     run --restore && same_tree old && run --restore && has_no_rtk || { echo "$v $gone, restored"; return 1; }
     edit_settings 's.hooks = { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "rtk hook claude" }] }] }'; put CLAUDE.md '@RTK.md'; git show b9fef33:home/RTK.md > "$c/RTK.md"
@@ -730,7 +795,7 @@ CASES
   done
   # Theirs next to the one of this setup.
   old_install 1326d5b && edit_settings 's.hooks.PreToolUse.push({ matcher: "Bash", hooks: [{ type: "command", command: "/opt/rtk hook claude" }, { type: "command", command: "rtk hook claude | tee log" }] })' && run --skip-plugins &&
-    settings 'assert.deepEqual(s.hooks.PreToolUse.flatMap(m => m.hooks.map(h => h.command)), ["/opt/rtk hook claude", "rtk hook claude | tee log"])' || return 1
+    settings 'assert.deepEqual(others("PreToolUse").flatMap(m => m.hooks.map(h => h.command)), ["/opt/rtk hook claude", "rtk hook claude | tee log"])' || return 1
   # The RTK.md of rtk's own installer, alone: also without this setup, and once its record is gone.
   new_home theirguide claude git; git show b9fef33:home/RTK.md > "$c/RTK.md"; tree start
   for v in --uninstall "--lang en" --skip-plugins --uninstall --uninstall --skip-plugins --restore --restore --restore; do
@@ -765,14 +830,14 @@ updates_older_settings() {
     # What is left of the old CLAUDE.md does not matter to recognise the install.
     case $v in 1dd6ac1|b9fef33) echo mine >> "$c/CLAUDE.md" ;; *) rm -f "$c/CLAUDE.md" ;; esac
     run --skip-plugins > "$tmp/out" && grep -q '^note: settings of this setup added where you had none: .*theme=auto' "$tmp/out" && says "kept: your own model. To take the value of this setup, run ./install.sh --take model" && ! grep secret-value "$tmp/out" "$c/volchan-code/manifest.json" || { cat "$tmp/out"; return 1; }
-    settings 'assert(s.model === "secret-value" && s.env.MINE === "x" && s.effortLevel === "medium"); assert(!s.hooks)' && manifest 'const { deepEqual } = require("assert"); deepEqual([m.settings.model, m.settings.effortLevel, m.settings.statusLine, m.settings["hooks.rtk"], m.settings.theme], [{}, {}, {}, undefined, { wrote: "auto" }])' || return 1
-    if [ $v = ea3b65e ]; then same "$tmp/mine.json" "$c/volchan-code/backups/2"*/settings.json && OLD="$tmp/old-manifest.json" manifest 'for (const f in JSON.parse(fs.readFileSync(process.env.OLD, "utf8")).files) { if (f.includes("rtk")) continue; const now = f.replace("claude-setup", "volchan-code"); require("assert").equal(m.files[now], hash(fs.readFileSync(dir + "/" + now)), f); }'; else same "$tmp/mine.json" "$c/volchan-code/backups/original/settings.json"; fi || return 1
+    settings 'assert(s.model === "secret-value" && s.env.MINE === "x" && s.effortLevel === "medium"); assert(!JSON.stringify(s.hooks).includes("rtk"))' && manifest 'const { deepEqual } = require("assert"); deepEqual([m.settings.model, m.settings.effortLevel, m.settings.statusLine, m.settings["hooks.rtk"], m.settings.theme], [{}, {}, {}, undefined, { wrote: "auto" }])' || return 1
+    if [ $v = ea3b65e ]; then same "$tmp/mine.json" "$c/volchan-code/backups/2"*/settings.json && OLD="$tmp/old-manifest.json" manifest 'for (const f in JSON.parse(fs.readFileSync(process.env.OLD, "utf8")).files) { if (/rtk|\.test\./.test(f)) continue; const now = f.replace("claude-setup", "volchan-code"); require("assert").equal(m.files[now], hash(fs.readFileSync(dir + "/" + now)), f); }'; else same "$tmp/mine.json" "$c/volchan-code/backups/original/settings.json"; fi || return 1
     # The rules of the older versions go once. ea3b65e had removed them: there, and later on, they are the person's.
     if [ $v = ea3b65e ]; then ! grep '^removed the permission' "$tmp/out"; else grep -q "^removed the permission rules .*$rule" "$tmp/out" && settings 'assert.deepEqual(s.permissions.allow, ["Bash(mine *)"])'; fi || return 1
     edit_settings "delete s.theme; delete s.effortLevel; delete s.statusLine; delete s.hooks; s.permissions = { allow: ['$rule'] }" && stays_after_updates || return 1
   done
   # The original state is saved whole, even when only files change.
-  old_install b9fef33 && edit_settings 'delete s.hooks' && cp "$c/settings.json" "$tmp/mine.json" && run --skip-plugins && edit_settings 'delete s.permissions' && MINE="$tmp/mine.json" settings 'assert.deepEqual(s, JSON.parse(fs.readFileSync(process.env.MINE, "utf8")))' && same "$tmp/mine.json" "$c/volchan-code/backups/original/settings.json"
+  old_install b9fef33 && edit_settings 'delete s.hooks' && cp "$c/settings.json" "$tmp/mine.json" && run --skip-plugins && edit_settings 'delete s.permissions; delete s.hooks' && MINE="$tmp/mine.json" settings 'assert.deepEqual(s, JSON.parse(fs.readFileSync(process.env.MINE, "utf8")))' && same "$tmp/mine.json" "$c/volchan-code/backups/original/settings.json"
 }
 # A claude that keeps the state of its plugins in the same files as the real one. Git Bash does not convert a path with a quote for
 # node, which takes its home from USERPROFILE: some checks call this with HOME only.
@@ -1123,6 +1188,10 @@ handles_both_folders() {
   new_home both claude git; old_name --lang en --skip-plugins && keep_home old && run --skip-plugins && old_name --skip-plugins --here && [ -e "$c/claude-setup/manifest.json" ] && cp -R "$c/claude-setup" "$tmp/older" || return 1
   local o name; for o in --dry-run "" --restore --uninstall; do run --skip-plugins $o > "$tmp/out" && grep -q '^note: .*/claude-setup is not used, .*/volchan-code is\.' "$tmp/out" && [ "$(cd "$c/claude-setup" && find . -type f -exec cksum {} + | sort)" = "$(cd "$tmp/older" && find . -type f -exec cksum {} + | sort)" ] || { echo "both, $o"; cat "$tmp/out"; return 1; }
     [ -n "$o" ] || [ "$(ls "$c/rules")" = volchan-code.md ] || return 1; done
+  # The rules the old version wrote again go, also with an uninstall, but not once edited: loaded twice, the install says so.
+  back_home old; run --skip-plugins && old_name --skip-plugins --here && [ -e "$c/rules/claude-setup.md" ] && keep_home both && run --uninstall && [ ! -e "$c/rules" ] || return 1
+  back_home both; echo mine >> "$c/rules/claude-setup.md"; cp "$c/rules/claude-setup.md" "$tmp/mine.md"
+  for o in 1 2; do run --skip-plugins > "$tmp/out" && says "note: Claude loads both rules/volchan-code.md and rules/claude-setup.md: delete the one you do not need" && same "$tmp/mine.md" "$c/rules/claude-setup.md" || return 1; done
   # One that holds no record does not hide the old one, and is not written over.
   back_home old; mkdir "$c/volchan-code"; echo mine > "$c/volchan-code/mine"; run --skip-plugins --dry-run > "$tmp/dry" && run --skip-plugins > "$tmp/out" && for name in dry out; do grep -q '^note: .*/claude-setup keeps its name .* already a .*/volchan-code, .* Move that one away' "$tmp/$name" && ! grep '^move:' "$tmp/$name" || return 1; done && [ "$(ls "$c/volchan-code")" = mine ] && [ -e "$c/claude-setup/backups/original" ] && [ "$(ls "$c/rules")" = volchan-code.md ] || { cat "$tmp/out"; return 1; }
   # Nor one that cannot be read.
@@ -1208,7 +1277,7 @@ same_as_options() {
 }
 no_config() { new_home "$1" claude git; }
 menu_like_options() {
-  same_as_options no_config $'francais\nfr\n-' --lang fr && [ "$(grep -o 'en/fr' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] && grep -qx '  settings     12 settings (model: opus, theme: auto, …)' "$tmp/out" && grep -qx '  asks before  git push\* --force\*, … (11 rules)' "$tmp/out" && grep -qx '  refuses      the usual ways of reading ~/.ssh/\*\*, ~/.aws/\*\*, ~/.gnupg/\*\*,' "$tmp/out" && grep -q '^  add          global instructions, 3 commands, [23] skills, the status line$' "$tmp/out" || return 1
+  same_as_options no_config $'francais\nfr\n-' --lang fr && [ "$(grep -o 'en/fr' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] && grep -qx '  settings     14 settings (model: opus, theme: auto, …)' "$tmp/out" && grep -qx '  asks before  git push\* --force\*, … (11 rules)' "$tmp/out" && grep -qx '  refuses      the usual ways of reading ~/.ssh/\*\*, ~/.aws/\*\*, ~/.gnupg/\*\*,' "$tmp/out" && grep -q '^  add          global instructions, 3 commands, [23] skills, 1 hook,$' "$tmp/out" && grep -qx '               the status line' "$tmp/out" || return 1
   same_as_options own_config $'-\n-' && same_as_options own_config $'9\n5\n1\nfr' --lang fr && grep -q 'Merge keeps everything of yours' "$tmp/out" && same_as_options own_config $'3\nEN' --replace || return 1
   # One file and one setting taken, one of each kept, then an update.
   same_as_options own_config $'2\nx\nd\nt\nk\nd\nt\n-\n-' --take commands/tutor.md,model && { grep -q '^-mine$' "$tmp/out" || no_rights; } && grep -qxF "3/4  the setting model (the setup's: opus)" "$tmp/out" || return 1
@@ -1443,7 +1512,7 @@ account_in_cmd() {
     fs.copyFileSync(process.execPath, h + "\\winget\\claude.exe"); deepEqual(run("-p 1+1", 850).stdout.trim(), "2"); remove(h + "\\winget\\claude.exe");
     remove(h + "\\npm\\claude.cmd"); deepEqual(run("-p 1+1", 850).stdout.trim(), "2"); remove(h + "\\WindowsApps\\claude.exe"); const { status, stderr } = run("", 850); deepEqual(status, 127); match(stderr, /Claude Code was not found/)'
 }
-quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/volchan-code.md); grep -q 'Only when the snapshot holds `rate_limits`' <<<"$s" && grep -q '`rate_limits.model_scoped`.*`model` override' <<<"$s" && grep -q '`model_scoped_captured_at`' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
+quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/volchan-code.md); grep -q 'A hook reports a high quota' <<<"$s" && grep -q 'refresh-usage.mjs' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
 documented_address() { grep -q 'git clone https://github.com/volchan/volchan-code.git' README.md && grep -q 'git clone https://github.com/volchan/volchan-code.git' INSTALL.md && ! grep -n '<url>' README.md INSTALL.md; }
 
 check "shell syntax" shell_syntax
@@ -1451,6 +1520,7 @@ check "node syntax" node_syntax
 check "settings.json" settings_json
 check "status line tests" node home/statusline/lib.test.mjs
 check "status line render" render
+check "quota hook tests" node home/hooks/quota-check.test.mjs
 check "agent team" node home/skills/create-orchestrator/scripts/check-team.mjs .
 check "no personal data" personal_data
 check "scratch install, twice" scratch_install
@@ -1510,6 +1580,10 @@ check "install adds its permission rules to theirs" adds_rules
 check "update adds the permission rules" updates_to_rules
 check "install has one hook per job" one_hook_per_job
 check "the design hook follows herdr" hook_follows_herdr
+check "update adds the quota hook, which finds node" quota_hook
+check "the quota hook comes with the status line" quota_hook_needs_line
+check "install has one quota hook per event" one_quota_hook
+check "install leaves the tests in the repo" installs_no_test
 check "install adds nothing of rtk" adds_no_rtk
 check "update removes the rtk of older installs once" removes_old_rtk
 check "uninstall removes the rtk of older installs" uninstalls_old_rtk

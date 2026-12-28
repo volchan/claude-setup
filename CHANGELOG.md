@@ -48,8 +48,7 @@ already checked out.
   reading your SSH, AWS and GPG keys and `.env.production`. They are added to your own rules. An ask rule wins over an allow rule:
   `claude -p` is refused these commands. To remove a rule, delete it in `settings.json`: updates do not bring it back.
 - The status line shows the weekly quota of one model, for example Fable, when your plan has one. Claude Code does not send it
-  to the status line, so it is asked for in the background, at most every 5 minutes, without calling a model. The quota check
-  of the global instructions reads it too, when the session or an agent about to start runs on that model.
+  to the status line, so it is asked for in the background, at most every 5 minutes, without calling a model.
 - The global instructions ask to remove a worktree and its local branch once its PR is merged, never with `--force`.
 - Contributing guide, security policy, code of conduct and issue forms.
 
@@ -112,8 +111,11 @@ already checked out.
   setup.
 - The `claude-plugins-official` marketplace is added by the installer: older Claude Code versions do not have it, and 4
   plugins were not installed there.
-- The quota check of the global instructions no longer sends a request on accounts without quotas, and elsewhere it sends the
-  small Haiku request only when Claude Code does not give the quotas itself.
+- A hook now checks the quotas and the context, instead of a long rule loaded in each session. At 85% of a quota, then at 95%, Claude
+  gives you the value and the reset time and waits for your go-ahead; at 80% of the context, it warns you before a long task. Before
+  an agent starts on a model whose own quota is that high, such as Fable, Claude Code asks you. Below, it says nothing and uses no
+  tokens. It comes with this setup's status line: with your own, it is not added. To remove it, delete the two entries with
+  `quota-check.mjs` under `hooks` in `settings.json`: updates do not bring them back.
 - Plannotator picks a free port instead of `19432`, so two reviews no longer collide. If `settings.json` already has
   `PLANNOTATOR_PORT`, it is kept: set it to `"0"` to get this.
 - Scripts and text files are checked out with LF line endings, also on Windows.
@@ -135,6 +137,8 @@ already checked out.
 - The note about your own status line is no longer printed twice.
 - The status line's bottom border no longer sticks out by one character when it has nothing on its right.
 - The status line keeps a quota answer that it sometimes threw away, mostly on a busy Linux machine.
+- When an older copy of this setup ran after the new one, its unchanged `rules/claude-setup.md` is removed: Claude loaded the
+  instructions twice.
 
 ### Removed
 
@@ -145,6 +149,7 @@ already checked out.
 - If you installed before, this update removes the permission rules earlier versions added to your `settings.json`, and
   lists them. Claude Code may ask you again for those commands. To keep one, add it again with `/permissions`: later updates
   leave it.
+- The tests of this setup are no longer installed. An update removes `statusline/lib.test.mjs`, unless you changed it.
 - The installer no longer dismisses the workflow usage warning for you. If you installed before, delete
   `skipWorkflowUsageWarning` from `settings.json` to see it again.
 - The `understand-anything` plugin is no longer installed, and ponytail's options are no longer set. To remove the plugin
