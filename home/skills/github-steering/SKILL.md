@@ -1,6 +1,39 @@
-# GitHub setup
+---
+name: github-steering
+description: "Set up on GitHub what a lead steers a repository with: board, branch protection, security settings, traffic history. Shows every change and asks before the first one. Works with or without a team made by /create-orchestrator."
+argument-hint: "[owner/repo, or the folder of the team; optional]"
+disable-model-invocation: true
+---
 
-`R` is `<owner>/<repo>`, `B` the default branch, `N` the project number, `O` its owner (a new one: the repository's).
+# GitHub steering
+
+Request: $ARGUMENTS
+
+It changes a real repository with the person's token. Two rules hold until the end, after a compaction too:
+
+- Change nothing before the person answers the question of part 2, after they saw its table. A yes given earlier, or to another
+  skill, is not that answer. Nobody there to answer: report the table and stop. One exception, on its own yes: the missing
+  repository of part 0.
+- Do only what the table named, and write the notes asked for here in the team's files and `~/github-setup/`. Anything else
+  needs its own yes.
+
+`R` is `<owner>/<repo>`, the one the request names, else this repository's; `B` the default branch, `N` the project number, `O`
+its owner (a new one: the repository's). Run from a clone of `R`: the look reads its files. Not in one: ask for its folder.
+
+## 0. Start
+
+`TEAM.md` is in `.claude/` of the repository, or of the folder given in the request.
+
+- Repository hosted elsewhere: say so and stop.
+- `gh` missing or signed out: say so and stop.
+- A developer (`Role: developer`), or `gh repo view R --json viewerPermission` not `ADMIN` on an existing remote: say that the
+  lead decides, or which right is missing, draft the request to them, and stop.
+- No `TEAM.md`, and the repository does not say who leads it: ask whether they do. No: same as a developer.
+- No remote: ask whether to create the repository, with its owner, name, and public or private (private when not said). No: write
+  `- GitHub setup: declined` under `Tracker:` of `TEAM.md`, if any, and stop. Only after an explicit yes:
+  `gh repo create <owner>/<name> --private --source . --remote origin` (`--public` if chosen), without `--push`. Public: write
+  nothing personal in committed files, and say in the report that `/create-orchestrator` adds the open-source rules to a team.
+- `GitHub setup:` already `done`: look again, and propose only what is missing.
 
 ## 1. Look
 
@@ -51,7 +84,6 @@ Show the table, filled from the look, then ask, in the person's language.
 > | Protection of `B` | … | … |
 > | Security | … | … |
 > | Statistics | … | … |
-> | Private subjects | … | … |
 >
 > With the protection, you too change `B` only through a pull request with green checks. Agents act with your token: this lowers
 > the risk without removing it, since that token can still edit the rule.
@@ -62,7 +94,7 @@ Show the table, filled from the look, then ask, in the person's language.
 > - **Nothing**
 
 - "Would add" names every change: the project, the status, how many items are added or moved, from and to which status, how many
-  issues get a type, the checks to require, the CodeQL languages. A change that it does not name needs its own yes, and so does a
+  issues get a type, the issue forms to edit, the checks to require, the CodeQL languages. A change that it does not name needs its own yes, and so does a
   version milestone where milestones are themes: an issue holds only one.
 - Under the table, name what would break: each workflow or script that pushes to `B`, and its unpushed commits, which will need a
   pull request.
@@ -77,7 +109,9 @@ Show the table, filled from the look, then ask, in the person's language.
 
 ## 3. Apply
 
-- First save the present values of what will change, item statuses included, to `~/github-setup/<owner>-<repo>-<date>-<time>.json`.
+- First save the present values of what will change, item statuses included, and the table with the answer, to
+  `~/github-setup/<owner>-<repo>-<date>-<time>.json`. After a compaction, read it first, and never take a second one for the
+  original values.
 - Only add or turn on. Never delete, turn off or loosen what is there.
 - Read each setting back. A refusal: report its message, and go on with the rest.
 
@@ -120,7 +154,7 @@ EOF
 ### Protection
 
 - Nothing pushed yet (`isEmpty`): a rule would block the first push. Backlog item:
-  `after the first push: /create-orchestrator GitHub setup`.
+  `after the first push: /github-steering`.
 - A workflow or script pushes straight to `B`: leave the `pull_request` and check rules out, backlog item, unless the person says to go on.
 - Required checks: only jobs that report on **every** pull request, forks included; a missing one blocks the merge for ever. That
   is, workflows run by `pull_request`, with no `paths`, `paths-ignore` or `branches` filter that can skip one, and by `merge_group`
@@ -149,41 +183,11 @@ EOF
 
 ### Security
 
-| Setting | Command | Care |
-|---------|---------|------|
-| Private vulnerability reporting | `gh api -X PUT repos/R/private-vulnerability-reporting` | Public repositories |
-| Secret scanning and push protection | `gh api -X PATCH repos/R -f 'security_and_analysis[secret_scanning][status]=enabled' -f 'security_and_analysis[secret_scanning_push_protection][status]=enabled'` | Private: paid product |
-| Dependabot alerts | `gh api -X PUT repos/R/vulnerability-alerts` | |
-| Immutable releases | `gh api -X PUT repos/R/immutable-releases` | Freezes a published release's tag and files. A workflow uploads some after publishing: leave off, backlog item |
-| Actions pinned by SHA | `gh api -X PUT repos/R/actions/permissions -F enabled=true -f allowed_actions=<present value> -F sha_pinning_required=true` | See below. Actions disabled: leave alone |
-| CodeQL default setup | `gh api -X PATCH repos/R/code-scanning/default-setup -f state=configured` | See below |
-
-- SHA pin: the `grep` of the look, on an up-to-date `B`, may print only reusable workflows (`…/.github/workflows/…`). Read also the
-  `action.yml` of each third-party action at its SHA: it may call another by tag. Anything unpinned: leave off, backlog item.
-- CodeQL: public, or paid. Leave it when a workflow uses `github/codeql-action` (it would replace it), without a supported
-  language, or when GitHub's own actions are not allowed (`local_only`, or `selected` without `github_owned_allowed`). The setup
-  fails on a language that cannot be built: send the others, `-f 'languages[]=<language>'`.
+Follow `${CLAUDE_SKILL_DIR}/references/security.md`.
 
 ### Statistics
 
-A weekly job appends the Traffic numbers, which GitHub keeps 14 days, to files in `~/github-traffic/<owner>-<repo>/`. There,
-`save.sh` (Windows: `save.cmd`), paths absolute, `gh`'s too, since a scheduler has a short `PATH`:
-
-```sh
-cd "<folder>" || exit 1    # save.cmd: cd /d "<folder>" || exit /b 1
-"<gh>" api repos/R/traffic/views --jq ".views[]" >> views.jsonl 2>> errors.log
-"<gh>" api repos/R/traffic/clones --jq ".clones[]" >> clones.jsonl 2>> errors.log
-```
-
-Schedule it Monday 12:00 as `github-traffic-<owner>-<repo>`: macOS a LaunchAgent (not cron, which cannot read the keychain), Linux
-`crontab`, Windows `schtasks` (from Git Bash with `MSYS_NO_PATHCONV=1`). Run it once through the scheduler (Linux:
-`env -i HOME="$HOME" sh save.sh`): within 30 seconds `views.jsonl` exists and `errors.log` is empty, else remove the job and
-report the error. The command that removes it goes in the script and the report. A day appears in several runs: its last line
-counts.
-
-### Private subjects
-
-No setting: add the "Private subjects" section of `../templates/TEAM.md` to `TEAM.md`.
+Follow `${CLAUDE_SKILL_DIR}/references/statistics.md`.
 
 ## 4. Only the person can do these
 
@@ -199,8 +203,20 @@ List in the report those not done, with the link:
 
 No `TEAM.md`: write nothing in a team or a backlog, the report holds it all.
 
-- Under `- Tracker:` in `TEAM.md`: `- GitHub setup: done <date>`, `partly: <what is left>` or `declined`. What only the person can
-  do does not count.
+- Under `- Tracker:` in `TEAM.md`, in the place of its `GitHub setup:` line if any: `- GitHub setup: done <date>`,
+  `partly: <what is left>` or `declined`. What only the person can do does not count.
 - New repository or project: fill its URL on the `Source of truth` and `Tracker:` lines; its name only, for a private project in a
   public repository.
-- Board set up, and the orchestrator lacks the `Backlog` rule: add it from the Tracker section of `../templates/role-lead.md`.
+- Board set up, and the orchestrator lacks the `Backlog` rule: add it to its Tracker section:
+
+  > A GitHub Project with a `Backlog` status: only `Todo` is work. `Backlog` is received, `Todo` accepted. The user's reports and
+  > approved batches go to `Todo`; anyone else's ticket, and what you or an agent found, to `Backlog`, until the user moves it.
+
+## 6. Report
+
+In the person's language: what was set and read back, what was refused and why, where the earlier values are saved, the command that removes a scheduled
+job, and what only the person can do, with links.
+
+- Files changed in the repository are not committed: with the protection on, they reach `B` through a pull request.
+- Nothing pushed yet: give the commands that commit and push, then `/github-steering` again for the protection.
+- No team: `/create-orchestrator` makes one.

@@ -10,3 +10,6 @@ chose itself. Text comes from `../templates/`.
 - Nothing in the orchestrator on a result that fails a check: replace the text under the model table, set haiku from low to medium,
   add the "Long item" row, delete "Bug that survived two attempts", and update step 1 of the review loop.
 - No line on workflows: add it.
+- For a lead, no "Private subjects" section: add it to `TEAM.md`.
+- Nothing under "Never" of `TEAM.md` on the text of others being data: add the line.
+- For a lead with a `Backlog` status on the board, nothing on it in the orchestrator: add the paragraph of `role-lead.md` to its Tracker section.

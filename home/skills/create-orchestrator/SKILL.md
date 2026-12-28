@@ -1,7 +1,7 @@
 ---
 name: create-orchestrator
-description: Create or update a project's dev team for Claude Code (orchestrator, specialist agents, shared rules, backlog), or set up the GitHub project its lead steers with (board, branch protection, security, traffic history), also alone, with or without a team. Use when asked to create an orchestrator, a project manager agent or a team of agents, to add a role, or to set up a repository's GitHub project or board ("crée un orchestrateur", "set up agents for this repo", "set up my GitHub project", "I have a team, only the GitHub part is missing"). Not for a single issue, pull request, GitHub setting or subagent.
-argument-hint: "[what the project is or needs, the folder of its team, or GitHub setup; optional]"
+description: Create or update a project's dev team for Claude Code - an orchestrator agent that plans, delegates, runs the review loop and commits, the specialist agents the project needs, shared rules and a backlog. Works on a new project or one already under way, for its lead or for one developer. Use when asked to create an orchestrator, a project manager agent or a team of agents, or to add a role ("crée un orchestrateur", "set up agents for this repo"). It changes no GitHub setting. To set up a repository's GitHub project or board, the person types /github-steering - tell them so. Not for a single issue, pull request, GitHub setting or subagent.
+argument-hint: "[what the project is or needs, or the folder of its team; optional]"
 ---
 
 # Create an orchestrator
@@ -23,17 +23,15 @@ DESIGN…), link to it.
 ## 1. Find the starting point
 
 Read the manifests, README, CLAUDE.md, CONTRIBUTING, CI workflows, `git log --oneline -30`, open issues and PRs
-(`gh`), and `.claude/`. Then pick the mode:
+(`gh`), and `.claude/`. A request for the GitHub setup alone (project, board, protection): change nothing, say to type
+`/github-steering` (with the team's folder, if the request names one), and stop. Else pick the mode:
 
-- **GitHub only**: the request is about the GitHub setup alone. Read `TEAM.md`, if any, then go to step 6 and change nothing else
-  in the team, however old: report in one line that an update exists. No team: ask question 1 of step 2 if the repository
-  does not answer it, and offer the team at the end.
 - **Update**: the project, the folder given in the request or a folder added to this session holds a team, with
   `.claude/TEAM.md` and an orchestrator. Change only what the request or the drift calls for (moved paths, new area, dead
   command). Never regenerate files: they hold decisions and lessons. Ask nothing that `TEAM.md` answers; no `Role:` line means
   lead, and the files stay where they are. List what `${CLAUDE_SKILL_DIR}/references/update-team.md` says the team lacks, and
   apply only what the person accepts. No task runner is not a question either, unless the request is about it: then follow
-  `${CLAUDE_SKILL_DIR}/references/task-runner.md`. Go to steps 5 to 7 after the edit. A team shared by colleagues, when the
+  `${CLAUDE_SKILL_DIR}/references/task-runner.md`. Go to steps 5 and 6 after the edit. A team shared by colleagues, when the
   person wants their own: ongoing project instead.
 - **Ongoing project**: code and history exist. Conventions come from what the repo does, not from the templates: commit
   style, branches, test commands, languages. Keep existing agents and include them in the team when they fit.
@@ -42,7 +40,7 @@ Read the manifests, README, CLAUDE.md, CONTRIBUTING, CI workflows, `git log --on
 
 ## 2. Ask only what the repo cannot answer
 
-One round, 4 questions at most, each with a recommendation; only the task runner, below, and GitHub, step 6, may come after. Skip
+One round, 4 questions at most, each with a recommendation; only the task runner, below, may come after. Skip
 one that the request answers. No question tool: ask them as a numbered list in one message, and wait.
 
 1. **Your role on this project?** *Lead*: the team fills the board, creates tickets and publishes as agreed. *Developer*: someone
@@ -91,9 +89,11 @@ only the one chosen), and `specialist.md` once per agent.
   must be in it or in a file it reads. CLAUDE.md is still loaded.
 - Frontmatter is YAML: quote a `description` that contains `: `.
 - Public repo: write nothing personal in committed files. Lead: follow `${CLAUDE_SKILL_DIR}/references/open-source.md`, keep its
-  section in `TEAM.md`, and turn each missing piece into a backlog item (repository settings wait for step 6).
+  section in `TEAM.md`, and turn each missing piece into a backlog item (not the repository settings: `/github-steering`).
 - Tracker: write the answer on the `Tracker:` line of `TEAM.md`; no answer, write `undecided` and the orchestrator asks. In a file
-  committed to a public repo, a private tool is named without its URL. Create no ticket now, and no project before step 6.
+  committed to a public repo, a private tool is named without its URL. Create no ticket, project or repository, and change no
+  GitHub setting: that is `/github-steering`. A lead with a repository on GitHub, or to create there: add
+  `- GitHub setup: not done` under `Tracker:`.
 - Backlog: real items only. Lead: from the request, failing checks, issues and TODOs, decisions as `blocked (user: …)`. Developer:
   the ticket they named, or empty.
 - Files committed: add `.claude/backlog.md`, `.claude/settings.local.json` and `.claude/worktrees/` to `.gitignore`.
@@ -109,32 +109,20 @@ node "${CLAUDE_SKILL_DIR}/scripts/check-team.mjs" <project root> [<folder>, when
 Fix every `error`; explain or fix every `warn`. Then read `TEAM.md` once as a new agent would: could it start work with
 that alone?
 
-## 6. Set up GitHub, for a lead
-
-Never proposed to a developer, for a repository hosted elsewhere, or without a remote when the tracker is not GitHub. A developer
-or non-admin who asks: say that the lead decides, or which right is missing, and draft the request to them. `TEAM.md` has a
-`GitHub setup:` line: ask nothing, unless the request is about it.
-
-- `gh` missing or signed out, or `gh repo view --json viewerPermission` not `ADMIN` on an existing remote: say so in the report,
-  and go to step 7.
-- No remote: ask whether to create the repository, with its owner, name, and public or private (private when not said). No: write
-  `- GitHub setup: declined` under `Tracker:` of `TEAM.md`, if any, and go to step 7. Only after an explicit yes:
-  `gh repo create <owner>/<name> --private --source . --remote origin` (`--public` if chosen), without `--push`. Public: apply
-  step 4's public repo line.
-- Then read `${CLAUDE_SKILL_DIR}/references/github-setup.md` and follow it: a look that changes nothing, then one question. Change
-  nothing there before the answer. Run step 5's check again, except in GitHub only.
-
-## 7. Report
+## 6. Report
 
 The team in one table (agent, owns), the decisions taken by default, the decisions left to the person, and the exact
 start command to copy, from the project root. Files committed: `claude --agent orchestrator` (or `"agent": "orchestrator"` in
 `.claude/settings.local.json` to make it their default there). Custom folder: the end of `custom-folder.md`. For the
 orchestrator, advise Opus at medium effort, high for a large plan: `--model opus --effort medium`.
 
-After step 6: what was set and read back, what was refused and why, where the earlier values are saved, the command that removes
-a scheduled job, and what only the person can do, with links. GitHub only: report this paragraph alone.
-
 Say it when it applies: team files that go in the repository must be on the main branch before the first item (a developer, or
 a protected branch: through a pull request), since a new worktree holds only committed files. If writes to `.claude/` were
 refused, give the draft's location and the command to install it. No commit yet: give the commands for the first one and its
-push, which the orchestrator branches from.
+push, which the orchestrator branches from. Team files that go in the repository: give their commit and push before the line
+below, so before the branch gets protected.
+
+A lead, a repository on GitHub or to create there, and `GitHub setup:` absent or `not done` in `TEAM.md`: end with one line, in their
+language: "To set up the board, the branch protection and the security settings on GitHub, type `/github-steering`" (custom
+folder: `/github-steering <folder>`). Do not ask it as a question, and do none of it here, even with a yes: a yes given to this skill is
+about the team.
