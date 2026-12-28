@@ -43,7 +43,7 @@ verify 'const { permissions, ...ours } = setup.settings, s = json(dir + "/settin
 
 step "Doctor"
 ./install.sh --doctor | tee "$HOME/doctor.json"
-verify 'const d = input(); assert.equal(d.state, "installed"); assert(d.tools.claude && d.statusline); assert.equal(d.statusline_lang, "en");
+verify 'const d = input(); assert.equal(d.state, "installed"); assert(d.tools.claude && d.statusline && d.quota_hook); assert.equal(d.statusline_lang, "en");
   for (const k of ["missing_plugins", "files_differ", "settings_differ"]) assert.deepEqual(d[k], [], k)' < "$HOME/doctor.json"
 
 step "Plugins that Claude Code lists"
