@@ -7,7 +7,7 @@ description: Build an annotated showcase image (real captures, violet callouts, 
 
 Output: one PNG in the style of `~/Downloads/herdr-setup.png`: real captures on `#141824`, titles in violet
 `#a9a3ff` monospace, grey descriptions, a line from each label to a ringed point on the capture.
-Worked example to copy from: `~/.config/herdr-app/showcase/temps/` (spec.json + crops, the Temps mod).
+Copy from an earlier showcase in `~/.config/herdr-app/showcase/` (spec.json + crops), if there is one.
 
 Scripts (in this skill's `scripts/`):
 - `scene.sh <mod> <out.png> [w h json]`: shoot the window; with w/h/json, open the mod as a centered overlay
@@ -34,7 +34,7 @@ Scripts (in this skill's `scripts/`):
    - Data accessors read `DEMO` first; `loadConfig()` returns early while a demo runs, or the real config
      overrides the demo's.
    - Never `setShared` from the demo path: other views of the mod read it.
-   - Then one `scene.sh` per state, e.g. `scene.sh temps shots/editor.png 680 600 '{"kind":"editor","day":"2026-12-16"}'`.
+   - Then one `scene.sh` per state, e.g. `scene.sh agenda shots/editor.png 680 600 '{"kind":"editor","day":"2026-12-16"}'`.
 5. **Crop and check every capture.** The overlay's top-left is `((winW - w) / 2, (winH - h) / 2)`; the window
    size is `bounds` in `window.json` (shots are 1:1 with it). Crop 2 px wider than the dialog. Popups and hover
    cards paint outside the dialog: crop them on their own. Look at each crop before using it.

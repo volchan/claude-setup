@@ -4,7 +4,7 @@
 Spec (paths relative to the spec's folder):
 {
   "size": [3240, 3330],
-  "title": "Temps · la feuille Atiméüs dans Herdr", "subtitle": "…",
+  "title": "Agenda · la semaine dans Herdr", "subtitle": "…",
   "crops": "crops",                                   # folder of the cropped captures
   "heads": [[80, 150, "PANNEAU"]],                    # small section headings
   "images": [{"id": "P", "file": "panel.png", "x": 830, "y": 150, "w": 347, "h": 344, "scale": 1.6, "radius": 20}],
