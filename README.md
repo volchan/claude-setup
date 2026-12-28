@@ -24,8 +24,8 @@ Code older than 2.1.324, it installs all but the third-party [plugins](#plugins)
 
 In a terminal, the first install asks three languages, English or French: its own, the one of the status line, and the one Claude
 answers in, where you can type any other. Then it shows what goes into your config. Enter accepts each step, and nothing is
-written before the last one. The plugins take 2 to 5 minutes: you see each `claude` command and what it prints. If you
-already have a config, choose:
+written before the last one. The plugins take 2 to 5 minutes: you see how many are in, and each `claude`
+command with what it prints. If you already have a config, choose:
 
 - **Merge**, also when you just press Enter: it adds what is missing and keeps everything of yours.
 - **Choose**: keep yours or take this setup's, one difference at a time, with both in view.

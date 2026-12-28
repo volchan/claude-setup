@@ -1579,7 +1579,7 @@ full_window() {
     'printf "Adding…"; sleep 0.3; printf "from https://me:secret@host \033[31mred\033[2J\033[0m\n10%%\r"; sleep 0.3; printf "90%%\r"; sleep 0.3; printf "%0999d\n" 7; echo "careful" >&2; sleep 0.3' > "$h/bin/claude"
   in_window && end_says '^exit 1$' '! Volchan code is installed in ~/.claude, without 1 plugin' 'Missing     unit-testing: no such plugin, colours: 1$' 'for what is missing' || return 1
   node -e 'const all = require("util").stripVTControlCharacters(require("fs").readFileSync(0, "utf8")), assert = require("assert");
-    for (const text of ["$ claude plugin marketplace add JuliusBrussee/caveman", "Adding…  ", "from https://host red  ", "10%  ", "90%  ", "0000…", "careful  ", "$ claude plugin install unit-testing@claude-code-workflows"]) assert(all.includes(text), text);
+    for (const text of ["● claude plugin marketplace add JuliusBrussee/caveman", "Adding…  ", "from https://host red  ", "10%  ", "90%  ", "0000…", "careful  ", "● claude plugin install unit-testing@claude-code-workflows", "× no such plugin", "33 / 34 plugins installed"]) assert(all.includes(text), text);
     assert(!all.includes("secret"));' < "$tmp/out" || return 1
   # Ctrl-C at a question, during the plugins, where all that `claude` started stops too, and once all is there.
   no_config early; files > "$tmp/before"; in_window 'Claude answers you in' && end_says '^exit 130$' 'Cancelled. Nothing was written.' && unchanged before || return 1
@@ -1754,6 +1754,7 @@ check "status line tests" node home/statusline/lib.test.mjs
 check "texts in two languages" node setup/texts.test.mjs
 check "picture of the first install" node setup/intro.test.mjs
 check "what the commands print" node setup/live.test.mjs
+check "panel of the install" node setup/report.test.mjs
 check "status line render" render
 check "quota hook tests" node home/hooks/quota-check.test.mjs
 check "stdin hook tests" node home/hooks/close-stdin.test.mjs

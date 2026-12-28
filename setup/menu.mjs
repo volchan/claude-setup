@@ -2,7 +2,7 @@
 import { createInterface } from 'node:readline';
 import { unitsOf } from './files.mjs';
 import { languageName, LANGUAGE_SIGNS } from './merge.mjs';
-import { bold, cut, ends, fill, ink, keys, say, show, up, WIDE, wide, wrap, write } from './stage.mjs';
+import { alive, band, bold, cut, fill, flow, frame, ink, keys, label, line as inked, PANES, PROSE, say, show, up, wide, wrap, write } from './stage.mjs';
 import { listed, speak, spoken, t } from './texts.mjs';
 
 export class Cancelled extends Error {}
@@ -23,7 +23,19 @@ async function line(question) {
   return value.trim().normalize('NFC');
 }
 
-// make(): the question as it is now, { title, note, facts: [[label, text, note]], options: [{ name, text, more, field }], action, foot, keys, start, on }.
+// The steps that this person goes through, and the one of now, for the left side of a wide window.
+let way = [];
+export const goThrough = (...names) => { way = names.filter(Boolean); };
+const SIDE = 18, HEIGHT = 16;
+// A step in its frame, for show(). rows(width): what is in it. keys: for its bottom edge.
+const framed = ({ title, note = '', step, rows, keys: foot }) => (room, width) => {
+  const at = way.indexOf(step), side = width >= PANES && at >= 0 ? SIDE : 0, all = ['', ...rows(width - 6 - (side && side + 3))].map(row => ` ${row}`);
+  const left = ['', ...way.map((name, i) => ` ${i < at ? ink.green('✓') : i > at ? inked.violet('·') : alive()} ${(i === at ? bold : ink.quiet)(t(name))}`)];
+  return frame({ title: label(cut(title, width - wide(note) - 10)), right: ink.quiet(note), side, left, rows: all, foot, width, height: Math.min(room, Math.max(HEIGHT, all.length + 2)) - 2 });
+};
+
+// make(): the question as it is now, { step, title, note, facts: [[label, text, note]], options: [{ name, text, more, field }], action, foot, keys, start, on }.
+// more and foot: texts under the options, for the one that is chosen or for all.
 // The options are real alternatives. A screen with one thing to do has `action` instead, and Enter does it. A letter picks the
 // option that starts with it; where an option has a field, letters go into the field. keys: { d: 'details', left: 'back' }: what is
 // not a choice. on(place): the highlight moved. Gives { place, text } or { key }.
@@ -31,16 +43,16 @@ export async function ask(make) {
   if (!up) return askLines(make);
   let q = make(), place = q.start ?? 0, text = q.options?.find(o => o.field)?.field ?? '';
   const count = q.options?.length ?? 0, at = q.options?.findIndex(o => 'field' in o) ?? -1;
-  const list = () => (q.action ? [ink.pink(`› ${bold(t('press', q.action))}`)] : q.options.map((o, i) => {
-    const on = i === place, size = Math.max(...q.options.map(one => wide(one.name))) + 3;
-    const says = 'field' in o ? (text ? bold(text) : ink.quiet(t('typeIt'))) + (on ? ink.pink('▏') : '') : on ? o.text ?? '' : ink.quiet(o.text ?? '');
-    return `${on ? ink.pink('›') : ' '} ${on ? ink.pink(bold(i + 1)) : ink.quiet(i + 1)}  ${fill(on ? ink.pink(bold(o.name)) : o.name, size)}${says}`;
+  const list = width => (q.action ? [band(` › ${t('press', q.action)} `)] : q.options.map((o, i) => {
+    const size = Math.max(...q.options.map(one => wide(one.name))) + 3, says = 'field' in o ? text || t('typeIt') : o.text ?? '', name = fill(o.name, size);
+    if (i === place) return band(fill(cut(`› ${i + 1}  ${name}${says}${'field' in o ? '▏' : ''}`, width), width));
+    return cut(`  ${ink.quiet(i + 1)}  ${bold(name)}${ink.quiet(says)}`, width);
   }));
-  show(() => {
+  show((...size) => {
     q = make();
     const facts = q.facts ?? [], more = q.options?.[place].more ?? q.foot ?? [];
-    return [ends(bold(q.title), ink.quiet(q.note ?? '')), '', ...facts.map(f => fact(f, 16)), ...(facts.length ? [''] : []), ...list(), '', ...more.map(l => ink.quiet(l)), ...(more.length ? [''] : []),
-      keyLine(...(count ? [['↑ ↓', t('move')]] : []), ...Object.entries(q.keys ?? {}).map(([key, says]) => [key === 'left' ? '←' : key, t(says)]), ['Ctrl-C', t('cancel')])];
+    return framed({ ...q, rows: width => [...facts.map(f => fact(f, 16, width)), ...(facts.length ? [''] : []), ...list(width), '', ...more.flatMap(l => short(l, Math.min(PROSE, width))).map(ink.quiet)],
+      keys: keyLine(...(count ? [['↑ ↓', t('move')]] : []), ...Object.entries(q.keys ?? {}).map(([key, says]) => [key === 'left' ? '←' : key, t(says)]), ['Ctrl-C', t('cancel')]) })(...size);
   });
   return keys((key, done) => {
     const n = Number(key), before = place;
@@ -63,14 +75,19 @@ const edit = (text, key, allowed, most) => {
 // The keys of the last line: [key, what it does].
 const keyLine = (...all) => all.map(([key, says]) => `${bold(key)} ${ink.quiet(says)}`).join(ink.quiet('  ·  '));
 // Without a label it starts at the left. Nothing is wider than the step.
-const fact = ([label, text, note = ''], left) => ends(cut((label === null ? '' : fill(ink.cyan(label), left)) + text, WIDE - wide(note)), ink.quiet(note));
+const fact = ([about, text, note = ''], left, width) => (about === null ? cut(text, width) : `${fill(bold(ink.cyan(about)), left)}${fill(cut(text, width - left - (note && wide(note) + 2)), note && 39)}${note && `  ${ink.quiet(note)}`}`);
+// Three rows at most: the step has no place for more.
+function short(text, width) {
+  const all = wrap(text, width);
+  return all.length > 3 ? [...all.slice(0, 2), cut(all.slice(2).join(' '), width)] : all;
+}
 
 // The same questions as lines, for a screen reader, a small window or a terminal that cannot do more.
 async function askLines(make) {
   const q = make(), options = q.options ?? [], first = (q.start ?? 0) + 1, also = Object.entries(q.keys ?? {}).map(([key, says]) => [key === 'left' ? 'b' : key, key, says]);
   const field = options.findIndex(o => 'field' in o), more = also.map(([key, , says]) => `${key}: ${t(says)}`);
   say('', q.title + (q.note ? ` (${q.note})` : ''), ...(q.facts ?? []).map(([label, text, note]) => `  ${label ? `${label}: ` : ''}${text}${note ? ` (${note})` : ''}`),
-    ...options.map((o, i) => `  ${i + 1}) ${o.name}${o.field || o.text ? `: ${o.field || o.text}` : ''}`), ...(q.foot ?? []).map(l => `  ${l}`));
+    ...options.map((o, i) => `  ${i + 1}) ${o.name}${o.field || o.text ? `: ${o.field || o.text}` : ''}`), ...(q.foot ?? []).flatMap(l => wrap(l, flow())).map(l => `  ${l}`));
   for (;;) {
     const typed = await line(`${q.action ? t('press', q.action) : t('choice', first)} (${[...more, `q: ${t('cancel')}`].join(', ')}): `), given = typed.toLowerCase(), key = also.find(([one]) => one === given);
     if (key) return { key: key[1] };
@@ -84,19 +101,19 @@ async function askLines(make) {
   }
 }
 
-// Rows that may be more than the step holds: the space bar turns the page.
-export async function reading(title, all) {
-  if (!up) return say('', title, '', ...all.map(r => `  ${r}`));
-  let from = 0, size = 1;
+// Rows that may be more than the step holds: the space bar turns the page. rows(width) gives them.
+export async function reading(title, rows) {
+  if (!up) return say('', title, '', ...rows(flow()).map(row => `  ${row}`));
+  let from = 0, size = 1, all = [];
   const rest = () => Math.max(0, all.length - from - size);
-  show(room => {
-    size = room - 5;
-    return [bold(title), '', ...all.slice(from, from + size), '', keyLine(...(rest() ? [[t('space'), t('nextLines', rest())]] : []), [t('enter'), t('goBack')])];
+  show((room, width) => {
+    size = room - 3; all = rows(width - 6);
+    return framed({ title, rows: () => all.slice(from, from + size), keys: keyLine(...(rest() ? [[t('space'), t('nextLines', rest())]] : []), [t('enter'), t('goBack')]) })(room, width);
   });
   await keys((key, done) => { if (key === ' ' && rest()) from += size; else if (['enter', 'left', 'd'].includes(key)) done(); });
 }
 // Rows of [label, text] for `reading`.
-export const table = rows => rows.filter(([, text]) => text).flatMap(([label, text]) => wrap(text, WIDE - 15).map((l, i) => fill(i ? '' : ink.cyan(label), 15) + l));
+export const table = rows => width => rows.filter(([, text]) => text).flatMap(([about, text]) => wrap(text, Math.min(PROSE, width - 15)).map((l, i) => fill(i ? '' : bold(ink.cyan(about)), 15) + l));
 
 // The name of a language for the person: that of an option, or of settings.json.
 export const named = language => ({ en: t('english'), fr: t('french'), english: t('english'), french: t('french') })[language] ?? language;
@@ -106,19 +123,19 @@ const NAMES = ['English', 'Français'], given = {};
 const LANGUAGES = {
   async texts(note, back, { asked }) {
     const before = spoken();
-    const answer = await ask(() => ({ title: t('tongue'), note: note(), options: NAMES.map(name => ({ name })), start: spoken(), keys: back, on: place => speak(['en', 'fr'][place]), foot: asked.length === 3 ? [t('tongueFoot')] : [] }));
+    const answer = await ask(() => ({ step: 'languages', title: t('tongue'), note: note(), options: NAMES.map(name => ({ name })), start: spoken(), keys: back, on: place => speak(['en', 'fr'][place]), foot: asked.length === 3 ? [t('tongueFoot')] : [] }));
     if (spoken() !== before) delete given.lang, delete given.claude;
     return answer;
   },
   async lang(note, back) {
     const labels = ['thinking, full in, rules, tasks', 'pensée, plein dans, règles, tâches'];
-    const answer = await ask(() => ({ title: t('lineLanguage'), note: note(), options: NAMES.map((name, i) => ({ name, text: labels[i] })), start: given.lang ?? spoken(), keys: back, foot: [t('lineFoot')] }));
+    const answer = await ask(() => ({ step: 'languages', title: t('lineLanguage'), note: note(), options: NAMES.map((name, i) => ({ name, text: labels[i] })), start: given.lang ?? spoken(), keys: back, foot: [t('lineFoot')] }));
     if (!answer.key) given.lang = answer.place;
     return answer;
   },
   async claude(note, back, { theirs }) {
     const known = ['english', 'french'].indexOf(theirs), ready = given.claude ?? (theirs ? { place: known < 0 ? 2 : known, text: known < 0 ? theirs : '' } : { place: spoken(), text: '' });
-    const answer = await ask(() => ({ title: t('claude'), note: theirs ? t('inSettings', theirs) : note(), options: [...NAMES.map(name => ({ name })), { name: t('another'), field: ready.text }], start: ready.place, keys: back, foot: wrap(t('claudeFoot'), WIDE) }));
+    const answer = await ask(() => ({ step: 'languages', title: t('claude'), note: theirs ? t('inSettings', theirs) : note(), options: [...NAMES.map(name => ({ name })), { name: t('another'), field: ready.text }], start: ready.place, keys: back, foot: [t('claudeFoot')] }));
     if (!answer.key) given.claude = answer;
     return answer;
   },
@@ -150,23 +167,18 @@ export function planOf(ready, { claudeLang, sources, all }) {
 // What only the person has, in words: from whatIsHere().
 export const yours = all => Object.entries(all).map(([what, n]) => ({ commands: t('command_', n), skills: t('skill_', n), hooks: t('hook_', n), settings: t('setting_', n), plugins: t('plugin_', n) })[what] ?? (what === 'CLAUDE.md' ? what : `${n} ${what}`));
 
-// The step has no place for more.
-function twoLines(text) {
-  const [first, ...rest] = wrap(text, WIDE);
-  return rest.length ? [first, cut(rest.join(' '), WIDE)] : [first];
-}
 // Gives merge, choose, replace, separate, or the key. here: from whatIsHere(). canGoBack: there was a question before.
 export async function askMenu(ready, here, { folder, backup, canSeparate, canGoBack }) {
   const differ = [...here.files_differ, ...here.settings_differ], n = differ.length, only = yours(here.yours), plugins = ready.wanted.todo.length;
-  const { words } = adds(ready), added = [t('mergeAdds', words('command_', 'skill_', 'hook_', 'setting_', 'shortLine_', 'plugin_').join(', '))], lines = (...all) => all.flatMap(twoLines);
+  const { words } = adds(ready), added = [t('mergeAdds', words('command_', 'skill_', 'hook_', 'setting_', 'shortLine_', 'plugin_').join(', '))];
   const options = [
     ['merge', t('mergeText'), [...added, ...(n ? [t('mergeKeeps', n, listed(differ))] : [])]],
     n && ['choose', t('chooseText', n), [t('chooseAdds'), t('chooseSaves', backup)]],
     n && ['replace', t('replaceText', n), [t('replaceAdds', n, listed(differ)), t('replaceSaves', backup)]],
     canSeparate && ['separate', t('separateText'), [t('separateIs'), t('separateKeeps', folder)]],
-  ].filter(Boolean).map(([key, text, more]) => ({ key, name: t(key), text, more: lines(...more) }));
+  ].filter(Boolean).map(([key, text, more]) => ({ key, name: t(key), text, more }));
   const answer = await ask(() => ({
-    title: t('own', folder), note: t('untouched'), options, keys: { d: 'details', ...(canGoBack && { left: 'back' }) },
+    step: 'yourConfig', title: t('own', folder), note: t('untouched'), options, keys: { d: 'details', ...(canGoBack && { left: 'back' }) },
     facts: [...(only.length ? [[t('onlyYours'), only.join(', '), t('stays')]] : []), ...(n ? [[t('both'), differ.join(', '), t('difference_', n)]] : []),
       [t('new'), [t('newFact', bold(named(ready.lang))), ...(plugins ? [t('plugin_', plugins)] : []), '…'].join(', '), t('added')]],
   }));
@@ -179,15 +191,15 @@ export async function choose(differences) {
   const taken = new Map();
   for (let i = 0, all; (all = differences(taken))[i];) {
     const { name, yours, ours, diff } = all[i], what = diff ? name : t('theSetting', name), spot = 6;
-    const rows = diff ? diff().map(l => ({ '-': ink.orange, '+': ink.green })[l[0]]?.(cut(l, WIDE)) ?? ink.quiet(cut(l, WIDE))) : [ink.quiet(fill(t('yours'), 10)) + ink.orange(yours), ink.quiet(fill(t('ours'), 10)) + ink.green(ours)];
+    const rows = diff ? diff().map(l => ({ '-': ink.orange, '+': ink.green })[l[0]]?.(l) ?? ink.quiet(l)) : [ink.quiet(fill(t('yours'), 10)) + ink.orange(yours), ink.quiet(fill(t('ours'), 10)) + ink.green(ours)];
     const more = rows.length - spot;
     const answer = await ask(() => ({
-      title: `${t('of', i + 1, all.length)}   ${what}`, note: diff ? `-  ${t('yours')}     +  ${t('ours')}` : '',
+      step: 'yourConfig', title: `${t('of', i + 1, all.length)}   ${what}`, note: diff ? `-  ${t('yours')}     +  ${t('ours')}` : '',
       facts: [...rows.slice(0, spot), ...(more > 0 ? [ink.quiet(t('moreLines', more))] : [])].map(r => [null, r]),
       options: [{ name: t('keepYours') }, { name: t('takeOurs'), text: t('savedFirst') }],
       foot: [t(i === all.length - 1 ? 'lastOne' : 'enterKeeps')], keys: { ...(more > 0 && { d: 'allOfIt' }), ...(i && { left: 'back' }) },
     }));
-    if (answer.key === 'd') await reading(what, rows);
+    if (answer.key === 'd') await reading(what, width => rows.map(r => cut(r, width)));
     else if (answer.key) i--;
     else { taken.set(name, answer.place === 1); i++; }
   }
@@ -207,8 +219,9 @@ export async function askName(refuse, { folder, plugins }) {
     }
   }
   let name = '', why = refuse('work');
-  show(() => [bold(t('second')), ink.quiet(t('secondNote', folder)), '', `${fill(ink.quiet(t('name')), 7)}${name ? bold(name) : ink.quiet('work')}${ink.pink('▏')}`, '',
-    ...(why ? [ink.orange(cut(why, WIDE))] : aboutAccount(name || 'work', { plugins }).map(f => fact(f, 12))), '', keyLine(['a-z', t('typeName')], [t('enter'), t('create')], ['Ctrl-C', t('cancel')])]);
+  show(framed({ title: t('second'), step: 'yourConfig', keys: keyLine(['a-z', t('typeName')], [t('enter'), t('create')], ['Ctrl-C', t('cancel')]), rows: width => [
+    ink.quiet(cut(t('secondNote', folder), width)), '', `${fill(ink.quiet(t('name')), 7)}${name ? bold(name) : ink.quiet('work')}${inked.pink('▏')}`, '',
+    ...(why ? wrap(why, width).map(l => bold(ink.orange(l))) : aboutAccount(name || 'work', { plugins }).map(f => fact(f, 12, width)))] }));
   return keys((key, done) => {
     if (key === 'enter') { if (!why) done(name || 'work'); return; }
     const next = edit(name, key.toLowerCase(), /\S/, 24);

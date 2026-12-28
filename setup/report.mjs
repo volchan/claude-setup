@@ -1,12 +1,13 @@
 // What the installer says on a terminal while it works, and once it is done. Without one, it prints its own lines instead.
 import { unitsOf } from './files.mjs';
 import { adds, named, yours } from './menu.mjs';
-import { bar, bold, ends, fill, ink, plain, rule, say, show, showBelow, sign, up, WIDE, wrap } from './stage.mjs';
+import { marketplaceOf, pinOf } from './merge.mjs';
+import { alive, band, blocks, bold, cut, dot, ends, fill, flow, frame, ink, label, line, PANES, plain, PROSE, rule, say, show, showBelow, sign, up, wide, wrap } from './stage.mjs';
 import { listed, spoken, t } from './texts.mjs';
 
 const bare = name => name.replace(/@.*/, ''), clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const title = (folder, what) => say('', `  ${ends(`${sign('Volchan code')}  ${folder}`, ink.quiet(what))}`, '');
-const row = (label, text) => wrap(text, WIDE - 14).forEach((l, i) => say(`  ${fill(i ? '' : ink.quiet(label), 14)}${l}`));
+const row = (label, text) => wrap(text, Math.min(PROSE, flow() - 14)).forEach((l, i) => say(`  ${fill(i ? '' : ink.quiet(label), 14)}${l}`));
 const rows = all => all.filter(([, text]) => text).forEach(([label, text]) => row(label, text));
 // Last, on their own lines: a long command must stay whole to be copied.
 const told = notes => notes.flatMap(note => note.split('\n')).map(l => `    ${l}`);
@@ -14,38 +15,103 @@ const finished = (what, next, ...more) => say('', `  ${ink.green('✓')} ${bold(
 const later = (what, command) => `    ${ink.quiet(what)} ${command}`;
 // The names of settings given as "name=value".
 const keys = settings => settings.map(s => s.split('=')[0]);
-// live: from liveLog().
-export const meter = (live, what, i, n) => showBelow(() => [`${fill(what, 18)}${bar((i - 1) / n, 40)} ${ink.quiet(t('of', i, n))}`, '', ...live.rows()]);
 
-// Follows an install: under the picture, as lines, or on one line for an update. A source weighs five plugins: it is a whole clone.
-// Gives begin(name, again) and end(name), called for each source and plugin.
-export function follow({ sources, todo, updates }, isNew, live) {
-  const start = Date.now(), all = { source: Object.keys(sources), plugin: [...updates, ...todo] }, weight = { source: 5, plugin: 1 };
-  const total = all.source.length * weight.source + all.plugin.length, past = () => (Date.now() - start) / 1000;
-  let doing = t('yourFiles'), done = 0, plugins = 0;
-  if (up) show(() => [`${bar(total ? done / total : 1, WIDE - 6)} ${ink.quiet(clock(past()).padStart(5))}`, '', doing, '', ...live.rows(), '', ink.quiet(t(`tip${1 + (Math.floor(past() / 9) % 5)}`))]);
-  else if (isNew && total) say('', t('installing'), `  ${t('filesDone')}`);
-  const kindOf = name => (all.source.includes(name) ? 'source' : 'plugin');
+// Follows an install, or an uninstall when `removes`: under the picture, under the title of a run that asks nothing, or as lines. live: from
+// liveLog(). Gives begin(name, again), then end(name) or fail(name), called for each source and plugin.
+export function follow({ sources, todo, updates }, isNew, live, removes) {
+  const start = Date.now(), items = [...Object.keys(sources).map(name => ({ name, isSource: true, of: name })), ...[...updates, ...todo].map(name => ({ name, of: marketplaceOf(name) }))];
+  const all = { source: items.filter(i => i.isSource), plugin: items.filter(i => !i.isSource) }, past = () => (Date.now() - start) / 1000;
+  const run = { items, ...all, removes, live, past, states: new Map(), now: undefined, isAgain: false, isOver: false };
+  const draw = (room, width) => panel(run, room, width);
+  if (up) show(draw);
+  else if (!plain && items.length) showBelow(draw);
+  else if (isNew && items.length) say('', t('installing'), `  ${t('filesDone')}`);
+  const set = (name, state) => { run.states.set(name, state); };
   return {
     past,
-    installed: () => plugins,
+    installed: () => all.plugin.filter(i => run.states.get(i.name) === 'done').length,
     total: all.plugin.length,
-    begin(name, again) {
-      const kind = kindOf(name), n = all[kind].indexOf(name) + 1, label = t(`${kind}Of`, n, all[kind].length);
-      if (up) doing = fill(again ? t('again') : label, 28) + ink.cyan(bare(name));
-      else if (!isNew) meter(live, todo.length ? t('newPlugin_', todo.length) : 'Plugins', kind === 'source' ? 1 : n, Math.max(1, all.plugin.length));
-      else if (!again && (kind === 'source' ? n === 1 : n % 10 === 1)) say(`  ${label}`);
+    begin(name, isAgain) {
+      const item = items.find(i => i.name === name), kind = item.isSource ? 'source' : 'plugin', n = all[kind].indexOf(item) + 1;
+      Object.assign(run, { now: item, isAgain });
+      set(name, 'runs');
+      if (plain && isNew && !isAgain && (item.isSource ? n === 1 : n % 10 === 1)) say(`  ${t(`${kind}Of`, n, all[kind].length)}`);
     },
-    end(name) { const kind = kindOf(name); done += weight[kind]; if (kind === 'plugin') plugins++; },
-    close() { showBelow(); doing = t(done === total ? 'allIn' : 'stopping'); },
+    end: name => set(name, 'done'),
+    fail: name => set(name, 'failed'),
+    close() { Object.assign(run, { isOver: true, ended: past() }); if (!up) showBelow(); },
   };
 }
 
-// Why something is missing, a line for each. One reason for all is said once: the network.
+// waits, runs, done or failed. A plugin at a commit has failed with its source, until that one is tried again: the installer does not try
+// it. At the end, what still waits was given up.
+function stateOf(run, { name, isSource, of }) {
+  const state = run.states.get(name) ?? 'waits';
+  if (state === 'waits' && (run.isOver || (!isSource && pinOf(of) && run.states.get(of) === 'failed'))) return 'failed';
+  return state;
+}
+const NAMES = 24, TABLE = 40;
+// A row of the left side, with its margins, so that a band goes from line to line.
+const cells = text => ` ${fill(text, TABLE)} `;
+const bad = text => bold(ink.red(text)), same = text => text;
+const mark = state => ({ failed: () => bad('×'), done: () => bold(ink.green('✓')), runs: alive, waits: () => line.violet('·') })[state]();
+// The progress of an install: two bars, the sources over the plugins, each under how many are done. Then a table about the stage of now, in
+// words, then in numbers. The log is next to it, or takes the width of a narrow window. What it says is what is done, never what runs.
+function panel(run, room, width) {
+  const { items, source, plugin, now, isAgain, isOver, removes, live } = run, side = width >= PANES && items.length ? TABLE : 0, states = list => list.map(i => stateOf(run, i)), count = (list, state) => states(list).filter(s => s === state).length;
+  const lost = count(plugin, 'failed'), loading = !!source.length && !isOver && !isAgain && (!now || now.isSource);
+  const stages = [[source, 'sourcesIn'], [plugin, removes ? 'pluginsOut' : 'pluginsIn']].filter(([list]) => list.length).map(([list, what]) => {
+    const all = states(list), done = count(list, 'done'), begun = all.some(s => s !== 'waits');
+    return { all, name: t(what), pen: begun ? same : ink.quiet, number: (begun ? bold : ink.quiet)(`${done} / ${list.length}`),
+      sign: all.includes('runs') ? alive() : done === list.length ? ink.green('✓') : all.includes('waits') ? line.violet('·') : bad('!') };
+  });
+  const [verb, name] = !now ? ['yourFiles'] : isAgain ? ['again', now.name] : [now.isSource ? 'downloading' : removes ? 'removing' : 'adding', now.name];
+  const missing = lost ? t('plugin_', lost) : count(source, 'failed') ? t('source_', count(source, 'failed')) : '';
+  const title = isOver ? label(missing ? '!' : '✓', missing ? t('doneWithout', missing) : t('allIn')) : label(dot(), t(verb), ...(name ? [bare(name)] : []));
+  const time = bold(clock(run.ended ?? run.past())), lacks = [t('lacks', lost), lost].map(text => (lost && !isOver && !removes ? `${bad(`× ${text}`)} ${line.orchid('──')} ` : '') + time);
+  const above = side ? [] : stages.flatMap(({ sign, number, name, pen, all }, i) => [...(i ? [''] : []), fill(`${sign} ${number} ${pen(name[0].toLowerCase() + name.slice(1))}`, 32) + blocks(all, width - 36)]);
+  const height = room - 2 - (above.length && above.length + 1);
+  const left = side ? [...stages.flatMap(({ sign, name, number, pen, all }) => [cells(ends(`${sign} ${pen(name)}`, number, TABLE)), cells(blocks(all, TABLE)), '']), ...[...new Set(items.map(i => i.of))].map(name => tableRow(run, name, loading)), ''] : [];
+  return frame({ title, right: width - wide(title) - wide(lacks[0]) > 9 ? lacks[0] : lacks[1], above, side, left: [...left, ...under(run, loading, height - left.length).map(cells)], width,
+    height, rows: live.rows(height, width - 4 - (side && side + 3)), foot: ink.quiet(removes ? '' : t(tipOf(run))) });
+}
+// The row of a source: how its download goes, or how many of its plugins are done.
+function tableRow({ source, plugin, ...run }, name, loading) {
+  const from = source.find(i => i.name === name), got = from ? stateOf(run, from) : 'done', own = plugin.filter(i => i.of === name), all = own.map(i => stateOf(run, i)), done = all.filter(s => s === 'done').length;
+  const isBusy = got === 'runs' || all.includes('runs'), isInWords = loading || !own.length, hasBegun = isInWords ? got !== 'waits' : done > 0 || isBusy, pen = hasBegun ? same : ink.quiet;
+  let sign = mark(got), says = pen({ done: t('here'), runs: t('running'), waits: t('coming'), failed: '' }[got]);
+  if (!isInWords) {
+    sign = isBusy ? alive() : done === own.length ? ink.green('✓') : all.includes('waits') ? line.violet('·') : bad(done ? '!' : '×');
+    says = pen(`${done} / ${own.length}`);
+  }
+  const row = cells(ends(`${sign} ${(got === 'failed' ? bad : pen)(cut(name, NAMES))}`, says, TABLE));
+  return isBusy ? band(row) : row;
+}
+// The bottom edge: what the setup does, or why a download seems to do nothing.
+const tipOf = ({ now, isOver, live, past }) => (now?.isSource && !isOver && live.silence() > 3000 ? 'silent' : `tip${1 + (Math.floor(past() / 9) % 5)}`);
+// Under the table: what comes next, the plugins around the one that runs, or those that failed. The row of a failed source says it already.
+function under(run, loading, rows) {
+  const { source, plugin, now, isAgain, isOver } = run, isLost = i => stateOf(run, i) === 'failed';
+  if (rows < 1 || !now) return [];
+  if (loading) return plugin.length ? wrap(source.some(isLost) ? t('retried') : t('before', source.length > 1 ? plugin.length : 1, source.length), TABLE).slice(0, rows).map(ink.quiet) : [];
+  if (isOver || isAgain) {
+    const lost = plugin.filter(i => isLost(i) && !source.some(s => s.name === i.of && isLost(s))), more = lost.length > rows;
+    return [...lost.slice(0, more ? rows - 1 : rows).map(i => `${mark('failed')} ${cut(bare(i.name), TABLE - 2)}`), ...(more ? [ink.quiet(`  ${t('more', lost.length - rows + 1)}`)] : [])];
+  }
+  const from = Math.max(0, Math.min(plugin.length - rows, plugin.indexOf(now) - Math.min(2, rows >> 1)));
+  return plugin.slice(from, from + rows).map(i => {
+    const state = stateOf(run, i);
+    return `${mark(state)} ${({ runs: text => bold(ink.cyan(text)), waits: ink.quiet }[state] ?? same)(cut(bare(i.name), TABLE - 2))}`;
+  });
+}
+
+// Why something is missing, a line for each: a source that failed says how many plugins it takes away. One reason for all is said once: the
+// network.
 function reasons({ failed, down }, missing) {
   const tried = [...failed].filter(([, f]) => f.tried), all = new Set(tried.map(([, f]) => f.reason)), many = t('plugin_', missing), network = down ? [t('networkDown')] : [];
   if (all.size === 1 && missing > 2) return [`${many}. ${[...network, ...all].join(t('colon'))}`];
-  return [...(down ? [`${many}. ${network}`] : []), ...tried.map(([name, { reason }]) => `${bare(name)}${t('colon')}${reason}`)];
+  const without = name => [...failed.keys()].filter(one => one.endsWith(`@${name}`)).length;
+  return [...(down ? [`${many}. ${network}`] : []), ...tried.filter(([name]) => !name.includes('@') || !failed.has(marketplaceOf(name))).map(([name, { reason }]) => `${bare(name)}${without(name) ? ` (${t('plugin_', without(name))})` : ''}${t('colon')}${reason}`)];
 }
 const missingOf = ({ failed }, waiting) => [...failed.keys()].filter(name => name.includes('@')).length + waiting.length;
 // What a run took the place of: files and settings of the person.
@@ -56,18 +122,18 @@ const replacedBy = ({ actions, settings }) => [...['replace', 'remove'].flatMap(
 export function theEnd({ ready, result, seconds, installed, folder, backup, command, signIn, lang, kept, notes, run, caveman, plannotator }) {
   const { settings, wanted: { sources, waiting } } = ready, missing = missingOf(result, waiting), time = seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
   const things = adds(ready).words('command_', 'skill_', 'hook_', 'line_', 'instructions_', 'setting_', 'rule_'), took = replacedBy(ready);
-  if (installed) things.push(t('from', t('plugin_', installed), t('source_', Object.keys(sources).length)));
+  if (installed) things.push(t('from', t('plugin_', installed), t('source_', Object.keys(sources).filter(name => !result.failed.has(name)).length)));
   const next = [
     ...(signIn ? [] : [[t('close')]]), [t(signIn ? 'inProject' : 'thenInProject'), command], ...(signIn ? [[t('signIn')]] : []), [t('askIt'), t('tutor')], ...(missing ? [[t('forMissing'), run('./install.sh')]] : []),
-  ].map(([text, cmd], i) => `${ink.pink(i + 1)}  ${cmd ? fill(text, 33) + bold(ink.cyan(cmd)) : text}`);
+  ].map(([text, cmd], i) => `${bold(ink.pink(i + 1))}  ${cmd ? fill(text, 33) + bold(ink.cyan(cmd)) : text}`);
   const facts = [
     ...reasons(result, missing).map(text => [t('missing'), text, 'amber']), [t('Added'), things.join(', ')], took.length && [t('replaced'), t('yoursIn', took.join(', '), backup)], kept.length && [t('kept'), kept.join(', ')],
     [t('languages'), t('languagesFact', named(settings.language), named(lang))], plannotator && [t('optional'), t('optionalFact')],
     installed && [t('refuse'), t('onePlugin', ink.cyan(run('claude plugin uninstall <name>')))], [t('undo'), t('allUndo', ink.cyan(run('./install.sh --uninstall')))],
   ].filter(Boolean);
   say(
-    '', `  ${ends(`${missing ? ink.amber('!') : ink.green('✓')} ${bold(t('installed', folder) + (missing ? t('without', t('plugin_', missing)) : ''))}`, ink.quiet(time))}`, '',
-    ...facts.flatMap(([label, text, name = 'quiet']) => wrap(text, WIDE - 14).map((l, i) => `    ${fill(i ? '' : ink[name](label), 12)}${l}`)), ...(notes.length ? ['', ...told(notes)] : []),
+    '', `  ${ends(`${missing ? bold('!') : ink.green('✓')} ${bold(t('installed', folder) + (missing ? t('without', t('plugin_', missing)) : ''))}`, ink.quiet(time))}`, '',
+    ...facts.flatMap(([label, text, name]) => wrap(text, Math.min(PROSE, flow() - 14)).map((l, i) => `    ${fill(i ? '' : name === 'amber' ? bold(ink.amber(label)) : ink.quiet(label), 12)}${l}`)), ...(notes.length ? ['', ...told(notes)] : []),
     ...(plain ? [''] : ['', `  ${rule()}`]), `  ${bold(t('now'))}`, ...next.map(l => `  ${l}`), '', ...(caveman ? [`  ${ink.quiet(t('headsUp'))}`, ''] : []),
   );
 }
@@ -88,7 +154,7 @@ export function updated({ ready, result, changed, canUndo, notes, run }) {
     [t('kept'), kept.length && t('youChanged', kept.join(', '))], ['', kept.length && t('takeIt', ink.cyan(run(`./install.sh --take ${kept.join(',')}`)))], [t('undo'), canUndo && ink.cyan(run('./install.sh --restore'))],
   ]);
   if (notes.length) say('', ...told(notes));
-  if (missing) say('', `  ${ink.amber('!')} ${t('forMissing')} ${ink.cyan(run('./install.sh'))}`, '');
+  if (missing) say('', `  ${bold('!')} ${t('forMissing')} ${ink.cyan(run('./install.sh'))}`, '');
   else finished(t('updateDone'), t('restart'));
 }
 

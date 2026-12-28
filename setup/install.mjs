@@ -8,10 +8,10 @@ import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { accountCommands, countTheirs, fileName, fileNames, hasState, isInstalled, manifestText, names, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, shippedFile, snapshots, stateOf, unitsOf } from './files.mjs';
-import { aboutAccount, ask, askMenu, askName, askUpdate, Cancelled, choose, languages, lineFact, planOf, reading, stopAsking, table } from './menu.mjs';
+import { aboutAccount, ask, askMenu, askName, askUpdate, Cancelled, choose, goThrough, languages, lineFact, planOf, reading, stopAsking, table } from './menu.mjs';
 import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadRtk, has, herdr, home, ID, languageName, LANGUAGE_SIGNS, marketplaceOf, nodeDir, OLD_ID, pinOf, plan, plannotatorCli, plannotatorFiles, plannotatorInstaller, planPlugins, plugins as allPlugins, pluginSources,
   pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, rename, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups } from './merge.mjs';
-import { follow, meter, restored, stoppedAt, theEnd, title, uninstalled, updated } from './report.mjs';
+import { follow, restored, stoppedAt, theEnd, title, uninstalled, updated } from './report.mjs';
 import { liveLog, withoutSecrets } from './live.mjs';
 import { askGround, closeStage, coloured, openStage, plain, showBelow, up, useTerminal } from './stage.mjs';
 import { speak, spoken, t } from './texts.mjs';
@@ -358,7 +358,11 @@ async function installPlugins({ sources, moves, todo, updates }, done) {
     progress?.begin(name, failed.has(name));
     const start = Date.now(), isNew = !moves.includes(name) && !updates.includes(name);
     const reason = await (sources[name] ? addMarketplace(name, sources[name], !isNew) : installPlugin(name, isNew));
-    if (reason) { failed.set(name, { reason: isNew ? reason : `${reason} (the version you had stays)`, tried: true, slow: Date.now() - start > MINUTE }); return; }
+    if (reason) {
+      failed.set(name, { reason: isNew ? reason : `${reason} (the version you had stays)`, tried: true, slow: Date.now() - start > MINUTE });
+      progress?.fail(name);
+      return;
+    }
     failed.delete(name);
     finished.add(name);
     done(name);
@@ -546,11 +550,12 @@ function sayer() {
 
 // Uninstalls the plugins, then the marketplaces. Gives the lines that say what failed.
 async function removePlugins({ plugins, marketplaces }) {
-  const failed = [];
-  for (const [i, p] of plugins.entries()) {
-    if (onScreen) meter(live, 'Plugins', i + 1, plugins.length);
-    const reason = await claudePlugin('uninstall', p, '--scope', 'user');
-    if (reason && claudePlugins(claudeDir).installed(p)) failed.push([p, reason]);
+  const failed = [], shown = onScreen && follow({ sources: {}, todo: plugins, updates: [] }, false, live, true);
+  for (const p of plugins) {
+    if (shown) shown.begin(p);
+    const reason = await claudePlugin('uninstall', p, '--scope', 'user'), stayed = reason && claudePlugins(claudeDir).installed(p);
+    if (stayed) failed.push([p, reason]);
+    if (shown) shown[stayed ? 'fail' : 'end'](p);
   }
   for (const m of marketplaces) {
     // Without its marketplace, a plugin that failed could not be tried again.
@@ -898,17 +903,19 @@ async function questions(wanted, elsewhere) {
     Object.assign(wanted, { speaks: ['en', 'fr'][spoken()], lang: options.lang ?? lang, claudeLang: options.claudeLang ?? claudeLang });
     ready = prepared();
   };
+  const { state } = whatIsHere();
+  goThrough(asked.length && 'languages', state === 'new' ? 'summary' : 'yourConfig', 'theInstall');
   await answer();
   isNew = true;
   if (wanted.take.length || wanted.replace) return;
 
-  const canGoBack = asked.length > first, goBack = () => answer(asked.length - 1), { state } = whatIsHere();
+  const canGoBack = asked.length > first, goBack = () => answer(asked.length - 1);
   if (state === 'new') {
     if (told) return;
     const screen = () => {
-      const { lang, signedIn, wanted: { todo, theirs } } = ready, keys = canGoBack ? { left: 'back' } : undefined;
-      if (account) return { title: t('secondNamed', account), note: t('notChanged', short(firstDir)), facts: [...aboutAccount(account, { plugins: todo.length, signedIn }), lineFact(lang)], action: t('create'), keys };
-      return { title: t('goes', folder), note: t('empty'), facts: planOf(ready, { claudeLang: wanted.claudeLang, sources: pluginSources(todo, theirs), all: todo.length === allPlugins.length }), action: t('install'), foot: [t('later')], keys };
+      const { lang, signedIn, wanted: { todo, theirs } } = ready, step = 'summary', keys = canGoBack ? { left: 'back' } : undefined;
+      if (account) return { step, title: t('secondNamed', account), note: t('notChanged', short(firstDir)), facts: [...aboutAccount(account, { plugins: todo.length, signedIn }), lineFact(lang)], action: t('create'), keys };
+      return { step, title: t('goes', folder), note: t('empty'), facts: planOf(ready, { claudeLang: wanted.claudeLang, sources: pluginSources(todo, theirs), all: todo.length === allPlugins.length }), action: t('install'), foot: [t('later')], keys };
     };
     for (let now; (now = screen(), (await ask(() => now)).key);) await goBack();
     return;
