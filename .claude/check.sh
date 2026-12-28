@@ -404,6 +404,14 @@ finds_claude() {
   local last; last=$(tail -n 1 "$tmp/out")
   [[ $last == "ACTION: install Claude Code"* && $last != *"log in"* ]] && run --doctor > "$tmp/out" && grep -q '"claude": false' "$tmp/out"
 }
+# From another folder, with a relative Claude dir and a relative folder in PATH.
+starts_elsewhere() {
+  new_home elsewhere git; local f; mkdir "$h/work" "$h/programs"
+  printf '#!/bin/sh\n[ -d "$CLAUDE_CONFIG_DIR" ] || exit 1\necho "claude $*" >> "$HOME/calls"\n' > "$h/programs/claude"; chmod +x "$h/programs/claude"
+  printf 'exec bash "%s/install.sh" "$@"\n' "$PWD" > "$h/work/install.sh"
+  [ -z "${SYSTEMROOT:-}" ] || for f in sh bash git; do cp "$SYSTEMROOT/System32/whoami.exe" "$h/work/$f.exe" || return 1; done
+  (cd "$h/work" && account=../.claude run_with_path "$h/bin:/usr/bin:/bin:../programs" --lang en) && grep -q '^claude plugin install caveman@caveman' "$h/calls" && settings 'assert(s.statusLine)'
+}
 # WSL, faked: `uname` says Linux and `readlink` gives the Windows path of any `claude` but the one in ~/.local/bin.
 refuses_windows_claude() {
   new_home wsl claude git
@@ -1689,6 +1697,7 @@ check "install refuses a bad settings.json" refuses_bad_settings
 check "install saves what it replaces" saves_replaced_files
 check "install keeps a skill it does not ship here" keeps_other_showcase
 check "install finds claude" finds_claude
+check "install starts from another folder" starts_elsewhere
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, with sudo, install in WSL, Ctrl-C, no Node.js (Windows)"; check "install explains a missing drive" missing_drive; check "install finds a claude.exe without npm" finds_claude_exe; check "the command of an account works in cmd" account_in_cmd ;; *) check "sudo is refused before any write" refuses_sudo; check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights; check "uninstall with links and a second account" uninstalls_with_links; check "a second account refuses files shared through links" refuses_shared_files ;; esac
 check "every version before the manifest is known" known_files
 check "update recognises older installs" updates_older_installs
