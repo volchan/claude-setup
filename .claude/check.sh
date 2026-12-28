@@ -42,8 +42,10 @@ unpack() { git -c core.autocrlf=false archive -o "$tmp/$1.tar" "$1" install.sh s
 # Only the stubs and the system tools: what this machine has installed does not count.
 run() { run_with_path "$h/bin:/usr/bin:/bin" "$@"; }
 # Checks on settings.json, as `s`, and the Claude dir, as `dir`. others(event): its hooks without the quota one, which has its own checks.
+# quota(when): the command of that one.
 settings() { node -e 'const assert = require("assert"), fs = require("fs"), dir = process.argv[1], s = JSON.parse(fs.readFileSync(dir + "/settings.json", "utf8")),
-  others = ev => (s.hooks?.[ev] ?? []).filter(m => !m.hooks.some(h => h.command.includes("/hooks/quota-check.mjs"))); eval(process.argv[2])' "$(cygpath -m "$c" 2>/dev/null || echo "$c")" "$1"; }
+  others = ev => (s.hooks?.[ev] ?? []).filter(m => !m.hooks.some(h => h.command.includes("/hooks/quota-check.mjs"))),
+  quota = when => `PATH="${process.platform === "win32" ? "/c/Program Files/nodejs:" : ""}\${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/hooks/quota-check.mjs" ${when} || exit 0`; eval(process.argv[2])' "$(cygpath -m "$c" 2>/dev/null || echo "$c")" "$1"; }
 # diff and cmp are missing on some minimal systems.
 same() { [ "$(cksum < "$1")" = "$(cksum < "$2")" ] || { echo "$1 and $2 differ"; return 1; }; }
 unchanged() { files > "$tmp/after"; same "$tmp/$1" "$tmp/after"; }
@@ -683,19 +685,22 @@ measures() {
   node -p 'JSON.stringify({ session_id: "a", model: { id: "claude-opus-5-6" }, rate_limits: { five_hour: { used_percentage: 90, resets_at: Math.floor(Date.now() / 1000) + 3600 } } })' > "$tmp/input"
   HOME="$h" USERPROFILE="$(cygpath -m "$h" 2>/dev/null || echo "$h")" STATUSLINE_REFRESH=1 COLUMNS=100 bash "$c/statusline/statusline.sh" < "$tmp/input" > /dev/null
 }
+# A node of $h that only the PATH of the hook has. It says that it ran, unless Windows has the one that goes first.
+local_node() { mkdir -p "$h/.local/bin"; printf '#!/bin/sh\n: > "$HOME/found"\nexec "%s" "$@"\n' "$(command -v node)" > "$h/.local/bin/node"; chmod +x "$h/.local/bin/node"; }
+ran_node() { if [ -x "/c/Program Files/nodejs/node" ]; then [ ! -e "$h/found" ]; else [ -e "$h/found" ] && rm "$h/found"; fi; }
 quota_hook() {
-  new_home quota claude git; mkdir -p "$h/.local/bin"; printf '#!/bin/sh\n: > "$HOME/found"\nexec "%s" "$@"\n' "$(command -v node)" > "$h/.local/bin/node"; chmod +x "$h/.local/bin/node"
+  new_home quota claude git; local_node
   echo '{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"mine"}]}],"PreToolUse":[{"matcher":"Agent","hooks":[{"type":"command","command":"mine 2"}]},{"matcher":"Bash","hooks":[{"type":"command","command":"mine 3"}]}]}}' > "$c/settings.json"; tree start
   past 0b70be9 --lang en --skip-plugins && state before && run --skip-plugins > "$tmp/out" && grep -q '^note: settings of this setup added where you had none: hooks.quota-check.prompt, hooks.quota-check.agent\. ' "$tmp/out" || { cat "$tmp/out"; return 1; }
   # After theirs, in the order they gave them.
-  settings 'const { UserPromptSubmit: prompt, PreToolUse: agent } = s.hooks, command = when => `PATH="\${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/hooks/quota-check.mjs" ${when} || exit 0`;
-    assert.deepEqual([...prompt, ...agent].map(m => [m.matcher, m.hooks.map(h => h.command)]), [[undefined, ["mine"]], [undefined, [command("prompt")]], ["Agent", ["mine 2"]], ["Bash", ["mine 3"]], ["Agent", [command("agent")]]])' || return 1
+  settings 'const { UserPromptSubmit: prompt, PreToolUse: agent } = s.hooks;
+    assert.deepEqual([...prompt, ...agent].map(m => [m.matcher, m.hooks.map(h => h.command)]), [[undefined, ["mine"]], [undefined, [quota("prompt")]], ["Agent", ["mine 2"]], ["Bash", ["mine 3"]], ["Agent", [quota("agent")]]])' || return 1
   files > "$tmp/first"; run --skip-plugins > "$tmp/out" && unchanged first && ! grep -i setting "$tmp/out" && grep -q '"quota_hook": true' <<<"$(run --doctor)" && ! grep '"hooks\.' <<<"$(run --doctor)" || return 1
   cp -R "$h" "$tmp/quota kept"; state after && run --restore && same_state before && run --restore && same_state after && as_announced --uninstall && grep -q '^settings: removed.* hooks.quota-check.prompt, hooks.quota-check.agent' "$tmp/out" && same_tree start || return 1
   rm -rf "$h"; cp -R "$tmp/quota kept" "$h"
   local shell when; for shell in sh bash dash zsh; do
     command -v $shell > /dev/null || continue
-    measures && grep -q '"additionalContext":"5-hour quota: 90% used' <<<"$(quota_says $shell prompt 2>&1)" && grep -q '"permissionDecision":"ask".*Fable quota: 90% used' <<<"$(quota_says $shell agent 2>&1)" && [ -e "$h/found" ] && rm "$h/found" || { echo "$shell"; quota_says $shell prompt; return 1; }
+    measures && grep -q '"additionalContext":"5-hour quota: 90% used' <<<"$(quota_says $shell prompt 2>&1)" && grep -q '"permissionDecision":"ask".*Fable quota: 90% used' <<<"$(quota_says $shell agent 2>&1)" && ran_node || { echo "$shell"; quota_says $shell prompt; return 1; }
     # An empty PATH is not the current folder.
     mkdir -p "$tmp/project"; printf '#!/bin/sh\n: > "$HOME/project"\n' > "$tmp/project/node"; chmod +x "$tmp/project/node"
     measures && grep -q '90% used' <<<"$(cd "$tmp/project" && from="" quota_says $shell prompt)" && [ ! -e "$h/project" ] || { echo "$shell, empty PATH"; return 1; }
@@ -715,10 +720,10 @@ quota_hook_needs_line() {
   new_home noline claude git; echo '{"statusLine":{"type":"command","command":"mine"}}' > "$c/settings.json"; run --lang en --skip-plugins > "$tmp/out" && ! grep quota "$tmp/out" && settings 'assert(!s.hooks)' && files > "$tmp/first" && run --skip-plugins && unchanged first || return 1
   run --skip-plugins --take hooks.quota-check > "$tmp/out" && grep -q '^note: the quota hook only comes with the status line' "$tmp/out" && unchanged first || return 1
   run --skip-plugins --take statusLine && settings 'assert(s.hooks.UserPromptSubmit && s.hooks.PreToolUse)' && edit_settings 's.statusLine.command = "mine"' && stays_after_updates && settings 'assert(s.hooks.UserPromptSubmit && s.hooks.PreToolUse)' || return 1
-  local when; for when in prompt agent; do quota_says sh $when > "$tmp/said" 2>&1 && [ ! -s "$tmp/said" ] || { cat "$tmp/said"; return 1; }; done
+  local when; local_node; for when in prompt agent; do quota_says sh $when > "$tmp/said" 2>&1 && [ ! -s "$tmp/said" ] || { cat "$tmp/said"; return 1; }; done
   new_home noscript claude git; put hooks/quota-check.mjs mine; run --lang en --skip-plugins && settings 'assert(s.statusLine && !s.hooks)' && run --skip-plugins --take hooks/quota-check.mjs && settings 'assert(s.hooks.UserPromptSubmit)' && run --uninstall && [ "$(cat "$c/hooks/quota-check.mjs")" = mine ] || return 1
   # The files of an old status line that they changed: nothing breaks.
-  old_install 23fd41e && echo '// mine' >> "$c/statusline/lib.mjs" && run --skip-plugins && for when in prompt agent; do quota_says sh $when > "$tmp/said" 2>&1 && [ ! -s "$tmp/said" ] || { cat "$tmp/said"; return 1; }; done
+  old_install 23fd41e && local_node && echo '// mine' >> "$c/statusline/lib.mjs" && run --skip-plugins && for when in prompt agent; do quota_says sh $when > "$tmp/said" 2>&1 && [ ! -s "$tmp/said" ] || { cat "$tmp/said"; return 1; }; done
 }
 # However it is written, also from a Claude dir that was moved or copied. One of this Claude dir stays as it is written.
 one_quota_hook() {
@@ -726,8 +731,8 @@ one_quota_hook() {
   node -e 'const hooks = (...all) => all.map(command => ({ hooks: [{ type: "command", command }] }));
     console.log(JSON.stringify({ hooks: { UserPromptSubmit: hooks("node ~/mine/hooks/quota-check.mjs prompt", "true; node ~/.claude/hooks/quota-check.mjs prompt", "node ~/.claude/hooks/quota-check.mjs prompt", "node \"$HOME/work/hooks/quota-check.mjs\" prompt || exit 0"),
       PreToolUse: hooks("PATH=\"/x\" node \"/gone/.claude/hooks/quota-check.mjs\" agent || exit 0") } }))' > "$c/settings.json"
-  run --lang en --skip-plugins && settings 'const all = ev => s.hooks[ev].flatMap(m => m.hooks.map(h => h.command)), ours = when => `PATH="\${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/hooks/quota-check.mjs" ${when} || exit 0`;
-    assert.deepEqual([all("UserPromptSubmit"), all("PreToolUse")], [["node ~/mine/hooks/quota-check.mjs prompt", "true; node ~/.claude/hooks/quota-check.mjs prompt", "node ~/.claude/hooks/quota-check.mjs prompt"], [ours("agent")]])'
+  run --lang en --skip-plugins && settings 'const all = ev => s.hooks[ev].flatMap(m => m.hooks.map(h => h.command));
+    assert.deepEqual([all("UserPromptSubmit"), all("PreToolUse")], [["node ~/mine/hooks/quota-check.mjs prompt", "true; node ~/.claude/hooks/quota-check.mjs prompt", "node ~/.claude/hooks/quota-check.mjs prompt"], [quota("agent")]])'
 }
 # An update takes out the test that earlier versions installed, unless the person changed it: that does not stop the other files.
 installs_no_test() {
@@ -903,7 +908,7 @@ claude plugin install coderabbit@claude-plugins-official --scope user" ] || { ca
 }
 # The Claude dir with its rights, links and empty folders, but not the record of this setup. $1: the file to write it in.
 tree() { node -e 'const fs = require("fs"), walk = (d, at) => fs.readdirSync(d).sort().forEach(n => { const p = d + "/" + n, s = fs.lstatSync(p); if (["volchan-code", "claude-setup"].includes(at + n)) return;
-  console.log(at + n, (s.mode & 0o777).toString(8), s.isSymbolicLink() ? fs.readlinkSync(p) : s.isDirectory() ? "folder" : JSON.stringify(fs.readFileSync(p, "latin1"))); if (s.isDirectory()) walk(p, at + n + "/"); }); walk(process.argv[1], "")' "$c" > "$tmp/$1"; }
+  console.log(at + n, (s.mode & 0o777).toString(8), s.isSymbolicLink() ? fs.readlinkSync(p) : s.isDirectory() ? "folder" : JSON.stringify(fs.readFileSync(p, "latin1"))); if (s.isDirectory()) walk(p, at + n + "/"); }); walk(process.argv[1], "")' "$(cygpath -m "$c" 2>/dev/null || echo "$c")" > "$tmp/$1"; }
 same_tree() { tree now; same "$tmp/$1" "$tmp/now" || { diff "$tmp/$1" "$tmp/now" | cut -c1-300; return 1; }; }
 # $@: --uninstall or --restore. The dry run says the same as the run, and writes nothing.
 as_announced() {

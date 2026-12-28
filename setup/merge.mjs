@@ -215,10 +215,11 @@ const ourHooks = (dir, all) => [
   (all || (fs.existsSync(openUrl) && !breaksQuotes(openUrl))) && { name: 'herdr-open-url', event: 'PostToolUse', matcher: 'Artifact|mcp__.*artifacts.*__(publish_version|publish_files|edit_version|create_from_type)',
     hook: { type: 'command', command: `${win ? `"${slash(process.execPath)}" ` : ''}"${openUrl}" --hook`, timeout: 5 },
     is: h => /^([^;&|]*[/ ])?herdr-open-url --hook$/.test(expand(dir, h.command)) },
-  // The last word tells the two apart: a hook is found by its command, whatever its event. PATH can be minimal on macOS, as for
-  // the status line, and an empty one must not add the current folder. Without node or the script, the prompt or the agent goes on.
+  // The last word tells the two apart: a hook is found by its command, whatever its event. PATH can be minimal on macOS: the
+  // folders are those of the status line, in its order. An empty one must not add the current folder. Without node or the script, the
+  // prompt or the agent goes on.
   ...[['prompt', 'UserPromptSubmit'], ['agent', 'PreToolUse', 'Agent']].map(([when, event, matcher]) => ({ name: `quota-check.${when}`, script: QUOTA, run: h => quotaRun(h)[0], event, matcher,
-    hook: { type: 'command', command: `PATH="\${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/${QUOTA}" ${when} || exit 0`, timeout: 5 },
+    hook: { type: 'command', command: `PATH="${win ? '/c/Program Files/nodejs:' : ''}\${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/${QUOTA}" ${when} || exit 0`, timeout: 5 },
     is: h => { const [script, word] = quotaRun(h); return word === when && runs(dir, script, QUOTA); } })),
 ].filter(Boolean);
 
