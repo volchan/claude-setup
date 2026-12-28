@@ -32,8 +32,8 @@ mkdir -p "$dir"; echo '{"permissions":{"deny":["Read(.env)"]}}' > "$dir/settings
 
 step "Files"
 verify 'const wrong = shipped.filter(f => !(fs.existsSync(dir + "/" + f) && fs.readFileSync(dir + "/" + f).equals(fs.readFileSync("home/" + f))));
-  // The skill is only for macOS, the hook only for herdr.
-  assert.deepEqual(wrong.filter(f => !(f.startsWith("skills/herdr-showcase/") && process.platform !== "darwin") && f !== "hooks/herdr-design-gate.sh"), [])
+  // The skill is only for macOS, one hook only for herdr, the other not for Windows.
+  assert.deepEqual(wrong.filter(f => !(f.startsWith("skills/herdr-showcase/") && process.platform !== "darwin") && f !== "hooks/herdr-design-gate.sh" && !(f === "hooks/close-stdin.mjs" && process.platform === "win32")), [])
   assert.equal(fs.readFileSync(dir + "/CLAUDE.md", "utf8"), "mine\n")'
 
 step "settings.json"
