@@ -89,7 +89,7 @@ waits for that too. `claude-plugins-official` cannot have a commit: it follows A
 - **caveman and ponytail** add their writing and coding rules to each session.
 - **ponytail** records each session on your machine, in `~/.config/ponytail/band/`: its title or the first 60 characters of your first
   prompt, the project, the cost and the tokens. Nothing is sent unless you set a webhook. Its `ledger` option turns this off.
-  An uninstall leaves the folder.
+  An uninstall leaves the folder. Its band above the prompt starts hidden: `/ponytail band` shows it.
 - **plannotator** needs its own CLI: a `note:` gives the command, for the release that goes with the plugin. The CLI sends
   usage counts to its author: `NO_ANON_PING=1` in your environment stops them.
 - **coderabbit** sends your code to CodeRabbit once you sign in and ask for a review.

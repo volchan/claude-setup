@@ -14,6 +14,9 @@ const known = new Map(Object.entries(JSON.parse(fs.readFileSync(path.join(setup,
 for (const id of [ID, OLD_ID]) known.set(`rules/${id}-rtk.md`, known.get('RTK.md'));
 const LANG = 'statusline/lang', RULES = `rules/${ID}.md`, OLD_RULES = `rules/${OLD_ID}.md`;
 const oldName = f => (f === RULES ? OLD_RULES : undefined), renamed = new Map([[OLD_RULES, RULES]]);
+// While this file says off, ponytail hides its band. Its `/ponytail band` removes the file to show the band, so a missing one can be a
+// choice. install.mjs writes it with the plugin.
+export const BAND = { plugin: 'ponytail@ponytail', file: '.ponytail-band', text: 'off' };
 // The installer that wrote format 1 or 2 would not keep theirs.json up to date, so it must refuse this one.
 const FORMAT = 3;
 // The files of such a folder work together: they are all updated, or none is. So does a file with the one of its old name.
@@ -23,19 +26,23 @@ export const unitsOf = (actions, verb) => [...new Set(actions.filter(a => a.verb
 const places = /^((CLAUDE|RTK)\.md$|(commands|hooks|rules|skills|statusline)\/)/;
 
 // A CRLF copy is the same file.
-const hash = data => crypto.createHash('sha256').update(data.toString('latin1').replace(/\r\n/g, '\n'), 'latin1').digest('hex');
+export const hash = data => crypto.createHash('sha256').update(data.toString('latin1').replace(/\r\n/g, '\n'), 'latin1').digest('hex');
 const walk = (dir, at = '') => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? walk(`${dir}/${e.name}`, `${at}${e.name}/`) : e.isFile() && e.name !== '.DS_Store' ? [at + e.name] : []);
 // The tests stay in the repo.
 const toInstall = walk(home).filter(f => !f.endsWith('.test.mjs'));
 
 // Every name this setup ever shipped, on any system. Uninstall and restore remove nothing else, whatever the manifest says.
-export const names = [...new Set([...toInstall, ...known.keys(), ...renamed.keys(), LANG])];
+export const names = [...new Set([...toInstall, ...known.keys(), ...renamed.keys(), LANG, BAND.file])];
 export const shippedFile = f => `${home}/${renamed.get(f) ?? f}`;
 const shippedHash = f => (fs.existsSync(shippedFile(f)) ? hash(fs.readFileSync(shippedFile(f))) : undefined);
 // No version with a record wrote RTK.md: next to one, this text comes from rtk's own installer.
 const knownHashes = (before, f) => (f === 'RTK.md' && before.size ? [] : known.get(f) ?? []);
-const isOurs = (before, f, data) => (f === LANG ? /^(en|fr)\s*$/.test(String(data)) : [before.get(f), shippedHash(f), ...knownHashes(before, f)].includes(hash(data)));
+function isOurs(before, f, data) {
+  if (f === LANG) return /^(en|fr)\s*$/.test(String(data));
+  if (f === BAND.file) return before.has(f) && String(data).trim() === BAND.text;
+  return [before.get(f), shippedHash(f), ...knownHashes(before, f)].includes(hash(data));
+}
 const parents = f => f.split('/').slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join('/'));
 const isFile = p => { try { return fs.statSync(p).isFile(); } catch { return false; } };
 
@@ -188,6 +195,8 @@ export function planFiles({ claudeDir, lang, replace, take = [], before, made })
   const had = read(LANG), next = Buffer.from(`${lang}\n`), sameLang = had && String(had).trim() === lang;
   if (!sameLang) actions.push({ verb: exists(LANG) ? 'update' : 'add', f: LANG, next });
   files.set(LANG, hash(sameLang ? had : next));
+  // Once removed, it is the person's.
+  if (before.has(BAND.file) && exists(BAND.file)) files.set(BAND.file, before.get(BAND.file));
 
   // ponytail: finds whole lines of today's text only, so rules that were reworded or are from an older version are missed.
   const long = new Set(String(fs.readFileSync(`${home}/${RULES}`)).split(/\r?\n/).filter(l => l.length > 60));
@@ -234,7 +243,7 @@ export function planBack({ claudeDir, before, originals, to }) {
       put(f, copy);
       continue;
     }
-    if (to?.leaves(f)) continue;
+    if (to?.leaves(f) || (f === BAND.file && !before.has(f))) continue;
     const own = to?.files.has(f) ? undefined : theirs(f);
     if (!data) {
       // Older versions removed it without giving theirs back. One replaced under its old name went with that name.

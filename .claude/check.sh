@@ -1072,6 +1072,35 @@ uninstall_gives_back() {
   # Nothing at first.
   new_home nothing claude git; tree start; run --lang en --skip-plugins && as_announced --uninstall && says "remove: settings.json, which this setup made" && same_tree start
 }
+# The band of ponytail starts hidden, but only for someone who never had ponytail here: /ponytail band shows it by removing the file.
+hides_band() {
+  local band="$tmp/band home/.claude/.ponytail-band"
+  no_band() { [ ! -e "$c/.ponytail-band" ] || { echo "a band file: $1"; return 1; }; }
+  # Refused, then broken, then there.
+  new_home band claude git; plugin_claude 'case "$*" in *"install ponytail@"*) echo "fatal: broken"; exit 1 ;; esac'; tree start
+  run --lang en --skip-plugins --dry-run > "$tmp/out" && ! grep ponytail-band "$tmp/out" && run --lang en --skip-plugins && no_band refused || return 1
+  run > "$tmp/out"; [ $? = 1 ] && no_band broken || return 1
+  plugin_claude; run --dry-run > "$tmp/out" && says "add: .ponytail-band" && no_band announced && run > "$tmp/out" && ! grep ponytail-band "$tmp/out" && [ "$(cat "$band")" = off ] || return 1
+  # A run that finds it there leaves all as it is, and each way back takes it away.
+  files > "$tmp/first"; run > "$tmp/out" && unchanged first && state hidden && run --lang fr && [ "$(cat "$band")" = off ] && run --restore && same_state hidden && cp -R "$h" "$tmp/kept" || return 1
+  as_announced --restore original && says "remove: .ponytail-band" && no_band restored && run --restore && [ "$(cat "$band")" = off ] || return 1
+  run --uninstall > "$tmp/out" && says "remove: .ponytail-band" && no_band uninstalled || return 1
+  # Shown by the person, it stays shown. Hidden again by them, it is theirs.
+  rm -rf "$h"; cp -R "$tmp/kept" "$h"; rm "$band"; run > "$tmp/out" && run --lang fr --replace > "$tmp/out" && no_band shown || return 1
+  printf off > "$band"; run && run --uninstall > "$tmp/out" && ! grep ponytail-band "$tmp/out" && [ "$(cat "$band")" = off ] || return 1
+  # What the person wrote in it stays too.
+  rm -rf "$h"; cp -R "$tmp/kept" "$h"; echo mine > "$band"; run --uninstall > "$tmp/out" && says "kept: .ponytail-band, which you changed" && [ "$(cat "$band")" = mine ] || return 1
+}
+# They had ponytail: installed, for a project only, or only turned on.
+leaves_band() {
+  local had; for had in '{"scope":"user"}' '{"scope":"project"}' ''; do
+    rm -rf "$tmp/had home"; new_home had claude git; plugin_claude
+    if [ -n "$had" ]; then put plugins/installed_plugins.json "{\"version\":2,\"plugins\":{\"ponytail@ponytail\":[$had]}}"; else put settings.json '{"enabledPlugins":{"ponytail@ponytail":true}}'; fi
+    run --lang en --dry-run > "$tmp/out" && ! grep ponytail-band "$tmp/out" && run --lang en > "$tmp/out" && [ ! -e "$c/.ponytail-band" ] && run --replace && [ ! -e "$c/.ponytail-band" ] || { echo "had: $had"; return 1; }
+  done
+  # Without ponytail, but with a file of their own.
+  new_home own claude git; plugin_claude; echo mine > "$c/.ponytail-band"; run --lang en && [ "$(cat "$c/.ponytail-band")" = mine ] && run --uninstall > "$tmp/out" && ! grep ponytail-band "$tmp/out" && [ "$(cat "$c/.ponytail-band")" = mine ]
+}
 # That version kept no trace of the hook copies of caveman that it took away.
 same_but_caveman() {
   settings 'const want = JSON.parse(fs.readFileSync(process.argv[1] + "/../../start", "utf8").split("\n").find(l => l.startsWith("settings.json ")).replace(/^\S+ \d+ /, "")), before = JSON.parse(want.slice(3)); delete before.hooks.SessionStart; assert.deepEqual(s, before)' &&
@@ -1848,6 +1877,8 @@ check "uninstall removes an older install" uninstalls_older_installs
 check "uninstall removes the plugins it added" uninstalls_plugins
 check "uninstall removes the plugin that plannotator adds" uninstalls_companion
 check "restore goes back and forth" restores
+check "the band of ponytail starts hidden" hides_band
+check "the band of ponytail stays for who had it" leaves_band
 check "restore goes back to an earlier install" restores_another_install
 check "restore reads the backups of older versions" restores_older_backups
 check "uninstall and restore finish after an error" goes_back_after_errors

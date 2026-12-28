@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
-import { accountCommands, countTheirs, fileName, fileNames, hasState, isInstalled, manifestText, names, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, shippedFile, snapshots, stateOf, unitsOf } from './files.mjs';
+import { accountCommands, BAND, countTheirs, fileName, fileNames, hash, hasState, isInstalled, manifestText, names, ourScript, ownFiles, planBack, planFiles, readManifest, removeFolders, shippedFile, snapshots, stateOf, unitsOf } from './files.mjs';
 import { aboutAccount, ask, askMenu, askName, askUpdate, Cancelled, choose, goThrough, languages, lineFact, planOf, reading, stopAsking, table } from './menu.mjs';
 import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadRtk, has, herdr, home, ID, languageName, LANGUAGE_SIGNS, marketplaceOf, nodeDir, OLD_ID, pinOf, plan, plannotatorCli, plannotatorFiles, plannotatorInstaller, planPlugins, plugins as allPlugins, pluginSources,
   pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, rename, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups } from './merge.mjs';
@@ -937,10 +937,10 @@ async function questions(wanted, elsewhere) {
   }
 }
 // Every name of what an install or Merge does.
-function details({ actions, settings, newCommands, revive, revivesGrok, wanted: { todo, theirs } }) {
+function details({ actions, settings, newCommands, hidesBand, revive, revivesGrok, wanted: { todo, theirs } }) {
   const files = verb => unitsOf(actions, verb), sources = pluginSources(todo, theirs);
   return table([
-    [t('files'), [...files('add'), ...newCommands.map(c => short(c.file))].join(', ')], [t('settings'), [...settings.added, ...(fs.existsSync(revive) && !revivesGrok ? ["hooks of herdr's revive mod"] : [])].join(', ')],
+    [t('files'), [...files('add'), ...(hidesBand ? [BAND.file] : []), ...newCommands.map(c => short(c.file))].join(', ')], [t('settings'), [...settings.added, ...(fs.existsSync(revive) && !revivesGrok ? ["hooks of herdr's revive mod"] : [])].join(', ')],
     [t('updated'), [...files('update'), ...settings.updated].join(', ')], [t('removed'), [...files('remove'), ...settings.removed].join(', ')],
     [t('asksBefore'), settings.rules.ask.join(', ')], [t('refuses'), settings.rules.deny.length ? t('refusesFact') : ''],
     ['Plugins', sources.flatMap(s => s.plugins).join(', ')], ['Sources', sources.map(({ from, commit, isTheirs }) => (commit && !isTheirs ? `${from}#${commit.slice(0, 7)}` : from)).join(', ')],
@@ -1027,8 +1027,10 @@ function prepare({ lang, claudeLang, speaks, take, replace, skipPlugins, dryRun 
   const wanted = skipPlugins ? { record: was.exists ? manifest.plugins : new Map(), pins: manifest.pins, todo: [], sources: {}, moves: [], updates: [], waiting: [], theirs: [], said: [] }
     : planPlugins(was, manifest, first ? updating : startedOver(past), takesPins);
   const record = { files, settings: settings.record, plugins: wanted.record, marketplaces: manifest.marketplaces.filter(was.knows), pins: wanted.pins, speaks: speaks ?? manifest.speaks };
-  for (const { f } of actions) mustBeWritable(`${claudeDir}/${f}`);
-  return { lang, differ, commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownScript, take, settings, was, wanted, record };
+  // Only for someone who never had ponytail here: without the file, the others may have chosen to see the band.
+  const hidesBand = wanted.todo.includes(BAND.plugin) && !manifest.plugins.has(BAND.plugin) && !was.needs(marketplaceOf(BAND.plugin), []) && !fs.lstatSync(`${claudeDir}/${BAND.file}`, { throwIfNoEntry: false });
+  for (const f of [...actions.map(a => a.f), ...(hidesBand ? [BAND.file] : [])]) mustBeWritable(`${claudeDir}/${f}`);
+  return { lang, differ, commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownScript, take, settings, was, wanted, hidesBand, record };
 }
 
 async function install(options) {
@@ -1038,7 +1040,7 @@ async function install(options) {
   else prepare({ ...options, dryRun: true });
   const folder = moveState(dryRun);
   const ready = prepare(options);
-  const { commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownScript, take, was, wanted, record } = ready;
+  const { commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownScript, take, was, wanted, hidesBand, record } = ready;
   let { settings } = ready;
   if (onScreen && !isNew) { speak(told ?? manifest.speaks); await askGround(); title(short(claudeDir), t('updateTitle')); }
   const say = sayer();
@@ -1046,6 +1048,7 @@ async function install(options) {
   const changing = first || actions.length > 0 || settings.changed || !!manifest.broken;
   const announceBackup = () => say(`backup: the files this install replaces are in ${dryRun ? `${folder}/backups${first ? '/original' : ''}` : backup}`);
   for (const { verb, f } of actions) if (dryRun || verb === 'remove') say(`${verb}: ${f}`);
+  if (dryRun && hidesBand) say(`add: ${BAND.file}`);
   for (const { verb, file } of newCommands) say(`${verb}: ${file}`);
   for (const { state, file } of commands) if (state === 'changed') say(`kept: ${file}, which you changed. To take the one of this setup, delete it, then run ./install.sh again`);
   say(manifest.broken);
@@ -1132,7 +1135,13 @@ async function install(options) {
       record.plugins.set(name, !was.installed(name) || manifest.plugins.get(name)?.added ? { added: true } : {});
     }
     if (!was.knows(name) && now.knows(name)) record.marketplaces = [...new Set([...record.marketplaces, name])];
+    const hides = hidesBand && name === BAND.plugin && now.enabled(name);
+    if (hides) record.files.set(BAND.file, hash(Buffer.from(BAND.text)));
     saveManifest();
+    if (hides) {
+      stage(`${claudeDir}/${BAND.file}`, BAND.text);
+      put(staged[staged.length - 1]);
+    }
   }), missing = linesOf(result, wanted);
   progress?.close();
   stopped = '';
