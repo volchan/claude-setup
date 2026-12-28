@@ -1268,13 +1268,15 @@ account_in_cmd() {
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(path|claude_config_dir)$/i.test(k)));
     Object.assign(env, { USERPROFILE: h, PATH: [h + "\\WindowsApps", "", "\"" + h + "\\winget\\\"", h + "\\npm", path.dirname(process.execPath), process.env.SystemRoot + "\\System32"].join(";") });
     const run = (args, page) => spawnSync(process.env.ComSpec, ["/d", "/s", "/c", `"chcp ${page} >nul & "${h}\\.local\\bin\\claude-work.cmd" ${args}"`], { env, cwd: h + "\\project", windowsVerbatimArguments: true, encoding: "utf8" });
+    // Windows can hold a program for a moment after it ran. Node only tries again with recursive.
+    const remove = file => fs.rmSync(file, { recursive: true, maxRetries: 10, retryDelay: 100 });
     const text = "\"a & b\" \"(50%) é\" -p", wanted = [h + "\\.claude-work", "a & b", "(50%) é", "-p"];
     for (const args of [`"${h}\\npm\\probe.js" `, ""]) {
       for (const page of [437, 850, 1252, 65001]) { const { status, stdout, stderr } = run(args + text, page); deepEqual([status, stderr, JSON.parse(stdout || "null")], [7, "", wanted], String(page)); }
-      if (args) fs.rmSync(h + "\\.local\\bin\\claude.exe");
+      if (args) remove(h + "\\.local\\bin\\claude.exe");
     }
-    fs.copyFileSync(process.execPath, h + "\\winget\\claude.exe"); deepEqual(run("-p 1+1", 850).stdout.trim(), "2"); fs.rmSync(h + "\\winget\\claude.exe");
-    fs.rmSync(h + "\\npm\\claude.cmd"); deepEqual(run("-p 1+1", 850).stdout.trim(), "2"); fs.rmSync(h + "\\WindowsApps\\claude.exe"); const { status, stderr } = run("", 850); deepEqual(status, 127); match(stderr, /Claude Code was not found/)'
+    fs.copyFileSync(process.execPath, h + "\\winget\\claude.exe"); deepEqual(run("-p 1+1", 850).stdout.trim(), "2"); remove(h + "\\winget\\claude.exe");
+    remove(h + "\\npm\\claude.cmd"); deepEqual(run("-p 1+1", 850).stdout.trim(), "2"); remove(h + "\\WindowsApps\\claude.exe"); const { status, stderr } = run("", 850); deepEqual(status, 127); match(stderr, /Claude Code was not found/)'
 }
 quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/volchan-code.md); grep -q 'Only when the snapshot holds `rate_limits`' <<<"$s" && grep -q '`rate_limits.model_scoped`.*`model` override' <<<"$s" && grep -q '`model_scoped_captured_at`' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
 documented_address() { grep -q 'git clone https://github.com/volchan/volchan-code.git' README.md && grep -q 'git clone https://github.com/volchan/volchan-code.git' INSTALL.md && ! grep -n '<url>' README.md INSTALL.md; }
