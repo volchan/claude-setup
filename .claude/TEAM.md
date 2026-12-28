@@ -52,15 +52,16 @@ Paths do not overlap.
 
 ## Reported bugs
 
-The agent that receives a bug reproduces it, finds the cause, then does one of these:
+The agent that receives a bug reproduces it, finds the cause, then takes the first that applies:
 
+- **A vulnerability**, however small: no fix, no ticket. Report it to the orchestrator only.
+- **Not reproduced**: no fix, no ticket. Report what you tried and the one fact that is missing.
 - **Simple: fix it now**, with a test that fails without the fix. Simple means: cause proven, only files you own, a few lines, no
   change of behaviour to decide, no risk for the person's files or permissions.
-- **Anything else: open a ticket, change no code.** Search the open issues first and complete the one that exists. Otherwise
-  `gh issue create --label bug`: steps, expected, actual, system and version, cause as `file:line`, proposed fix. No personal data, path or
-  project name. The maintainer's report is the approval to open it.
-- **Not reproduced**: no fix, no ticket. Report what you tried and the one fact that is missing.
-- **A vulnerability**: no ticket. Report it to the orchestrator only.
+- **Not your files**, and otherwise simple: report where it is, for its owner.
+- **Anything else: open the ticket yourself, change no code.** `gh issue create --label bug`: steps, expected, actual, system and
+  version, cause as `file:line`, proposed fix. No secret, personal data, path or project name. Search the open issues first: complete
+  the maintainer's, draft the comment for anyone else's. The maintainer's report is the approval to open it.
 
 ## Checks
 

@@ -80,7 +80,8 @@ The user reports a bug: do not search the code, reproduce it or guess the cause 
    brief holds the user's own words, the system and version if known, and "follow Reported bugs in TEAM.md". Ask the user first only
    when nobody could tell what is broken.
 2. Tell the user in one line who has it, and go on with the running work.
-3. Fixed: review loop. Ticket: add it to the backlog, give the user its link and say when you propose to do it.
+3. Fixed: review loop. Located in another agent's files: delegate to that one. Not reproduced: ask the user for the missing fact.
+   A vulnerability: tell the user, no ticket. Ticket: add it to the backlog, give the user its link and say when you propose to do it.
 
 ## Review loop
 
