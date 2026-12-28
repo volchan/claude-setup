@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Remove personal data before posting: user names, home paths, e-mail addresses, tokens, private project names.
-        A vulnerability goes to the [private report](https://github.com/volchan/claude-setup/security/advisories/new), not here.
+        A vulnerability goes to the [private report](https://github.com/volchan/volchans-code/security/advisories/new), not here.
   - type: textarea
     id: what
     attributes:

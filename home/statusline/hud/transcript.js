@@ -132,7 +132,7 @@ function writeTranscriptCache(transcriptPath, state, data) {
             data: serializeTranscriptData(data),
         };
         fs.writeFileSync(cachePath, JSON.stringify(payload), { encoding: 'utf8', mode: 0o600 });
-        fs.chmodSync(cachePath, 0o600); // claude-setup: an older cache becomes private too
+        fs.chmodSync(cachePath, 0o600); // volchans-code: an older cache becomes private too
     }
     catch {
         // Cache failures are non-fatal; fall back to fresh parsing next time.

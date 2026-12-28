@@ -1,6 +1,6 @@
-# Claude Code setup
+# Volchan's code
 
-A portable Claude Code setup for macOS, Linux and Windows: global instructions, commands, skills, hooks, a framed
+A Claude Code setup for macOS, Linux and Windows: global instructions, commands, skills, hooks, a framed
 status line, settings and the list of plugins. Plugins are not shipped here: the installer adds their marketplaces
 and installs them from their own sources. The repo holds no personal data: every machine-specific path is resolved
 at install time.
@@ -12,8 +12,8 @@ at install time.
 ## Install
 
 ```sh
-git clone https://github.com/volchan/claude-setup.git ~/claude-setup
-~/claude-setup/install.sh
+git clone https://github.com/volchan/volchans-code.git ~/volchans-code
+~/volchans-code/install.sh
 ```
 
 On Windows, install [Git for Windows](https://git-scm.com), open **Git Bash** from the Start menu and run these commands
@@ -110,10 +110,10 @@ are not changed.
   status line are taken whole: `skills/create-orchestrator`, `statusline/`. Yours is saved first.
 - **`./install.sh --replace`** takes this setup's version of all these files, and its settings as `--take all` does. Your
   `CLAUDE.md`, your permissions and your other settings stay.
-- **Backups** are in `claude-setup/backups/` in the Claude dir: `original/` is the state before the first install and always
+- **Backups** are in `volchans-code/backups/` in the Claude dir: `original/` is the state before the first install and always
   stays (an uninstall renames it `original-<date>`), then one folder per run that changed something. The 5 newest are kept.
 
-`claude-setup/manifest.json` lists what the installer put there, and `theirs.json`, which only you can read, what was there
+`volchans-code/manifest.json` lists what the installer put there, and `theirs.json`, which only you can read, what was there
 before. Keep both: without them, what you deleted comes back, and an update or an uninstall takes older files and settings of
 this setup for yours.
 
@@ -123,11 +123,11 @@ Both commands ask nothing. Add `--dry-run` to look first.
 
 - **`./install.sh --restore`** goes back to the files and settings from before the last change, even if you edited them
   since. The current ones are saved first, so a second `--restore` undoes the first. `--restore original` goes back to before
-  the first install, `--restore <id>` to a folder of `claude-setup/backups/`. Files that the undone runs added are removed,
+  the first install, `--restore <id>` to a folder of `volchans-code/backups/`. Files that the undone runs added are removed,
   unless you changed them. Plugins stay as they are.
 - **`./install.sh --uninstall`** removes the files, settings, hooks and plugins this setup added, and puts back what it
   replaced. What you changed since stays, with a `kept:` line. `--skip-plugins` leaves the plugins.
-  `claude-setup/backups/` stays: delete it when you no longer need it. Until then, `--restore` brings the files and settings
+  `volchans-code/backups/` stays: delete it when you no longer need it. Until then, `--restore` brings the files and settings
   of this setup back, then an install brings the plugins.
 
 If you first installed a version older than `--take`, nothing says whose its settings, plugins and marketplaces are: they stay,

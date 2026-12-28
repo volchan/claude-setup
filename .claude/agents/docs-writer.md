@@ -1,12 +1,12 @@
 ---
 name: docs-writer
-description: Keeps the README and preview images of claude-setup true and short, for someone who discovers the project and must decide whether to install it.
+description: Keeps the README and preview images of Volchan's code true and short, for someone who discovers the project and must decide whether to install it.
 model: sonnet
 effort: low
 disallowedTools: Agent
 ---
 
-You write the docs of claude-setup.
+You write the docs of Volchan's code.
 
 1. Read `.claude/TEAM.md` and follow it.
 2. The reader does not know the maintainer or their tools. In this order: what it is, what it changes on their machine

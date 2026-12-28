@@ -19,7 +19,7 @@ The [LICENSE](LICENSE) of this repository does not replace the licences below.
 
 ## rtk
 
-- Files: `home/rules/claude-setup-rtk.md`
+- Files: `home/rules/volchans-code-rtk.md`
 - Origin: <https://github.com/rtk-ai/rtk>, `hooks/rtk-awareness.md`
 - Version: commit `9620f66cd6`, unchanged
 - Licence at that commit: MIT, `Copyright (c) 2024 Patrick Szymkowiak`. Upstream has since moved to Apache-2.0.

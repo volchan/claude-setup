@@ -7,6 +7,10 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
+// The name of this setup in file names. Earlier versions wrote OLD_ID in the person's Claude dir: it must stay known, or their
+// backups, record and rules would be taken for files of someone else.
+export const ID = 'volchans-code', OLD_ID = 'claude-setup';
+
 // Something only the person can fix: exit code 2, and its message is the "ACTION:" line.
 export class Action extends Error {}
 
@@ -116,7 +120,7 @@ function change({ claudeDir, file, real, exists, stop, raw }, text, reading) {
       if (text === null) { fs.rmSync(real); return; }
       // It may hold tokens: the file keeps its rights, a new one is private.
       const rights = exists ? fs.statSync(real).mode & 0o777 : 0o600;
-      const tmp = real + '.claude-setup-tmp';
+      const tmp = `${real}.${ID}-tmp`;
       fs.rmSync(tmp, { force: true });
       try {
         fs.writeFileSync(tmp, text, { mode: rights, flag: 'wx' });
@@ -492,7 +496,7 @@ const parse = text => JSON.parse(text.replace(/^\uFEFF/, ''));
 // the oldest one that still has their line, when nothing takes the place of ours.
 function lostStatusLine(claudeDir, dir, cur, out) {
   if (!cur.statusLine || out.statusLine) return;
-  return fs.readdirSync(claudeDir).filter(f => f.startsWith('settings.json.bak-claude-setup-')).sort().find(f => {
+  return fs.readdirSync(claudeDir).filter(f => f.startsWith(`settings.json.bak-${OLD_ID}-`)).sort().find(f => {
     try { const line = parse(fs.readFileSync(path.join(claudeDir, f), 'utf8')).statusLine?.command; return line && !runs(dir, line, LINE); } catch { return false; }
   });
 }

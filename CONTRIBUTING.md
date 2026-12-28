@@ -1,6 +1,6 @@
 # Contributing
 
-Bugs and ideas go to the [issues](https://github.com/volchan/claude-setup/issues); planned work is on the
+Bugs and ideas go to the [issues](https://github.com/volchan/volchans-code/issues); planned work is on the
 [project board](https://github.com/users/volchan/projects/5). Vulnerabilities go through [SECURITY.md](SECURITY.md),
 never an issue. Taking part means following the [code of conduct](CODE_OF_CONDUCT.md).
 
