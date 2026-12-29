@@ -2090,9 +2090,11 @@ steering_apart() {
 }
 documented_address() { grep -q 'git clone https://github.com/volchan/volchan-code.git' README.md && grep -q 'git clone https://github.com/volchan/volchan-code.git' INSTALL.md && ! grep -n '<url>' README.md INSTALL.md; }
 
-# A repo that holds this working copy at version 9.9.9 on its main, in $tmp/repo. Its install.ps1 notes how it was started.
+# A repo that holds this working copy at version 9.9.9 on its main, in $tmp/repo. Its install.ps1 notes how it was started. Its files have
+# the rights of those in an archive, whatever the umask of who cloned this one.
 release_repo() {
-  mkdir -p "$tmp/repo/.claude" && cp -R install.sh setup home LICENSE THIRD_PARTY.md .gitattributes .gitignore "$tmp/repo" && cp .claude/release.sh "$tmp/repo/.claude" || return 1
+  umask 022
+  mkdir -p "$tmp/repo/.claude" && cp -R install.sh setup home LICENSE THIRD_PARTY.md .gitattributes .gitignore "$tmp/repo" && cp .claude/release.sh "$tmp/repo/.claude" && chmod -R u=rwX,go=rX "$tmp/repo" || return 1
   printf '%s\n' '[IO.File]::WriteAllText("$env:USERPROFILE\calls.ps1", (@($args) + $env:VOLCHAN_CODE_COMMAND + $env:VOLCHAN_CODE_VERSION + $env:VOLCHAN_CODE_POWERSHELL -join "|"))' '"said"' '[Console]::Error.WriteLine("on stderr")' 'exit 7' > "$tmp/repo/install.ps1"
   printf '%s\n' '# Changelog' '' '## [Unreleased]' '' '## [9.9.9] - 2027-01-02' '' '- One thing.' '' '## [9.9.8] - 2027-01-01' '' '- Another.' > "$tmp/repo/CHANGELOG.md"
   git -C "$tmp/repo" init -q && commit_all && git -C "$tmp/repo" update-ref refs/remotes/origin/main HEAD
@@ -2119,7 +2121,7 @@ get() { cat get.sh | at_home env TMPDIR="$h/tmp" "${shell:-sh}" -s -- "$@"; }
 leaves_nothing() { [ -z "$(ls -A "$h/tmp")" ] || { echo "left: $(ls -A "$h/tmp")"; return 1; }; }
 one_command() {
   local shell command='curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | sh'
-  published && no_config clone && run --lang en --skip-plugins && state clone && sed 's/clone home/command home/g' "$tmp/clone" > "$tmp/expected" || return 1
+  published && no_config clone && (cd "$tmp/repo" && run --lang en --skip-plugins) && state clone && sed 's/clone home/command home/g' "$tmp/clone" > "$tmp/expected" || return 1
   for shell in sh $(command -v dash); do
     rm -rf "$tmp/command home"; no_config command; serves; tree start
     get --lang en --skip-plugins > "$tmp/out" 2>&1 && state command && same "$tmp/expected" "$tmp/command" && leaves_nothing && says "version: 9.9.9" && says "note: $command -s -- --restore undoes the last change, $command -s -- --uninstall removes this setup" || { cat "$tmp/out"; return 1; }
@@ -2188,7 +2190,7 @@ cut_download() {
 # Read from a pipe, with the questions on the terminal. Not when the output goes elsewhere: an agent would wait for ever.
 get_on_terminal() {
   published && printf 'cat get.sh | sh -s -- "$@"\n' > "$tmp/pipe.sh" && printf 'cat get.sh | sh -s -- "$@" > "$HOME/calls.out" 2>&1\n' > "$tmp/captured.sh" || return 1
-  no_config asked; serves; TMPDIR="$h/tmp" starts="bash $tmp/pipe.sh" on_terminal $'fr\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1 && grep -q '^exit 0' "$tmp/out" && leaves_nothing && state asked && no_config options && run --skip-plugins --lang fr --claude-lang fr && state options &&
+  no_config asked; serves; TMPDIR="$h/tmp" starts="bash $tmp/pipe.sh" on_terminal $'fr\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1 && grep -q '^exit 0' "$tmp/out" && leaves_nothing && state asked && no_config options && (cd "$tmp/repo" && run --skip-plugins --lang fr --claude-lang fr) && state options &&
     sed 's/options home/asked home/g' "$tmp/options" > "$tmp/expected" && same "$tmp/expected" "$tmp/asked" && grep -qF 'main/get.sh | sh -s -- --uninstall' "$tmp/out" && ! grep -F './install.sh' "$tmp/out" || { cat "$tmp/out"; return 1; }
   no_config captured; serves; starts="bash $tmp/captured.sh" on_terminal "" --skip-plugins > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && grep -q '^settings merged' "$h/calls.out" && settings 'assert(!("language" in s))' || { cat "$tmp/out" "$h/calls.out"; return 1; }
 }
