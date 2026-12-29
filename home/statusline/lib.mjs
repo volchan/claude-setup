@@ -49,7 +49,7 @@ export const link = (url, s) => {
   return s;
 };
 // Text on one row, without what has no shape of its own: control characters, halves of a pair, marks of direction, zero-width signs.
-// Kept where writing needs them: joiners after a letter that is not Latin or an emoji, and the tags of a flag.
+// Kept where writing needs them: joiners after an emoji or a letter that is not Latin, and the tags of a flag.
 const SHAPELESS = /[\p{Cc}\p{Cs}\xad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]|(?<!\u{1f3f4}[\u{e0020}-\u{e007e}]{0,6})[\u{e0000}-\u{e007f}]/gu;
 const plainText = s => strip(s).replace(/[\t-\r\x85\u2028\u2029]+/g, ' ').replace(SHAPELESS, '').replace(/(?<![^\0-\u024f\u200c\u200d])[\u200c\u200d]+/g, '');
 // Every string in a value. Dates and numbers stay.
@@ -60,7 +60,8 @@ function plain(v) {
 }
 export const pad = (s, n) => s + ' '.repeat(Math.max(0, n - vlen(s)));
 export const lpad = (s, n) => ' '.repeat(Math.max(0, n - vlen(s))) + s;
-export const cut = (s, n) => [...s].length <= n ? s : [...s].slice(0, Math.max(1, n - 1)).join('') + '…';
+// A value that is not text is written as text: the transcript keeps what the model gave.
+export const cut = (s, n) => { const all = [...(s = String(s ?? ''))]; return all.length <= n ? s : all.slice(0, Math.max(1, n - 1)).join('') + '…'; };
 
 // Hard clip of an ANSI string to w visible cells (last resort, after fit()).
 export function clip(s, w) {
@@ -299,7 +300,7 @@ export async function collect(input, { now = Date.now() / 1000, w = width() } = 
 const dot = fg(T.dim, '·');
 export const SEP = ` ${fg(T.track, '│')} `;
 // default mode shows nothing; others are labelled like the native footer.
-const MODES = { auto: ['auto', T.warn], plan: ['plan', T.done], acceptEdits: ['accept edits', T.orange], bypassPermissions: ['bypass', T.err], dontAsk: ['dont ask', T.err] };
+const MODES = { __proto__: null, auto: ['auto', T.warn], plan: ['plan', T.done], acceptEdits: ['accept edits', T.orange], bypassPermissions: ['bypass', T.err], dontAsk: ['dont ask', T.err] };
 export const P = {
   account: d => d.badges.filter(b => b.plain).map(b => fg(b.color, b.name)).join(''),
   badges: (d, short) => d.badges.filter(b => !b.plain).map(b => fg(b.color, `[${short ? b.short : b.name}${b.mode}]`)).join(' '),

@@ -280,6 +280,11 @@ try {
   shows('a\x1bb\x07\x9bc\r\n\td\u202ee\u200b\u200df\u{e0041}g', 'abc defg');
   shows('\x1b[31ma\x00c\u2028d\u2066e\ufeff\x7f', 'ac de');
   for (const name of ['Café déjà', 'Cafe\u0301', '日本語 プロジェクト', '👩\u200d💻 ❤\ufe0f', '🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}', 'می\u200cخواهم', 'क्\u200dष', 'a b #1 100% & c']) shows(name, name);
+  // Not text, or not a known mode: the rows are drawn all the same.
+  for (const v of [5, {}, null, true]) {
+    fs.writeFileSync(drawn, turn(use('1', 'x', { permissionMode: 'constructor' }), use('2', 'Agent', { description: v }), use('3', 'TodoWrite', { todos: [{ content: v, status: 'in_progress' }] })));
+    assert.equal(render({ transcript_path: drawn, session_name: v }).split('\n').length, 7, JSON.stringify(v));
+  }
 
   // A stand-in for claude where it is looked for first, so that the real one never runs. Windows only starts real programs:
   // there it always fails.
