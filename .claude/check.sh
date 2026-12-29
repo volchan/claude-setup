@@ -2185,12 +2185,18 @@ account_in_cmd() {
     remove(h + "\\npm\\claude.cmd"); deepEqual(run("-p 1+1", 850).stdout.trim(), "2"); remove(h + "\\WindowsApps\\claude.exe"); const { status, stderr } = run("", 850); deepEqual(status, 127); match(stderr, /Claude Code was not found/)'
 }
 quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/volchan-code.md); grep -q 'A hook reports a high quota' <<<"$s" && grep -q 'refresh-usage.mjs' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
-# The shell and the JSON that the reference gives to copy.
+# The shell that the references give to copy, and the files that agent-files.sh writes, parse.
 agent_tokens_parse() { node -e '
-  const text = require("fs").readFileSync("home/skills/github-steering/references/agent-tokens.md", "utf8");
-  const blocks = lang => { const b = [...text.matchAll(new RegExp("^ *```" + lang + "\\n(.*?)^ *```", "gms"))].map(m => m[1]); if (!b.length) throw Error("no " + lang); return b; };
-  blocks("json").forEach(b => JSON.parse(b));
-  blocks("sh").forEach(b => require("child_process").execFileSync("sh", ["-n"], { input: b }));'; }
+  const fs = require("fs"), dir = "home/skills/github-steering/references/";
+  for (const f of fs.readdirSync(dir).filter(f => /^(agent-tokens|stage)/.test(f))) for (const [, b] of fs.readFileSync(dir + f, "utf8").matchAll(/^ *```sh\n(.*?)^ *```/gms))
+    require("child_process").execFileSync("sh", ["-n"], { input: b.replace(/^ {2,3}/gm, "") });' || return 1
+  local h="$tmp/a home" s f; mkdir -p "$h/bin"; printf '#!/bin/sh\n' > "$h/bin/gh"; chmod +x "$h/bin/gh"
+  for s in Darwin Linux; do
+    printf '#!/bin/sh\necho %s\n' "$s" > "$h/bin/uname"; chmod +x "$h/bin/uname"
+    HOME="$h" PATH="$h/bin:/usr/bin:/bin" sh home/skills/github-steering/scripts/agent-files.sh o/r o-r-agents-board && ! grep -rnE '<(id|board id|owner|D|T|gh)>' "$h/.config" &&
+      node -e 'JSON.parse(require("fs").readFileSync(process.argv[1]))' "$h/.config/o-r-agents/settings.local.json" || return 1
+    for f in "$h"/.config/o-r-agents/bin/*; do sh -n "$f" || return 1; done
+  done; }
 # GitHub writes stay behind a command the person types, and a skill folder is updated whole or not at all: each may be older or missing.
 steering_apart() {
   [ "$(sed -n '2,/^---$/p' home/skills/github-steering/SKILL.md | grep -cx 'disable-model-invocation: true')" = 1 ] &&
