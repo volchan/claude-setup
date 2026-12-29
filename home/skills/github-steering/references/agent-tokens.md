@@ -37,9 +37,9 @@ Which tokens:
 
 | Board | Tokens |
 |-------|--------|
-| None, or columns from the issue field `Stage` (`stage.md`) | the repository's only |
-| `Status`, `R` public | the repository's and the board's |
-| `Status`, `R` private | the repository's only. **Never a board token here**: it gives every item as `REDACTED`. Say that the agents will not see this board: the person moves its tickets, or asks for a new one with `Stage` |
+| None, or synced with the issues (`board.md`) | the repository's only |
+| Not synced, `R` public | the repository's and the board's |
+| Not synced, `R` private | the repository's only. **Never a board token here**: it gives every item as `REDACTED`. Say that the agents will not see this board: the person moves its tickets |
 
 Say with the question:
 
@@ -124,7 +124,7 @@ git -c credential.helper= push --dry-run --no-verify origin HEAD:refs/heads/agen
 git push --dry-run --no-verify origin HEAD:refs/heads/agents-check
 ```
 
-A board with `Stage`: set the stage of one ticket to what it is already, with the command of `TEAM.md`. It answers with that stage.
+A synced board: set the status of one open ticket to what it is already, with the command of `board.md`. It prints that status.
 
 Then run the project's own tests once: every git they start inherits these variables.
 
@@ -136,7 +136,12 @@ From now on:
 
 ## 5. The board
 
-`Stage`: the commands of `stage.md`, already in `TEAM.md`, work with the repository token. The rest of this part is for `Status`.
+Synced with the issues: the commands that `board.md` puts in `TEAM.md` work with the repository token. Never set the status of an
+issue with a board token there: it cannot write issues, so GitHub moves the card back at once. One from an earlier setup is of no use any
+more, unless agents move pull requests on the board: remove its lines from `TEAM.md`, and the person deletes it, as in steps 3 and 4 of
+the undo.
+
+The rest of this part is for a board that is not synced.
 
 `gh project` fails with the board token, which lacks `read:org` and `read:discussion`. After the checks, use `gh-board` for
 `api graphql` only. New issues come by "Auto-add to project", part 4 of the skill.
