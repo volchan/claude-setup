@@ -1,5 +1,6 @@
 // Self-check for the quota snapshot: node lib.test.mjs
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -179,6 +180,32 @@ try {
     for (const [file, mode] of [[shared, last], [own, mine]]) mode ? fs.writeFileSync(file, mode) : fs.rmSync(file, { force: true });
     assert.equal(render().match(/\[[A-Z:]*CAVE[A-Z:]*\]/)?.[0], badge, `shared ${last}, session ${mine}`);
   }
+  // caveman 4 leaves the savings file of older versions alone: its number is old.
+  const savings = path.join(dir, '.caveman-statusline-suffix');
+  fs.writeFileSync(shared, 'caveman'); fs.writeFileSync(savings, '12k saved');
+  assert.doesNotMatch(render(), /12k saved/, 'no savings suffix');
+  fs.rmSync(shared); fs.rmSync(savings);
+
+  // ponytail keeps a mode per project, and a shared file with the last mode of any project.
+  const one = path.join(dir, 'one'), last = path.join(dir, '.ponytail-active'), modes = path.join(dir, 'ponytail-modes');
+  const settings = [path.join(dir, 'settings.json'), path.join(one, '.claude', 'settings.json'), path.join(one, '.claude', 'settings.local.json')];
+  const put = (f, data) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data); };
+  const enabled = on => JSON.stringify({ enabledPlugins: { 'ponytail@ponytail': on } });
+  const pony = project => render(project && { workspace: { project_dir: project } }).match(/\[PONY[A-Z:]*\]/)?.[0];
+  put(last, 'full'); put(settings[0], enabled(true));
+  assert.equal(pony(), '[PONYTAIL]', 'no project: the shared file');
+  assert.equal(pony(one), undefined, 'off in this project, whatever another one set');
+  put(path.join(modes, crypto.createHash('sha256').update(path.normalize(one)).digest('hex')), 'ultra');
+  assert.equal(pony(one), '[PONYTAIL:ULTRA]', 'the mode of this project');
+  // Shown only while the plugin is enabled: ponytail leaves its files behind. User, project, then local settings.
+  for (const [user, shared, local, badge] of [[null, null, null, false], ['{}', null, null, false], [enabled(false), null, null, false],
+    [enabled(true), null, null, true], [enabled(true), enabled(false), null, false], [enabled(true), '{}', null, true], [null, enabled(true), null, true],
+    [enabled(true), null, enabled(false), false], [enabled(false), enabled(false), enabled(true), true], [enabled(true), 'broken', 'null', true],
+    ['\ufeff' + enabled(true), null, null, true], [JSON.stringify({ enabledPlugins: { 'caveman@caveman': true } }), null, null, false]]) {
+    [user, shared, local].forEach((data, i) => data === null ? fs.rmSync(settings[i], { force: true }) : put(settings[i], data));
+    assert.equal(pony(one), badge ? '[PONYTAIL:ULTRA]' : undefined, `user ${user}, project ${shared}, local ${local}`);
+  }
+  for (const f of [one, last, modes, settings[0]]) fs.rmSync(f, { recursive: true, force: true });
   // Claude Code cuts a row that is not 4 columns narrower than the terminal.
   for (const [columns, cells] of [[40, 40], [80, 76], [100, 96], ['', 116], [0, 40], ['odd', 40], ['Infinity', 40]]) {
     assert.ok(render({}, columns).split('\n').every(l => vlen(l) === cells), `COLUMNS=${columns}`);
