@@ -73,8 +73,9 @@ if ($true) {
       & $tar -xzf "$tmp\$archive" -C "$tmp\files"
       if ($LASTEXITCODE) { throw "$archive could not be unpacked. Nothing was installed" }
 
-      # The installer names this command in what it says, since there is no install.ps1 to run again.
+      # The installer names this command in what it says, since there is no install.ps1 to run again. install.ps1 reads the last one.
       $env:VOLCHAN_CODE_COMMAND = "& ([scriptblock]::Create((irm $start)))"; $env:VOLCHAN_CODE_VERSION = $version
+      $env:VOLCHAN_CODE_POWERSHELL = $env:VOLCHAN_CODE_COMMAND; if ($version) { $env:VOLCHAN_CODE_POWERSHELL += " --version $version" }
       # A program of its own: this one may not be allowed to run a script that is in a file.
       if ($PSVersionTable.PSEdition -eq 'Core') { $shell = "$PSHOME\pwsh.exe" } else { $shell = "$PSHOME\powershell.exe" }
       # What it prints as an error is no error of this script.
@@ -85,7 +86,7 @@ if ($true) {
       $text = $_.Exception.Message
       if ($text -like 'ACTION: *') { $text; $code = 2 } else { [Console]::Error.WriteLine("error: $text") }
     } finally {
-      $env:VOLCHAN_CODE_COMMAND = $env:VOLCHAN_CODE_VERSION = $null
+      $env:VOLCHAN_CODE_COMMAND = $env:VOLCHAN_CODE_VERSION = $env:VOLCHAN_CODE_POWERSHELL = $null
       if ($tmp) { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
     }
     $global:LASTEXITCODE = $code

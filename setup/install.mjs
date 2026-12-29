@@ -29,21 +29,22 @@ for (let at; (at = options.findIndex(o => /^--account(=|$)/.test(o))) !== -1;) {
   account = name ?? option.slice('--account='.length);
 }
 const NAME = /^[a-z0-9][a-z0-9_-]*$/, claudeDir = account === undefined ? firstDir : `${home}/.claude-${account}`, envDir = process.env.CLAUDE_CONFIG_DIR;
+const forShell = text => (isDownloaded && typeof text === 'string' ? withDownload(text) : text);
+if (isDownloaded) for (const out of ['log', 'error']) { const write = console[out]; console[out] = text => write(forShell(text)); }
 const print = console.log;
 // For the programs started from here too.
 if (account) process.env.CLAUDE_CONFIG_DIR = claudeDir;
 else if (envDir && !path.isAbsolute(envDir)) process.env.CLAUDE_CONFIG_DIR = path.resolve(envDir);
 // started: the command that updates this account, in a run that startFor() began.
 const started = process.env.VOLCHAN_CODE_STARTED, self = account ? `./install.sh --account ${account}` : started;
-let forAccount = text => text;
+let forAccount = forShell;
 if (self) {
   // The commands it tells the person to run would otherwise change the first account.
   const variable = account ? `CLAUDE_CONFIG_DIR=${quoted(claudeDir)} ` : self.replace('./install.sh', '');
-  forAccount = text => (typeof text !== 'string' ? text : text.replaceAll('./install.sh', () => self)
-    .replace(/\bclaude plugin (?=[a-z])/g, () => `${variable}claude plugin `));
+  forAccount = text => (typeof text !== 'string' ? text : forShell(text.replaceAll('./install.sh', () => self)
+    .replace(/\bclaude plugin (?=[a-z])/g, () => `${variable}claude plugin `)));
+  for (const out of ['log', 'error']) { const write = console[out]; console[out] = text => write(forAccount(text)); }
 }
-if (isDownloaded) { const inAccount = forAccount; forAccount = text => (typeof text !== 'string' ? text : withDownload(inAccount(text))); }
-if (self || isDownloaded) for (const out of ['log', 'error']) { const write = console[out]; console[out] = text => write(forAccount(text)); }
 // For report.mjs: a command that is folded cannot be copied. say() writes a normal space.
 const whole = command => forAccount(command).replaceAll(' ', '\u00a0');
 const again = 'then run ./install.sh again';
@@ -1366,10 +1367,10 @@ async function install(options) {
     await run(process.execPath, [revive, 'install', '--no-shell']).catch(() => console.log('warn: revive hooks not installed'));
   }
   console.log('note: ./install.sh --restore undoes the last change, ./install.sh --uninstall removes this setup');
+  console.log(`version: ${ownVersion}`);
   if (!onScreen) for (const l of missing) console.log(l);
   if (missing.length && !onScreen) console.log('Everything else is installed. Run ./install.sh again to try these once more.');
   if (updating) otherAccounts().forEach(l => print(l));
-  console.log(`version: ${ownVersion}`);
   console.log('done: restart running Claude Code sessions');
   if (account) {
     const command = `claude-${account}`;

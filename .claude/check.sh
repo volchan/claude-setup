@@ -2093,7 +2093,7 @@ documented_address() { grep -q 'git clone https://github.com/volchan/volchan-cod
 # A repo that holds this working copy at version 9.9.9 on its main, in $tmp/repo. Its install.ps1 notes how it was started.
 release_repo() {
   mkdir -p "$tmp/repo/.claude" && cp -R install.sh setup home LICENSE THIRD_PARTY.md .gitattributes .gitignore "$tmp/repo" && cp .claude/release.sh "$tmp/repo/.claude" || return 1
-  printf '%s\n' '[IO.File]::WriteAllText("$env:USERPROFILE\calls.ps1", (@($args) + $env:VOLCHAN_CODE_COMMAND + $env:VOLCHAN_CODE_VERSION -join "|"))' '"said"' '[Console]::Error.WriteLine("on stderr")' 'exit 7' > "$tmp/repo/install.ps1"
+  printf '%s\n' '[IO.File]::WriteAllText("$env:USERPROFILE\calls.ps1", (@($args) + $env:VOLCHAN_CODE_COMMAND + $env:VOLCHAN_CODE_VERSION + $env:VOLCHAN_CODE_POWERSHELL -join "|"))' '"said"' '[Console]::Error.WriteLine("on stderr")' 'exit 7' > "$tmp/repo/install.ps1"
   printf '%s\n' '# Changelog' '' '## [Unreleased]' '' '## [9.9.9] - 2027-01-02' '' '- One thing.' '' '## [9.9.8] - 2027-01-01' '' '- Another.' > "$tmp/repo/CHANGELOG.md"
   git -C "$tmp/repo" init -q && commit_all && git -C "$tmp/repo" update-ref refs/remotes/origin/main HEAD
 }
@@ -2213,7 +2213,7 @@ $text = [IO.File]::ReadAllText($env:SCRIPT)
 if ($env:CUT) { $text = $text.Substring(0, $text.Length - $env:CUT) }
 if ($args) { & ([scriptblock]::Create($text)) @args } else { $text | iex }
 "exit $LASTEXITCODE"
-"names $($repo)$($version)$($env:VOLCHAN_CODE_COMMAND)"
+"names $($repo)$($version)$($env:VOLCHAN_CODE_COMMAND)$($env:VOLCHAN_CODE_POWERSHELL)"
 PS1
   (home=$(cygpath -w "$h"); export USERPROFILE="$home" TEMP="$home\\tmp" TMP="$home\\tmp" ENDS="${ends:-https://x/}" RELEASES; RELEASES=$(cygpath -m "$RELEASES") SCRIPT=$(cygpath -m "$PWD/${script:-get.ps1}"); export SCRIPT; "$shell" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$tmp/get.test.ps1")" "$@") 2>&1 | tr -d '\r' > "$tmp/out"
 }
@@ -2224,8 +2224,8 @@ windows_command() {
   for shell in powershell pwsh; do
     command -v $shell > /dev/null || continue
     rm -rf "$RELEASES"; cp -R "$tmp/kept" "$RELEASES"; no_config powershell; mkdir -p "$h/tmp"
-    get_ps1; says "exit 7" && says said && says "on stderr" && says "names " && leaves_nothing && [ "$(cat "$h/calls.ps1")" = "$command|" ] || { cat "$tmp/out" "$h/calls.ps1"; return 1; }
-    get_ps1 --take 'a b,c' --version v9.9.9 --uninstall; says "exit 7" && [ "$(cat "$h/calls.ps1")" = "--take|a b,c|--uninstall|$command|9.9.9" ] || { cat "$tmp/out" "$h/calls.ps1"; return 1; }
+    get_ps1; says "exit 7" && says said && says "on stderr" && says "names " && leaves_nothing && [ "$(cat "$h/calls.ps1")" = "$command||$command" ] || { cat "$tmp/out" "$h/calls.ps1"; return 1; }
+    get_ps1 --take 'a b,c' --version v9.9.9 --uninstall; says "exit 7" && [ "$(cat "$h/calls.ps1")" = "--take|a b,c|--uninstall|$command|9.9.9|$command --version 9.9.9" ] || { cat "$tmp/out" "$h/calls.ps1"; return 1; }
     rm "$h/calls.ps1"; get_ps1_fails 'error: there is no version 1.2.3.' --version 1.2.3 && get_ps1_fails 'error: --version needs' --version '../9.9.9' && get_ps1_fails 'error: --version needs' --version && ends=http://x/ get_ps1_fails 'does not stay on HTTPS' || return 1
     # Cut anywhere, it does not even start.
     for n in 2 3 5 30 100 200 1000 3000 6000; do CUT=$n get_ps1; ! grep -E '^(said|Volchan code)' "$tmp/out" && [ ! -e "$h/calls.ps1" ] && leaves_nothing || { echo "cut by $n"; cat "$tmp/out"; return 1; }; done
