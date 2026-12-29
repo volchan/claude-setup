@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { withQuotaStamp, quotasFromEvent, quotasFromUsage, sessionFile, contextLimit, strip, vlen, accountName } from './lib.mjs';
+import { withQuotaStamp, creditOf, quotasFromEvent, quotasFromUsage, sessionFile, contextLimit, strip, vlen, accountName } from './lib.mjs';
 
 assert.equal(contextLimit(355000, 87, null), 400000, 'derived from tokens and percentage, to 50k');
 assert.equal(contextLimit(335100, 84, null), 400000);
@@ -60,6 +60,28 @@ const odd = [null, 3, { display_name: 5, used_percentage: 1 }, { ...fable, used_
 const cleaned = withQuotaStamp(fresh, null, now, fetched(odd)).rate_limits.model_scoped;
 assert.deepEqual([cleaned[0], cleaned.length], [{ display_name: 'Fable' + 'x'.repeat(15), used_percentage: 100, resets_at: null }, 5], 'odd rows are dropped or cleaned');
 for (const model_scoped of [undefined, 'Fable', {}, 7]) assert.ok(!('model_scoped' in withQuotaStamp(fresh, null, now, fetched(model_scoped)).rate_limits));
+
+// The paid usage credits.
+const extra = { is_enabled: true, monthly_limit: 12000, used_credits: 4250, utilization: 35.4, currency: 'EUR', decimal_places: 2, disabled_reason: null, spend_limit_reached: false, daily: null };
+const paid = { is_enabled: true, used_credits: 4250, monthly_limit: 12000, currency: 'EUR', decimal_places: 2, spend_limit_reached: false };
+assert.deepEqual(creditOf(extra), paid);
+assert.deepEqual(creditOf(paid), paid, 'what is written can be read again');
+for (const stop of [{ spend_limit_reached: true }, { disabled_reason: 'out_of_credits' }, { disabled_reason: 'org_level_disabled_until' }]) {
+  const stopped = { ...paid, is_enabled: false, spend_limit_reached: true };
+  assert.deepEqual(creditOf({ ...extra, is_enabled: false, ...stop }), stopped, 'stopped by a limit');
+  assert.deepEqual(creditOf(stopped), stopped);
+  assert.equal(creditOf({ ...extra, is_enabled: false, used_credits: 0, ...stop }), null, 'never used');
+}
+assert.equal(creditOf({ ...extra, is_enabled: false, disabled_reason: 'member_level_disabled' }), null, 'turned off');
+for (const bad of [null, 3, 'x', [], {}, ...[{ is_enabled: false }, { is_enabled: 'true' }, { used_credits: null }, { used_credits: '4250' }, { used_credits: -1 }, { used_credits: Infinity }, { used_credits: 1e300 },
+  { monthly_limit: undefined }, { monthly_limit: '12000' }, { monthly_limit: NaN }, { currency: null }, { currency: 'EURO' }, { currency: 'EU\x1b' }, { currency: 'EUR\n' }, { currency: ['EUR'] }, { currency: '€€€' },
+  { decimal_places: undefined }, { decimal_places: -1 }, { decimal_places: 1.5 }, { decimal_places: 99 }].map(o => ({ ...extra, ...o }))]) assert.equal(creditOf(bad), null, JSON.stringify(bad));
+const january = Date.UTC(2030, 0, 1) / 1000, credits = at => ({ extra_usage: extra, extra_usage_captured_at: at });
+const stamped = withQuotaStamp(fresh, null, january + 700, credits(january + 200));
+assert.deepEqual([stamped.extra_usage, stamped.extra_usage_captured_at, stamped.rate_limits], [paid, january + 200, fresh.rate_limits], 'beside the quotas, with its own time');
+for (const [when, at] of [[january + 900, january + 200], [january + 100, january - 100], [january + 100, undefined], [january, january + 900]]) {
+  assert.ok(!('extra_usage' in withQuotaStamp(fresh, stamped, when, credits(at))), `too old, of the month before, or without a time: ${when - at}`);
+}
 
 // Agents and tools as read from a made-up transcript, in a scratch config dir: the parser writes its cache there.
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'statusline-'));
@@ -133,11 +155,11 @@ try {
 // The real entry point in a scratch config dir: the vendored parsers load (lib.mjs hides it when they do not)
 // and everything written is private.
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'statusline-'));
-const at = s => Math.floor(Date.now() / 1000) + s;
+const at = s => Math.floor(Date.now() / 1000) + s, soon = at;
 const until = async (what, test) => { for (let i = 0; !test(); i++) { assert.ok(i < 200, what); await new Promise(r => setTimeout(r, 50)); } };
 const say = value => `echo '${JSON.stringify(value)}'`;
 const limits = { five_hour: { used_percentage: 78, resets_at: at(3600) }, seven_day: { used_percentage: 70, resets_at: at(86400) } };
-const usage = model_scoped => answer({ five_hour: { utilization: 60, resets_at: iso(at(3600)) }, seven_day: { utilization: 70, resets_at: iso(limits.seven_day.resets_at) }, model_scoped });
+const usage = (model_scoped, extra_usage) => answer({ five_hour: { utilization: 60, resets_at: iso(at(3600)) }, seven_day: { utilization: 70, resets_at: iso(limits.seven_day.resets_at) }, model_scoped, extra_usage });
 const row = [{ display_name: 'Fable', utilization: 90, resets_at: iso(limits.seven_day.resets_at) }];
 const transcript = path.join(dir, 'transcript.jsonl');
 const use = (id, name, input) => ({ type: 'tool_use', id, name, input });
@@ -298,11 +320,12 @@ try {
   // By hand: get_usage, else Haiku, which leaves the quota of the model with its own time.
   const byHand = () => { const r = start('./refresh-usage.mjs', 80); return { status: r.status, out: JSON.parse(r.stdout) }; };
   if (!windows) {
-    claude(say(usage([{ ...row[0], utilization: 95 }])));
+    claude(say(usage([{ ...row[0], utilization: 95 }], extra)));
     const { status, out } = byHand();
     assert.deepEqual([status, out.rate_limits.five_hour.used_percentage, out.rate_limits.model_scoped[0].used_percentage], [0, 60, 95]);
     assert.ok(out.rate_limits_captured_at && out.model_scoped_captured_at && 'context' in out);
-    const old = { ...json('quotas.json'), model_scoped_captured_at: at(-600) };
+    assert.deepEqual([out.extra_usage, json('quotas.json').extra_usage], [paid, paid], 'the credits too');
+    const old = { ...json('quotas.json'), model_scoped_captured_at: at(-600), extra_usage_captured_at: at(-900) };
     fs.writeFileSync(path.join(sessions, 'quotas.json'), JSON.stringify(old));
     fs.rmSync(path.join(dir, 'statusline-input.json')); fs.rmSync(calls);
     const haiku = { type: 'rate_limit_event', rate_limit_info: { unifiedWindows: { five_hour: { utilization: 0.5, resetsAt: at(3600) } } } };
@@ -310,6 +333,19 @@ try {
     const second = byHand();
     assert.deepEqual([second.status, second.out.rate_limits.five_hour.used_percentage, second.out.rate_limits.model_scoped[0].used_percentage, second.out.model_scoped_captured_at], [0, 50, 95, old.model_scoped_captured_at]);
     assert.equal(lines().length, 2, 'Haiku only after get_usage');
+    assert.deepEqual([json('quotas.json').extra_usage_captured_at, 'extra_usage' in second.out], [old.extra_usage_captured_at, false], 'the credits keep their time, and are too old');
+
+    // Without quotas in the input: refreshed while the credits show, since the amount moves.
+    const due = () => fs.writeFileSync(path.join(sessions, 'refresh.json'), JSON.stringify({ captured_at: at(-301) }));
+    const five_hour = { used_percentage: 100, resets_at: at(3600) }, rate_limits = { five_hour };
+    fs.writeFileSync(path.join(sessions, 'quotas.json'), JSON.stringify({ rate_limits, rate_limits_captured_at: at(1), extra_usage: paid, extra_usage_captured_at: at(0) }));
+    claude(say(usage(row, { ...extra, is_enabled: false })));
+    due();
+    assert.match(strip(render()), /credit €42 \/ €120/);
+    await until('the refresh ends', () => json('quotas.json')?.extra_usage === null);
+    due();
+    assert.doesNotMatch(strip(render()), /credit/, 'credits turned off');
+    assert.ok(json('refresh.json').captured_at < at(-60), 'no refresh then');
 
     // Uninstalled during a refresh: nothing comes back.
     const copy = path.join(dir, 'statusline');
@@ -417,6 +453,46 @@ try {
       assert.deepEqual([got.name, got.herdr, got.out.includes(color + name)], [name, name, true], `${lang} ${config}`);
     }
   }
+
+  // The credits: the row under the gauges, only while a quota is full.
+  const account = at('.claude-credit'), full = { five_hour: { used_percentage: 100, resets_at: soon(3600) }, seven_day: { used_percentage: 60, resets_at: soon(5 * 86400) } };
+  const calm = { five_hour: full.five_hour, seven_day: { used_percentage: 20, resets_at: soon(5 * 86400) } };
+  const warning = (lang, { credit = {}, rate_limits = calm, columns = 100, age = 0, ...input } = {}) => {
+    fs.rmSync(path.join(account, 'statusline-input.json'), { force: true });
+    put(path.join(account, 'statusline-sessions', 'quotas.json'), JSON.stringify({ captured_at: soon(0), ...credits(soon(-age)), extra_usage: { ...extra, ...credit },
+      rate_limits: { model_scoped: input.scoped }, model_scoped_captured_at: soon(0) }));
+    const r = spawnSync(process.execPath, [path.join(at(lang), 'e-cadre.mjs')], { cwd: home, encoding: 'utf8', input: JSON.stringify({ session_id: 's', cwd: home, rate_limits, ...input }),
+      env: { ...env, CLAUDE_CONFIG_DIR: account, COLUMNS: String(columns), STATUSLINE_REFRESH: '1' } });
+    assert.equal(r.status, 0, r.stderr);
+    const rows = r.stdout.split('\n');
+    assert.ok(rows.length === 7 && rows.every(l => vlen(l) === Math.max(40, columns - 4)), r.stdout);
+    return { text: strip(rows[2]).slice(1, -1).trim(), red: rows[2].includes('38;2;255;118;117m'), orange: rows[2].includes('38;2;254;161;114m') };
+  };
+  const text = (...args) => warning(...args).text;
+  // The Node of Alpine only knows how English writes an amount: 1 234,56 € is then €1,234.56.
+  const amounts = Intl.NumberFormat.supportedLocalesOf('fr').length ? s => s : s => s.replace(/(\d[\d ,]*) €/g, (_, n) => `€${n.replace(',', '.').replaceAll(' ', ',')}`);
+  // Kept away from midnight UTC on the 1st, when an amount received just before is of the month before.
+  const age = Math.min(500, (Date.now() - Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth())) / 1000 | 0);
+  assert.deepEqual([warning('en', { age }), warning('fr', { age })], [{ text: 'credit €42 / €120', red: false, orange: true }, { text: amounts('crédit 42 € / 120 €'), red: false, orange: true }]);
+  const fableFull = [{ ...fable, used_percentage: 100, resets_at: soon(86400) }], under = { ...calm, five_hour: { used_percentage: 99, resets_at: soon(60) } };
+  for (const [what, options] of Object.entries({ off: { credit: { is_enabled: false } }, 'under 100 %': { rate_limits: under }, 'past its reset': { rate_limits: { ...calm, five_hour: { used_percentage: 100, resets_at: soon(-5) } } },
+    old: { age: 700 }, 'no quota': { rate_limits: null }, 'a model not in use': { rate_limits: under, scoped: fableFull, model: { id: 'claude-opus-5-6', display_name: 'Opus 5.6' } },
+    'odd currency': { credit: { currency: '\x1b[2' } }, 'an input that names credits itself': { credit: { is_enabled: false }, extra_usage: extra } })) assert.equal(text('en', options), '', what);
+  assert.equal(text('en', { rate_limits: under, scoped: fableFull, model: { id: 'claude-fable-5', display_name: 'Fable 5' } }), 'credit €42 / €120', 'the model in use');
+  assert.equal(text('en', { rate_limits: { seven_day: { used_percentage: 100, resets_at: soon(86400) } } }), 'credit €42 / €120', 'the weekly quota');
+  for (const [credit, red] of [[{ used_credits: 10799 }, false], [{ used_credits: 10800 }, true], [{ spend_limit_reached: true }, true], [{ is_enabled: false, spend_limit_reached: true }, true], [{ spend_limit_reached: true, monthly_limit: null }, true]]) assert.equal(warning('en', { credit }).red, red, JSON.stringify(credit));
+  for (const [credit, en, fr] of [[{ monthly_limit: null }, 'credit €42', 'crédit 42 €'], [{ used_credits: 0 }, 'credit €0 / €120', 'crédit 0 € / 120 €'], [{ used_credits: 42 }, 'credit €0.42 / €120', 'crédit 0,42 € / 120 €'],
+    [{ used_credits: 11999 }, 'credit €119 / €120', 'crédit 119 € / 120 €'], [{ currency: 'usd', monthly_limit: 250000 }, 'credit $42 / $2,500', null], [{ currency: 'JPY', decimal_places: 0 }, 'credit ¥4,250 / ¥12,000', null]]) {
+    assert.equal(text('en', { credit }), en);
+    if (fr) assert.equal(text('fr', { credit }), amounts(fr));
+  }
+  // Narrow: the warning of the other quota loses its last words, then the credits their limit.
+  const soonFull = { ...full, seven_day: { used_percentage: 60, resets_at: soon(5 * 86400) } };
+  for (const [columns, en, fr] of [[160, /^credit €42 \/ €120   ▲ 7d full in \S+ at this pace$/, /^crédit 42 € \/ 120 €   ▲ 7j plein dans \S+ à ce rythme$/],
+    [56, /^credit €42 \/ €120   ▲ 7d full in \S+$/, /^crédit 42 € \/ 120 €   ▲ 7j plein dans \S+$/], [40, /^credit €42   ▲ 7d full in \S+$/, /^crédit 42 €   ▲ 7j plein dans \S+$/]]) {
+    for (const [lang, expected] of [['en', en], ['fr', fr]]) assert.match(text(lang, { rate_limits: soonFull, columns }), new RegExp(amounts(expected.source)), `${lang} ${columns}`);
+  }
+  assert.equal(text('fr', { columns: 40, credit: { used_credits: 1e12, monthly_limit: 1e12, decimal_places: 0 } }), amounts('crédit 1 000 000 000 000 €'), 'never cut in the middle of an amount');
 
   // MCP servers: inside the folder CLAUDE_CONFIG_DIR names, else next to ~/.claude.
   // CLAUDE_CONFIG_DIR is read as is, like the rest of the status line does.

@@ -12,7 +12,7 @@ one [skill](#contents) fewer.*
 
 ![A Claude Code session with this setup, sample data](docs/claude-code.svg)
 
-*A Claude Code session with this setup (sample data). The framed status line under the prompt shows the account, model, permission mode and effort; the repo and branch; context and quota gauges colored by value with a burn-rate warning, and one more gauge for a model with its own weekly quota (not on this image); running and finished tools, background agents still running; duration, API share, lines changed and prompt cache; mode badges and session name.*
+*A Claude Code session with this setup (sample data). The framed status line under the prompt shows the account, model, permission mode and effort; the repo and branch; context and quota gauges colored by value with a burn-rate warning, one more gauge for a model with its own weekly quota, and the paid usage credits while a quota is full (both not on this image); running and finished tools, background agents still running; duration, API share, lines changed and prompt cache; mode badges and session name.*
 
 ## Install
 
@@ -76,7 +76,7 @@ At the end of a first install, a short summary says what was added, how to undo 
 | `home/hooks/herdr-design-gate.mjs` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` (only with herdr) |
 | `home/hooks/quota-check.mjs` | Warns when a quota or the context runs high: see [Quota warnings](#quota-warnings) (only with this status line) |
 | `home/hooks/close-stdin.mjs` | Commands that Claude runs no longer wait for ever for an answer: see [Commands that ask a question](#commands-that-ask-a-question) (not on Windows) |
-| `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents and the quota hook can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line and the quota hook run it in the background, at most every 5 minutes and never with Haiku, for old measures and the weekly quota of one model (for example Fable), which Claude Code does not send it. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
+| `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents and the quota hook can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line and the quota hook run it in the background, at most every 5 minutes and never with Haiku, for old measures, the weekly quota of one model (for example Fable) and the paid usage credits, which Claude Code does not send it. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
 | `setup/settings.json` | Settings, permission rules, marketplaces and plugins, and the permission rules of older versions to remove |
 | `install.sh`, `install.ps1`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
 | `setup/menu.mjs`, `setup/report.mjs` | The questions of the first install, and what a person reads during and after a run |
