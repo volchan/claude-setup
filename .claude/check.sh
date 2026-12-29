@@ -398,7 +398,7 @@ refuses_shell_characters() {
   local name; for name in 'a$HOME' 'a`id`' 'a"b'; do
     # Windows has no such name.
     [[ $name != *'"'* ]] || ! command -v cygpath > /dev/null || continue
-    new_home "$name" claude git; refuses "or set CLAUDE_CONFIG_DIR to another one, then run ./install.sh again" && run --doctor > /dev/null && tree start || return 1
+    new_home "$name" claude git; refuses "or set CLAUDE_CONFIG_DIR to another one, then start the installer again" && run --doctor > /dev/null && tree start || return 1
     past 0b70be9 --lang en --skip-plugins && refuses "rename that folder" && tree old && run --restore && same_tree start && run --restore && same_tree old && run --uninstall && same_tree start || { echo "$name"; return 1; }
   done
 }
