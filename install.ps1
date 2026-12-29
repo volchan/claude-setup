@@ -2,15 +2,17 @@
 # install.sh, which is for Git Bash, macOS and Linux. Only ASCII in this file: PowerShell 5.1 reads other signs wrong.
 # Usage: .\install.ps1 [options], or, where Windows refuses scripts, powershell -ExecutionPolicy Bypass -File install.ps1 [options]
 # Finds Node.js, git and claude, then setup/install.mjs does the work.
+# Without -Off, the strict mode of the person would apply here too.
 # "Legacy" makes PowerShell 7 give arguments to a program as 5.1 does: see Format-Argument.
-$ErrorActionPreference = 'Continue'; $PSNativeCommandUseErrorActionPreference = $false; $PSNativeCommandArgumentPassing = 'Legacy'
+Set-StrictMode -Off; $ErrorActionPreference = 'Continue'; $PSNativeCommandUseErrorActionPreference = $false; $PSNativeCommandArgumentPassing = 'Legacy'
 if ($env:OS -ne 'Windows_NT') { 'ACTION: run ./install.sh instead, install.ps1 is only for Windows'; exit 2 }
 
 # --take model,theme comes as a list.
 $options = @($args | ForEach-Object { $_ -join ',' })
 $installs = -not ($options | Where-Object { $_ -in '--doctor', '--help', '--uninstall' -or $_ -like '--restore*' })
+# Started by -File, it has no line, and a pipeline of two that is not one of the person.
 $terminal = ''
-if (-not [Console]::IsInputRedirected) { $terminal = if ([Console]::IsOutputRedirected -or $MyInvocation.PipelineLength -gt 1) { '1' } else { '2' } }
+if (-not [Console]::IsInputRedirected) { $terminal = if ([Console]::IsOutputRedirected -or ($MyInvocation.Line -and $MyInvocation.PipelineLength -gt 1)) { '1' } else { '2' } }
 
 function Get-Programs($name) { @(Get-Command $name -CommandType Application -All -ErrorAction Ignore | ForEach-Object Source) }
 function Select-File { $input | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1 }

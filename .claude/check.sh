@@ -1979,7 +1979,7 @@ powershell_options() {
   in_powershell --take 'a"b' > "$tmp/out" 2>&1; [ $? = 1 ] && grep -qF 'does not know "a"b"' "$tmp/out" || { cat "$tmp/out"; return 1; }
   in_powershell --doctor > "$tmp/out" && grep -q '"state": "installed"' "$tmp/out" || return 1
   # What it changes for its own run is gone after it, and the command it gives works where scripts are refused.
-  in_powershell -Command '$was = $env:Path; function Get-ExecutionPolicy {}; .\install.ps1 --help; if ($env:Path -ne $was -or $env:VOLCHAN_CODE_POWERSHELL) { "changed" }' > "$tmp/out" && ! grep '^changed' "$tmp/out" && grep -qF 'Usage: powershell -ExecutionPolicy Bypass -File install.ps1 [options]' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  in_powershell -Command 'Set-StrictMode -Version Latest; $was = $env:Path; function Get-ExecutionPolicy {}; .\install.ps1 --help; if ($Error -or $env:Path -ne $was -or $env:VOLCHAN_CODE_POWERSHELL) { "changed" }' > "$tmp/out" && ! grep '^changed' "$tmp/out" && grep -qF 'Usage: powershell -ExecutionPolicy Bypass -File install.ps1 [options]' "$tmp/out" || { cat "$tmp/out"; return 1; }
   in_powershell --account work --lang en > "$tmp/out" && grep -qE '^  update   git pull; .*install\.ps1 --account work' "$tmp/out" && ! grep -E 'zshrc|alias|&&' "$tmp/out" && [ -e "$h/.local/bin/claude-work.cmd" ] || { cat "$tmp/out"; return 1; }
 }
 # The commands to copy name the Claude dir of the run, for a new window where CLAUDE_CONFIG_DIR is not set. The first account stays as it is.
