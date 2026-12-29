@@ -166,7 +166,7 @@ export function updated({ ready, result, changed, canUndo, notes, run, program }
   if (!changed && !missing && !result.failed.size) {
     if (notes.length) say(...told(notes), '');
     if (needs.length) { rows(needs); say(...commandOf(program), ''); }
-    return say(`  ${ink.green('✓')} ${bold(t('upToDate'))} ${t('nothing')}`, '', `  ${ink.quiet(t('newer'))} git pull && ${run('./install.sh')}`, '');
+    return say(`  ${ink.green('✓')} ${bold(t('upToDate'))} ${t('nothing')}`, '', `  ${ink.quiet(t('newer'))} ${run('git pull && ./install.sh')}`, '');
   }
   rows([
     ...reasons(result, missing).map(text => [t('missing'), text]),
