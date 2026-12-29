@@ -266,7 +266,8 @@ try {
   const drawn = path.join(dir, 'drawn.jsonl');
   const shows = (value, text) => {
     for (const [count, input, entries] of places(value)) {
-      fs.writeFileSync(drawn, entries);
+      // Escaped, the same JSON: the readline of some versions of Node ends a line at this sign.
+      fs.writeFileSync(drawn, entries.replaceAll('\u2028', '\\u2028'));
       for (const from of ['new', 'cache']) {
         const out = render({ transcript_path: drawn, ...input }, 1000), rows = out.split('\n'), what = `${from}: ${JSON.stringify(out)}`;
         assert.equal(strip(out).split(text).length - 1, count, what);
