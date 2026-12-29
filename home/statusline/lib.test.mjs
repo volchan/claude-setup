@@ -66,6 +66,13 @@ const extra = { is_enabled: true, monthly_limit: 12000, used_credits: 4250, util
 const paid = { is_enabled: true, used_credits: 4250, monthly_limit: 12000, currency: 'EUR', decimal_places: 2, spend_limit_reached: false };
 assert.deepEqual(creditOf(extra), paid);
 assert.deepEqual(creditOf(paid), paid, 'what is written can be read again');
+for (const stop of [{ spend_limit_reached: true }, { disabled_reason: 'out_of_credits' }, { disabled_reason: 'org_level_disabled_until' }]) {
+  const stopped = { ...paid, is_enabled: false, spend_limit_reached: true };
+  assert.deepEqual(creditOf({ ...extra, is_enabled: false, ...stop }), stopped, 'stopped by a limit');
+  assert.deepEqual(creditOf(stopped), stopped);
+  assert.equal(creditOf({ ...extra, is_enabled: false, used_credits: 0, ...stop }), null, 'never used');
+}
+assert.equal(creditOf({ ...extra, is_enabled: false, disabled_reason: 'member_level_disabled' }), null, 'turned off');
 for (const bad of [null, 3, 'x', [], {}, ...[{ is_enabled: false }, { is_enabled: 'true' }, { used_credits: null }, { used_credits: '4250' }, { used_credits: -1 }, { used_credits: Infinity }, { used_credits: 1e300 },
   { monthly_limit: undefined }, { monthly_limit: '12000' }, { monthly_limit: NaN }, { currency: null }, { currency: 'EURO' }, { currency: 'EU\x1b' }, { currency: 'EUR\n' }, { currency: ['EUR'] }, { currency: '€€€' },
   { decimal_places: undefined }, { decimal_places: -1 }, { decimal_places: 1.5 }, { decimal_places: 99 }].map(o => ({ ...extra, ...o }))]) assert.equal(creditOf(bad), null, JSON.stringify(bad));
@@ -471,7 +478,7 @@ try {
     'odd currency': { credit: { currency: '\x1b[2' } }, 'an input that names credits itself': { credit: { is_enabled: false }, extra_usage: extra } })) assert.equal(text('en', options), '', what);
   assert.equal(text('en', { rate_limits: under, scoped: fableFull, model: { id: 'claude-fable-5', display_name: 'Fable 5' } }), 'credit €42 / €120', 'the model in use');
   assert.equal(text('en', { rate_limits: { seven_day: { used_percentage: 100, resets_at: soon(86400) } } }), 'credit €42 / €120', 'the weekly quota');
-  for (const [credit, red] of [[{ used_credits: 10799 }, false], [{ used_credits: 10800 }, true], [{ spend_limit_reached: true }, true], [{ spend_limit_reached: true, monthly_limit: null }, true]]) assert.equal(warning('en', { credit }).red, red, JSON.stringify(credit));
+  for (const [credit, red] of [[{ used_credits: 10799 }, false], [{ used_credits: 10800 }, true], [{ spend_limit_reached: true }, true], [{ is_enabled: false, spend_limit_reached: true }, true], [{ spend_limit_reached: true, monthly_limit: null }, true]]) assert.equal(warning('en', { credit }).red, red, JSON.stringify(credit));
   for (const [credit, en, fr] of [[{ monthly_limit: null }, 'credit €42', 'crédit 42 €'], [{ used_credits: 0 }, 'credit €0 / €120', 'crédit 0 € / 120 €'], [{ used_credits: 42 }, 'credit €0.42 / €120', 'crédit 0,42 € / 120 €'],
     [{ used_credits: 11999 }, 'credit €119 / €120', 'crédit 119 € / 120 €'], [{ currency: 'usd', monthly_limit: 250000 }, 'credit $42 / $2,500', null], [{ currency: 'JPY', decimal_places: 0 }, 'credit ¥4,250 / ¥12,000', null]]) {
     assert.equal(text('en', { credit }), en);

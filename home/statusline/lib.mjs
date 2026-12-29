@@ -408,12 +408,14 @@ export function quotasFromUsage(answer) {
 
 // The paid usage credits, from extra_usage of the same answer: null when they are off or when a value is not as expected.
 // Amounts are in the smallest unit of the currency. No monthly limit is null.
+// Not known: whether a reached limit turns is_enabled off. So credits that were spent and then stopped by a limit still count.
 export function creditOf(extra) {
-  const { is_enabled, used_credits, monthly_limit, currency, decimal_places, spend_limit_reached } = extra ?? {};
+  const { is_enabled, used_credits, monthly_limit, currency, decimal_places, spend_limit_reached, disabled_reason } = extra ?? {};
+  const reached = spend_limit_reached === true || ['out_of_credits', 'org_level_disabled_until'].includes(disabled_reason);
   const amount = n => Number.isFinite(n) && n >= 0 && n <= 1e12;
-  if (is_enabled !== true || !amount(used_credits) || !(monthly_limit === null || amount(monthly_limit))) return null;
+  if (!(is_enabled === true || (reached && used_credits > 0)) || !amount(used_credits) || !(monthly_limit === null || amount(monthly_limit))) return null;
   if (typeof currency !== 'string' || !/^[A-Za-z]{3}$/.test(currency) || ![0, 1, 2, 3, 4].includes(decimal_places)) return null;
-  return { is_enabled, used_credits, monthly_limit, currency, decimal_places, spend_limit_reached: spend_limit_reached === true };
+  return { is_enabled: is_enabled === true, used_credits, monthly_limit, currency, decimal_places, spend_limit_reached: reached };
 }
 // Only for 10 minutes, and within the month (UTC): the amount moves with each message, and starts again at 0 each month.
 function freshCredit(source, now) {

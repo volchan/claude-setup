@@ -1,5 +1,5 @@
-// Refreshes the quotas, the ones of one model and the paid usage credits included, in statusline-input.json and in the file each render reads
-// (fetchedFile). Asks Claude Code for its usage (get_usage: experimental, no model call), else sends one tiny Haiku request.
+// Refreshes the quotas, the ones of one model and the paid usage credits included, in statusline-input.json and in the file
+// each render reads (fetchedFile). Asks Claude Code for its usage (get_usage: experimental, no model call), else sends one tiny Haiku request.
 // Safe mode: no hooks, plugins, MCP or CLAUDE.md; no tools; session not saved.
 // Prints JSON with this session's context, from its own snapshot (statusline-sessions/<CLAUDE_CODE_SESSION_ID>.json, rewritten
 // by the status line on each assistant message); exit 1 if no quota came back.

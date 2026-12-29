@@ -82,7 +82,7 @@ already checked out.
 - The status line shows the weekly quota of one model, for example Fable, when your plan has one. Claude Code does not send it
   to the status line, so it is asked for in the background, at most every 5 minutes, without calling a model.
 - The status line shows what you spend in paid usage credits, and your monthly limit, while a quota is full and credits are on:
-  `credit €42 / €120`, in red from 90% of the limit. The amount is at most 10 minutes old. Nothing changes until then.
+  `credit €42 / €120`, in red from 90% of the limit or once it is reached. The amount is asked for at most every 5 minutes.
 - **A command that asks a question no longer blocks an agent for ever**, for example `rm` when your shell makes it `rm -i`. A new hook
   gives the commands Claude runs an empty input: the question ends without an answer, and `rm -i` keeps the file, without an
   error. Not on Windows, and not for a question in a window (Touch ID, a password). To remove it, delete the entry with
