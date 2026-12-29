@@ -2185,12 +2185,77 @@ account_in_cmd() {
     remove(h + "\\npm\\claude.cmd"); deepEqual(run("-p 1+1", 850).stdout.trim(), "2"); remove(h + "\\WindowsApps\\claude.exe"); const { status, stderr } = run("", 850); deepEqual(status, 127); match(stderr, /Claude Code was not found/)'
 }
 quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/volchan-code.md); grep -q 'A hook reports a high quota' <<<"$s" && grep -q 'refresh-usage.mjs' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
-# The shell and the JSON that the reference gives to copy.
+# The shell that the references give to copy, and the files that agent-files.sh writes, parse.
 agent_tokens_parse() { node -e '
-  const text = require("fs").readFileSync("home/skills/github-steering/references/agent-tokens.md", "utf8");
-  const blocks = lang => { const b = [...text.matchAll(new RegExp("^ *```" + lang + "\\n(.*?)^ *```", "gms"))].map(m => m[1]); if (!b.length) throw Error("no " + lang); return b; };
-  blocks("json").forEach(b => JSON.parse(b));
-  blocks("sh").forEach(b => require("child_process").execFileSync("sh", ["-n"], { input: b }));'; }
+  const fs = require("fs"), dir = "home/skills/github-steering/references/";
+  for (const f of fs.readdirSync(dir).filter(f => /^(agent-tokens|stage)/.test(f))) for (const [, b] of fs.readFileSync(dir + f, "utf8").matchAll(/^ *```sh\n(.*?)^ *```/gms))
+    require("child_process").execFileSync("sh", ["-n"], { input: b.replace(/^ {2,3}/gm, "") });' || return 1
+  local h="$tmp/a home" s f; no_rights || h="$tmp/a homé"
+  mkdir -p "$h/bin"; for s in gh git; do printf '#!/bin/sh\necho "$GH_TOKEN|$*"\n' > "$h/bin/$s"; chmod +x "$h/bin/$s"; done
+  for s in Darwin Linux WSL; do
+    agent_files "$s" && files > "$tmp/first" && agent_files "$s" && unchanged first && ! grep -rnE '<(id|board id|owner|D|T|gh)>' "$h/.config" || return 1
+    for f in "$h"/.config/o-r-agents/bin/*; do sh -n "$f" || return 1; done
+    # What the hook writes puts the wrapper first.
+    node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).hooks.SessionStart[0].hooks[0].command' "$h/.config/o-r-agents/settings.local.json" > "$tmp/hook" && rm -f "$tmp/env" &&
+      CLAUDE_ENV_FILE="$tmp/env" sh "$tmp/hook" && [ "$(WSLENV=mine PATH="$h/bin:/usr/bin:/bin" sh -c '. "$1"; command -v gh; echo "$WSLENV"' sh "$tmp/env")" = "$h/.config/o-r-agents/bin/gh
+$([ $s != WSL ] || echo GH_CONFIG_DIR/p:GIT_CONFIG_COUNT:)mine" ] || { cat "$tmp/env"; return 1; }
+    # Stopped by an error, it leaves the files of before.
+    printf '#!/bin/sh\nexit 1\n' > "$h/bin/sed"; chmod +x "$h/bin/sed"; ! agent_files "$s" || return 1
+    rm "$h/bin/sed" "$h"/.config/o-r-agents/bin/*.new; unchanged first || return 1
+  done
+  # In WSL, a folder that a link puts on the Windows side.
+  for s in .config .config/o-r-agents .config/agent-tokens; do
+    mkdir -p "$h/$s"; printf '#!/bin/sh\ncase $2 in */%s) echo /mnt/c/x ;; *) echo "$2" ;; esac\n' "$s" > "$h/bin/readlink"; chmod +x "$h/bin/readlink"
+    ! agent_files WSL > "$tmp/out" 2>&1 && grep -q "^stop: .*$s is on the Windows side: /mnt/c/x" "$tmp/out" || { cat "$tmp/out"; return 1; }
+  done; }
+# agent-files.sh on the system $1, for o/r and a board token that another project has too.
+agent_files() {
+  printf '#!/bin/sh\necho %s\n' "${1/WSL/Linux}" > "$h/bin/uname"; chmod +x "$h/bin/uname"
+  local wsl=''; [ "$1" != WSL ] || wsl=x
+  WSL_DISTRO_NAME=$wsl HOME="$h" PATH="$h/bin:/usr/bin:/bin" sh home/skills/github-steering/scripts/agent-files.sh o/r shared-board
+}
+# The wrappers give their own token, and without it refuse, even with a login in the shell.
+agent_wrappers() {
+  local h="$tmp/a homé" s store gh; mkdir -p "$h/bin"; for s in gh git; do printf '#!/bin/sh\necho "$GH_TOKEN|$*"\n' > "$h/bin/$s"; done
+  printf '#!/bin/sh\n[ "$1 $2 $4 $5 $6" = "find-generic-password -s -a o -w" ] && cat "$HOME/.config/agent-tokens/$3"\n' > "$h/bin/security"; chmod +x "$h"/bin/*
+  store="$h/.config/agent-tokens" gh="$h/.config/o-r-agents/bin/gh"
+  as() { HOME="$h" PATH="$h/bin:/usr/bin:/bin" GH_TOKEN=full "$@" 2>&1; }; refused() { local out; ! out=$(as "$@") && [[ $out == "gh: "*"no token"* ]] || { echo "not refused: $out"; return 1; }; }
+  for s in Darwin Linux; do
+    agent_files $s && refused "$gh" api && refused "$gh-board" api || return 1
+    mkdir -p "$store"; (umask 077; echo repo > "$store/o-r-agents"; echo board > "$store/shared-board")
+    [ "$(as "$gh" a 'b c')" = 'repo|a b c' ] && [ "$(as "$gh-board" a)" = 'board|a' ] || return 1
+    [ $s = Darwin ] || { chmod 640 "$store/o-r-agents"; refused "$gh" api; } || return 1
+    : > "$store/shared-board"; refused "$gh-board" api && rm -r "$store" || return 1
+  done; }
+# The first PowerShell block of the Windows page as it is, but for its three names, with a false gh.exe and a made-up token.
+agent_tokens_windows() {
+  h="$tmp/a homé"; mkdir -p "$h/fake" "$h/tmp"
+  node -e '
+    const fs = require("fs"), [home, skill] = process.argv.slice(1), page = fs.readFileSync(skill + "/references/agent-tokens-windows.md", "utf8");
+    const fill = text => text.replaceAll("<id>", "o-r-agents").replaceAll("<owner>", "o").replaceAll("<S>", skill.replaceAll("/", "\\") + "\\scripts");
+    const [make, store] = [...page.matchAll(/^```powershell\n(.*?)^```/gms)].map(m => fill(m[1])), [, shape] = store.split("\n");
+    fs.writeFileSync(home + "/make.ps1", make);
+    fs.writeFileSync(home + "/fake.ps1", `$ErrorActionPreference = "Stop"
+      Add-Type -OutputAssembly "$env:USERPROFILE\\fake\\gh.exe" -OutputType ConsoleApplication -TypeDefinition @"
+using System;
+static class Fake { static int Main(string[] a) { Console.Write(Environment.GetEnvironmentVariable("GH_TOKEN") + "|" + string.Join("|", a)); return 7; } }
+"@`);
+    fs.writeFileSync(home + "/store.ps1", `$ErrorActionPreference = "Stop"
+      ConvertTo-SecureString ("github_pat_" + "A" * 82) -AsPlainText -Force | ConvertFrom-SecureString | Set-Content "$env:USERPROFILE\\.config\\o-r-agents\\repo.token"
+      ${shape}`);' "$(home_as_node)" "$(cygpath -m "$(cd home/skills/github-steering && pwd)")" || return 1
+  local shell d="$h/.config/o-r-agents" token; shell="$(cygpath -S)/WindowsPowerShell/v1.0/powershell.exe"; token=github_pat_$(printf 'A%.0s' $(seq 82))
+  in_51() { (cd "$h" && home=$(cygpath -w "$h") && env -u PSModulePath -u GH_TOKEN USERPROFILE="$home" TEMP="$home\\tmp" TMP="$home\\tmp" PATH="$h/fake:$(cygpath -S):$(cygpath -W)" "$shell" -NoProfile -ExecutionPolicy Bypass -File "$1" </dev/null); }
+  in_51 fake.ps1 && in_51 make.ps1 || return 1
+  # Its settings, without a byte order mark, which JSON.parse refuses.
+  node -e 'const assert = require("assert"), fs = require("fs"), [home] = process.argv.slice(1), d = home + "/.config/o-r-agents", { env, ...rest } = JSON.parse(fs.readFileSync(d + "/settings.local.json", "utf8"));
+    assert.deepEqual(rest, {}); assert.equal(env.GH_CONFIG_DIR, d + "/gh"); assert.equal(env.GIT_ASKPASS, ""); assert.equal(env.GIT_CONFIG_VALUE_3, `!\x27${d}/bin/gh.exe\x27 auth git-credential`);
+    assert(env.PATH.startsWith(d.replaceAll("/", "\\") + "\\bin;") && env.PATH.includes("\\fake;"), env.PATH); assert.match(fs.readFileSync(d + "/gh/hosts.yml", "utf8"), /^github\.com:\n    user: o\n    oauth_token: use-the-wrapper\n/)' "$(home_as_node)" || return 1
+  GH_TOKEN=full "$d/bin/gh.exe" api > "$tmp/out" 2>&1; [ $? = 1 ] && grep -q "^gh: no usable token 'repo'" "$tmp/out" && ! grep -q full "$tmp/out" || { cat "$tmp/out"; return 1; }
+  in_51 store.ps1 | grep -q '^True' || { echo "the line that checks a stored token does not say True"; return 1; }
+  ! grep -q github_pat "$d/repo.token" || return 1
+  "$d/bin/gh.exe" pr 'a "b" & c' '' > "$tmp/out" 2>&1; [ "$? $(cat "$tmp/out")" = "7 $token|pr|a \"b\" & c|" ] || { cat "$tmp/out"; return 1; }
+  ! "$d/bin/gh-board.exe" api > "$tmp/out" 2>&1 && grep -q "^gh: no usable token 'board'" "$tmp/out"
+}
 # GitHub writes stay behind a command the person types, and a skill folder is updated whole or not at all: each may be older or missing.
 steering_apart() {
   [ "$(sed -n '2,/^---$/p' home/skills/github-steering/SKILL.md | grep -cx 'disable-model-invocation: true')" = 1 ] &&
@@ -2399,7 +2464,9 @@ check "stdin hook tests" node home/hooks/close-stdin.test.mjs
 check "design hook tests" node home/hooks/herdr-design-gate.test.mjs
 check "agent team" node home/skills/create-orchestrator/scripts/check-team.mjs .
 check "github-steering stays apart" steering_apart
-check "the files of agent-tokens.md parse" agent_tokens_parse
+check "the files of the agents' tokens" agent_tokens_parse
+if no_rights; then echo "skip  gh with the agents' tokens (Windows)"; else check "gh with the agents' tokens" agent_wrappers; fi
+if [ -n "$win_home" ]; then check "gh with the agents' tokens on Windows" agent_tokens_windows; else echo "skip  gh with the agents' tokens on Windows (only there)"; fi
 check "no personal data" personal_data
 check "scratch install, twice" scratch_install
 check "shipped settings" shipped_settings
@@ -2528,7 +2595,7 @@ if [ -n "$win_home" ]; then
     check "install.ps1 says what is missing in ${shell##*/}" powershell_says_missing "$shell"
   done
 else echo "skip  install.ps1 (only on Windows)"; fi
-if command -v shellcheck >/dev/null; then check "shellcheck" shellcheck -S warning install.sh get.sh .claude/*.sh home/statusline/statusline.sh; else echo "skip  shellcheck (not installed)"; fi
+if command -v shellcheck >/dev/null; then check "shellcheck" shellcheck -S warning install.sh get.sh .claude/*.sh home/statusline/statusline.sh home/skills/github-steering/scripts/*.sh; else echo "skip  shellcheck (not installed)"; fi
 wait
 # A check that was killed says nothing itself.
 failed=""; for n in "${!names[@]}"; do [ -e "$all/$n.passed" ] || failed="$failed, ${names[n]}"; done

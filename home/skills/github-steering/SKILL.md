@@ -47,6 +47,7 @@ gh project list --owner O
 gh api graphql -f query='{repositoryOwner(login:"O"){... on ProjectV2Owner{projectV2(number:N){id public
   views(first:30){nodes{name layout filter}} workflows(first:30){nodes{name enabled}}
   field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name color description}}}
+  stage:field(name:"Stage"){... on ProjectV2SingleSelectField{databaseId isIssueField}}
   milestone:field(name:"Milestone"){... on ProjectV2FieldCommon{databaseId}}}}}}'
 gh project item-list N --owner O --limit 2000 --format json --jq '.items[]|[.id,.content.url,.status]|@tsv' # 2000 lines: raise it
 gh issue list -R R --state all --limit 2000 --json url,state,author,issueType,labels
@@ -85,11 +86,11 @@ Show the filled table, then ask, in the person's language.
 > | Statistics | … | … |
 > | Agents' tokens | … | only if you choose it |
 >
-> With the protection, you too change `B` only through a pull request with green checks. Agents act with your token: this lowers
-> the risk without removing it, since that token can still edit the rule.
+> With the protection, you too change `B` only through a pull request with green checks. Agents act with your token, which can
+> still edit the rule: this lowers the risk without removing it.
 > Statistics adds a weekly job on this computer, which one command removes.
-> Agents' tokens gives this project's Claude sessions two tokens of your own account with fewer rights, in your name as before. You
-> make them by hand, and again every 90 days.
+> Agents' tokens gives this project's Claude sessions one or two tokens of your own account with fewer rights, in your name.
+> You make them by hand, again every 90 days.
 >
 > - **All that is missing** (recommended)
 > - **Choose the groups**
@@ -105,9 +106,10 @@ Show the filled table, then ask, in the person's language.
   that unless you say otherwise."
 - An organization's repository, or several people who can push: say that the settings apply to them all, and recommend **Choose the
   groups**, once those who decide with the person agree. Same for a project that other repositories use.
-- Board and planning: only when tickets are on GitHub, or nowhere yet. Statistics: only a public repository with commits, or one
-  they ask it for.
-- Agents' tokens: never part of "All that is missing", applied last. Only on a personal account, not on Windows. First read
+- Board and planning: only when tickets are on GitHub, or nowhere yet. A new board on a personal account, or one with
+  the issue field `Stage`: first read `${CLAUDE_SKILL_DIR}/references/stage.md`, which adds to this question.
+- Statistics: only a public repository with commits, or one they ask it for.
+- Agents' tokens: never part of "All that is missing", applied last. Only on a personal account. First read
   `${CLAUDE_SKILL_DIR}/references/agent-tokens.md`.
 - Drop a row that does not apply or has nothing to add, and its sentences; no row left: no question, `done`. No checks to require:
   "with a pull request". Refused by the plan or the repository: "not available", with why.
@@ -123,6 +125,7 @@ Show the filled table, then ask, in the person's language.
 ### Board and planning
 
 - Scope missing: the person runs `gh auth refresh -s project`, or skip the board.
+- Board with `Stage`: `stage.md` replaces the status and the views below. In the rest, status means stage.
 - Project: the linked one, else the one named, or a new private one, linked to `R`.
 - Status: `Backlog` (received) goes before `Todo` (accepted). A board with its own words for both: add nothing, and use its words
   below. Else send **every** option with its `id` and its own `name`, `color` and `description`: one sent without its `id` empties
@@ -185,7 +188,7 @@ List in the report those not done, with the link:
   then `SUBSCRIBED`).
 - `https://github.com/settings/emails`: "Keep my email addresses private" and "Block command line pushes that expose my email".
 - `https://github.com/users/<login>/projects/N/workflows` (`orgs/<org>/…`): first set "Item added to project" to `Backlog`, then
-  turn on "Auto-add to project" for this repository, `is:issue is:open`, and "Item closed" if it is off.
+  turn on "Auto-add to project" for this repository, `is:issue is:open`, and "Item closed" if it is off. `Stage`: see `stage.md`.
 
 ## 5. Write down
 
@@ -197,7 +200,7 @@ No `TEAM.md`: write nothing in a team or a backlog, the report holds it all.
   public repository.
 - Board set up, and the orchestrator lacks the `Backlog` rule: add it to its Tracker section:
 
-  > A GitHub Project with a `Backlog` status: only `Todo` is work. `Backlog` is received, `Todo` accepted. The user's reports and
+  > A GitHub Project with a `Backlog` status or stage: only `Todo` is work. `Backlog` is received, `Todo` accepted. The user's reports and
   > approved batches go to `Todo`; anyone else's ticket, and what you or an agent found, to `Backlog`, until the user moves it.
 
 ## 6. Report
@@ -206,6 +209,6 @@ In the person's language: what was set and read back, what was refused and why, 
 that removes a scheduled job, and what only the person can do, with links. CodeQL turned on: what part 2 says it changes, with
 the link to its alerts.
 
-- Files changed in the repository are not committed: with the protection on, they reach `B` through a pull request.
+- Files changed in the repository are not committed. With the protection, they need a pull request.
 - Nothing pushed yet: give the commands that commit and push, then `/github-steering` again for the protection.
 - No team: `/create-orchestrator` makes one.

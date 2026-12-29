@@ -1,0 +1,21 @@
+{
+  "env": {
+    "GH_CONFIG_DIR": "<D>/gh",
+    "GIT_ASKPASS": "",
+    "GIT_TERMINAL_PROMPT": "0",
+    "GIT_CONFIG_COUNT": "4",
+    "GIT_CONFIG_KEY_0": "url.https://github.com/.insteadOf",
+    "GIT_CONFIG_VALUE_0": "git@github.com:",
+    "GIT_CONFIG_KEY_1": "url.https://github.com/.insteadOf",
+    "GIT_CONFIG_VALUE_1": "ssh://git@github.com/",
+    "GIT_CONFIG_KEY_2": "credential.helper",
+    "GIT_CONFIG_VALUE_2": "",
+    "GIT_CONFIG_KEY_3": "credential.helper",
+    "GIT_CONFIG_VALUE_3": "!'<D>/bin/gh' auth git-credential"
+  },
+  "hooks": {
+    "SessionStart": [
+      {"hooks": [{"type": "command", "command": "echo 'export PATH=\"<D>/bin:$PATH\"' >> \"$CLAUDE_ENV_FILE\""}]}
+    ]
+  }
+}
