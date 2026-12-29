@@ -6,8 +6,8 @@ Every agent reads this file first, then follows it. The orchestrator puts its pa
 
 - A portable Claude Code setup (instructions, commands, skills, hooks, status line, settings, plugin list) that
   strangers install on macOS, Linux and Windows (PowerShell or Git Bash).
-- Source of truth: `volchan/volchan-code`, public, branch `main`. Users update with `git pull && ./install.sh`, so
-  **every commit on `main` is a release**: it must install cleanly at any time.
+- Source of truth: `volchan/volchan-code`, public, branch `main`. Users update with the last release, or with
+  `git pull && ./install.sh`, so **every commit on `main` must install cleanly**. `get.sh` and `get.ps1` run from `main`.
 - `home/` is copied as is into the person's Claude dir. `.claude/` is this repo's own team and is never installed.
 - Tracker: GitHub issues of this repo, on the public Project https://github.com/users/volchan/projects/5. Unfixed
   vulnerabilities stay out of it.

@@ -8,10 +8,11 @@ If your shell could be a terminal, add `</dev/null` to every `./install.sh` comm
 there. `Cancelled. Nothing was written.` (or `Annulé. Rien n'a été écrit.`), exit 130, means that this happened and the input ended.
 
 On Windows, in Git Bash, run the commands below as they are. In PowerShell, put the command of step 1 in place of
-`./install.sh`, or `powershell -ExecutionPolicy Bypass -File install.ps1` in a clone: same options, output and exit codes. There, `$null |` before the command stands for `</dev/null`,
-`$env:CLAUDE_CONFIG_DIR='<claude_dir>';` for `CLAUDE_CONFIG_DIR=<claude_dir>` and `$env:CLAUDE_CONFIG_DIR=$null;` for
-`env -u CLAUDE_CONFIG_DIR`. Both last as long as the shell. Write `$HOME` for `~`. Never `bash install.sh` in PowerShell: that `bash` can be the one of WSL. In WSL,
-Node.js and Claude Code must be installed inside WSL: the Windows ones are not used.
+`./install.sh`, or `powershell -ExecutionPolicy Bypass -File install.ps1` in a clone: same options, output and exit codes. There,
+`$null |` before the command stands for `</dev/null`, `$env:CLAUDE_CONFIG_DIR='<claude_dir>';` for `CLAUDE_CONFIG_DIR=<claude_dir>`
+and `$env:CLAUDE_CONFIG_DIR=$null;` for `env -u CLAUDE_CONFIG_DIR`. Both last as long as the shell. Write `$HOME` for `~`. Never
+`bash install.sh` in PowerShell: that `bash` can be the one of WSL. In WSL, Node.js and Claude Code must be installed inside WSL:
+the Windows ones are not used.
 
 ## 1. The command
 
@@ -19,9 +20,9 @@ Without a clone, which is the default: in every command below, put this in place
 installer of the last release, or of another one with `--version 0.9.0`, and leaves no copy of it.
 
 - macOS, Linux, WSL, Git Bash: `curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | sh -s -- <options>`. It
-  asks nothing when its output is not a terminal: if yours could be one, send the output to a file (`| cat` would hide the exit code). Never add `</dev/null` to it: `sh` would read that and
-  not the script. A variable such as `CLAUDE_CONFIG_DIR=…` goes
-  before `sh`, not before `curl`.
+  asks nothing when its output is not a terminal: if yours could be one, send the output to a file (`| cat` would hide the exit
+  code). Never add `</dev/null` to it: `sh` would read that and not the script. A variable such as `CLAUDE_CONFIG_DIR=…` goes before
+  `sh`, not before `curl`.
 - PowerShell: `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1))) <options>`, then
   read `$LASTEXITCODE`.
 

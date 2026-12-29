@@ -75,8 +75,8 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 In PowerShell, `./install.sh` is then `.\install.ps1` with the same options, or that last line if Windows refuses to run scripts.
 PowerShell 5.1 has no `&&`: use `git pull; .\install.ps1`. In Git Bash, the commands for macOS and Linux work as they are.
 
-You can go from the clone to the one command, and back: it is the same install, with the same backups. Nothing in it needs the clone, so
-you can then delete that folder.
+You can go from the clone to the one command, and back: it is the same install, with the same backups. Nothing in it needs the clone:
+you can then delete that folder, unless it is `claude-setup/` in your Claude dir, which can also hold your backups.
 
 On Windows, the status line and the hooks need Node.js, not Git Bash. Only the hooks of the caveman plugin do: without it, the plugin is
 installed, and a `note:` says so.
@@ -102,7 +102,7 @@ On that screen and on the one before a new install, `d` lists every file, settin
 
 `←` goes back. Ctrl-C cancels: nothing is written, exit code 130. During the plugins, it stops there and says how to finish or
 remove. An update asks nothing, and neither does a first install with `--lang`, `--claude-lang` and one of `--take` or
-`--replace`. Without a terminal (`./install.sh --lang en </dev/null`), it asks nothing and merges, unless
+`--replace`. Without a terminal (`./install.sh --lang en </dev/null` in a clone), it asks nothing and merges, unless
 [only another account has this setup](#a-second-account).
 
 With a screen reader, use `./install.sh --plain`: no picture and no moving text, one question per line. The installer does the same
