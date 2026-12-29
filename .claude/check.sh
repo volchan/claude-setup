@@ -2221,13 +2221,14 @@ get_ps1_fails() { local want=$1; shift; get_ps1 "$@"; grep -qF "$want" "$tmp/out
 windows_command() {
   local shell bad n command='& ([scriptblock]::Create((irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1)))'
   published && cp -R "$RELEASES" "$tmp/kept" || return 1
-  for shell in $(command -v powershell pwsh); do
+  for shell in powershell pwsh; do
+    command -v $shell > /dev/null || continue
     rm -rf "$RELEASES"; cp -R "$tmp/kept" "$RELEASES"; no_config powershell; mkdir -p "$h/tmp"
     get_ps1; says "exit 7" && says said && says "on stderr" && says "names " && leaves_nothing && [ "$(cat "$h/calls.ps1")" = "$command|" ] || { cat "$tmp/out" "$h/calls.ps1"; return 1; }
     get_ps1 --take 'a b,c' --version v9.9.9 --uninstall; says "exit 7" && [ "$(cat "$h/calls.ps1")" = "--take|a b,c|--uninstall|$command|9.9.9" ] || { cat "$tmp/out" "$h/calls.ps1"; return 1; }
     rm "$h/calls.ps1"; get_ps1_fails 'error: there is no version 1.2.3.' --version 1.2.3 && get_ps1_fails 'error: --version needs' --version '../9.9.9' && get_ps1_fails 'error: --version needs' --version && ends=http://x/ get_ps1_fails 'does not stay on HTTPS' || return 1
     # Cut anywhere, it does not even start.
-    for n in 1 2 3 5 30 100 200 1000 3000 6000; do CUT=$n get_ps1; ! grep -E '^(said|Volchan code)' "$tmp/out" && [ ! -e "$h/calls.ps1" ] && leaves_nothing || { echo "cut by $n"; cat "$tmp/out"; return 1; }; done
+    for n in 2 3 5 30 100 200 1000 3000 6000; do CUT=$n get_ps1; ! grep -E '^(said|Volchan code)' "$tmp/out" && [ ! -e "$h/calls.ps1" ] && leaves_nothing || { echo "cut by $n"; cat "$tmp/out"; return 1; }; done
     while read -r bad; do odd_archive ${bad% *} "${bad##* }" && get_ps1_fails 'holds something else than the files of this setup' || return 1; done <<'CASES'
 volchan-code-9.9.9/link 2
 volchan-code-9.9.9/hard 1

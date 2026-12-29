@@ -61,7 +61,9 @@ if ($true) {
       # Not in the output: --doctor prints JSON there.
       [Console]::Error.WriteLine("Volchan code ${found}: downloading")
       if (-not (Get-File "$repo/releases/download/v$found/$archive" "$tmp\$archive")) { throw "$archive is not in the release $found" }
-      if ((Get-FileHash -Algorithm SHA256 "$tmp\$archive").Hash -ne $sum) { throw "$archive is damaged: its checksum is not the one of the release. Nothing was installed, run the same command again" }
+      # Not Get-FileHash: Windows PowerShell started from PowerShell 7 does not find it.
+      $hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes("$tmp\$archive"))) -replace '-', ''
+      if ($hash -ne $sum) { throw "$archive is damaged: its checksum is not the one of the release. Nothing was installed, run the same command again" }
       # Only files and folders, all of them in volchan-code-<version>/: no link, no path out of it.
       $names = @(& $tar -tzf "$tmp\$archive"); $isRead = $LASTEXITCODE -eq 0
       $entries = @(& $tar -tvzf "$tmp\$archive"); $isRead = $isRead -and $LASTEXITCODE -eq 0
