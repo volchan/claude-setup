@@ -35,7 +35,8 @@ if ($true) {
       # Takes --version out of the options, whose order stays.
       $version = ''; $options = @()
       for ($i = 0; $i -lt $args.Count; $i++) {
-        $option = [string]$args[$i]
+        # --take model,theme comes as a list.
+        $option = $args[$i] -join ','
         if ($option -eq '--version') { $i++; $version = [string]$args[$i] }
         elseif ($option -like '--version=*') { $version = $option.Substring(10) }
         else { $options += $option; continue }

@@ -2399,7 +2399,7 @@ function Invoke-WebRequest([switch]$UseBasicParsing, $Uri, $OutFile, [switch]$Pa
 if ($env:PARENT) { & icacls.exe $env:TEMP /inheritance:r /grant:r "*$([Security.Principal.WindowsIdentity]::GetCurrent().User):F" $env:PARENT > $null; "parent $LASTEXITCODE" }
 $text = [IO.File]::ReadAllText($env:SCRIPT)
 if ($env:CUT) { $text = $text.Substring(0, $text.Length - $env:CUT) }
-if ($env:TYPED -eq 'no') { $null | & ([scriptblock]::Create($text)) @args } elseif ($args) { & ([scriptblock]::Create($text)) @args } else { $text | iex }
+if ($env:LIST) { & ([scriptblock]::Create($text)) --take a,b } elseif ($env:TYPED -eq 'no') { $null | & ([scriptblock]::Create($text)) @args } elseif ($args) { & ([scriptblock]::Create($text)) @args } else { $text | iex }
 "exit $LASTEXITCODE"
 "names $($repo)$($version)$($env:VOLCHAN_CODE_COMMAND)$($env:VOLCHAN_CODE_POWERSHELL)"
 PS1
@@ -2414,6 +2414,8 @@ windows_command() {
     rm -rf "$RELEASES"; cp -R "$tmp/kept" "$RELEASES"; no_config powershell; mkdir -p "$h/tmp"
     get_ps1; says "exit 7" && says said && says "on stderr" && says "names " && leaves_nothing && [ "$(cat "$h/calls.ps1")" = "$command||$command|" ] || { cat "$tmp/out" "$h/calls.ps1"; return 1; }
     get_ps1 --take 'a b,c' --version v9.9.9 --uninstall; says "exit 7" && [ "$(cat "$h/calls.ps1")" = "--take|a b,c|--uninstall|$command|9.9.9|$command --version 9.9.9|" ] || { cat "$tmp/out" "$h/calls.ps1"; return 1; }
+    # Typed in PowerShell, a,b is a list and not a text.
+    LIST=1 get_ps1; [ "$(cat "$h/calls.ps1")" = "--take|a,b|$command||$command|" ] || { cat "$tmp/out" "$h/calls.ps1"; return 1; }
     rm "$h/calls.ps1"; get_ps1_fails 'error: there is no version 1.2.3.' --version 1.2.3 && get_ps1_fails 'error: --version needs' --version '../9.9.9' && get_ps1_fails 'error: --version needs' --version && ends=http://x/ get_ps1_fails 'does not stay on HTTPS' || return 1
     # An agent puts `$null |` before it. What is typed only comes through without that.
     TYPED=yes get_ps1 --lang en <<< typed; says "read typed" && TYPED=no get_ps1 --lang en <<< typed && says "read " && rm "$h/calls.ps1" || return 1
