@@ -12,7 +12,7 @@ Read the file of the system where the sessions run, and only that one, now: its 
 
 | System | File | Tried with |
 |--------|------|------------|
-| macOS | `agent-tokens-macos.md` | real tokens |
+| macOS | `agent-tokens-macos.md` | real tokens, on a public repository |
 | Linux, WSL | `agent-tokens-linux.md` | made-up tokens and a false GitHub |
 | Windows | `agent-tokens-windows.md` | made-up tokens, never against GitHub |
 
@@ -59,12 +59,9 @@ Windows: its own file says how. macOS, Linux and WSL, with `"<board id>"` only f
 sh "<S>/agent-files.sh" <owner>/<repo> "<board id>"
 ```
 
-`stop:`: nothing is written, tell the person why. Else it wrote in `<D>`: `bin/gh`, which reads the token and starts the real `gh`,
-`bin/gh-board`, the same for the board, `gh/`, a false login for a `gh` that misses the first, and `settings.local.json`.
-
-Then merge into `<D>/settings.local.json` what `.claude/settings.local.json` of the main checkout holds now. `GIT_CONFIG_*` there
-already: number the new ones after, and raise the count. With these, git uses HTTPS and this token, no SSH key, no other helper, no
-question.
+`stop:`: nothing is written, tell the person why. `Written in`: `<D>` holds `bin/gh`, which reads the token and starts the real `gh`,
+`bin/gh-board`, the same for the board, `gh/`, a false login for a `gh` that misses the first, and `settings.local.json`, with which git
+uses HTTPS and this token, no SSH key, no other helper, no question. Neither: run it again, that harms nothing.
 
 `git check-ignore .claude/settings.local.json` prints nothing: add that path to `.git/info/exclude`.
 
@@ -87,8 +84,15 @@ these steps, filled in:
 
 ## 3. The switch
 
-`env` reaches a running session at once, the wrapper only a new one: in between, `gh` answers 401. So, once every other change of
-this skill is done and no agent or other session of the project runs, the person types this, then restarts Claude Code at once:
+Once every other change of this skill is done, and no agent or other session of the project runs, look at
+`.claude/settings.local.json` of the main checkout. Not before: a permission that the person accepts meanwhile is written there. It exists:
+
+- Copy it to `<D>/settings.before.json`, for the undo, unless that one is there or the file already holds an earlier setup of this skill.
+- Merge what it holds into `<D>/settings.local.json`, which replaces it. `GIT_CONFIG_*` of theirs: number the new ones after, and raise
+  the count. Values of an earlier setup: replaced, not added a second time.
+
+`env` reaches a running session at once, the wrapper only a new one: in between, `gh` answers 401. So the person types this, then
+restarts Claude Code at once:
 
 ```sh
 mkdir -p "<main checkout>/.claude" && cp "<D>/settings.local.json" "<main checkout>/.claude/settings.local.json"
@@ -157,8 +161,9 @@ gh-board api graphql -f query='mutation{updateProjectV2ItemFieldValue(input:{pro
 - Report: the renewal date, and that a new token stored with part 2 replaces the old one. An expired token fails, nothing falls
   back to the full login.
 - Report the undo, in this order:
-  1. In `.claude/settings.local.json`, remove this hook and these `env` keys, and put back their own values, `GIT_CONFIG_COUNT` above
-     all: with a wrong count every git fails. Remove the lines from `TEAM.md`. Restart.
+  1. In `.claude/settings.local.json`, remove this hook and these `env` keys, and put back their own values, from
+     `<D>/settings.before.json` if it exists, `GIT_CONFIG_COUNT` above all: with a wrong count every git fails. Remove
+     the lines from `TEAM.md`. Restart.
   2. Delete `<D>`.
   3. Delete the stored tokens, as the system's file says, the board one only if no other project uses it.
   4. Delete the same ones on GitHub: `https://github.com/settings/personal-access-tokens` and `https://github.com/settings/tokens`.

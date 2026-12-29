@@ -3,7 +3,8 @@
 `Stage` (Backlog, Todo, In Progress, Done) is a field of the person's **account**, and its value is on the issue. Who may write the issues
 of `R` moves them on the board, without any right on the board itself: agents then need no board token.
 
-Tried with a real token, on a private repository of a personal account, all but the views. A public one: from GitHub's documentation.
+Tried with a real token, on a private repository of a personal account, all but the views and a change of visibility. A public one:
+from GitHub's documentation.
 
 Use it for a new board when the person's own account owns `R` and the board. A board that has `Stage` already: only what is missing
 below. Keep `Status` for any other board that exists, for an organization (not tried), when the person refuses the field, and when their
@@ -23,9 +24,9 @@ Before the yes, in the table and under it:
 > remove it after. If you refuse, the board uses its own `Status`, which only a token for all your boards can change.
 
 - Visibility: `all` when `R` or the board is public. With `restricted`, visitors do not see the stage, and GitHub hides the field from a
-  public project. Else `restricted`.
-- `Stage` is there with these four options: use it, create nothing. If it is `RESTRICTED` and has to be `all`, name that change: visitors
-  then see it on the issues of all their public repositories.
+  public project. Else `restricted`. `R` public: say that anyone then sees the stage of its issues.
+- `Stage` is there with these four options: use it, create nothing, and say so instead. If it is `RESTRICTED` and has to be
+  `all`, name that change: visitors then see it on the issues of all their public repositories.
 
 ## Make it
 
@@ -41,6 +42,9 @@ Before the yes, in the table and under it:
    EOF
    ```
 
+   Refused because the name is taken: a field of another kind, which the look does not name, has it. Change nothing there, say it, and
+   ask whether to go on with `Status`.
+
    One already there, to be seen by all, with the same `-H`: `gh api -X PATCH … user/issue-fields/<id> -f visibility=all`.
 3. The project, linked to `R`, then the field in it. Keep `databaseId`, for the views.
 
@@ -48,7 +52,8 @@ Before the yes, in the table and under it:
    gh api graphql -f query='mutation{createProjectV2IssueField(input:{projectId:"<project id>",issueFieldId:"<node_id>"}){
      projectV2Field{... on ProjectV2SingleSelectField{databaseId}}}}'
    ```
-4. The open issues: on the board with `gh project item-add` (`board.md`), then `Backlog` with the command below.
+4. The open issues: on the board with `gh project item-add` (`board.md`), then `Backlog` with the command below for those without a
+   stage. One that has a stage keeps it.
 5. The views `Now` and `Triage`, then `Release` as in `board.md`. A stage missing counts as `Backlog`, so `Triage` excludes the others.
    Read `vertical_group_by` back. Refused, or empty: the person makes the view, layout Board, then in its menu "Column by", `Stage`.
 
