@@ -83,10 +83,13 @@ Show the filled table, then ask, in the person's language.
 > | Protection of `B` | … | … |
 > | Security | … | … |
 > | Statistics | … | … |
+> | Agents' tokens | … | only if you choose it |
 >
 > With the protection, you too change `B` only through a pull request with green checks. Agents act with your token: this lowers
 > the risk without removing it, since that token can still edit the rule.
 > Statistics adds a weekly job on this computer, which one command removes.
+> Agents' tokens gives this project's Claude sessions two tokens of your own account with fewer rights, in your name as before. You
+> make them by hand, and again every 90 days.
 >
 > - **All that is missing** (recommended)
 > - **Choose the groups**
@@ -104,6 +107,8 @@ Show the filled table, then ask, in the person's language.
   groups**, once those who decide with the person agree. Same for a project that other repositories use.
 - Board and planning: only when tickets are on GitHub, or nowhere yet. Statistics: only a public repository with commits, or one
   they ask it for.
+- Agents' tokens: never part of "All that is missing", applied last. Only on a personal account, not on Windows. First read
+  `${CLAUDE_SKILL_DIR}/references/agent-tokens.md`.
 - Drop a row that does not apply or has nothing to add, and its sentences; no row left: no question, `done`. No checks to require:
   "with a pull request". Refused by the plan or the repository: "not available", with why.
 
