@@ -149,8 +149,9 @@ function readBadges(input) {
   const cm = (sid && readFlag(path.join(CLAUDE_DIR, '.caveman-sessions', sid + '.mode'))) ?? readFlag(path.join(CLAUDE_DIR, '.caveman-active'));
   if (Object.hasOwn(CAVE_BADGES, cm)) out.push({ ...CAVE_BADGES[cm], color: T.orange });
   // As ponytail reads it: in a project, off is a missing file, and the shared one holds the last mode of any project.
-  const proj = input.workspace?.project_dir;
-  const flag = proj ? path.join('ponytail-modes', crypto.createHash('sha256').update(path.normalize(proj)).digest('hex')) : '.ponytail-active';
+  // Its project comes from the variable that hooks get too: after /cd, project_dir is the new folder and the variable is not.
+  const proj = input.workspace?.project_dir, key = process.env.CLAUDE_PROJECT_DIR?.trim() || proj;
+  const flag = key ? path.join('ponytail-modes', crypto.createHash('sha256').update(path.normalize(key)).digest('hex')) : '.ponytail-active';
   const pm = readFlag(path.join(CLAUDE_DIR, flag));
   if (pm && pm !== 'off' && pluginEnabled('ponytail', proj)) out.push({ name: 'PONYTAIL', short: 'PONY', mode: pm === 'full' ? '' : ':' + pm.toUpperCase(), color: T.ok });
   const personal = path.relative(DEFAULT_DIR, CLAUDE_DIR) === '', account = personal ? L.personal : accountName(CLAUDE_DIR);

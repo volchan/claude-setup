@@ -143,7 +143,7 @@ const transcript = path.join(dir, 'transcript.jsonl');
 const use = (id, name, input) => ({ type: 'tool_use', id, name, input });
 const turn = (...content) => JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { content } }) + '\n';
 const environment = { ...process.env, CLAUDE_CONFIG_DIR: dir, HOME: dir, USERPROFILE: dir, CLAUDE_CODE_SESSION_ID: 'abc' };
-delete environment.HC_TERMINAL_ID; delete environment.STATUSLINE_STATE; delete environment.STATUSLINE_REFRESH;
+delete environment.HC_TERMINAL_ID; delete environment.STATUSLINE_STATE; delete environment.STATUSLINE_REFRESH; delete environment.CLAUDE_PROJECT_DIR;
 const start = (script, columns, input, ...args) => spawnSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), ...args],
   { env: { ...environment, COLUMNS: String(columns) }, encoding: 'utf8', input: JSON.stringify(input) });
 const render = (extra = {}, columns = 160) => {
@@ -197,6 +197,9 @@ try {
   assert.equal(pony(one), undefined, 'off in this project, whatever another one set');
   put(path.join(modes, crypto.createHash('sha256').update(path.normalize(one)).digest('hex')), 'ultra');
   assert.equal(pony(one), '[PONYTAIL:ULTRA]', 'the mode of this project');
+  environment.CLAUDE_PROJECT_DIR = one;
+  assert.equal(pony(path.join(dir, 'two')), '[PONYTAIL:ULTRA]', 'after /cd, ponytail keeps the project of the start');
+  delete environment.CLAUDE_PROJECT_DIR;
   // Shown only while the plugin is enabled: ponytail leaves its files behind. User, project, then local settings.
   for (const [user, shared, local, badge] of [[null, null, null, false], ['{}', null, null, false], [enabled(false), null, null, false],
     [enabled(true), null, null, true], [enabled(true), enabled(false), null, false], [enabled(true), '{}', null, true], [null, enabled(true), null, true],
