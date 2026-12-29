@@ -21,10 +21,12 @@ already checked out. The one command does not need the clone.
 
 ### Added
 
-- **One command installs this setup, updates it, restores it and removes it**, without a clone: `curl -fsSL
-  https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | sh`, or `irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1 | iex` in
-  PowerShell. It takes the last release, or the one you name with `--version`, and checks its checksum. If you installed from a clone, you
-  can switch: it is the same install, and you can then delete the clone.
+- **One command installs this setup, updates it, restores it and removes it**, without a clone:
+  `curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | sh`, or
+  `irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1 | iex` in PowerShell. It takes the
+  last release, or the one you name with `--version`, and checks its checksum. If you installed from a clone, you can switch: it is the same
+  install, and you can then delete the clone, unless it is `claude-setup/` or `volchan-code/` in your Claude dir: that folder can also hold
+  your backups.
 - MIT licence, and credits for third-party code in `THIRD_PARTY.md`.
 - `create-orchestrator` skill: sets up a team of agents for a project.
 - `create-orchestrator` asks your role, lead or developer, and where its files go, in the repository or in a folder that is not
@@ -154,11 +156,11 @@ already checked out. The one command does not need the clone.
   later no longer wins. An update of that account brings it.
 - The account badge of the status line follows the name of the Claude dir (`~/.claude-work` shows `Work`), shows `Personal`
   for `~/.claude` with English labels, and a second account keeps its snapshots and MCP count in its own folder.
-- **The global instructions move from `CLAUDE.md` to `rules/claude-setup.md`**, which Claude Code loads the same way. Your
+- **The global instructions move from `CLAUDE.md` to `rules/volchan-code.md`**, which Claude Code loads the same way. Your
   `CLAUDE.md` is no longer written. If yours is still the one this setup installed, it is saved, then removed. If you wrote
   or changed it, it stays as it is, and a `note:` tells you when it repeats the new file. If an install replaced your own
-  `CLAUDE.md`, a copy is in `claude-setup/backups/<date>/` only if that version made such backups, from
-  [#36](https://github.com/volchan/claude-setup/pull/36) on. Older versions saved `settings.json` alone: they kept no copy.
+  `CLAUDE.md`, a copy is in `volchan-code/backups/<date>/` only if that version made such backups, from
+  [#36](https://github.com/volchan/volchan-code/pull/36) on. Older versions saved `settings.json` alone: they kept no copy.
 - Files that are yours or that you changed are kept, with a `kept:` line; until now an update replaced them. When you
   changed a file of `statusline/` or of a skill, the other files of that folder are not updated either.
 - A file of this setup you delete stays deleted, except in `statusline/` and `hooks/`. This starts with the first install
@@ -178,7 +180,7 @@ already checked out. The one command does not need the clone.
 - On a new install, compaction at 400k tokens is set with `autoCompactWindow`, so `/autocompact` works. If you installed
   before, you keep `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, which blocks that command. To get the same, delete it and
   `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` from `env` in `settings.json`, then update.
-- Files the installer replaces or removes are saved first in `claude-setup/backups/` in your Claude dir: `original/` always
+- Files the installer replaces or removes are saved first in `volchan-code/backups/` in your Claude dir: `original/` always
   stays, then the 5 newest installs that changed something. This takes the place of the
   `settings.json.bak-claude-setup-*` copies: the ones you have are left there, and so are the dated folders made before.
 - A marketplace or plugin that fails is tried once more. The end of the install lists what is still missing and why, and the

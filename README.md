@@ -39,10 +39,22 @@ curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | 
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1))) --uninstall
 ```
 
-The command needs curl or wget, bash, tar, gzip and `sha256sum` or `shasum`; on Windows, Windows 10 1803 or later. It says what is
-missing.
+The installer needs git, Claude Code and Node.js 18 or newer. If one is missing, it stops, writes nothing and says what to install. In a
+terminal, `install.ps1` can go on without git: most plugins then wait for the next run. With a Claude Code older than 2.1.324, it installs
+all but the third-party [plugins](#plugins), and says how to get them. On Windows, the hooks need 2.1.139: an older one shows an error for
+each and goes on.
+
+On Windows, the status line and the hooks need Node.js, not Git Bash. Only the hooks of the caveman plugin do: without it, the plugin is
+installed, and a `note:` says so.
+
+To download, the command also needs bash, tar, gzip and `sha256sum` or `shasum`; on Windows, Windows 10 1803 or later. It says what is
+missing. Without curl, start it with `wget -qO-` in place of `curl -fsSL`.
+
+To have an agent do it, give it this repo and say "install this setup": it follows `INSTALL.md`.
 
 `--version 0.9.0` takes that version instead of the last one. **In the rest of this page, `./install.sh` stands for this command.**
+
+### Check a release before you run it
 
 The checksum protects you from a damaged download, not from someone who can write to this repo: they can change the script, or publish another
 archive with its checksum. The attestation of GitHub proves that `release.yml`, as it was at that tag, made this archive from that tag. It does
@@ -54,8 +66,13 @@ not prove that the code is harmless, or that the release was not withdrawn since
 mkdir volchan-code-check && cd volchan-code-check
 gh release download v0.9.0 --repo volchan/volchan-code --pattern '*.tar.gz'
 gh attestation verify volchan-code-0.9.0.tar.gz --repo volchan/volchan-code \
-  --signer-workflow volchan/volchan-code/.github/workflows/release.yml --source-ref refs/tags/v0.9.0 --deny-self-hosted-runners
-tar -xzf volchan-code-0.9.0.tar.gz
+  --signer-workflow volchan/volchan-code/.github/workflows/release.yml --source-ref refs/tags/v0.9.0 --deny-self-hosted-runners &&
+  tar -xzf volchan-code-0.9.0.tar.gz
+```
+
+It unpacks the files only when the check passes. Read them, then:
+
+```sh
 bash volchan-code-0.9.0/install.sh
 ```
 
@@ -82,15 +99,7 @@ PowerShell 5.1 has no `&&`: use `git pull; .\install.ps1`. In Git Bash, the comm
 You can go from the clone to the one command, and back: it is the same install, with the same backups. Nothing in it needs the clone:
 you can then delete that folder, unless it is `claude-setup/` or `volchan-code/` in your Claude dir: it can also hold your backups.
 
-On Windows, the status line and the hooks need Node.js, not Git Bash. Only the hooks of the caveman plugin do: without it, the plugin is
-installed, and a `note:` says so.
-
-To have an agent do it, give it this repo and say "install this setup": it follows `INSTALL.md`.
-
-The installer needs git, Claude Code and Node.js 18 or newer. If one is missing, it stops, writes nothing and says what to install. In a
-terminal, `install.ps1` can go on without git: most plugins then wait for the next run. With a Claude
-Code older than 2.1.324, it installs all but the third-party [plugins](#plugins), and says how to get them. On Windows, the hooks need
-2.1.139: an older one shows an error for each and goes on.
+### The first install
 
 In a terminal, the first install asks three languages, English or French: its own, the one of the status line, and the one Claude
 answers in, where you can type any other. Then it shows what goes into your config. Enter accepts each step, and nothing is

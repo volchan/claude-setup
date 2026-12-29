@@ -4,8 +4,9 @@ You install Volchan code, a Claude Code setup, on the person's machine. Without 
 person, in their language, then run the command that does what they chose. When only they can act, it stops with exit code 2
 and a last line `ACTION: …`: tell them exactly that action, wait until they did it, then run the same command again.
 
-If your shell could be a terminal, add `</dev/null` to every `./install.sh` command: a first install would wait for an answer
-there. `Cancelled. Nothing was written.` (or `Annulé. Rien n'a été écrit.`), exit 130, means that this happened and the input ended.
+If your shell could be a terminal, add `</dev/null` to every `./install.sh` command of a clone (step 1 says what to do without one): a
+first install would wait for an answer there. `Cancelled. Nothing was written.` (or `Annulé. Rien n'a été écrit.`), exit 130, means that
+this happened and the input ended.
 
 On Windows, in Git Bash, run the commands below as they are. In PowerShell, put the command of step 1 in place of
 `./install.sh`, or `powershell -ExecutionPolicy Bypass -File install.ps1` in a clone: same options, output and exit codes. There,
@@ -25,6 +26,9 @@ installer of the last release, or of another one with `--version 0.9.0`, and lea
   `CLAUDE_CONFIG_DIR=…` or `env -u CLAUDE_CONFIG_DIR`, goes before `sh`, not before `curl`: `curl … | env -u CLAUDE_CONFIG_DIR sh -s -- <options>`.
 - PowerShell: `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1))) <options>`, then
   read `$LASTEXITCODE`.
+
+When the script itself cannot be downloaded, nothing ran, but the exit code does not say so: usually 0 after `curl … | sh`, the one of an
+earlier command in PowerShell. An error of `curl` or `irm` in the output means that: solve it (network, proxy), then run the command again.
 
 The files named below, such as `setup/settings.json` and `home/<file>`, are then on GitHub, under the tag `v` followed by the version.
 
