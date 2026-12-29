@@ -45,11 +45,12 @@ if ($true) {
       $tar = "$env:SystemRoot\System32\tar.exe"
       if (-not (Test-Path $tar)) { throw 'ACTION: update Windows: this needs its tar, which comes with Windows 10 1803 and later. Then run the same command again' }
 
-      # Only this user can open it, wherever TEMP is.
-      $new = Join-Path ([IO.Path]::GetTempPath()) "volchan-code-$([guid]::NewGuid())"
-      $null = New-Item -ItemType Directory $new; $tmp = $new
-      $null = & "$env:SystemRoot\System32\icacls.exe" $new /inheritance:r /grant:r "*$([Security.Principal.WindowsIdentity]::GetCurrent().User):(OI)(CI)F"
-      if ($LASTEXITCODE) { throw "could not protect $new. Nothing was installed" }
+      # Only this user can open it, wherever TEMP is. It is made with these rights: changed later, it would keep some of those it was made with.
+      $new = [IO.DirectoryInfo](Join-Path ([IO.Path]::GetTempPath()) "volchan-code-$([guid]::NewGuid())")
+      $rights = New-Object Security.AccessControl.DirectorySecurity
+      $rights.SetSecurityDescriptorSddlForm("D:P(A;OICI;FA;;;$([Security.Principal.WindowsIdentity]::GetCurrent().User))")
+      if ($PSVersionTable.PSEdition -eq 'Core') { [IO.FileSystemAclExtensions]::Create($new, $rights) } else { $new.Create($rights) }
+      $tmp = $new.FullName
 
       # SHA256SUMS names the archive, so the version too: both files are then of the same release.
       if ($version) { $from = "$repo/releases/download/v$version" } else { $from = "$repo/releases/latest/download" }

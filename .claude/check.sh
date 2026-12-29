@@ -2324,6 +2324,7 @@ function Invoke-WebRequest([switch]$UseBasicParsing, $Uri, $OutFile, [switch]$Pa
   if (-not (Test-Path $file)) { throw ([Exception]::new('404') | Add-Member Response @{ StatusCode = 404 } -PassThru) }
   Copy-Item $file $OutFile; @{ BaseResponse = @{ ResponseUri = [uri]$env:ENDS } }
 }
+if ($env:PARENT) { & icacls.exe $env:TEMP /inheritance:r /grant:r "*$([Security.Principal.WindowsIdentity]::GetCurrent().User):F" $env:PARENT > $null; "parent $LASTEXITCODE" }
 $text = [IO.File]::ReadAllText($env:SCRIPT)
 if ($env:CUT) { $text = $text.Substring(0, $text.Length - $env:CUT) }
 if ($env:TYPED -eq 'no') { $null | & ([scriptblock]::Create($text)) @args } elseif ($args) { & ([scriptblock]::Create($text)) @args } else { $text | iex }
@@ -2334,7 +2335,7 @@ PS1
 }
 get_ps1_fails() { local want=$1; shift; get_ps1 "$@"; grep -qF "$want" "$tmp/out" && says "exit ${code:-1}" && leaves_nothing && [ ! -e "$h/calls.ps1" ] || { echo "expected: $want"; cat "$tmp/out"; return 1; }; }
 windows_command() {
-  local shell bad n command='& ([scriptblock]::Create((irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1)))'
+  local shell parent bad n command='& ([scriptblock]::Create((irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1)))'
   published && cp -R "$RELEASES" "$tmp/kept" || return 1
   for shell in powershell pwsh; do
     command -v $shell > /dev/null || continue
@@ -2345,8 +2346,12 @@ windows_command() {
     # An agent puts `$null |` before it. What is typed only comes through without that.
     TYPED=yes get_ps1 --lang en <<< typed; says "read typed" && TYPED=no get_ps1 --lang en <<< typed && says "read " && rm "$h/calls.ps1" || return 1
     CLOSED=1 get_ps1_fails 'closed Or this version does not exist: see https://github.com/volchan/volchan-code/releases' --version 1.2.3 || return 1
-    # Only this user has rights on its folder, whatever those of TEMP, which can have signs of a pattern in its name.
-    [ "$(grep -c ':(' "$h/rights")" = 1 ] && grep -qF ':(OI)(CI)(F)' "$h/rights" || { cat "$h/rights"; return 1; }
+    # Only this user has rights on its folder, whether TEMP passes on its own rights, none, for which Windows gives some by itself,
+    # or those of all users (S-1-5-32-545).
+    for parent in '' '*S-1-5-32-545:M' '*S-1-5-32-545:(OI)(CI)M'; do
+      rm -f "$h/rights"; PARENT="$parent" MSYS2_ENV_CONV_EXCL=PARENT get_ps1; { [ -z "$parent" ] || says "parent 0"; } && says "exit 7" && leaves_nothing && [ "$(grep -c ':(' "$h/rights")" = 1 ] && grep -qF ':(OI)(CI)(F)' "$h/rights" || { echo "$shell, TEMP with ${parent:-its own rights}"; cat "$h/rights" "$tmp/out"; return 1; }
+    done
+    # TEMP can have signs of a pattern in its name.
     mkdir "$h/tmp/[x]"; sub='\[x]' get_ps1; says "exit 7" && rmdir "$h/tmp/[x]" && rm "$h/calls.ps1" || return 1
     # Cut anywhere, it does not even start.
     for n in 2 3 5 30 100 200 1000 3000 6000; do CUT=$n get_ps1; ! grep -E '^(said|Volchan code)' "$tmp/out" && [ ! -e "$h/calls.ps1" ] && leaves_nothing || { echo "cut by $n"; cat "$tmp/out"; return 1; }; done
