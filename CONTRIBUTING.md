@@ -45,6 +45,9 @@ git tag v0.9.0 <commit> && git push origin v0.9.0
 archive with `.claude/release.sh`, and publishes it with its checksum, its attestation and the notes. `get.sh` and `get.ps1` download the last
 release. They are read from `main`, so a change in them reaches everyone at once: they must work with every release.
 
+To withdraw a release, publish a higher version without what was wrong. Deleting it, or marking an older one as the latest, takes people back to
+older files and tells nobody who already has it.
+
 ## The agent team (optional)
 
 `.claude/` holds the agents used to maintain this repo; `install.sh` does not install it. To use them, run

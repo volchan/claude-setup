@@ -2095,7 +2095,7 @@ documented_address() { grep -q 'git clone https://github.com/volchan/volchan-cod
 release_repo() {
   umask 022
   mkdir -p "$tmp/repo/.claude" && cp -R install.sh setup home LICENSE THIRD_PARTY.md .gitattributes .gitignore "$tmp/repo" && cp .claude/release.sh "$tmp/repo/.claude" && chmod -R u=rwX,go=rX "$tmp/repo" || return 1
-  printf '%s\n' '[IO.File]::WriteAllText("$env:USERPROFILE\calls.ps1", (@($args) + $env:VOLCHAN_CODE_COMMAND + $env:VOLCHAN_CODE_VERSION + $env:VOLCHAN_CODE_POWERSHELL -join "|"))' '"said"' '[Console]::Error.WriteLine("on stderr")' 'exit 7' > "$tmp/repo/install.ps1"
+  printf '%s\n' '[IO.File]::WriteAllText("$env:USERPROFILE\calls.ps1", (@($args) + $env:VOLCHAN_CODE_COMMAND + $env:VOLCHAN_CODE_VERSION + $env:VOLCHAN_CODE_POWERSHELL + "$env:VOLCHAN_CODE_STARTED$env:VOLCHAN_CODE_SPEAKS" -join "|"))' '"said"' '[Console]::Error.WriteLine("on stderr")' 'exit 7' > "$tmp/repo/install.ps1"
   printf '%s\n' '# Changelog' '' '## [Unreleased]' '' '## [9.9.9] - 2027-01-02' '' '- One thing.' '' '## [9.9.8] - 2027-01-01' '' '- Another.' > "$tmp/repo/CHANGELOG.md"
   git -C "$tmp/repo" init -q && commit_all && git -C "$tmp/repo" update-ref refs/remotes/origin/main HEAD
 }
@@ -2124,7 +2124,7 @@ one_command() {
   published && no_config clone && (cd "$tmp/repo" && run --lang en --skip-plugins) && state clone && sed 's/clone home/command home/g' "$tmp/clone" > "$tmp/expected" || return 1
   for shell in sh $(command -v dash); do
     rm -rf "$tmp/command home"; no_config command; serves; tree start
-    get --lang en --skip-plugins > "$tmp/out" 2>&1 && state command && same "$tmp/expected" "$tmp/command" && leaves_nothing && says "version: 9.9.9" && says "note: $command -s -- --restore undoes the last change, $command -s -- --uninstall removes this setup" || { cat "$tmp/out"; return 1; }
+    VOLCHAN_CODE_STARTED='./install.sh --other' VOLCHAN_CODE_SPEAKS=fr get --lang en --skip-plugins > "$tmp/out" 2>&1 && state command && same "$tmp/expected" "$tmp/command" && leaves_nothing && says "version: 9.9.9" && says "note: $command -s -- --restore undoes the last change, $command -s -- --uninstall removes this setup" || { cat "$tmp/out"; return 1; }
     ! grep -F './install.sh' "$tmp/out" && ! grep -rE 'volchan-code\.[A-Za-z0-9]{6}/' "$c" && files > "$tmp/first" && get --skip-plugins > "$tmp/out" 2>&1 && unchanged first || return 1
     # The options come through as they are, and --version is not one of them.
     get --version v9.9.9 --take 'no such name' > "$tmp/out" 2>&1; [ $? = 1 ] && grep -q '^--take does not know "no such name"' "$tmp/out" && unchanged first || { cat "$tmp/out"; return 1; }
@@ -2136,6 +2136,8 @@ from_clone_to_command() {
   published && no_config clone && put CLAUDE.md mine && put settings.json '{"model":"x"}' && tree start && run --lang fr --skip-plugins && state clone && serves || return 1
   get --doctor 2>/dev/null > "$tmp/doctor" && node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); require("assert").deepEqual([d.version, d.installed_version, d.state, d.files_differ], ["9.9.9", process.argv[1], "installed", []])' "$(node --input-type=module -e 'console.log((await import("./setup/version.mjs")).version)')" < "$tmp/doctor" || { cat "$tmp/doctor"; return 1; }
   get --skip-plugins > "$tmp/out" 2>&1 && ! grep -E '^(add|update|replace|remove|kept): ' "$tmp/out" && same_state clone && manifest 'require("assert").equal(m.version, "9.9.9")' && [ "$(backups)" = 1 ] || { cat "$tmp/out"; return 1; }
+  ! grep '^warn: version' "$tmp/out" && manifest 'm.version = "9.9.10"' || return 1
+  get --skip-plugins > "$tmp/out" 2>&1 && says 'warn: version 9.9.10 was installed here, and 9.9.9 is older. If you did not ask for it, see https://github.com/volchan/volchan-code/releases' && same_state clone && manifest 'require("assert").equal(m.version, "9.9.9")' || return 1
   get --restore original --skip-plugins > "$tmp/out" 2>&1 && same_tree start && get --restore > "$tmp/out" 2>&1 && same_state clone && get --uninstall --skip-plugins > "$tmp/out" 2>&1 && same_tree start || { cat "$tmp/out"; return 1; }
 }
 # $1: what the error says, then the options. Nothing is written, and no installer ran.
@@ -2208,6 +2210,8 @@ get_ps1() {
   cat > "$tmp/get.test.ps1" <<'PS1'
 function Invoke-WebRequest([switch]$UseBasicParsing, $Uri, $OutFile, [switch]$PassThru) {
   $file = $Uri -replace '^https://github\.com/volchan/volchan-code/releases', $env:RELEASES
+  & icacls.exe (Split-Path -LiteralPath $OutFile) | Out-File -Encoding ascii "$env:USERPROFILE\rights"
+  if ($env:CLOSED) { throw [Net.WebException]::new('closed', [Net.WebExceptionStatus]::ConnectionClosed) }
   if (-not (Test-Path $file)) { throw ([Exception]::new('404') | Add-Member Response @{ StatusCode = 404 } -PassThru) }
   Copy-Item $file $OutFile; @{ BaseResponse = @{ ResponseUri = [uri]$env:ENDS } }
 }
@@ -2217,7 +2221,7 @@ if ($args) { & ([scriptblock]::Create($text)) @args } else { $text | iex }
 "exit $LASTEXITCODE"
 "names $($repo)$($version)$($env:VOLCHAN_CODE_COMMAND)$($env:VOLCHAN_CODE_POWERSHELL)"
 PS1
-  (home=$(cygpath -w "$h"); export USERPROFILE="$home" TEMP="$home\\tmp" TMP="$home\\tmp" ENDS="${ends:-https://x/}" RELEASES; RELEASES=$(cygpath -m "$RELEASES") SCRIPT=$(cygpath -m "$PWD/${script:-get.ps1}"); export SCRIPT; "$shell" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$tmp/get.test.ps1")" "$@") 2>&1 | tr -d '\r' > "$tmp/out"
+  (home=$(cygpath -w "$h"); export USERPROFILE="$home" TEMP="$home\\tmp${sub:-}" TMP="$home\\tmp${sub:-}" VOLCHAN_CODE_STARTED=x VOLCHAN_CODE_SPEAKS=fr ENDS="${ends:-https://x/}" RELEASES; RELEASES=$(cygpath -m "$RELEASES") SCRIPT=$(cygpath -m "$PWD/${script:-get.ps1}"); export SCRIPT; "$shell" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$tmp/get.test.ps1")" "$@") 2>&1 | tr -d '\r' > "$tmp/out"
 }
 get_ps1_fails() { local want=$1; shift; get_ps1 "$@"; grep -qF "$want" "$tmp/out" && says "exit ${code:-1}" && leaves_nothing && [ ! -e "$h/calls.ps1" ] || { echo "expected: $want"; cat "$tmp/out"; return 1; }; }
 windows_command() {
@@ -2226,9 +2230,13 @@ windows_command() {
   for shell in powershell pwsh; do
     command -v $shell > /dev/null || continue
     rm -rf "$RELEASES"; cp -R "$tmp/kept" "$RELEASES"; no_config powershell; mkdir -p "$h/tmp"
-    get_ps1; says "exit 7" && says said && says "on stderr" && says "names " && leaves_nothing && [ "$(cat "$h/calls.ps1")" = "$command||$command" ] || { cat "$tmp/out" "$h/calls.ps1"; return 1; }
-    get_ps1 --take 'a b,c' --version v9.9.9 --uninstall; says "exit 7" && [ "$(cat "$h/calls.ps1")" = "--take|a b,c|--uninstall|$command|9.9.9|$command --version 9.9.9" ] || { cat "$tmp/out" "$h/calls.ps1"; return 1; }
+    get_ps1; says "exit 7" && says said && says "on stderr" && says "names " && leaves_nothing && [ "$(cat "$h/calls.ps1")" = "$command||$command|" ] || { cat "$tmp/out" "$h/calls.ps1"; return 1; }
+    get_ps1 --take 'a b,c' --version v9.9.9 --uninstall; says "exit 7" && [ "$(cat "$h/calls.ps1")" = "--take|a b,c|--uninstall|$command|9.9.9|$command --version 9.9.9|" ] || { cat "$tmp/out" "$h/calls.ps1"; return 1; }
     rm "$h/calls.ps1"; get_ps1_fails 'error: there is no version 1.2.3.' --version 1.2.3 && get_ps1_fails 'error: --version needs' --version '../9.9.9' && get_ps1_fails 'error: --version needs' --version && ends=http://x/ get_ps1_fails 'does not stay on HTTPS' || return 1
+    CLOSED=1 get_ps1_fails 'closed Or this version does not exist: see https://github.com/volchan/volchan-code/releases' --version 1.2.3 || return 1
+    # Only this user has rights on its folder, whatever those of TEMP, which can have signs of a pattern in its name.
+    [ "$(grep -c ':(' "$h/rights")" = 1 ] && grep -qF ':(OI)(CI)(F)' "$h/rights" || { cat "$h/rights"; return 1; }
+    mkdir "$h/tmp/[x]"; sub='\[x]' get_ps1; says "exit 7" && rmdir "$h/tmp/[x]" && rm "$h/calls.ps1" || return 1
     # Cut anywhere, it does not even start.
     for n in 2 3 5 30 100 200 1000 3000 6000; do CUT=$n get_ps1; ! grep -E '^(said|Volchan code)' "$tmp/out" && [ ! -e "$h/calls.ps1" ] && leaves_nothing || { echo "cut by $n"; cat "$tmp/out"; return 1; }; done
     while read -r bad; do odd_archive ${bad% *} "${bad##* }" && get_ps1_fails 'holds something else than the files of this setup' || return 1; done <<'CASES'
@@ -2247,11 +2255,14 @@ release_files() {
   [ -z "$(grep -vE "^$name/((setup|home)/.*|install\.(sh|ps1)|CHANGELOG\.md|LICENSE|THIRD_PARTY\.md)?$" "$tmp/names")" ] && ! grep -F .test. "$tmp/names" && [ "$(LC_ALL=C ls "$to" | tr '\n' ' ')" = "SHA256SUMS notes.md $name.tar.gz " ] || { cat "$tmp/names"; return 1; }
   # Every file that an install needs, as it is here.
   mkdir "$tmp/files" && tar -xzf "$to/$name.tar.gz" -C "$tmp/files" && (cd "$tmp/repo" && git ls-files install.sh setup home ':!*.test.mjs' | while IFS= read -r f; do same "$f" "$tmp/files/$name/$f" || exit 1; done) || return 1
-  grep -qx -- '- One thing.' "$to/notes.md" && ! grep -E 'Another|^## \[|Unreleased' "$to/notes.md" && grep -q '^gh attestation verify' "$to/notes.md" || { cat "$to/notes.md"; return 1; }
+  grep -qx -- '- One thing.' "$to/notes.md" && ! grep -E 'Another|^## \[|Unreleased' "$to/notes.md" && [ "$(sed -n '/^gh /,/^```/p' "$to/notes.md" | tr -s ' \\\n' ' ')" = "gh attestation verify $name.tar.gz --repo volchan/volchan-code --signer-workflow volchan/volchan-code/.github/workflows/release.yml --source-ref refs/tags/v9.9.9 --deny-self-hosted-runners \`\`\` " ] || { cat "$to/notes.md"; return 1; }
   local refusal; refused() { refusal=$("$tmp/repo/.claude/release.sh" "$1" "$tmp/no" 2>&1); [ $? = 1 ] && [[ $refusal == "error: $2"* ]] && [ -z "$(ls -A "$tmp/no")" ] || { echo "expected: $2"; echo "$refusal"; return 1; }; }
   refused 9.9.9 "the tag 9.9.9 is not a version" && refused v9.9.8 "CHANGELOG.md is at 9.9.9, not at 9.9.8" && refused 'v9.9.9;id' "the tag" || return 1
   printf '## [Unreleased]\n\n- New.\n\n' | cat - "$tmp/repo/CHANGELOG.md" > "$tmp/changelog" && cp "$tmp/changelog" "$tmp/repo/CHANGELOG.md"; refused v9.9.9 "there are changes that are not committed" && commit_all && refused v9.9.9 "this commit is not on main" || return 1
-  git -C "$tmp/repo" update-ref refs/remotes/origin/main HEAD; refused v9.9.9 "CHANGELOG.md is at"
+  # The workflow asks it too, before it runs anything of the commit.
+  local asks; asks=$(sed -n 's/^      - run: \(git merge-base .*\)/\1/p' .github/workflows/release.yml | sort -u); on_main() { (cd "$tmp/repo" && GITHUB_SHA=$(git rev-parse HEAD) sh -c "$asks"); }
+  [ -n "$asks" ] && [ "$(grep -c 'release\.sh "' .github/workflows/release.yml)" = 2 ] && [ "$(grep -B 1 'release\.sh "' .github/workflows/release.yml | grep -cF -- "- run: $asks")" = 2 ] && ! on_main || { echo "release.yml does not ask first whether the commit is on main"; return 1; }
+  git -C "$tmp/repo" update-ref refs/remotes/origin/main HEAD; on_main && refused v9.9.9 "CHANGELOG.md is at"
 }
 
 check "shell syntax" shell_syntax

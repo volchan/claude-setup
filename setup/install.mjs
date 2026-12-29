@@ -19,7 +19,7 @@ import { pathLine, putsFolder, startupFile, withLine, withoutLine } from './star
 import { liveLog, REASON, withoutSecrets } from './live.mjs';
 import { askGround, closeStage, coloured, openStage, plain, showBelow, up, useTerminal } from './stage.mjs';
 import { speak, spoken, stays, t } from './texts.mjs';
-import { version as ownVersion } from './version.mjs';
+import { isOlder, version as ownVersion } from './version.mjs';
 
 const [firstDir, claude, inside, terminal, onPath, ...options] = process.argv.slice(2), given = [...options];
 // Read before the other options: all the rest is about its Claude dir.
@@ -1198,6 +1198,7 @@ async function install(options) {
   if (dryRun && record.plannotator.noSkills && !skipPlugins && programState(onPath) !== 'missing') for (const name of skillNames) if (!fs.existsSync(`${claudeDir}/skills/${name}`)) say(`add: skills/${name}/`);
   for (const { verb, file } of newCommands) say(`${verb}: ${file}`);
   for (const { state, file } of commands) if (state === 'changed') say(`kept: ${file}, which you changed. To take the one of this setup, delete it, then run ./install.sh again`);
+  if (isOlder(ownVersion, manifest.version)) say(`warn: version ${manifest.version} was installed here, and ${ownVersion} is older. If you did not ask for it, see https://github.com/volchan/volchan-code/releases`);
   say(manifest.broken);
   lines.forEach(say);
   const oldRtk = [settings.dropsRtk && 'hook', actions.some(a => a.verb === 'remove' && /\brtk\.md$/i.test(a.f)) && 'guide'].filter(Boolean);

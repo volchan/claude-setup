@@ -9,6 +9,14 @@ export function versionIn(changelog) {
   return isNext && first.split('\n').slice(1).join('').trim() ? `${released}+unreleased` : released;
 }
 
+// Whether version a comes before version b. With "+unreleased", a version is newer than without. Two test versions of the same one: no.
+export function isOlder(a, b) {
+  const [x, y] = [a, b].map(v => /^(\d+)\.(\d+)\.(\d+)(-[\w.-]+)?(\+)?/.exec(v ?? ''));
+  if (!x || !y) return false;
+  for (const i of [1, 2, 3]) if (x[i] !== y[i]) return Number(x[i]) < Number(y[i]);
+  return !x[4] !== !y[4] ? !!x[4] : !x[5] && !!y[5];
+}
+
 let text = '';
 try { text = fs.readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8'); } catch {}
 export const version = versionIn(text);
