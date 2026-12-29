@@ -3,9 +3,13 @@
 What changes for you when you update. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow
 [SemVer](https://semver.org/): `0.x` while the installer is being reworked, `1.0.0` once the one-command install is ready.
 
-No version is released yet: you follow `main`, so `git pull && bash install.sh` gives you everything below.
+Only test versions are released yet: you follow `main`, so `git pull && bash install.sh` gives you everything below.
 
 ## [Unreleased]
+
+## [0.9.0-rc.1] - 2026-12-29
+
+Test version of 0.9.0.
 
 **Update if you installed before**: run `git pull && ./install.sh`, it also cleans up settings of earlier versions.
 
