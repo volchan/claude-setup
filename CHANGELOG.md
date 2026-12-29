@@ -8,7 +8,7 @@ under Unreleased.
 
 ## [Unreleased]
 
-## [0.9.0] - 2026-12-29
+## [0.9.0] - 2026-12-30
 
 The first release that is not a test version. Where an entry says `./install.sh`, [the one command](https://github.com/volchan/volchan-code#install) does the same, with
 the same options.
