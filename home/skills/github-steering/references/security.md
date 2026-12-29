@@ -16,3 +16,4 @@
 - CodeQL: public, or paid. Leave it when a workflow uses `github/codeql-action` (it would replace it), without a supported
   language, or when GitHub's own actions are not allowed (`local_only`, or `selected` without `github_owned_allowed`). The setup
   fails on a language that cannot be built: send the others, `-f 'languages[]=<language>'`.
+  Read back, `languages` stays `[]` until the first run ends: read it again then.

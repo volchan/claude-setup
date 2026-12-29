@@ -33,13 +33,13 @@ mkdir -p "$dir"; echo '{"permissions":{"deny":["Read(.env)"]}}' > "$dir/settings
 step "Files"
 verify 'const wrong = shipped.filter(f => !(fs.existsSync(dir + "/" + f) && fs.readFileSync(dir + "/" + f).equals(fs.readFileSync("home/" + f))));
   // The skill is only for macOS, one hook only for herdr, the other not for Windows.
-  assert.deepEqual(wrong.filter(f => !(f.startsWith("skills/herdr-showcase/") && process.platform !== "darwin") && f !== "hooks/herdr-design-gate.sh" && !(f === "hooks/close-stdin.mjs" && process.platform === "win32")), [])
+  assert.deepEqual(wrong.filter(f => !(f.startsWith("skills/herdr-showcase/") && process.platform !== "darwin") && f !== "hooks/herdr-design-gate.mjs" && !(f === "hooks/close-stdin.mjs" && process.platform === "win32")), [])
   assert.equal(fs.readFileSync(dir + "/CLAUDE.md", "utf8"), "mine\n")'
 
 step "settings.json"
 verify 'const { permissions, ...ours } = setup.settings, s = json(dir + "/settings.json");
   for (const k in ours) assert.deepEqual(s[k], ours[k], k);
-  assert.deepEqual(s.permissions, { deny: ["Read(.env)", ...permissions.deny], ask: permissions.ask }); assert.match(s.statusLine.command, /statusline\.sh/)'
+  assert.deepEqual(s.permissions, { deny: ["Read(.env)", ...permissions.deny], ask: permissions.ask }); assert.match(s.statusLine.command, process.platform === "win32" ? /^node .*e-cadre\.mjs/ : /statusline\.sh/)'
 
 step "Doctor"
 ./install.sh --doctor | tee "$HOME/doctor.json"

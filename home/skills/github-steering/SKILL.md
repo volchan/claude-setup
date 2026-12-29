@@ -44,7 +44,7 @@ gh auth status                      # the board needs the scope "project"
 # Board and planning
 gh repo view R --json projectsV2    # the linked projects
 gh project list --owner O
-gh api graphql -f query='{repositoryOwner(login:"O"){... on ProjectV2Owner{projectV2(number:N){public
+gh api graphql -f query='{repositoryOwner(login:"O"){... on ProjectV2Owner{projectV2(number:N){id public
   views(first:30){nodes{name layout filter}} workflows(first:30){nodes{name enabled}}
   field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name color description}}}
   milestone:field(name:"Milestone"){... on ProjectV2FieldCommon{databaseId}}}}}}'
@@ -96,7 +96,8 @@ Show the filled table, then ask, in the person's language.
   issues get a type, the issue forms to edit, the checks to require, the CodeQL languages. A version milestone needs its own yes
   where milestones are themes: an issue holds only one.
 - Under the table, name what would break: each workflow or script that pushes to `B`, and its unpushed commits, which will need a
-  pull request.
+  pull request. CodeQL adds checks to every pull request, so a script that waits for an exact number of them stops merging. Its
+  first run can raise alerts on old code, at `https://github.com/R/security/code-scanning`: only those who can write see them.
 - Someone in `bypass_actors`: the first sentence becomes "<who> can still skip these rules, you and your agents included. I keep
   that unless you say otherwise."
 - An organization's repository, or several people who can push: say that the settings apply to them all, and recommend **Choose the
@@ -119,33 +120,15 @@ Show the filled table, then ask, in the person's language.
 - Scope missing: the person runs `gh auth refresh -s project`, or skip the board.
 - Project: the linked one, else the one named, or a new private one, linked to `R`.
 - Status: `Backlog` (received) goes before `Todo` (accepted). A board with its own words for both: add nothing, and use its words
-  below. Else send **every** option with its `id`, `name`, `color` and `description`: one sent without its `id` empties it on every
-  item. Compare the statuses after, and set a lost one back.
-
-```sh
-gh api graphql -F query=@- <<'EOF'
-mutation{updateProjectV2Field(input:{fieldId:"<field id>",singleSelectOptions:[
-  {name:"Backlog",color:GRAY,description:"Received, not accepted yet"},
-  {id:"<id>",name:"Todo",color:GREEN,description:"<as it was>"},
-  <every other option, the same way>]}){projectV2Field{... on ProjectV2SingleSelectField{options{id name}}}}}
-EOF
-```
-
+  below. Else send **every** option with its `id` and its own `name`, `color` and `description`: one sent without its `id` empties
+  it on every item. Compare the statuses after, and set a lost one back.
+- The commands for the status, the items and the views: `${CLAUDE_SKILL_DIR}/references/board.md`.
 - Move only issues of `R` (`content.url`), never a pull request, a draft or another repository's item:
   - `Backlog` is new: `Todo` now means accepted. Open issues there whose author cannot push move to `Backlog`. The question counts the
     person's own too: they stay, unless the answer says which move. `Backlog` was there: none moves to it from `Todo`.
   - Closed, on the board with no status or one of open work: `Done`. Another final status (Released) stays.
   - Open, with no status or off the board: `Backlog`. `item-list` hides archived ones: `items(archivedStates:[ARCHIVED])`. They stay.
-- Views, those whose name is not taken. The path takes the owner's **login**, not the numeric id of the docs (404); an
-  organization: `orgs/<org>/projectsV2/N/views`.
-
-  ```sh
-  gh api users/<login>/projectsV2/N/views -f name=Now -f layout=board -f 'filter=status:Todo,"In Progress"'
-  gh api users/<login>/projectsV2/N/views -f name=Triage -f layout=table -f filter=status:Backlog
-  echo '{"name":"Release","layout":"table","filter":"is:open","group_by":[<databaseId of Milestone>]}' |
-    gh api users/<login>/projectsV2/N/views --input -
-  ```
-
+- Views `Now`, `Triage` and `Release`, those whose name is not taken.
 - Milestone for the next version, named like the tags, unless an open one covers it.
 - Open issues without a type: `gh issue edit <n> -R R --type Bug` for the label `bug`, `Feature` for `enhancement`, else `Task`.
   Add `type:` to the issue forms of `.github/ISSUE_TEMPLATE/`, without committing.
@@ -215,7 +198,8 @@ No `TEAM.md`: write nothing in a team or a backlog, the report holds it all.
 ## 6. Report
 
 In the person's language: what was set and read back, what was refused and why, where the earlier values are saved, the command
-that removes a scheduled job, and what only the person can do, with links.
+that removes a scheduled job, and what only the person can do, with links. CodeQL turned on: what part 2 says it changes, with
+the link to its alerts.
 
 - Files changed in the repository are not committed: with the protection on, they reach `B` through a pull request.
 - Nothing pushed yet: give the commands that commit and push, then `/github-steering` again for the protection.

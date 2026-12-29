@@ -8,8 +8,8 @@ If your shell could be a terminal, add `</dev/null` to every `./install.sh` comm
 there. `Cancelled. Nothing was written.` (or `Annulé. Rien n'a été écrit.`), exit 130, means that this happened and the input ended.
 
 On Windows, run every command below in Git Bash, not in PowerShell. It comes with Git for Windows (https://git-scm.com),
-which Claude Code itself does not require but this setup does. In WSL, Node.js and Claude Code must be installed inside
-WSL: the Windows ones are not used.
+which Claude Code itself does not require but this installer does. The status line and the hooks run without it. In WSL,
+Node.js and Claude Code must be installed inside WSL: the Windows ones are not used.
 
 ## 1. The repository
 
