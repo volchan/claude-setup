@@ -72,6 +72,7 @@ The agent that receives a bug reproduces it, finds the cause, then takes the fir
 
 ## Checks
 
+On a machine that someone uses, `CHECK_JOBS=4 .claude/check.sh`: without it, one job per processor.
 `.claude/check.sh` runs everything (syntax, tests, render, team, personal data, a double install in a scratch HOME). Targeted while
 working: `node home/statusline/lib.test.mjs`, `node --check <file>`, `bash -n <file>`.
 

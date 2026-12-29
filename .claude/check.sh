@@ -6,7 +6,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 unset CLAUDE_CONFIG_DIR # Run from a Claude session, it names the live config: the stubs below would write in it.
 unset ZDOTDIR; export SHELL=/bin/sh # The startup file of the person: ZDOTDIR leads out of a scratch HOME. The installer writes in none for sh.
 all=$(mktemp -d) || exit 1; trap 'stop; rm -rf "$all"' EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
-n=0 slots=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || slots=${NUMBER_OF_PROCESSORS:-4}
+n=0 slots=${CHECK_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null)}; slots=${slots:-${NUMBER_OF_PROCESSORS:-4}}
 # One check per processor at a time, each with its own temp folder and process group. The lines come in the order they end.
 check() {
   while [ "$(jobs -rp | wc -l)" -ge "$slots" ]; do sleep 0.1; done
