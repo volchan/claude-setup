@@ -207,6 +207,7 @@ Update if you installed before 2026-12-28: `git pull && ./install.sh`. No use of
 
 ### Fixed
 
+- Status line: the caveman badge shows again with caveman 4, and follows the mode of each session.
 - The commands that the installer gives to copy act on the account it ran for, also when `CLAUDE_CONFIG_DIR` named its folder.
   They acted on `~/.claude`.
 - On Windows, with a `'` in the folder that `CLAUDE_CONFIG_DIR` names, the plugins went to another folder, under `C:\c`.
