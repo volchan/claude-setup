@@ -8,7 +8,8 @@
 # Of a download that is cut, nothing runs: a brace is missing. The inner block keeps its names out of the session.
 if ($true) {
   & {
-    $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+    # The strict mode of the person would refuse a property that is not there.
+    Set-StrictMode -Off; $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
     $repo = 'https://github.com/volchan/volchan-code'
     $start = 'https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1'
     # Nothing else may go in an address, a path or a command.
@@ -18,7 +19,9 @@ if ($true) {
     function Get-File($address, $file) {
       try { $answer = Invoke-WebRequest -UseBasicParsing -Uri $address -OutFile $file -PassThru } catch {
         if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) { return $false }
-        throw "could not download ${address}: $($_.Exception.Message)"
+        # Windows PowerShell says so for the 404 of GitHub too.
+        $or = if ($_.Exception.Status -eq 'ConnectionClosed') { " Or this version does not exist: see $repo/releases" }
+        throw "could not download ${address}: $($_.Exception.Message)$or"
       }
       # Windows PowerShell also follows a redirection that leaves HTTPS.
       $end = $answer.BaseResponse.ResponseUri; if (-not $end) { $end = $answer.BaseResponse.RequestMessage.RequestUri }
@@ -42,9 +45,11 @@ if ($true) {
       $tar = "$env:SystemRoot\System32\tar.exe"
       if (-not (Test-Path $tar)) { throw 'ACTION: update Windows: this needs its tar, which comes with Windows 10 1803 and later. Then run the same command again' }
 
-      # In the folder of the person, which other users cannot open.
+      # Only this user can open it, wherever TEMP is.
       $new = Join-Path ([IO.Path]::GetTempPath()) "volchan-code-$([guid]::NewGuid())"
       $null = New-Item -ItemType Directory $new; $tmp = $new
+      $null = & "$env:SystemRoot\System32\icacls.exe" $new /inheritance:r /grant:r "*$([Security.Principal.WindowsIdentity]::GetCurrent().User):(OI)(CI)F"
+      if ($LASTEXITCODE) { throw "could not protect $new. Nothing was installed" }
 
       # SHA256SUMS names the archive, so the version too: both files are then of the same release.
       if ($version) { $from = "$repo/releases/download/v$version" } else { $from = "$repo/releases/latest/download" }
@@ -76,18 +81,22 @@ if ($true) {
       # The installer names this command in what it says, since there is no install.ps1 to run again. install.ps1 reads the last one.
       $env:VOLCHAN_CODE_COMMAND = "& ([scriptblock]::Create((irm $start)))"; $env:VOLCHAN_CODE_VERSION = $version
       $env:VOLCHAN_CODE_POWERSHELL = $env:VOLCHAN_CODE_COMMAND; if ($version) { $env:VOLCHAN_CODE_POWERSHELL += " --version $version" }
+      # Only the installer sets these: from elsewhere, they would change its commands and its questions.
+      $env:VOLCHAN_CODE_STARTED = $env:VOLCHAN_CODE_SPEAKS = $env:VOLCHAN_CODE_WITHOUT_GIT = $null
       # A program of its own: this one may not be allowed to run a script that is in a file.
       if ($PSVersionTable.PSEdition -eq 'Core') { $shell = "$PSHOME\pwsh.exe" } else { $shell = "$PSHOME\powershell.exe" }
       # What it prints as an error is no error of this script.
       $ErrorActionPreference = 'Continue'
-      & $shell -NoProfile -ExecutionPolicy Bypass -File "$tmp\files\volchan-code-$found\install.ps1" @options
+      $run = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$tmp\files\volchan-code-$found\install.ps1") + $options
+      # With `$null |` before the command, install.ps1 asks nothing: it has to get that input itself.
+      if ((Get-Variable MyInvocation -Scope 1 -ValueOnly).ExpectingInput) { $null | & $shell $run } else { & $shell $run }
       $code = $LASTEXITCODE
     } catch {
       $text = $_.Exception.Message
       if ($text -like 'ACTION: *') { $text; $code = 2 } else { [Console]::Error.WriteLine("error: $text") }
     } finally {
       $env:VOLCHAN_CODE_COMMAND = $env:VOLCHAN_CODE_VERSION = $env:VOLCHAN_CODE_POWERSHELL = $null
-      if ($tmp) { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
+      if ($tmp) { Remove-Item -Recurse -Force -LiteralPath $tmp -ErrorAction SilentlyContinue }
     }
     $global:LASTEXITCODE = $code
   } @args

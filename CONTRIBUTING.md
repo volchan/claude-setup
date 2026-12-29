@@ -16,8 +16,8 @@ Do not run `install.sh` against your own Claude directory to test a change: it c
 ```
 
 It needs bash, git and Node 18+; it also runs [shellcheck](https://www.shellcheck.net) when installed. CI runs the same
-script on Linux (Ubuntu, Debian, Fedora, Arch, Alpine), macOS and Windows (Git Bash). It stubs `claude`: only CI installs the
-real plugins, each week and when the installer changes (`.claude/real-install.sh`).
+script on Linux (Ubuntu, Debian, Fedora, Arch, Alpine), macOS and Windows (Git Bash, and `install.ps1` in PowerShell 5.1 and 7). It
+stubs `claude`: only CI installs the real plugins, each week and when the installer changes (`.claude/real-install.sh`).
 
 The checks install past versions of this setup, so they need the full git history (no shallow clone).
 
@@ -44,6 +44,9 @@ git tag v0.9.0 <commit> && git push origin v0.9.0
 `.github/workflows/release.yml` refuses a tag that is not the version of `CHANGELOG.md` or not on `main`, runs the checks, makes the
 archive with `.claude/release.sh`, and publishes it with its checksum, its attestation and the notes. `get.sh` and `get.ps1` download the last
 release. They are read from `main`, so a change in them reaches everyone at once: they must work with every release.
+
+To withdraw a release, publish a higher version without what was wrong. Deleting it, or marking an older one as the latest, takes people back to
+older files and tells nobody who already has it.
 
 ## The agent team (optional)
 

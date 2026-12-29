@@ -1,6 +1,7 @@
 // Run with: node setup/download.test.mjs
 import assert from 'node:assert/strict';
 import { withDownload } from './download.mjs';
+import { inPowerShell } from './windows.mjs';
 
 const sh = 'curl -fsSL https://x/get.sh | sh', ps = '& ([scriptblock]::Create((irm https://x/get.ps1)))';
 for (const [text, wanted, command = sh, version] of [
@@ -17,4 +18,8 @@ for (const [text, wanted, command = sh, version] of [
   ['./install.sh --undo', `${ps} --version 0.9.0 --undo`, ps, '0.9.0'],
   ['Made by install.sh', 'Made by install.sh'],
 ]) assert.equal(withDownload(text, command, version), wanted, text);
+// As install.mjs does after get.ps1. The variable goes before the command there, and what is done once stays.
+const told = text => inPowerShell(withDownload(text, ps, '0.9.0'), `${ps} --version 0.9.0`), once = told("git pull && CLAUDE_CONFIG_DIR='/a b' ./install.sh, env -u CLAUDE_CONFIG_DIR ./install.sh --undo");
+assert.equal(once, `$env:CLAUDE_CONFIG_DIR='/a b'; ${ps}, $env:CLAUDE_CONFIG_DIR=$null; ${ps} --version 0.9.0 --undo`);
+assert.equal(told(once), once);
 console.log('download: ok');

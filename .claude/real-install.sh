@@ -2,7 +2,7 @@
 # Installs the real Claude Code and this setup in a scratch HOME, checks them, installs again, then uninstalls the setup.
 # Nobody is logged in, so what needs a session is not checked: hooks, the status line on screen, the quotas.
 # For a CI machine or a container only: the real claude also uses what is outside HOME, such as SSH keys.
-# Usage: CI=true .claude/real-install.sh
+# Usage: CI=true .claude/real-install.sh [powershell], to run install.ps1 without Git Bash on its PATH instead of install.sh
 set -euo pipefail
 [ -n "${CI:-}" ] || { echo "Only for a CI machine or a container: set CI=true there." >&2; exit 2; }
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -10,6 +10,12 @@ unset CLAUDE_CONFIG_DIR
 HOME=$(mktemp -d); export HOME DISABLE_AUTOUPDATER=1
 dir="$HOME/.claude" windows=""
 if command -v cygpath >/dev/null; then windows=1; USERPROFILE=$(cygpath -w "$HOME"); export USERPROFILE; dir=$(cygpath -m "$dir"); fi
+
+install() { ./install.sh "$@" </dev/null; }
+# Claude Code still finds the Git Bash of the machine: what is proven is that the installer does without.
+if [ "${1:-}" = powershell ]; then
+  install() { env -u HOME MSYSTEM='' PATH="$HOME/.local/bin:$(dirname "$(command -v node)"):$(cygpath -u "$PROGRAMFILES")/Git/cmd:$(cygpath -S):$(cygpath -W)" "$(cygpath -S)/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File install.ps1 "$@" </dev/null; }
+fi
 
 step() { printf '\n== %s\n' "$*"; }
 # Checks in Node. `dir` is the Claude dir, `setup` is setup/settings.json, `shipped` the files of home/ without their tests, `input` is stdin.
@@ -28,7 +34,7 @@ claude --version
 
 step "First install, next to a setting and a file of the person"
 mkdir -p "$dir"; echo '{"permissions":{"deny":["Read(.env)"]}}' > "$dir/settings.json"; echo mine > "$dir/CLAUDE.md"
-./install.sh --lang en </dev/null
+install --lang en
 
 step "Files"
 verify 'const wrong = shipped.filter(f => !(fs.existsSync(dir + "/" + f) && fs.readFileSync(dir + "/" + f).equals(fs.readFileSync("home/" + f))));
@@ -42,7 +48,7 @@ verify 'const { permissions, ...ours } = setup.settings, s = json(dir + "/settin
   assert.deepEqual(s.permissions, { deny: ["Read(.env)", ...permissions.deny], ask: permissions.ask }); assert.match(s.statusLine.command, process.platform === "win32" ? /^node .*e-cadre\.mjs/ : /statusline\.sh/)'
 
 step "Doctor"
-./install.sh --doctor | tee "$HOME/doctor.json"
+install --doctor | tee "$HOME/doctor.json"
 verify 'const d = input(); assert.equal(d.state, "installed"); assert(d.tools.claude && d.statusline && d.quota_hook); assert.equal(d.statusline_lang, "en");
   for (const k of ["missing_plugins", "files_differ", "settings_differ"]) assert.deepEqual(d[k], [], k)' < "$HOME/doctor.json"
 
@@ -62,11 +68,11 @@ node --input-type=module -e 'const { skillFiles, skillNames } = await import("./
 
 step "Second install, which changes nothing"
 files > "$HOME/before"
-./install.sh </dev/null
+install
 files > "$HOME/after"; diff "$HOME/before" "$HOME/after"
 
 step "Uninstall, which gives back what the person had"
-./install.sh --uninstall </dev/null
+install --uninstall
 claude plugin list --json > "$HOME/plugins.json"
 verify 'const left = input().map(p => p.id); assert.deepEqual(setup.plugins.filter(p => left.includes(p)), []);
   assert.deepEqual(shipped.filter(f => fs.existsSync(dir + "/" + f)), []);

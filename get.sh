@@ -63,6 +63,8 @@ main() {
   # The installer names this command in what it says, since there is no ./install.sh to run again.
   if has curl; then VOLCHAN_CODE_COMMAND="curl -fsSL $start | sh"; else VOLCHAN_CODE_COMMAND="wget -qO- $start | sh"; fi
   VOLCHAN_CODE_VERSION=$version
+  # Only the installer sets these: from elsewhere, they would change its commands and its questions.
+  unset VOLCHAN_CODE_STARTED VOLCHAN_CODE_SPEAKS VOLCHAN_CODE_POWERSHELL VOLCHAN_CODE_WITHOUT_GIT
   export VOLCHAN_CODE_COMMAND VOLCHAN_CODE_VERSION
   set -- "$tmp/files/volchan-code-$found/install.sh" "$@"
   code=0
@@ -83,6 +85,7 @@ is_version() {
 # $1: the address, $2: the file. What went wrong is in $tmp/error.
 fetch() {
   if has curl; then curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 --retry 2 -o "$2" "$1" 2> "$tmp/error"
+  # Unlike curl, wget cannot refuse a redirection that leaves HTTPS: here, only GitHub could send one.
   else wget -T 30 -O "$2" "$1" 2> "$tmp/error"; fi
 }
 is_missing() { grep -qi 'error.* 404' "$tmp/error"; }

@@ -23,6 +23,7 @@ node -e 'const fs = require("fs"), [dir, file] = process.argv.slice(1), hash = r
   fs.writeFileSync(`${dir}/SHA256SUMS`, `${hash}  ${file}\n`)' "$(cygpath -m "$to" 2>/dev/null || echo "$to")" "$name.tar.gz"
 {
   sed -n "/^## \[${version//./\\.}\]/,/^## \[/p" CHANGELOG.md | sed '/^## \[/d'
-  printf '## Check the archive\n\n```sh\ngh attestation verify %s.tar.gz --repo volchan/volchan-code\n```\n' "$name"
+  # Without the last options, an attestation of any workflow, on any branch of this repo, would do.
+  printf '## Check the archive\n\n```sh\ngh attestation verify %s.tar.gz --repo volchan/volchan-code \\\n  --signer-workflow volchan/volchan-code/.github/workflows/release.yml --source-ref refs/tags/%s --deny-self-hosted-runners\n```\n' "$name" "$tag"
 } > "$to/notes.md"
 echo "$name"
