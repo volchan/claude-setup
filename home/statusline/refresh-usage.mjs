@@ -1,4 +1,4 @@
-// Refreshes the quotas, the ones of one model included, in statusline-input.json and in the file each render reads
+// Refreshes the quotas, the ones of one model and the paid usage credits included, in statusline-input.json and in the file each render reads
 // (fetchedFile). Asks Claude Code for its usage (get_usage: experimental, no model call), else sends one tiny Haiku request.
 // Safe mode: no hooks, plugins, MCP or CLAUDE.md; no tools; session not saved.
 // Prints JSON with this session's context, from its own snapshot (statusline-sessions/<CLAUDE_CODE_SESSION_ID>.json, rewritten
@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { CLAUDE_DIR, fetchedFile, quotasFromEvent, quotasFromUsage, readJson, sessionFile, stateFile, withQuotaStamp, writeJsonAtomic } from './lib.mjs';
+import { CLAUDE_DIR, creditOf, fetchedFile, quotasFromEvent, quotasFromUsage, readJson, sessionFile, stateFile, withQuotaStamp, writeJsonAtomic } from './lib.mjs';
 
 const background = process.argv[2] === '--background', win = process.platform === 'win32';
 // No relative folder of PATH: that would run a file of the project.
@@ -38,7 +38,9 @@ function ask(args, timeout, wanted, input) {
   return (res.stdout || '').split('\n').map(l => { try { return JSON.parse(l); } catch { return null; } }).find(e => e?.type === wanted);
 }
 const request = { type: 'control_request', request_id: 'usage', request: { subtype: 'get_usage', skip_behaviors: true } };
-let quotas = quotasFromUsage(ask(['--input-format', 'stream-json'], 20000, 'control_response', JSON.stringify(request) + '\n'));
+const usage = ask(['--input-format', 'stream-json'], 20000, 'control_response', JSON.stringify(request) + '\n');
+let quotas = quotasFromUsage(usage);
+const asked = !!quotas;
 if (!quotas && background) process.exit(1);
 quotas ??= quotasFromEvent(ask(['Reply with: ok', '--model', 'haiku', '--max-turns', '1'], 120000, 'rate_limit_event'));
 // Leave nothing behind.
@@ -57,11 +59,14 @@ if (!quotas) {
 const now = Math.floor(Date.now() / 1000), last = readJson(fetchedFile());
 // An answer that says nothing about the quotas of one model leaves the last ones, with their own time.
 const scoped = quotas.model_scoped ? { quotas, at: now } : { quotas: last?.rate_limits, at: last?.model_scoped_captured_at };
-const fetched = { captured_at: now, rate_limits: { ...quotas, model_scoped: scoped.quotas?.model_scoped }, rate_limits_captured_at: now, model_scoped_captured_at: scoped.at };
+// Haiku says nothing about the credits: the last ones stay, with their own time.
+const credit = asked ? { extra_usage: creditOf(usage.response.response.rate_limits.extra_usage), extra_usage_captured_at: now }
+  : { extra_usage: last?.extra_usage, extra_usage_captured_at: last?.extra_usage_captured_at };
+const fetched = { captured_at: now, rate_limits: { ...quotas, model_scoped: scoped.quotas?.model_scoped }, rate_limits_captured_at: now, model_scoped_captured_at: scoped.at, ...credit };
 writeJsonAtomic(fetchedFile(), fetched);
 if (!background) {
-  const state = readJson(stateFile()), { rate_limits, model_scoped_captured_at } = withQuotaStamp({ rate_limits: quotas }, state, now, fetched);
-  const fresh = { rate_limits, rate_limits_captured_at: now, model_scoped_captured_at };
+  const state = readJson(stateFile()), { rate_limits, model_scoped_captured_at, extra_usage, extra_usage_captured_at } = withQuotaStamp({ rate_limits: quotas }, state, now, fetched);
+  const fresh = { rate_limits, rate_limits_captured_at: now, model_scoped_captured_at, extra_usage, extra_usage_captured_at };
   writeJsonAtomic(stateFile(), { ...state, ...fresh });
   console.log(JSON.stringify({ ...fresh, context }));
 }

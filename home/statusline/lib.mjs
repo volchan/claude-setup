@@ -93,9 +93,9 @@ export const pct = p => bold(fg(heat(p), `${Math.round(p)}%`));
 
 // ── Labels: `lang` next to this file holds `en` or `fr` (the installer asks); English when absent. ──
 const LABELS = {
-  en: { thinking: 'thinking', fast: 'fast', dirs: 'dirs', fullIn: 'full in', pace: ' at this pace', atReset: 'at reset', warm: 'warm, expires in ',
+  en: { locale: 'en', credit: 'credit', thinking: 'thinking', fast: 'fast', dirs: 'dirs', fullIn: 'full in', pace: ' at this pace', atReset: 'at reset', warm: 'warm, expires in ',
     cold: 'cold', reread: 'to re-read', rules: 'rules', bg: ' (bg)', tasks: 'tasks', day: 'd', week: '7d', personal: 'Personal', days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] },
-  fr: { thinking: 'pensée', fast: 'rapide', dirs: 'dossiers', fullIn: 'plein dans', pace: ' à ce rythme', atReset: 'au reset', warm: 'chaud, expire dans ',
+  fr: { locale: 'fr', credit: 'crédit', thinking: 'pensée', fast: 'rapide', dirs: 'dossiers', fullIn: 'plein dans', pace: ' à ce rythme', atReset: 'au reset', warm: 'chaud, expire dans ',
     cold: 'froid', reread: 'à relire', rules: 'règles', bg: ' (fond)', tasks: 'tâches', day: 'j', week: '7j', personal: 'Perso', days: ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'] },
 };
 const lang = (() => { try { return fs.readFileSync(new URL('./lang', import.meta.url), 'utf8').trim(); } catch { return 'en'; } })();
@@ -108,6 +108,12 @@ export const fmtDur = s => {
   return d ? `${d}${L.day}${h}h` : h ? `${h}h${String(m).padStart(2, '0')}` : m ? `${m}m` : `${s}s`;
 };
 export const fmtTok = n => n >= 1e6 ? `${(n / 1e6).toFixed(n % 1e6 ? 1 : 0)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
+// Whole units, rounded down so that a limit never looks reached too early; the cents of an amount under 10. Plain spaces: one cell each.
+const money = (amount, { currency, decimal_places }) => {
+  const value = amount / 10 ** decimal_places, digits = value >= 10 || Number.isInteger(value) ? 0 : decimal_places;
+  const format = new Intl.NumberFormat(L.locale, { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return format.format(digits ? value : Math.floor(value)).replace(/\s/g, ' ');
+};
 export const clock = (epoch, now) => {
   const t = new Date(epoch * 1000), hm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
   return t.toDateString() === new Date(now * 1000).toDateString() ? hm : `${L.days[t.getDay()]} ${hm}`;
@@ -219,6 +225,14 @@ export function contextLimit(used, pct, configured = parseTokens(process.env.CLA
   return used && pct >= 20 ? Math.round(used / (pct / 100) / 5e4) * 5e4 : null;
 }
 
+const words = s => `-${String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-')}-`;
+// The credits, while a quota is full: they pay for what goes on. The quota of one model counts only when the session runs on it.
+function creditInUse(input, { q5, q7, models }, now) {
+  const model = words(`${input.model?.id} ${input.model?.display_name}`);
+  const full = [q5, q7, ...models.filter(m => model.includes(words(m.name)))].some(q => q?.pct >= 100 && (q.reset == null || q.reset > now));
+  return full ? freshCredit(input, now) : null;
+}
+
 export async function collect(input, { now = Date.now() / 1000, w = width() } = {}) {
   const cw = input.context_window || {}, cu = cw.current_usage || {}, cost = input.cost || {}, pc = input.prompt_cache || {};
   const cwd = input.workspace?.current_dir || input.cwd || process.cwd();
@@ -228,6 +242,11 @@ export async function collect(input, { now = Date.now() / 1000, w = width() } = 
   ]);
   const used = (cu.input_tokens || 0) + (cu.cache_creation_input_tokens || 0) + (cu.cache_read_input_tokens || 0);
   const cacheLeft = (pc.expires_at || 0) - now;
+  const quotas = {
+    q5: quota(input.rate_limits?.five_hour, 5 * 3600, now),
+    q7: quota(input.rate_limits?.seven_day, 7 * 86400, now),
+    models: (input.rate_limits?.model_scoped ?? []).map(m => ({ name: m.display_name, ...quota(m, 7 * 86400, now) })),
+  };
   return {
     now, w,
     model: input.model?.display_name || input.model?.id || '?',
@@ -244,9 +263,7 @@ export async function collect(input, { now = Date.now() / 1000, w = width() } = 
     apiPct: cost.total_duration_ms ? Math.round(100 * (cost.total_api_duration_ms || 0) / cost.total_duration_ms) : null,
     add: cost.total_lines_added || 0, del: cost.total_lines_removed || 0,
     ctx: { pct: cw.used_percentage ?? 0, used, size: cw.context_window_size || 0, limit: contextLimit(used, cw.used_percentage) },
-    q5: quota(input.rate_limits?.five_hour, 5 * 3600, now),
-    q7: quota(input.rate_limits?.seven_day, 7 * 86400, now),
-    models: (input.rate_limits?.model_scoped ?? []).map(m => ({ name: m.display_name, ...quota(m, 7 * 86400, now) })),
+    ...quotas, credit: creditInUse(input, quotas, now),
     cache: pc.caching_observed ? {
       warm: !!pc.warm && cacheLeft > 0, left: cacheLeft, ttl: pc.ttl || '', hit: Math.round((pc.hit_ratio ?? 0) * 100),
       misses: pc.misses || 0, recache: pc.recache_tokens_if_cold || 0,
@@ -283,6 +300,13 @@ export const P = {
   // 'warn' = only when the limit comes before the reset (quiet by default); 'all' = always.
   proj: (q, mode = 'warn', long = false, label = '') => !q ? '' : q.eta != null ? fg(heat(Math.max(q.pct, 70)), `▲ ${label && label + ' '}${L.fullIn} ${fmtDur(q.eta)}${long ? L.pace : ''}`)
     : mode === 'all' && q.proj != null ? fg(T.dim, `≈${Math.round(q.proj)}% ${L.atReset}`) : '',
+  // Red from 90 % of the monthly limit. No limit, or short: the amount spent alone.
+  credit: (d, short = false) => {
+    if (!d.credit) return '';
+    const { used_credits: used, monthly_limit: limit, spend_limit_reached } = d.credit;
+    return fg(spend_limit_reached || (limit !== null && used >= limit * 0.9) ? T.err : T.orange,
+      `${L.credit} ${money(used, d.credit)}${limit === null || short ? '' : ` / ${money(limit, d.credit)}`}`);
+  },
   cache: (d, long = false) => !d.cache ? '' : d.cache.warm
     ? `${fg(T.ok, '●')} ${fg(T.muted, `${long ? L.warm : ''}${fmtDur(d.cache.left)}`)} ${fg(T.dim, `${d.cache.hit}%`)}`
     : `${fg(T.done, '○')} ${fg(T.done, L.cold)}${d.cache.recache ? fg(T.dim, ` ${fmtTok(d.cache.recache)} ${L.reread}`) : ''}`,
@@ -382,6 +406,21 @@ export function quotasFromUsage(answer) {
   return out;
 }
 
+// The paid usage credits, from extra_usage of the same answer: null when they are off or when a value is not as expected.
+// Amounts are in the smallest unit of the currency. No monthly limit is null.
+export function creditOf(extra) {
+  const { is_enabled, used_credits, monthly_limit, currency, decimal_places, spend_limit_reached } = extra ?? {};
+  const amount = n => Number.isFinite(n) && n >= 0 && n <= 1e12;
+  if (is_enabled !== true || !amount(used_credits) || !(monthly_limit === null || amount(monthly_limit))) return null;
+  if (typeof currency !== 'string' || !/^[A-Za-z]{3}$/.test(currency) || ![0, 1, 2, 3, 4].includes(decimal_places)) return null;
+  return { is_enabled, used_credits, monthly_limit, currency, decimal_places, spend_limit_reached: spend_limit_reached === true };
+}
+// Only for 10 minutes, and within the month (UTC): the amount moves with each message, and starts again at 0 each month.
+function freshCredit(source, now) {
+  const at = source?.extra_usage_captured_at, month = s => new Date(s * 1000).toISOString().slice(0, 7);
+  return Number.isFinite(at) && Math.abs(now - at) < 600 && month(at) === month(now) ? creditOf(source.extra_usage) : null;
+}
+
 // The rows that can be shown: a name in Latin letters (one cell each, no escape code) and a window that has not reset.
 // A window without a reset time ends 7 days after it was received.
 function modelQuotas(source, now) {
@@ -403,6 +442,8 @@ export function withQuotaStamp(input, prev, now, fetched = null) {
   const { model_scoped: _, ...limits } = input.rate_limits || Object.fromEntries(Object.entries(last?.rate_limits || {}).filter(([, w]) => w?.resets_at > now));
   const models = modelQuotas(scoped, now);
   if (models.length) { limits.model_scoped = models; out.model_scoped_captured_at = scoped.model_scoped_captured_at; }
+  const credit = freshCredit(fetched, now);
+  if (credit) Object.assign(out, { extra_usage: credit, extra_usage_captured_at: fetched.extra_usage_captured_at });
   if (!input.rate_limits && !Object.keys(limits).length) return out;
   return { ...out, rate_limits: limits, rate_limits_captured_at: input.rate_limits ? now : last?.rate_limits_captured_at ?? null };
 }
@@ -450,5 +491,5 @@ export async function run(meta, render) {
   for (const dir of [sessionDir(), ...['transcript-cache', 'config-cache'].map(c => path.join(CLAUDE_DIR, 'plugins', 'claude-hud', c))]) chmod(dir, 0o700);
   const lines = render(data);
   process.stdout.write(lines.filter(Boolean).map(l => l + '\x1b[0m').join('\n'));
-  if (input.rate_limits) refreshInBackground(now);
+  if (input.rate_limits || data.credit) refreshInBackground(now);
 }
