@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { withQuotaStamp, creditOf, quotasFromEvent, quotasFromUsage, sessionFile, contextLimit, strip, vlen, accountName } from './lib.mjs';
+import { withQuotaStamp, creditOf, quotasFromEvent, quotasFromUsage, sessionFile, contextLimit, strip, vlen, link, accountName } from './lib.mjs';
 
 assert.equal(contextLimit(355000, 87, null), 400000, 'derived from tokens and percentage, to 50k');
 assert.equal(contextLimit(335100, 84, null), 400000);
@@ -22,6 +22,9 @@ const event = { type: 'rate_limit_event', rate_limit_info: { unifiedWindows: {
 assert.deepEqual(quotasFromEvent(event), { five_hour: { used_percentage: 65, resets_at: 1500 }, seven_day: { used_percentage: 85, resets_at: 9000 } });
 assert.equal(quotasFromEvent({ type: 'rate_limit_event', rate_limit_info: {} }), null);
 assert.equal(quotasFromEvent(undefined), null);
+
+assert.equal(link('https://a.b/c d\x1b\\#e', 'x'), '\x1b]8;;https://a.b/c%20d%1B/#e\x1b\\x\x1b]8;;\x1b\\', 'an address is encoded');
+for (const url of ['http://a.b/', 'mailto:x', 'c d', '', undefined]) assert.equal(link(url, 'x'), 'x', `no link: ${url}`);
 
 const now = 1000;
 const fresh = { session_id: 'a', rate_limits: { five_hour: { used_percentage: 40, resets_at: 2000 } } };
@@ -250,6 +253,33 @@ try {
   render();
   assertPrivate('rewritten');
 
+  // Names and texts, from the input or the transcript, new or read from its cache: plain text on one row.
+  // Each line: how many places show the value, the input, the transcript.
+  const said = extra => JSON.stringify(extra) + '\n';
+  const places = v => [
+    [12, { model: { display_name: v }, effort: v, output_style: { name: v }, vim: { mode: v }, agent: { name: v }, version: v, session_name: v, cwd: path.join(dir, v) },
+      turn(use('1', v, {}), use('2', 'Read', { file_path: '/x/' + v }), use('3', 'Agent', { subagent_type: v }), use('4', 'TodoWrite', { todos: [{ content: v, status: 'in_progress' }] }))],
+    [8, { model: { id: v }, effort: { level: v }, workspace: { current_dir: path.join(dir, v) } }, said({ type: 'custom-title', customTitle: v }) + turn(use('1', v, {}), use('2', 'Bash', { command: v }),
+      use('3', 'Agent', { description: v }), use('4', 'TaskCreate', { subject: v, status: 'in_progress' })) + said({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: '1' }] } })],
+    [1, {}, said({ slug: v })],
+  ];
+  const drawn = path.join(dir, 'drawn.jsonl');
+  const shows = (value, text) => {
+    for (const [count, input, entries] of places(value)) {
+      fs.writeFileSync(drawn, entries);
+      for (const from of ['new', 'cache']) {
+        const out = render({ transcript_path: drawn, ...input }, 1000), rows = out.split('\n'), what = `${from}: ${JSON.stringify(out)}`;
+        assert.equal(strip(out).split(text).length - 1, count, what);
+        assert.doesNotMatch(strip(out).replaceAll('\n', ''), /[\p{Cc}\u200b\u202a-\u202e\u2066-\u2069]/u, what);
+        assert.ok(rows.length === 7 && rows.every(l => vlen(l) === 996), what);
+        assert.deepEqual([...out.matchAll(/\x1b\]8;;([^\x1b]+)/g)].map(m => m[1]), [pathToFileURL(input.cwd ?? input.workspace?.current_dir ?? dir).href], what);
+      }
+    }
+  };
+  shows('a\x1bb\x07\x9bc\r\n\td\u202ee\u200b\u200df\u{e0041}g', 'abc defg');
+  shows('\x1b[31ma\x00c\u2028d\u2066e\ufeff\x7f', 'ac de');
+  for (const name of ['Café déjà', 'Cafe\u0301', '日本語 プロジェクト', '👩\u200d💻 ❤\ufe0f', '🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}', 'می\u200cخواهم', 'क्\u200dष', 'a b #1 100% & c']) shows(name, name);
+
   // A stand-in for claude where it is looked for first, so that the real one never runs. Windows only starts real programs:
   // there it always fails.
   const windows = process.platform === 'win32', bin = path.join(dir, '.local', 'bin'), stub = path.join(bin, windows ? 'claude.exe' : 'claude');
@@ -400,6 +430,7 @@ require('node:module').syncBuiltinESMExports();`);
     repo('detached', 'trunk'); commit('detached'); git(under('detached'), 'checkout', '-q', '--detach');
     git(project, 'worktree', 'add', '-q', '-b', 'linked-branch', under('linked'));
     fs.mkdirSync(under('plain'));
+    repo('marks', 'a\u202eb\u200bc');
     const shows = (cwd, end, extra) => {
       const top = () => strip(spawnSync(process.execPath, [fileURLToPath(new URL('./e-cadre.mjs', import.meta.url))],
         { cwd: project, env: { ...environment, COLUMNS: '160', ...extra }, encoding: 'utf8', input: JSON.stringify({ cwd }) }).stdout).split('\n')[0];
@@ -408,7 +439,7 @@ require('node:module').syncBuiltinESMExports();`);
       assert.ok(Array.from({ length: 5 }).some(() => (last = top()).endsWith(`─ ${end} ─╮`)), `${cwd}: ${last}`);
     };
     for (const [cwd, end] of [[project, 'project · trunk'], ['.', '. · trunk'], [under('unborn'), 'unborn · feat/first'],
-      [under('detached'), 'detached · HEAD (no branch)'], [under('linked'), 'linked · linked-branch'], [under('plain'), 'plain']]) shows(cwd, end);
+      [under('detached'), 'detached · HEAD (no branch)'], [under('linked'), 'linked · linked-branch'], [under('marks'), 'marks · abc'], [under('plain'), 'plain']]) shows(cwd, end);
     shows(project, 'project', { PATH: under('plain') });
     if (!windows) {
       const log = under('git-calls'), stub = body => { fs.writeFileSync(under('plain', 'git'), `#!/bin/sh\necho "$*" >> "${log}"\n${body}\n`, { mode: 0o755 }); return { PATH: under('plain') }; };
