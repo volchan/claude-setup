@@ -4,8 +4,13 @@ import fs from 'node:fs';
 import { stripVTControlCharacters } from 'node:util';
 import { liveLog } from './live.mjs';
 import { follow } from './report.mjs';
-import { useTerminal, wide } from './stage.mjs';
+import { useTerminal, wide, wrap } from './stage.mjs';
 import { speak } from './texts.mjs';
+
+// A command that names its account stays whole: one of its lines alone would be about another one.
+for (const command of ["CLAUDE_CONFIG_DIR='/a b' ./install.sh --uninstall", 'env -u CLAUDE_CONFIG_DIR ./install.sh --take a', './install.sh --account work --uninstall', '\x1b[36m./install.sh --account work --take a\x1b[39m']) {
+  assert.deepEqual(wrap(`all of it: ${command}`, 16), ['all of it:', command]);
+}
 
 // Those of this setup, whatever this machine adds.
 const { marketplaces: sources, plugins } = JSON.parse(fs.readFileSync(new URL('settings.json', import.meta.url)));

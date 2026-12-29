@@ -28,20 +28,26 @@ for (let at; (at = options.findIndex(o => /^--account(=|$)/.test(o))) !== -1;) {
   account = name ?? option.slice('--account='.length);
 }
 const NAME = /^[a-z0-9][a-z0-9_-]*$/, claudeDir = account === undefined ? firstDir : `${home}/.claude-${account}`, envDir = process.env.CLAUDE_CONFIG_DIR;
+const absolute = dir => path.resolve(dir).replaceAll(path.sep, '/'), dirNow = absolute(claudeDir);
 // install.ps1 gives what starts it again, and how to get git when the person goes on without it.
 const { VOLCHAN_CODE_POWERSHELL: starter, VOLCHAN_CODE_WITHOUT_GIT: gitCommand } = process.env, forShell = text => (starter && typeof text === 'string' ? inPowerShell(text, starter) : text);
 if (starter) for (const out of ['log', 'error']) { const write = console[out]; console[out] = text => write(forShell(text)); }
 const print = console.log;
 // For the programs started from here too.
 if (account) process.env.CLAUDE_CONFIG_DIR = claudeDir;
-else if (envDir && !path.isAbsolute(envDir)) process.env.CLAUDE_CONFIG_DIR = path.resolve(envDir);
+// Git Bash does not translate a path with a ' for a Windows program, which takes /c/Users/O'Brien for C:\c\Users\O'Brien.
+else if (envDir) process.env.CLAUDE_CONFIG_DIR = dirNow;
 // started: the command that updates this account, in a run that startFor() began.
-const started = process.env.VOLCHAN_CODE_STARTED, self = account ? `./install.sh --account ${account}` : started;
+const started = process.env.VOLCHAN_CODE_STARTED, isOther = dirNow !== absolute(`${home}/.claude`);
+const self = account ? `./install.sh --account ${account}` : started ?? (isOther ? `CLAUDE_CONFIG_DIR=${quoted(dirNow)} ./install.sh` : undefined);
+// What goes before a `claude` command for it to be about this account.
+const variable = account ? `CLAUDE_CONFIG_DIR=${quoted(claudeDir)} ` : self?.replace('./install.sh', '') ?? '';
+// Not a command that already names its account: that of another one.
+const BARE = /(?<!CLAUDE_CONFIG_DIR(?:='(?:[^']|'\\'')*')? )\.\/install\.sh(?! --account)/g;
 let forAccount = forShell;
 if (self) {
   // The commands it tells the person to run would otherwise change the first account.
-  const variable = account ? `CLAUDE_CONFIG_DIR=${quoted(claudeDir)} ` : self.replace('./install.sh', '');
-  forAccount = text => (typeof text !== 'string' ? text : forShell(text.replaceAll('./install.sh', () => self)
+  forAccount = text => (typeof text !== 'string' ? text : forShell(text.replace(BARE, () => self)
     .replace(/\bclaude plugin (?=[a-z])/g, () => `${variable}claude plugin `)));
   for (const out of ['log', 'error']) { const write = console[out]; console[out] = text => write(forAccount(text)); }
 }
@@ -124,14 +130,19 @@ function otherDirs(...more) {
   return [...more, ...used].filter(dir => realPath(dir) !== realPath(claudeDir));
 }
 // Accounts made by hand can share files through links: a write in one would change the other.
-function refuseShared(file) {
-  if (!account || !file.startsWith(`${claudeDir}/`)) return;
+function sharedWith(file) {
   const at = file.slice(claudeDir.length), real = realPath(file), linked = real !== realPath(claudeDir) + at;
   // Of an account in the home itself, only the same file or folder: the rest of the home is not its own.
   const within = dir => `${realPath(dir)}/${realPath(dir) === realPath(home) ? `${at.split('/')[1]}/` : ''}`;
-  const other = otherDirs(firstDir).find(dir => (linked && real.startsWith(within(dir))) || real === realPath(dir + at));
-  if (other) throw new Action(`${file} is shared with ${other} through a link, so both accounts would change: replace the link with a copy${at.startsWith('/plugins/') ? ', or add --skip-plugins' : ''}, then run the same command again`);
+  return otherDirs(firstDir).find(dir => (linked && real.startsWith(within(dir))) || real === realPath(dir + at));
 }
+function refuseShared(file) {
+  const other = account && file.startsWith(`${claudeDir}/`) && sharedWith(file);
+  if (other) throw new Action(`${file} is shared with ${other} through a link, so both accounts would change: replace the link with a copy${file.startsWith(`${claudeDir}/plugins/`) ? ', or add --skip-plugins' : ''}, then run the same command again`);
+}
+// Without --account, both change, and the run says so.
+const sharing = (actions, settings) => [...new Set([...actions.map(a => a.f), ...(settings?.changed ? ['settings.json'] : [])].map(f => sharedWith(`${claudeDir}/${f}`)))].filter(Boolean)
+  .map(dir => `note: files changed here are shared with ${short(dir)} through a link, so that account changes too`);
 
 function mustBeWritable(file) {
   refuseShared(file);
@@ -182,8 +193,8 @@ function planLine({ file, size } = {}, goes, needed) {
   try {
     const { next, isChanged } = withoutLine(file, fs.readFileSync(file), size);
     if (!next) return { says: isChanged && `kept: the line of this setup in ${name}, which you changed` };
-    const accounts = otherDirs(firstDir).filter(hasSetup);
-    if (accounts.length) return { says: `kept: the line in ${name} that puts ~/.local/bin on your PATH, which another account with this setup needs`, heir: accounts.map(dir => `${stateOf(dir)}/manifest.json`).find(takesLine) };
+    const accounts = otherSetups();
+    if (accounts.length) return { says: `kept: the line in ${name} that puts ~/.local/bin on your PATH, also used by ${accounts.map(short).join(', ')}`, heir: heirOf(accounts, 'path') };
     if (needed) return { says: `kept: the line in ${name} that puts ~/.local/bin on your PATH, which the plannotator plugin needs`, stays: true };
     if (hasOtherPrograms([path.basename(programFile), ...goes])) return { says: `kept: the line in ${name} that puts ~/.local/bin on your PATH, which other programs there need` };
     mustBeReplaceable(file);
@@ -196,7 +207,10 @@ function removeLine({ file, size, made }) {
   if (made && !next.length && !isLink(file)) fs.rmSync(file);
   else replaceStartup(file, data, next);
 }
-const takesLine = file => { try { const { broken, plannotator } = readManifest(file); mustBeWritable(file); return fs.existsSync(file) && !broken && !plannotator.path; } catch { return false; } };
+// The record of the first of these accounts that can take over plannotator[key].
+const heirOf = (accounts, key) => accounts.map(dir => `${stateOf(dir)}/manifest.json`).find(file => {
+  try { const { broken, plannotator } = readManifest(file); mustBeWritable(file); return fs.existsSync(file) && !broken && !plannotator[key]; } catch { return false; }
+});
 function hasOtherPrograms(ours) {
   const dir = path.dirname(programFile), runs = f => can(f, X_OK) && fs.statSync(f).isFile();
   try { return fs.readdirSync(dir).some(f => !ours.includes(f) && runs(`${dir}/${f}`)); } catch { return fs.existsSync(dir); }
@@ -282,6 +296,9 @@ function checkAccountDir(claudeDir) {
 }
 
 const hasSetup = dir => { let files = new Map(); try { ({ files } = readManifest(`${stateOf(dir)}/manifest.json`)); } catch {} return isInstalled(dir, files); };
+const otherSetups = () => [...new Map(otherDirs(firstDir).filter(hasSetup).map(dir => [realPath(dir), dir])).values()];
+// Those of them that have the plannotator plugin: its program serves them all.
+const programUsers = () => otherSetups().filter(dir => { try { return claudePlugins(dir).installed(PLANNOTATOR); } catch { return false; } });
 // The other accounts with this setup, each with the command that updates it. Only those that --account can start have a name.
 function accountsWithSetup() {
   const known = dir => {
@@ -779,14 +796,19 @@ async function goBack({ restore, dryRun, skipPlugins }) {
     }
     const revive = `${herdr}/mods/revive/revive.mjs`;
     // Its own uninstall also takes them out of ~/.claude.
-    if (fs.existsSync(revive)) say(`note: the hooks of herdr's revive mod stay. To remove them, ${account ? 'delete those that run revive.mjs from settings.json' : `run: node "${revive}" uninstall`}`);
+    if (fs.existsSync(revive)) say(`note: the hooks of herdr's revive mod stay. To remove them, ${account || isOther ? 'delete those that run revive.mjs from settings.json' : `run: node "${revive}" uninstall`}`);
     if (account) say(`kept: ${claudeDir}, with its history and its login`);
   } else {
     say(settings.changed ? `${settings.goes ? 'remove' : 'restore'}: settings.json` : '');
     say('note: plugins and marketplaces are not touched');
   }
+  sharing(actions, settings).forEach(say);
   say(line.says);
-  if (keepsProgram && (uninstall || to.clean)) say(`kept: ${programFile}, the program of plannotator. To remove it, run: ${line.file ? '~/.local/bin/' : ''}plannotator uninstall`);
+  const sharers = (uninstall || to.clean) && fs.existsSync(programFile) && (manifest.plannotator.added || present.installed(PLANNOTATOR)) ? programUsers() : [];
+  // Its record goes to one of them, so that the last uninstall still says how to remove it.
+  const programHeir = uninstall && manifest.plannotator.added ? heirOf(sharers, 'added') : undefined;
+  if (sharers.length) say(`kept: ${programFile}, the program of plannotator, also used by ${sharers.map(short).join(', ')}`);
+  else if (keepsProgram && (uninstall || to.clean)) say(`kept: ${programFile}, the program of plannotator. To remove it, run: ${line.file ? '~/.local/bin/' : ''}plannotator uninstall`);
   if (dryRun) return 0;
 
   stopped = UNCHANGED;
@@ -837,9 +859,11 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   // The next install brings them again, as the other files.
   if ([...manifest.files.keys()].some(isSkill) && ![...record.files.keys()].some(isSkill)) record.plannotator.noSkills = true;
   if ((uninstall || to.clean) && !line.stays) delete record.plannotator.path;
-  if (line.heir) {
-    const heir = readManifest(line.heir);
-    put(stageText(line.heir, manifestText({ ...heir, plannotator: { ...heir.plannotator, path: manifest.plannotator.path } })));
+  if (programHeir) delete record.plannotator.added;
+  for (const [file, key] of [[line.heir, 'path'], [programHeir, 'added']]) {
+    if (!file) continue;
+    const heir = readManifest(file);
+    put(stageText(file, manifestText({ ...heir, plannotator: { ...heir.plannotator, [key]: manifest.plannotator[key] } })));
   }
   const keeps = record.files.size + record.settings.size + record.plugins.size + record.marketplaces.length > 0 || !!line.stays;
   if (uninstall) move('original', `original-${id}`);
@@ -882,7 +906,7 @@ async function main() {
   const take = [];
   while (options.length) {
     const option = options.shift();
-    if (option === '--help') { console.log(usage); return 0; }
+    if (option === '--help') { print(usage); return 0; }
     if (option === '--doctor') onlyDoctor = true;
     else if (option === '--dry-run') dryRun = true;
     else if (option === '--replace') replace = true;
@@ -934,7 +958,7 @@ async function main() {
     return goBack({ restore, dryRun, skipPlugins });
   }
   // The commands in settings.json hold this path. An install that is already there can still be removed.
-  if (breaksQuotes(path.resolve(claudeDir))) throw new Action(`${claudeDir} has a $, a \` or a " in its path, which the shell that runs the status line and the hooks would not read as it is: rename that folder, or set CLAUDE_CONFIG_DIR to another one, ${again}`);
+  if (breaksQuotes(path.resolve(claudeDir))) throw new Action(`${claudeDir} has a $, a \` or a " in its path, which the shell that runs the status line and the hooks would not read as it is: rename that folder, or set CLAUDE_CONFIG_DIR to another one, then start the installer again`);
   const wanted = { lang, claudeLang, take, replace, skipPlugins, dryRun };
   if (here) command = './install.sh --here';
   // A config left alone, by Separate for example, stays so unless the person asks: what they update is the other account.
@@ -1208,6 +1232,9 @@ async function install(options) {
   const oldRtk = [settings.dropsRtk && 'hook', actions.some(a => a.verb === 'remove' && /\brtk\.md$/i.test(a.f)) && 'guide'].filter(Boolean);
   if (oldRtk.length) say(`note: this setup no longer adds rtk, so the ${oldRtk.join(' and ')} it had added ${oldRtk.length > 1 ? 'are' : 'is'} removed. An rtk you set up yourself stays`);
   wanted.said.forEach(say);
+  const sharers = wanted.todo.includes(PLANNOTATOR) && programState(onPath) !== 'missing' ? programUsers() : [];
+  if (sharers.length) say(`note: the program of plannotator is also used by ${sharers.map(short).join(', ')}: it is kept as it is`);
+  sharing(actions, settings).forEach(say);
   // install.sh also finds it elsewhere, which Claude Code does not.
   if (process.platform === 'win32' && !has('node')) say(`note: node is not on your PATH, so the status line and the hooks do not run. Add this folder to it, then restart Claude Code: ${nodeDir}`);
   if (wanted.todo.includes('caveman@caveman') && !runsShellHooks()) say('note: the hooks of the caveman plugin need Git Bash, which is not here, so it does not start by itself. Git for Windows brings it: https://git-scm.com');
@@ -1346,6 +1373,7 @@ async function install(options) {
       folders.sort();
       save(theirsFile, theirsNow());
       skills.lines.forEach(say);
+      sharing(skills.actions).forEach(say);
       for (const [name, files] of skills.differ) ready.differ.set(name, files);
       actions.push(...skills.actions);
       hasNewSkills = skills.actions.length > 0;
@@ -1397,7 +1425,7 @@ async function install(options) {
     if (!isNew) updated({ ...all, program, changed: changed || progress.installed() > 0, canUndo: changed });
     else {
       const ours = ready.settings, keepsLanguage = ours.theirLanguage && !ours.updated.some(s => s.startsWith('language='));
-      theEnd({ ...all, seconds: Math.round(progress.past()), installed: progress.installed(), folder: short(claudeDir), backup: short(backup), command: account ? `claude-${account}` : 'claude',
+      theEnd({ ...all, seconds: Math.round(progress.past()), installed: progress.installed(), folder: short(claudeDir), backup: short(backup), command: account ? `claude-${account}` : forShell(`${variable}claude`),
         signIn: account && !signedIn, lang: ready.lang, caveman: isOn('caveman') && runsShellHooks(), program,
         kept: [...(fs.existsSync(`${claudeDir}/CLAUDE.md`) ? ['CLAUDE.md'] : []), ...ready.differ.keys(), ...ours.differ, ...(keepsLanguage ? ['language'] : [])] });
     }
