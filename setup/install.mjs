@@ -95,7 +95,7 @@ Installs this setup, or updates it. What is yours is kept. In a terminal, the fi
 instead. Without a terminal, it then writes nothing and gives the commands, exit code 2.
   --dry-run        show what would change, write nothing
   --take <names>   take this setup's value for these settings, deleted ones included, after a backup:
-                   model,theme or env.PLANNOTATOR_PORT or modelSettings or all. Also for the files you name:
+                   model,theme or env.PLANNOTATOR_PORT or env or all. Also for the files you name:
                    commands/tutor.md or skills/create-orchestrator
   --replace        --take all, and the same for the files you also have, changed or deleted; your CLAUDE.md is kept
   --here           install in this config, even when another account has this setup and this one does not

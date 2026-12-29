@@ -140,8 +140,8 @@ At the end of a first install, a short summary says what was added, how to undo 
 
 ## Settings
 
-This setup brings its maintainer's settings: Opus as the model, high effort on Opus 5.5 and medium on older models (newer
-ones keep Claude Code's default), full screen, automatic theme, dynamic workflows on, compaction at 400k tokens, a question
+This setup brings its maintainer's settings: Opus as the model, medium effort (Opus 5.5 and newer models keep Claude Code's
+default, which is medium too), full screen, automatic theme, dynamic workflows on, compaction at 400k tokens, a question
 before switching models on a flagged message (a `-p` run stops there), no push notifications, and artifacts that do not open
 by themselves. What you already set is kept, and the installer lists what it adds, updates and keeps.
 

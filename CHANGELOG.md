@@ -115,6 +115,8 @@ already checked out. The one command does not need the clone.
 
 ### Changed
 
+- Effort is `medium` for every model: Opus 5.5 is no longer set to `high`. A `high` that an earlier version wrote stays until you
+  delete it from `modelSettings` in `settings.json`, or uninstall.
 - **On Windows, the status line and the hooks no longer need Git Bash**, only Node.js on your `PATH`. Without Git Bash, Claude Code uses
   PowerShell: the status line stayed empty and every agent was refused. An update puts the new commands in place of the old ones in
   `settings.json`, also where you had changed the `PATH` in one: it says so, and yours is in the backup.
@@ -270,4 +272,5 @@ Update if you installed before 2026-12-28: run the one command, or `git pull && 
 
 ## [0.9.0-rc.1] - 2026-12-29
 
-The test version of 0.9.0. What it brought is listed under 0.9.0.
+The test version of 0.9.0. What it brought is listed under 0.9.0. Two things changed since: the effort of Opus 5.5, and a
+list such as `--take model,theme` in PowerShell, which the one command refused.
