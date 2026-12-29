@@ -47,10 +47,11 @@ gh project list --owner O
 gh api graphql -f query='{repositoryOwner(login:"O"){... on ProjectV2Owner{projectV2(number:N){id public
   views(first:30){nodes{name layout filter}} workflows(first:30){nodes{name enabled}}
   field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name color description}}}
-  stage:field(name:"Stage"){... on ProjectV2SingleSelectField{databaseId isIssueField}}
   milestone:field(name:"Milestone"){... on ProjectV2FieldCommon{databaseId}}}}}}'
 gh project item-list N --owner O --limit 2000 --format json --jq '.items[]|[.id,.content.url,.status]|@tsv' # 2000 lines: raise it
-gh issue list -R R --state all --limit 2000 --json url,state,author,issueType,labels
+gh api repos/R/planning-statuses --jq '.[].name' # the native statuses of issues, 404 when none
+gh api --paginate "repos/R/issues?state=all&per_page=100" --jq '.[]|select(.pull_request|not)|
+  [.html_url,.state,.status.name,.user.login,.type.name,([.labels[].name]|join(","))]|@tsv'
 gh api "repos/R/milestones?state=all"
 # Protection
 gh api --paginate repos/R/collaborators --jq '.[]|select(.permissions.push)|.login'
@@ -106,8 +107,8 @@ Show the filled table, then ask, in the person's language.
   that unless you say otherwise."
 - An organization's repository, or several people who can push: say that the settings apply to them all, and recommend **Choose the
   groups**, once those who decide with the person agree. Same for a project that other repositories use.
-- Board and planning: only when tickets are on GitHub, or nowhere yet. A new board on a personal account, or one with
-  the issue field `Stage`: first read `${CLAUDE_SKILL_DIR}/references/stage.md`, which adds to this question.
+- Board and planning: only when tickets are on GitHub, or nowhere yet. First read `${CLAUDE_SKILL_DIR}/references/board.md`: when to
+  propose the sync of the board with the issues, and what the question then says.
 - Statistics: only a public repository with commits, or one they ask it for.
 - Agents' tokens: never part of "All that is missing", applied last. Only on a personal account. First read
   `${CLAUDE_SKILL_DIR}/references/agent-tokens.md`.
@@ -116,7 +117,7 @@ Show the filled table, then ask, in the person's language.
 
 ## 3. Apply
 
-- First save the present values of what will change, item statuses included, and the table with the answer, to
+- First save the present values of what will change, statuses of items and issues included, and the table with the answer, to
   `~/github-setup/<owner>-<repo>-<date>-<time>.json`. After a compaction, read it first; never take a second one for the
   original values.
 - Only add or turn on. Never delete, turn off or loosen what is there.
@@ -125,17 +126,17 @@ Show the filled table, then ask, in the person's language.
 ### Board and planning
 
 - Scope missing: the person runs `gh auth refresh -s project`, or skip the board.
-- Board with `Stage`: `stage.md` replaces the status and the views below. In the rest, status means stage.
 - Project: the linked one, else the one named, or a new private one, linked to `R`.
 - Status: `Backlog` (received) goes before `Todo` (accepted). A board with its own words for both: add nothing, and use its words
   below. Else send **every** option with its `id` and its own `name`, `color` and `description`: one sent without its `id` empties
   it on every item. Compare the statuses after, and set a lost one back.
-- The commands for the status, the items and the views: `${CLAUDE_SKILL_DIR}/references/board.md`.
+- `board.md` has the commands, and the steps of the sync, which come after the items.
 - Move only issues of `R` (`content.url`), never a pull request, a draft or another repository's item:
   - `Backlog` is new: `Todo` now means accepted. Open issues there whose author cannot push move to `Backlog`. The question counts the
     person's own too: they stay, unless the answer says which move. `Backlog` was there: none moves to it from `Todo`.
   - Closed, on the board with no status or one of open work: `Done`. Another final status (Released) stays.
-  - Open, with no status or off the board: `Backlog`. `item-list` hides archived ones: `items(archivedStates:[ARCHIVED])`. They stay.
+  - Open, with no status or off the board: `Backlog`, or with the sync what `board.md` says. `item-list` hides archived ones:
+    `items(archivedStates:[ARCHIVED])`. They stay.
 - Views `Now`, `Triage` and `Release`, those whose name is not taken.
 - Milestone for the next version, named like the tags, unless an open one covers it.
 - Open issues without a type: `gh issue edit <n> -R R --type Bug` for the label `bug`, `Feature` for `enhancement`, else `Task`.
@@ -188,7 +189,7 @@ List in the report those not done, with the link:
   then `SUBSCRIBED`).
 - `https://github.com/settings/emails`: "Keep my email addresses private" and "Block command line pushes that expose my email".
 - `https://github.com/users/<login>/projects/N/workflows` (`orgs/<org>/…`): first set "Item added to project" to `Backlog`, then
-  turn on "Auto-add to project" for this repository, `is:issue is:open`, and "Item closed" if it is off. `Stage`: see `stage.md`.
+  turn on "Auto-add to project" for this repository, `is:issue is:open`, and "Item closed" if it is off.
 
 ## 5. Write down
 
@@ -200,7 +201,7 @@ No `TEAM.md`: write nothing in a team or a backlog, the report holds it all.
   public repository.
 - Board set up, and the orchestrator lacks the `Backlog` rule: add it to its Tracker section:
 
-  > A GitHub Project with a `Backlog` status or stage: only `Todo` is work. `Backlog` is received, `Todo` accepted. The user's reports and
+  > A GitHub Project with a `Backlog` status: only `Todo` is work. `Backlog` is received, `Todo` accepted. The user's reports and
   > approved batches go to `Todo`; anyone else's ticket, and what you or an agent found, to `Backlog`, until the user moves it.
 
 ## 6. Report

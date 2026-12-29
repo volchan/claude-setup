@@ -28,9 +28,10 @@ already checked out.
   or without a team. Only you can start it, with `/github-steering`. It looks first and changes only what you accept.
   `create-orchestrator` changes nothing on GitHub: it ends by naming that command.
 - `github-steering` can give the Claude sessions of a project GitHub tokens of your own account with fewer rights, if you choose it:
-  now on Linux, WSL and Windows too, tried there with made-up tokens only. A new board on a personal account takes its columns from
-  `Stage`, a new field of your account, so agents move tickets without a token for all your boards. It is offered on the issues of all
-  your repositories, and created only if you accept. A board you already have does not change.
+  now on Linux, WSL and Windows too, tried there with made-up tokens only.
+- `github-steering` proposes to sync the board with the status that GitHub now gives each issue (public preview): agents change the issue,
+  the board follows, and they need no token for all your boards. You turn it on with one click. A board you already have can do it too,
+  unless one of its open statuses, such as Blocked, does not exist on issues.
 - `/create-orchestrator` on a team you already have lists what a newer version would add, and applies only what you accept.
 - Global instructions: a Plannotator workflow for plans and diffs, and port rules for background agents.
 - `./install.sh --dry-run` shows what would change and writes nothing. `--help` lists the options.

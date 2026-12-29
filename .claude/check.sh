@@ -2188,7 +2188,7 @@ quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/volcha
 # The shell that the references give to copy, and the files that agent-files.sh writes, parse.
 agent_tokens_parse() { node -e '
   const fs = require("fs"), dir = "home/skills/github-steering/references/";
-  for (const f of fs.readdirSync(dir).filter(f => /^(agent-tokens|stage)/.test(f))) for (const [, b] of fs.readFileSync(dir + f, "utf8").matchAll(/^ *```sh\n(.*?)^ *```/gms))
+  for (const f of fs.readdirSync(dir).filter(f => /^(agent-tokens|board)/.test(f))) for (const [, b] of fs.readFileSync(dir + f, "utf8").matchAll(/^ *```sh\n(.*?)^ *```/gms))
     require("child_process").execFileSync("sh", ["-n"], { input: b.replace(/^ {2,3}/gm, "") });' || return 1
   local h="$tmp/a home" s f; no_rights || h="$tmp/a homé"
   mkdir -p "$h/bin"; for s in gh git; do printf '#!/bin/sh\necho "$GH_TOKEN|$*"\n' > "$h/bin/$s"; chmod +x "$h/bin/$s"; done
