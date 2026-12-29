@@ -259,7 +259,7 @@ export const TEXT = {
 export const STAYS = [
   ['kept: the line of this setup in {0}, which you changed', 'gardé : la ligne de ce setup dans {0}, que tu as modifiée'],
   ['kept: the line in {0} that puts ~/.local/bin on your PATH, which other programs there need', "gardé : la ligne dans {0} qui met ~/.local/bin dans ton PATH, dont d'autres programmes ont besoin"],
-  ['kept: the line in {0} that puts ~/.local/bin on your PATH, which another account with this setup needs', 'gardé : la ligne dans {0} qui met ~/.local/bin dans ton PATH, dont un autre compte avec ce setup a besoin'],
+  ['kept: the line in {0} that puts ~/.local/bin on your PATH, also used by {1}', 'gardé : la ligne dans {0} qui met ~/.local/bin dans ton PATH, utilisée aussi par {1}'],
   ['kept: the line in {0} that puts ~/.local/bin on your PATH, which the plannotator plugin needs', "gardé : la ligne dans {0} qui met ~/.local/bin dans ton PATH, dont le plugin plannotator a besoin"],
   ['kept: the line in {0} that puts ~/.local/bin on your PATH, since the file cannot be changed. Remove it yourself if you do not need it', "gardé : la ligne dans {0} qui met ~/.local/bin dans ton PATH, car le fichier ne peut pas être modifié. Retire-la toi-même si tu n'en as pas besoin"],
   ['kept: {0}, which you changed', 'gardé : {0}, que tu as modifié'],
@@ -275,6 +275,7 @@ export const STAYS = [
   ['kept: {0}, the program of plannotator. To remove it, run: {1}', 'gardé : {0}, le programme de plannotator. Pour le retirer : {1}'],
   ['kept: {0}, the program of plannotator, also used by {1}', 'gardé : {0}, le programme de plannotator, utilisé aussi par {1}'],
   ['note: the program of plannotator is also used by {0}: it is kept as it is', 'note : le programme de plannotator est aussi utilisé par {0} : il est gardé tel quel'],
+  ['note: files changed here are shared with {0} through a link, so that account changes too', 'note : des fichiers modifiés ici sont partagés avec {0} par un lien, donc ce compte change aussi'],
   ['kept: {0}, with its history and its login', 'gardé : {0}, avec son historique et sa connexion'],
 ];
 

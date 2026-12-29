@@ -32,7 +32,7 @@ const print = console.log;
 if (account) process.env.CLAUDE_CONFIG_DIR = claudeDir;
 else if (envDir && !path.isAbsolute(envDir)) process.env.CLAUDE_CONFIG_DIR = path.resolve(envDir);
 // started: the command that updates this account, in a run that startFor() began.
-const started = process.env.VOLCHAN_CODE_STARTED, dirNow = slash(path.resolve(claudeDir)), isOther = dirNow !== `${home}/.claude`;
+const started = process.env.VOLCHAN_CODE_STARTED, absolute = dir => path.resolve(dir).replaceAll(path.sep, '/'), dirNow = absolute(claudeDir), isOther = dirNow !== absolute(`${home}/.claude`);
 const self = account ? `./install.sh --account ${account}` : started ?? (isOther ? `CLAUDE_CONFIG_DIR=${quoted(dirNow)} ./install.sh` : undefined);
 // What goes before a `claude` command for it to be about this account.
 const variable = account ? `CLAUDE_CONFIG_DIR=${quoted(claudeDir)} ` : self?.replace('./install.sh', '') ?? '';
@@ -124,14 +124,19 @@ function otherDirs(...more) {
   return [...more, ...used].filter(dir => realPath(dir) !== realPath(claudeDir));
 }
 // Accounts made by hand can share files through links: a write in one would change the other.
-function refuseShared(file) {
-  if (!account || !file.startsWith(`${claudeDir}/`)) return;
+function sharedWith(file) {
   const at = file.slice(claudeDir.length), real = realPath(file), linked = real !== realPath(claudeDir) + at;
   // Of an account in the home itself, only the same file or folder: the rest of the home is not its own.
   const within = dir => `${realPath(dir)}/${realPath(dir) === realPath(home) ? `${at.split('/')[1]}/` : ''}`;
-  const other = otherDirs(firstDir).find(dir => (linked && real.startsWith(within(dir))) || real === realPath(dir + at));
-  if (other) throw new Action(`${file} is shared with ${other} through a link, so both accounts would change: replace the link with a copy${at.startsWith('/plugins/') ? ', or add --skip-plugins' : ''}, then run the same command again`);
+  return otherDirs(firstDir).find(dir => (linked && real.startsWith(within(dir))) || real === realPath(dir + at));
 }
+function refuseShared(file) {
+  const other = account && file.startsWith(`${claudeDir}/`) && sharedWith(file);
+  if (other) throw new Action(`${file} is shared with ${other} through a link, so both accounts would change: replace the link with a copy${file.startsWith(`${claudeDir}/plugins/`) ? ', or add --skip-plugins' : ''}, then run the same command again`);
+}
+// Without --account, both change, and the run says so.
+const sharing = (actions, settings) => [...new Set([...actions.map(a => a.f), ...(settings?.changed ? ['settings.json'] : [])].map(f => sharedWith(`${claudeDir}/${f}`)))].filter(Boolean)
+  .map(dir => `note: files changed here are shared with ${short(dir)} through a link, so that account changes too`);
 
 function mustBeWritable(file) {
   refuseShared(file);
@@ -183,7 +188,7 @@ function planLine({ file, size } = {}, goes, needed) {
     const { next, isChanged } = withoutLine(file, fs.readFileSync(file), size);
     if (!next) return { says: isChanged && `kept: the line of this setup in ${name}, which you changed` };
     const accounts = otherSetups();
-    if (accounts.length) return { says: `kept: the line in ${name} that puts ~/.local/bin on your PATH, which another account with this setup needs`, heir: heirOf(accounts, 'path') };
+    if (accounts.length) return { says: `kept: the line in ${name} that puts ~/.local/bin on your PATH, also used by ${accounts.map(short).join(', ')}`, heir: heirOf(accounts, 'path') };
     if (needed) return { says: `kept: the line in ${name} that puts ~/.local/bin on your PATH, which the plannotator plugin needs`, stays: true };
     if (hasOtherPrograms([path.basename(programFile), ...goes])) return { says: `kept: the line in ${name} that puts ~/.local/bin on your PATH, which other programs there need` };
     mustBeReplaceable(file);
@@ -783,6 +788,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
     say(settings.changed ? `${settings.goes ? 'remove' : 'restore'}: settings.json` : '');
     say('note: plugins and marketplaces are not touched');
   }
+  sharing(actions, settings).forEach(say);
   say(line.says);
   const sharers = (uninstall || to.clean) && fs.existsSync(programFile) && (manifest.plannotator.added || present.installed(PLANNOTATOR)) ? programUsers() : [];
   // Its record goes to one of them, so that the last uninstall still says how to remove it.
@@ -839,6 +845,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   // The next install brings them again, as the other files.
   if ([...manifest.files.keys()].some(isSkill) && ![...record.files.keys()].some(isSkill)) record.plannotator.noSkills = true;
   if ((uninstall || to.clean) && !line.stays) delete record.plannotator.path;
+  if (programHeir) delete record.plannotator.added;
   for (const [file, key] of [[line.heir, 'path'], [programHeir, 'added']]) {
     if (!file) continue;
     const heir = readManifest(file);
@@ -885,7 +892,7 @@ async function main() {
   const take = [];
   while (options.length) {
     const option = options.shift();
-    if (option === '--help') { console.log(usage); return 0; }
+    if (option === '--help') { print(usage); return 0; }
     if (option === '--doctor') onlyDoctor = true;
     else if (option === '--dry-run') dryRun = true;
     else if (option === '--replace') replace = true;
@@ -937,7 +944,7 @@ async function main() {
     return goBack({ restore, dryRun, skipPlugins });
   }
   // The commands in settings.json hold this path. An install that is already there can still be removed.
-  if (breaksQuotes(path.resolve(claudeDir))) throw new Action(`${claudeDir} has a $, a \` or a " in its path, which the shell that runs the status line and the hooks would not read as it is: rename that folder, or set CLAUDE_CONFIG_DIR to another one, ${again}`);
+  if (breaksQuotes(path.resolve(claudeDir))) throw new Action(`${claudeDir} has a $, a \` or a " in its path, which the shell that runs the status line and the hooks would not read as it is: rename that folder, or set CLAUDE_CONFIG_DIR to another one, then start the installer again`);
   const wanted = { lang, claudeLang, take, replace, skipPlugins, dryRun };
   if (here) command = './install.sh --here';
   // A config left alone, by Separate for example, stays so unless the person asks: what they update is the other account.
@@ -1213,6 +1220,7 @@ async function install(options) {
   wanted.said.forEach(say);
   const sharers = wanted.todo.includes(PLANNOTATOR) && programState(onPath) !== 'missing' ? programUsers() : [];
   if (sharers.length) say(`note: the program of plannotator is also used by ${sharers.map(short).join(', ')}: it is kept as it is`);
+  sharing(actions, settings).forEach(say);
   // install.sh also finds it elsewhere, which Claude Code does not.
   if (process.platform === 'win32' && !has('node')) say(`note: node is not on your PATH, so the status line and the hooks do not run. Add this folder to it, then restart Claude Code: ${nodeDir}`);
   const hadSettings = settings.exists, savesSettings = settings.changed && hadSettings;
@@ -1350,6 +1358,7 @@ async function install(options) {
       folders.sort();
       save(theirsFile, theirsNow());
       skills.lines.forEach(say);
+      sharing(skills.actions).forEach(say);
       for (const [name, files] of skills.differ) ready.differ.set(name, files);
       actions.push(...skills.actions);
       hasNewSkills = skills.actions.length > 0;

@@ -1881,7 +1881,7 @@ path_line_removed() {
   # Another account needs it: the last one takes it away, whichever that is, and its command does not count.
   for args in "" "--account work"; do
     back; run --account work --skip-plugins --lang en > "$tmp/out" && run $args --uninstall > "$tmp/out" && line_there || return 1
-    if [ -n "$args" ]; then args=""; else says 'kept: the line in ~/.zshrc that puts ~/.local/bin on your PATH, which another account with this setup needs' && args="--account work" || return 1; fi
+    if [ -n "$args" ]; then args=""; else says 'kept: the line in ~/.zshrc that puts ~/.local/bin on your PATH, also used by ~/.claude-work' && args="--account work" || return 1; fi
     run $args --uninstall > "$tmp/out" && [ "$(cat "$startup")" = $'a=1\nb=2' ] || { echo "last: $args"; cat "$tmp/out"; return 1; }
   done
   # Its record cannot be written: the uninstall goes on, and leaves it as it was.
@@ -1983,6 +1983,17 @@ two_accounts() {
   # The one that added the program goes first: the other one then says how to remove it.
   account="$c" run --here --lang en > "$tmp/out" && c="$first" && run --uninstall > "$tmp/out" && says "kept: $program, the program of plannotator, also used by ~/.claude-pro" || { cat "$tmp/out"; return 1; }
   c="$pro"; account="$c" run --uninstall > "$tmp/out" && says "kept: $program, the program of plannotator. To remove it, run: plannotator uninstall" || { cat "$tmp/out"; return 1; }
+  # Only one record says who added the program, also when the plugin stays here.
+  c="$first"; run --lang en > "$tmp/out" && manifest 'm.plannotator = { added: true }' && account="$pro" run --here --lang en > "$tmp/out" && run --uninstall --skip-plugins > "$tmp/out" || { cat "$tmp/out"; return 1; }
+  manifest 'require("assert")(!m.plannotator?.added)' && c="$pro" && manifest 'require("assert")(m.plannotator.added)' || return 1
+  # A command acts on the account when it is run as it was copied, whatever the folder is called. Windows takes no \ in a name.
+  local odd='& (x);touch \'; [ -z "$win_home" ] || odd='& (x);touch y'
+  c="$h/.claude-O'Brien é $odd"; mkdir "$c"; echo '{}' > "$c/.claude.json"; account="$c" run --here --lang en --skip-plugins > "$tmp/out" && account="$c" run --restore > "$tmp/out" || { cat "$tmp/out"; return 1; }
+  printf '#!/bin/sh\nprintf "%%s\\n" "$CLAUDE_CONFIG_DIR" "$@"\n' > "$h/install.sh"; chmod +x "$h/install.sh"
+  [ "$(cd "$h" && sh -c "$(sed -n 's/^backup: .*\(CLAUDE_CONFIG_DIR=.* --restore\) goes back to it$/\1/p' "$tmp/out")")" = "$(printf '%s\n' "$(home_as_node)${c#"$h"}" --restore)" ] || { cat "$tmp/out"; return 1; }
+  # A file that a link shares: both accounts change, and the run says so. Git Bash copies instead of linking.
+  run --here --lang en --skip-plugins > "$tmp/out"; mkdir "$h/.claude-link"; echo '{}' > "$h/.claude-link/.claude.json"; ln -s ../.claude/commands "$h/.claude-link/commands"; [ -L "$h/.claude-link/commands" ] || return 0
+  rm "$first/commands/tutor.md"; run --skip-plugins --take commands/tutor.md > "$tmp/out" && says "note: files changed here are shared with ~/.claude-link through a link, so that account changes too"
 }
 # On a terminal, the end starts Claude Code with that account.
 account_window() {
