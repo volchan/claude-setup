@@ -1,0 +1,59 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # Refuses the tag before the long checks: its version is not that of CHANGELOG.md, or its commit is not on main.
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: .claude/release.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/release"
+
+  check:
+    needs: version
+    uses: ./.github/workflows/check.yml
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the release
+      id-token: write # the signature of the attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: .claude/release.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/release"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release/*.tar.gz
+      # A published release cannot change any more: all its files go in a draft first.
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd "$RUNNER_TEMP/release"
+          # The draft of a run that failed.
+          if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true ]; then gh release delete "$GITHUB_REF_NAME" --yes; fi
+          # get.sh takes the last release that is not a test version.
+          isTest=false; case "$GITHUB_REF_NAME" in *-*) isTest=true ;; esac
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --prerelease="$isTest" --title "$GITHUB_REF_NAME" --notes-file notes.md ./*.tar.gz SHA256SUMS
+          gh release edit "$GITHUB_REF_NAME" --draft=false
