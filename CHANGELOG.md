@@ -7,6 +7,11 @@ Only test versions are released yet: you follow `main`, so `git pull && bash ins
 
 ## [Unreleased]
 
+### Changed
+
+- Effort is `medium` for every model: Opus 5.5 is no longer set to `high`. A `high` that an earlier version wrote stays until you
+  delete it from `modelSettings` in `settings.json`, or uninstall.
+
 ## [0.9.0-rc.1] - 2026-12-29
 
 Test version of 0.9.0.

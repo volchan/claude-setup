@@ -89,6 +89,7 @@ const retired = {
     [['env', 'CLAUDE_AUTOCOMPACT_PCT_OVERRIDE'], '90'],
     [['env', 'PLANNOTATOR_PORT'], '19432'],
     [['pluginConfigs', 'ponytail@ponytail']],
+    [['modelSettings', 'claude-opus-5-5', 'effortLevel'], 'high'],
   ],
   plugins: ['understand-anything@understand-anything', 'conductor@claude-code-workflows', 'tdd-workflows@claude-code-workflows'],
   marketplaces: ['understand-anything'],
@@ -345,6 +346,12 @@ export function plan(claudeDir, { ourScript, keeps, take, before, first, wrote: 
     }
   };
 
+  // What an earlier version wrote is the person's once they changed it, also when they set it back.
+  for (const [at] of retired.settings) {
+    const key = at.join('.'), last = before.get(key);
+    if (last && get(cur, at) !== last.wrote) record.set(key, {});
+  }
+
   // With the choice of the person, when it is known.
   const hidden = new Map();
   // This variable beats the setting, which would only be noise.
@@ -509,6 +516,9 @@ function set(o, at, value) {
 }
 const isEmpty = v => v !== null && typeof v === 'object' && !Object.keys(v).length;
 
+// What an uninstall takes back when the record says this setup wrote it: what it sets, and what earlier versions did. [name, path]
+const everSet = () => [...new Map([...retired.settings, ...ours(true)].map(([at]) => [at.join('.'), at]))];
+
 // theirs.json: { settings: settings.json as it would be without this setup, null for no file,
 //   hooks: its hooks as this setup left them,
 //   wrote: { "<name>": <value> }, the values in the manifest: saved before settings.json changes, for a run that stops midway,
@@ -535,7 +545,7 @@ function without(dir, cur, { settings, hooks: left, wrote }, before, { ourScript
   const runsHere = (command, script) => ourScript(script) && scriptOf(dir, command) === `${dir}/${script}`;
   const back = (key, at, value) => { set(out, at, value); keys.push(key); if (value !== undefined) given.push(key); };
 
-  for (const [at] of [...ours(true), [['language']]]) if (written(at.join('.'), get(cur, at))) back(at.join('.'), at, get(theirs, at));
+  for (const [key, at] of [...everSet(), ['language', ['language']]]) if (written(key, get(cur, at))) back(key, at, get(theirs, at));
 
   // Versions without a record wrote this line and these hooks too.
   const line = cur.statusLine?.command, older = !written('statusLine', line) && (runsHere(line, LINE) || (win && runsHere(nodeRun({ command: line })[0], DRAWS)));
@@ -582,7 +592,7 @@ function without(dir, cur, { settings, hooks: left, wrote }, before, { ourScript
   for (const m of marketplaces) delete out.extraKnownMarketplaces?.[m];
 
   // What this empties goes too, unless the person had it. Claude Code leaves the last two empty.
-  const groups = [...ours(true).flatMap(([at]) => at.slice(1).map((_, i) => at.slice(0, i + 1))), ...Object.keys(out.hooks ?? {}).map(ev => ['hooks', ev]),
+  const groups = [...everSet().flatMap(([, at]) => at.slice(1).map((_, i) => at.slice(0, i + 1))), ...Object.keys(out.hooks ?? {}).map(ev => ['hooks', ev]),
     ...LISTS.map(list => ['permissions', list]), ['permissions'], ['hooks'], ['enabledPlugins'], ['extraKnownMarketplaces']].sort((a, b) => b.length - a.length);
   for (const at of groups) {
     const value = get(theirs, at);
