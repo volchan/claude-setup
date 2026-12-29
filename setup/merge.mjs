@@ -346,6 +346,12 @@ export function plan(claudeDir, { ourScript, keeps, take, before, first, wrote: 
     }
   };
 
+  // What an earlier version wrote is the person's once they changed it, also when they set it back.
+  for (const [at] of retired.settings) {
+    const key = at.join('.'), last = before.get(key);
+    if (last && get(cur, at) !== last.wrote) record.set(key, {});
+  }
+
   // With the choice of the person, when it is known.
   const hidden = new Map();
   // This variable beats the setting, which would only be noise.

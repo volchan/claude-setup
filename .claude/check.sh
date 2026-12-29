@@ -116,6 +116,9 @@ drops_model_effort() {
     run --skip-plugins && AFTER=$after settings 'assert.equal(s.modelSettings["claude-opus-5-5"].effortLevel, process.env.AFTER)' || return 1
     run --uninstall && AFTER=$after settings 'assert.deepEqual(s.modelSettings, { "claude-opus-5-5": { autoCompactWindow: 1000000, ...(process.env.AFTER === "low" ? { effortLevel: "low" } : {}) } })' || return 1
   done
+  # Changed once, then set back by hand: theirs.
+  new_home "effort back" claude git; past e09d9a4 --lang en --skip-plugins && edit_settings 's.modelSettings["claude-opus-5-5"].effortLevel = "low"' && run --skip-plugins && edit_settings 's.modelSettings["claude-opus-5-5"].effortLevel = "high"' &&
+    run --skip-plugins && run --uninstall && settings 'assert.deepEqual(s, { modelSettings: { "claude-opus-5-5": { effortLevel: "high" } } })' || return 1
   # Nothing of theirs: the groups this setup made go too.
   new_home effort claude git; past e09d9a4 --lang en --skip-plugins && run --skip-plugins && run --uninstall && [ ! -e "$c/settings.json" ]
 }
