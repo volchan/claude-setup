@@ -130,7 +130,7 @@ export function frame({ title, right, above = [], left = [], side = 0, rows, foo
 
 // Normal text. After a first install, it starts where the steps did.
 let indent = 0;
-export const say = (...rows) => { for (const row of rows) out.write(`${row ? ' '.repeat(indent) + soak(row) : ''}\n`); };
+export const say = (...rows) => { for (const row of rows) out.write(`${row ? ' '.repeat(indent) + soak(row).replaceAll('\u00a0', ' ') : ''}\n`); };
 export const write = text => out.write(text);
 // Without the window: rows that are drawn again in place while a program runs. next(room, width) as for show(). They go without it.
 let below = [], ticking;
