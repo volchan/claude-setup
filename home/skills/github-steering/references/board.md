@@ -10,29 +10,35 @@ board, with no right on the board itself: agents need no board token.
 
 Propose it for a new board, or one that exists, when `planning-statuses` answers, `O` owns `R` too, and each status for open work, `Backlog`
 included once added, has its equal there. Otherwise it is not something missing: say which names (Blocked, Triage, Ready…) have none,
-and keep the board as it is. The API does not show whether it is on already: `TEAM.md` says it, or ask.
+and keep the board as it is. The API does not show whether it is on already: `TEAM.md` says it, or ask before the question of part 2,
+since each move of a card then changes its issue.
 
 ### What the question says
 
 > The board follows the status of each issue. It is a public preview of GitHub, which can change. You turn it on with one click, when I
-> ask you. From then on:
+> ask you, and off the same way. From then on:
 >
-> - Moving a card changes its issue: to `Done` closes it, out of `Done` opens it again.
+> - Moving a card changes its issue: to `Done` or `Not planned` closes it, from there to an open status opens it again.
 > - Closing an issue sets `Done`, or its reason if the board has that status. Opening it again sets `Backlog`.
-> - GitHub moves open issues forward by itself: from `Backlog` to `Todo` when someone is assigned, then on with a linked pull request.
+> - GitHub moves open issues by itself, and now their cards: from `Backlog` to `Todo` when someone is assigned, and from either to
+>   `In progress` or `In review` when a pull request is linked. So both count as accepting a ticket.
 
-- Say what was tried: on a public repository of a personal account, from the issue to the board. The moves by hand come from the
+- Say what was tried: on a public repository of a personal account, from the issue to the board. The rest comes from GitHub's
   documentation. A private repository or an organization: not tried.
-- Name the issues whose two sides differ, from and to. Items of other repositories on the board: the sync counts for them too, and this
-  skill does not align them. Say so.
+- `R` public and the board private: anyone sees the status of an issue, so what the board says of these issues becomes public.
+- No `In review` on the board: the card stays where it is, even in `Todo`, while the issue is in review.
+- Pull requests on the board have no such status: the sync leaves their cards alone, and agents without a board token cannot move them.
+- Name the issues whose two sides differ, from and to. Issues of `O`'s other repositories on the board: the sync counts for them too, and
+  this skill does not align them. Where the two sides differ, the next change on one side sets the other. Say so.
+- Name each open issue whose card is in `Done`, `Not planned` or `Duplicate`, and ask: close it, or which open status it takes.
 
 ### Make it, after the items
 
 1. An open issue that had no status on the board, or was off it, takes there the status of the issue: `In Progress` for an `In review` that
    the board lacks, `Backlog` for a Draft or none.
 2. Every open issue whose sides still differ: the board wins, so set the issue. Two exceptions: an `In review` that the board lacks
-   stays, and one in `Done` on the board would be closed: the question asks about it. A closed issue keeps its status, which holds its reason: with the sync on
-   already, do not move it on the board.
+   stays, and a card in `Done`, `Not planned` or `Duplicate` would close its issue: do what the answer says of it, else leave both sides.
+   A closed issue keeps its status, which holds its reason: with the sync on already, move its card only to the option of that status.
 
    ```sh
    gh api -X PATCH repos/R/issues/<number> -f status="In progress" --jq .status.name # another answer: it was not set
@@ -45,7 +51,7 @@ and keep the board as it is. The API does not show whether it is on already: `TE
 
    ````markdown
    - A ticket's state is the status of the issue, which the board follows. Set it on the issue, never on the board. A new or reopened
-     issue is in `Backlog`; closing it sets `Done`, or `Not planned` with that reason.
+     issue is in `Backlog`; closing it sets `Done`, or `Not planned` with that reason, and setting one of these closes it.
 
      ```sh
      # Number, status and title of the open issues
@@ -53,9 +59,11 @@ and keep the board as it is. The API does not show whether it is on already: `TE
      # Another status, one that the board has. It prints the new one
      gh api -X PATCH repos/R/issues/<number> -f status="In progress" --jq .status.name
      ```
+   - GitHub moves an issue out of `Backlog` when someone is assigned (`Todo`) or a pull request is linked, by `Closes #<number>` for
+     example (`In progress` for a draft, else `In review`): do neither before it is accepted.
    ````
 
-Not turned on: write nothing of this, and the board stays as before.
+Not turned on: write nothing of this, and the board stays as before. The issues keep the status of step 2: say it in the report.
 
 ## Status
 

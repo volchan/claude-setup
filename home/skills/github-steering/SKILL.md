@@ -130,7 +130,8 @@ Show the filled table, then ask, in the person's language.
 - Status: `Backlog` (received) goes before `Todo` (accepted). A board with its own words for both: add nothing, and use its words
   below. Else send **every** option with its `id` and its own `name`, `color` and `description`: one sent without its `id` empties
   it on every item. Compare the statuses after, and set a lost one back.
-- `board.md` has the commands, and the steps of the sync, which come after the items.
+- `board.md` has the commands, and the steps of the sync, which come after the items. With the sync on already, a card moved below
+  changes its issue too, and `board.md` wins over this list.
 - Move only issues of `R` (`content.url`), never a pull request, a draft or another repository's item:
   - `Backlog` is new: `Todo` now means accepted. Open issues there whose author cannot push move to `Backlog`. The question counts the
     person's own too: they stay, unless the answer says which move. `Backlog` was there: none moves to it from `Todo`.

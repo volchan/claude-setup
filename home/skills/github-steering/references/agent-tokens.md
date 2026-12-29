@@ -136,9 +136,10 @@ From now on:
 
 ## 5. The board
 
-Synced with the issues: the commands that `board.md` puts in `TEAM.md` work with the repository token. Never set a status with a board
-token there: GitHub undoes it at once, probably because that token cannot write issues. One from an earlier setup is of no use any more:
-remove its lines from `TEAM.md`, and the person deletes it, as in steps 3 and 4 of the undo.
+Synced with the issues: the commands that `board.md` puts in `TEAM.md` work with the repository token. Never set the status of an
+issue with a board token there: it cannot write issues, so GitHub moves the card back at once. One from an earlier setup is of no use any
+more, unless agents move pull requests on the board: remove its lines from `TEAM.md`, and the person deletes it, as in steps 3 and 4 of
+the undo.
 
 The rest of this part is for a board that is not synced.
 
