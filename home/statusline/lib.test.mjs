@@ -469,9 +469,11 @@ try {
     return { text: strip(rows[2]).slice(1, -1).trim(), red: rows[2].includes('38;2;255;118;117m'), orange: rows[2].includes('38;2;254;161;114m') };
   };
   const text = (...args) => warning(...args).text;
+  // The Node of Alpine only knows how English writes an amount: 1 234,56 € is then €1,234.56.
+  const amounts = Intl.NumberFormat.supportedLocalesOf('fr').length ? s => s : s => s.replace(/(\d[\d ,]*) €/g, (_, n) => `€${n.replace(',', '.').replaceAll(' ', ',')}`);
   // Kept away from midnight UTC on the 1st, when an amount received just before is of the month before.
   const age = Math.min(500, (Date.now() - Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth())) / 1000 | 0);
-  assert.deepEqual([warning('en', { age }), warning('fr', { age })], [{ text: 'credit €42 / €120', red: false, orange: true }, { text: 'crédit 42 € / 120 €', red: false, orange: true }]);
+  assert.deepEqual([warning('en', { age }), warning('fr', { age })], [{ text: 'credit €42 / €120', red: false, orange: true }, { text: amounts('crédit 42 € / 120 €'), red: false, orange: true }]);
   const fableFull = [{ ...fable, used_percentage: 100, resets_at: soon(86400) }], under = { ...calm, five_hour: { used_percentage: 99, resets_at: soon(60) } };
   for (const [what, options] of Object.entries({ off: { credit: { is_enabled: false } }, 'under 100 %': { rate_limits: under }, 'past its reset': { rate_limits: { ...calm, five_hour: { used_percentage: 100, resets_at: soon(-5) } } },
     old: { age: 700 }, 'no quota': { rate_limits: null }, 'a model not in use': { rate_limits: under, scoped: fableFull, model: { id: 'claude-opus-5-6', display_name: 'Opus 5.6' } },
@@ -482,15 +484,15 @@ try {
   for (const [credit, en, fr] of [[{ monthly_limit: null }, 'credit €42', 'crédit 42 €'], [{ used_credits: 0 }, 'credit €0 / €120', 'crédit 0 € / 120 €'], [{ used_credits: 42 }, 'credit €0.42 / €120', 'crédit 0,42 € / 120 €'],
     [{ used_credits: 11999 }, 'credit €119 / €120', 'crédit 119 € / 120 €'], [{ currency: 'usd', monthly_limit: 250000 }, 'credit $42 / $2,500', null], [{ currency: 'JPY', decimal_places: 0 }, 'credit ¥4,250 / ¥12,000', null]]) {
     assert.equal(text('en', { credit }), en);
-    if (fr) assert.equal(text('fr', { credit }), fr);
+    if (fr) assert.equal(text('fr', { credit }), amounts(fr));
   }
   // Narrow: the warning of the other quota loses its last words, then the credits their limit.
   const soonFull = { ...full, seven_day: { used_percentage: 60, resets_at: soon(5 * 86400) } };
   for (const [columns, en, fr] of [[160, /^credit €42 \/ €120   ▲ 7d full in \S+ at this pace$/, /^crédit 42 € \/ 120 €   ▲ 7j plein dans \S+ à ce rythme$/],
     [56, /^credit €42 \/ €120   ▲ 7d full in \S+$/, /^crédit 42 € \/ 120 €   ▲ 7j plein dans \S+$/], [40, /^credit €42   ▲ 7d full in \S+$/, /^crédit 42 €   ▲ 7j plein dans \S+$/]]) {
-    for (const [lang, expected] of [['en', en], ['fr', fr]]) assert.match(text(lang, { rate_limits: soonFull, columns }), expected, `${lang} ${columns}`);
+    for (const [lang, expected] of [['en', en], ['fr', fr]]) assert.match(text(lang, { rate_limits: soonFull, columns }), new RegExp(amounts(expected.source)), `${lang} ${columns}`);
   }
-  assert.equal(text('fr', { columns: 40, credit: { used_credits: 1e12, monthly_limit: 1e12, decimal_places: 0 } }), 'crédit 1 000 000 000 000 €', 'never cut in the middle of an amount');
+  assert.equal(text('fr', { columns: 40, credit: { used_credits: 1e12, monthly_limit: 1e12, decimal_places: 0 } }), amounts('crédit 1 000 000 000 000 €'), 'never cut in the middle of an amount');
 
   // MCP servers: inside the folder CLAUDE_CONFIG_DIR names, else next to ~/.claude.
   // CLAUDE_CONFIG_DIR is read as is, like the rest of the status line does.
