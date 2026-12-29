@@ -21,10 +21,10 @@ one_check() {
 }
 
 shell_syntax() { local f rc=0; for f in install.sh .claude/*.sh home/statusline/statusline.sh; do bash -n "$f" || rc=1; done
-  for f in home/skills/*/scripts/*.sh; do sh -n "$f" || rc=1; done; return $rc; }
+  for f in get.sh home/skills/*/scripts/*.sh; do sh -n "$f" || rc=1; done; return $rc; }
 node_syntax() { find setup home \( -name '*.mjs' -o -name '*.js' \) -print0 | xargs -0 -n1 node --check; }
 # PowerShell 5.1 reads other signs wrong.
-powershell_ascii() { ! LC_ALL=C grep -n '[^ -~]' install.ps1; }
+powershell_ascii() { ! LC_ALL=C grep -n '[^ -~]' install.ps1 get.ps1; }
 settings_json() { node -e 'JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8"))'; }
 # Tracked and new files. Fixtures use ~ or $HOME, never a real-looking home path. .claude/private-terms of the main worktree, not in git,
 # holds the maintainer's own words to keep out, one regular expression per line.
@@ -1478,7 +1478,9 @@ handles_both_folders() {
 keeps_a_clone_there() {
   new_home clone claude git; local there="$c/claude-setup" n; mkdir "$there" && cp -R install.sh setup home "$there" && (cd "$there" && run --lang en --skip-plugins) > "$tmp/out" && ! grep '^move:' "$tmp/out" && [ -e "$there/install.sh" ] && [ -e "$c/volchan-code/manifest.json" ] || return 1
   rm -r "$c"; mkdir -p "$there"; unpack 574d8b3 "$there" && (cd "$there" && run --lang en --skip-plugins) && (cd "$there" && rm -r setup home) && cp -R install.sh setup home "$there" || return 1
-  for n in 1 2; do (cd "$there" && run --skip-plugins) > "$tmp/out" && grep -q '^note: .*/claude-setup keeps its name, because this copy of the setup is in it$' "$tmp/out" && [ -e "$there/manifest.json" ] && [ ! -e "$c/volchan-code" ] && [ "$(ls "$c/rules")" = volchan-code.md ] || { cat "$tmp/out"; return 1; }; done
+  for n in 1 2; do (cd "$there" && run --skip-plugins) > "$tmp/out" && grep -q '^note: .*/claude-setup keeps its name, because a copy of this setup is in it$' "$tmp/out" && [ -e "$there/manifest.json" ] && [ ! -e "$c/volchan-code" ] && [ "$(ls "$c/rules")" = volchan-code.md ] || { cat "$tmp/out"; return 1; }; done
+  # Another copy, such as the one of get.sh, leaves the clone there too.
+  run --skip-plugins > "$tmp/out" && ! grep '^move:' "$tmp/out" && [ -e "$there/install.sh" ] && [ ! -e "$c/volchan-code" ] || { cat "$tmp/out"; return 1; }
 }
 # A link to a folder: the link gets the new name, its folder stays where it is, and all goes through it.
 renames_a_link() {
@@ -1529,11 +1531,11 @@ answer() {
 at_home() { (unset CLAUDE_CONFIG_DIR HC_SESSION HC_TERMINAL_ID CLAUDECODE ANTHROPIC_DEFAULT_MODEL; [ -z "${account:-}" ] || export CLAUDE_CONFIG_DIR="$account"; all=$(cygpath -m "$all" 2>/dev/null || echo "$all"); export LC_ALL=C REVIEWED="$reviewed" NODE_OPTIONS="${NODE_OPTIONS:-} --require \"$all/reviewed.cjs\""; USERPROFILE=$(home_as_node) LOCALAPPDATA="$(home_as_node)/AppData/Local" HOME=$h PATH="$h/bin:/usr/bin:/bin"; export USERPROFILE LOCALAPPDATA HOME PATH; "$@"); }
 # The installer as install.sh starts it on a terminal, on every system. $1: the answers, "-" for an empty one, then options.
 asked() { local given=$1; shift; at_home answer "$given" node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" "$@"; }
-# install.sh itself, on a real terminal, which adds a last line "exit <code>".
+# install.sh itself, or $starts, on a real terminal, which adds a last line "exit <code>".
 on_terminal() {
   local given=$1 pipe=""; shift
   # On macOS, script refuses the socket that node gives as input. On Alpine, cat would hold the answers back.
-  if script --version > /dev/null 2>&1; then set -- script -qec "bash install.sh $*" /dev/null; else pipe="cat | "; set -- script -q /dev/null bash install.sh "$@"; fi
+  if script --version > /dev/null 2>&1; then set -- script -qec "${starts:-bash install.sh} $*" /dev/null; else pipe="cat | "; set -- script -q /dev/null ${starts:-bash install.sh} "$@"; fi
   at_home answer "$given" sh -c "$pipe"'{ "$@"; echo "exit $?"; } | cat' sh "$@"
 }
 # An own config with four differences: two files, model and theme. On Windows, node does not find this git.
@@ -1980,6 +1982,9 @@ powershell_options() {
   in_powershell --doctor > "$tmp/out" && grep -q '"state": "installed"' "$tmp/out" || return 1
   # What it changes for its own run is gone after it, and the command it gives works where scripts are refused.
   in_powershell -Command 'Set-StrictMode -Version Latest; $was = $env:Path; function Get-ExecutionPolicy {}; .\install.ps1 --help; if ($Error -or $env:Path -ne $was -or $env:VOLCHAN_CODE_POWERSHELL) { "changed" }' > "$tmp/out" && ! grep '^changed' "$tmp/out" && grep -qF 'Usage: powershell -ExecutionPolicy Bypass -File install.ps1 [options]' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  # get.ps1 gives it the command that starts it again: the name it uses is read there.
+  local given; given=$(sed -n 's/^ *\$env:\(VOLCHAN_CODE_[A-Z]*\) = \$env:VOLCHAN_CODE_COMMAND; .*/\1/p' get.ps1)
+  in_powershell -Command "\$env:$given = '& (get.ps1) --version 9.9.9'; .\\install.ps1 --help; \"left \$env:$given\"" > "$tmp/out" && grep -qF 'Usage: & (get.ps1) --version 9.9.9 [options]' "$tmp/out" && grep -q '^left & (get.ps1) --version 9.9.9' "$tmp/out" || { cat "$tmp/out"; return 1; }
   in_powershell --account work --lang en > "$tmp/out" && grep -qE '^  update   git pull; .*install\.ps1 --account work' "$tmp/out" && ! grep -E 'zshrc|alias|&&' "$tmp/out" && [ -e "$h/.local/bin/claude-work.cmd" ] || { cat "$tmp/out"; return 1; }
 }
 # The commands to copy name the Claude dir of the run, for a new window where CLAUDE_CONFIG_DIR is not set. The first account stays as it is.
@@ -2193,6 +2198,188 @@ steering_apart() {
 }
 documented_address() { grep -q 'git clone https://github.com/volchan/volchan-code.git' README.md && grep -q 'git clone https://github.com/volchan/volchan-code.git' INSTALL.md && ! grep -n '<url>' README.md INSTALL.md; }
 
+# A repo that holds this working copy at version 9.9.9 on its main, in $tmp/repo. Its install.ps1 notes how it was started. Its files have
+# the rights of those in an archive, whatever the umask of who cloned this one.
+release_repo() {
+  umask 022
+  mkdir -p "$tmp/repo/.claude" && cp -R install.sh setup home LICENSE THIRD_PARTY.md .gitattributes .gitignore "$tmp/repo" && cp .claude/release.sh "$tmp/repo/.claude" && chmod -R u=rwX,go=rX "$tmp/repo" || return 1
+  printf '%s\n' '[IO.File]::WriteAllText("$env:USERPROFILE\calls.ps1", (@($args) + $env:VOLCHAN_CODE_COMMAND + $env:VOLCHAN_CODE_VERSION + $env:VOLCHAN_CODE_POWERSHELL + "$env:VOLCHAN_CODE_STARTED$env:VOLCHAN_CODE_SPEAKS$env:VOLCHAN_CODE_WITHOUT_GIT" -join "|"))' 'if ($env:TYPED) { "read " + [Console]::In.ReadToEnd().Trim() }' '"said"' '[Console]::Error.WriteLine("on stderr")' 'exit 7' > "$tmp/repo/install.ps1"
+  printf '%s\n' '# Changelog' '' '## [Unreleased]' '' '## [9.9.9] - 2027-01-02' '' '- One thing.' '' '## [9.9.8] - 2027-01-01' '' '- Another.' > "$tmp/repo/CHANGELOG.md"
+  git -C "$tmp/repo" init -q && commit_all && git -C "$tmp/repo" update-ref refs/remotes/origin/main HEAD
+}
+commit_all() { git -C "$tmp/repo" -c core.safecrlf=false add . && git -C "$tmp/repo" -c user.name=check -c user.email=check@example.com -c commit.gpgsign=false commit -qm check; }
+# The release of that repo, as the workflow makes it, in the folder $RELEASES: the stubs below give it in place of GitHub.
+published() {
+  export RELEASES="$tmp/releases"
+  release_repo && "$tmp/repo/.claude/release.sh" v9.9.9 "$RELEASES/download/v9.9.9" && mkdir "$RELEASES/latest" && cp -R "$RELEASES/download/v9.9.9" "$RELEASES/latest/download"
+}
+# curl and wget as get.sh uses them. A file that is not there is a 404, and $HOME/offline no network.
+serves() {
+  printf '%s\n' '#!/bin/sh' 'case "$*" in *"--proto =https --proto-redir =https"*) ;; *) echo "not only HTTPS" >&2; exit 2 ;; esac' "$give" > "$h/bin/curl"
+  mkdir -p "$h/tmp"; chmod +x "$h/bin/curl"
+}
+give='for a; do case $last in -o|-O) to=$a ;; esac; last=$a; done
+echo "$last" >> "$HOME/calls.get"
+[ ! -e "$HOME/offline" ] || { echo "curl: (6) Could not resolve host: github.com" >&2; exit 6; }
+case $last in https://github.com/volchan/volchan-code/releases/*) file=$RELEASES/${last#*/releases/} ;; *) file="" ;; esac
+[ -f "$file" ] || { echo "curl: (22) The requested URL returned error: 404" >&2; exit 22; }
+cat "$file" > "$to"'
+# get.sh as a person starts it: the shell $shell reads it from a pipe.
+get() { cat get.sh | at_home env TMPDIR="$h/tmp" "${shell:-sh}" -s -- "$@"; }
+leaves_nothing() { [ -z "$(ls -A "$h/tmp")" ] || { echo "left: $(ls -A "$h/tmp")"; return 1; }; }
+one_command() {
+  local shell command='curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | sh'
+  published && no_config clone && (cd "$tmp/repo" && run --lang en --skip-plugins) && state clone && sed 's/clone home/command home/g' "$tmp/clone" > "$tmp/expected" || return 1
+  for shell in sh $(command -v dash); do
+    rm -rf "$tmp/command home"; no_config command; serves; tree start
+    VOLCHAN_CODE_STARTED='./install.sh --other' VOLCHAN_CODE_SPEAKS=fr VOLCHAN_CODE_POWERSHELL=x get --lang en --skip-plugins > "$tmp/out" 2>&1 && state command && same "$tmp/expected" "$tmp/command" && leaves_nothing && says "version: 9.9.9" && says "note: $command -s -- --restore undoes the last change, $command -s -- --uninstall removes this setup" || { cat "$tmp/out"; return 1; }
+    ! grep -F './install.sh' "$tmp/out" && ! grep -rE 'volchan-code\.[A-Za-z0-9]{6}/' "$c" && files > "$tmp/first" && get --skip-plugins > "$tmp/out" 2>&1 && unchanged first || return 1
+    # The options come through as they are, and --version is not one of them.
+    get --version v9.9.9 --take 'no such name' > "$tmp/out" 2>&1; [ $? = 1 ] && grep -q '^--take does not know "no such name"' "$tmp/out" && unchanged first || { cat "$tmp/out"; return 1; }
+    get --uninstall --version=9.9.9 --skip-plugins > "$tmp/out" 2>&1 && same_tree start && leaves_nothing && grep -qF "$command -s -- --version 9.9.9 --restore brings" "$tmp/out" || { cat "$tmp/out"; return 1; }
+  done
+}
+# Someone who installed from a clone gets the same install, with one record, and can go back.
+from_clone_to_command() {
+  published && no_config clone && put CLAUDE.md mine && put settings.json '{"model":"x"}' && tree start && run --lang fr --skip-plugins && state clone && serves || return 1
+  get --doctor 2>/dev/null > "$tmp/doctor" && node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); require("assert").deepEqual([d.version, d.installed_version, d.state, d.files_differ], ["9.9.9", process.argv[1], "installed", []])' "$(node --input-type=module -e 'console.log((await import("./setup/version.mjs")).version)')" < "$tmp/doctor" || { cat "$tmp/doctor"; return 1; }
+  get --skip-plugins > "$tmp/out" 2>&1 && ! grep -E '^(add|update|replace|remove|kept): ' "$tmp/out" && same_state clone && manifest 'require("assert").equal(m.version, "9.9.9")' && [ "$(backups)" = 1 ] || { cat "$tmp/out"; return 1; }
+  ! grep '^warn: version' "$tmp/out" && manifest 'm.version = "9.9.10"' || return 1
+  get --skip-plugins > "$tmp/out" 2>&1 && says 'warn: version 9.9.10 was installed here, and 9.9.9 is older. If you did not ask for it, see https://github.com/volchan/volchan-code/releases' && same_state clone && manifest 'require("assert").equal(m.version, "9.9.9")' || return 1
+  get --restore original --skip-plugins > "$tmp/out" 2>&1 && same_tree start && get --restore > "$tmp/out" 2>&1 && same_state clone && get --uninstall --skip-plugins > "$tmp/out" 2>&1 && same_tree start || { cat "$tmp/out"; return 1; }
+}
+# $1: what the error says, then the options. Nothing is written, and no installer ran.
+get_fails() {
+  local want=$1 rc=0; shift; files > "$tmp/before"; get "$@" > "$tmp/out" 2>&1 || rc=$?
+  [ $rc = 1 ] && unchanged before && leaves_nothing && [[ "$(tail -n 1 "$tmp/out")" == "error: "*"$want"* ]] || { echo "expected: $want (exit $rc)"; cat "$tmp/out"; return 1; }
+}
+# An archive with one file of ours, then an entry of type $2 (0 file, 1 hard link, 2 link) named $1, and its checksum: the release is then of
+# someone who can publish, or who made a mistake.
+odd_archive() {
+  node -e 'const fs = require("fs"), crypto = require("crypto"), [dir, odd, type] = process.argv.slice(1), file = "volchan-code-9.9.9.tar.gz";
+    const entry = (name, type, text) => { const b = Buffer.alloc(512); b.write(name); b.write("0000755\0", 100); b.write("0000000\0", 108); b.write("0000000\0", 116); b.write(`${(type === "0" ? text.length : 0).toString(8).padStart(11, "0")}\0`, 124); b.write("00000000000\0", 136);
+      b.write("        ", 148); b.write(type, 156); if (type !== "0") b.write(text, 157); b.write("ustar\x0000", 257); b.write(`${b.reduce((a, c) => a + c).toString(8).padStart(6, "0")}\0 `, 148); return type === "0" ? Buffer.concat([b, Buffer.from(text.padEnd(512, "\n"))]) : b; };
+    const data = require("zlib").gzipSync(Buffer.concat([entry("volchan-code-9.9.9/install.sh", "0", "touch \"$HOME/ran\"\n"), ...(odd ? [entry(odd, type, "volchan-code-9.9.9/install.sh")] : []), Buffer.alloc(1024)]));
+    fs.writeFileSync(`${dir}/${file}`, data); for (const at of ["download/v9.9.9", "latest/download"]) fs.writeFileSync(`${dir}/../../${at}/SHA256SUMS`, `${crypto.createHash("sha256").update(data).digest("hex")}  ${file}\n`);' "$(cygpath -m "$RELEASES" 2>/dev/null || echo "$RELEASES")/download/v9.9.9" "$@"
+}
+bad_downloads() {
+  local bad shell archive="$tmp/releases/download/v9.9.9/volchan-code-9.9.9.tar.gz"
+  no_config none; serves; export RELEASES="$tmp/none"
+  for shell in sh $(command -v dash); do get_fails 'no version is published yet. Until then: git clone https://github.com/volchan/volchan-code.git' --lang en || return 1; done
+  published && get_fails 'there is no version 1.2.3.' --version 1.2.3 || return 1
+  for bad in '' 1.0 ../9.9.9 9.9.9/.. '9.9.9 x' $'9.9.9\n9.9.8' '$(id)' latest; do get_fails '--version needs a version, such as 0.9.0' --version "$bad" || return 1; done
+  get_fails '--version needs a version' --version && touch "$h/offline" && get_fails 'Could not resolve host' --lang en && rm "$h/offline" || return 1
+  # Damaged: cut, then with one more byte.
+  cp "$archive" "$tmp/whole"; head -c 5000 "$tmp/whole" > "$archive"; get_fails 'its checksum is not the one of the release' --lang en || return 1
+  { cat "$tmp/whole"; echo; } > "$archive"; get_fails 'its checksum is not the one of the release' --lang en || return 1
+  # Not a release, or another one than the one asked for.
+  mkdir "$RELEASES/download/v9.9.8"; cp "$RELEASES/latest/download/SHA256SUMS" "$RELEASES/download/v9.9.8"; get_fails 'is not the one of a release' --version 9.9.8 || return 1
+  for bad in '' '<html>' "$(printf '%064d' 0)  ../../x-9.9.9.tar.gz" "$(printf '%064d' 0)  volchan-code-../../x.tar.gz" "0  volchan-code-9.9.9.tar.gz"; do printf '%s\n' "$bad" > "$RELEASES/latest/download/SHA256SUMS"; get_fails 'is not the one of a release' --lang en || return 1; done
+  while read -r bad; do odd_archive ${bad% *} "${bad##* }" && get_fails 'holds something else than the files of this setup' --lang en || return 1; done <<'CASES'
+volchan-code-9.9.9/link 2
+volchan-code-9.9.9/hard 1
+volchan-code-9.9.9/../out 0
+../out 0
+/tmp/out 0
+other/out 0
+volchan-code-9.9.90/out 0
+CASES
+  [ ! -e "$h/ran" ] && odd_archive "" "" && get --lang en && [ -e "$h/ran" ] && leaves_nothing
+}
+# Whatever the place where a download of get.sh stops, nothing runs.
+cut_download() {
+  # Without its last end of line, it is whole.
+  local at size step=1 shell; no_config cut; printf '#!/bin/sh\ntouch "$HOME/ran"\n' > "$h/bin/curl"; cp "$h/bin/curl" "$h/bin/mktemp"; chmod +x "$h/bin/mktemp" "$h/bin/curl"
+  size=$(wc -c < get.sh); no_rights && step=12
+  { awk -v step=$step '{ n += length($0) + 1 } NR % step == 0 { print n }' get.sh; for at in 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19; do echo $((size - at)); done; } | grep -vxe "$((size))" -e "$((size - 1))" > "$tmp/cuts"
+  for shell in sh $(command -v dash); do
+    while read -r at; do head -c "$at" get.sh | HOME="$h" PATH="$h/bin:/usr/bin:/bin" "$shell" -s -- --uninstall > /dev/null 2>&1; [ ! -e "$h/ran" ] || { echo "$shell ran $at bytes of $size"; return 1; }; done < "$tmp/cuts"
+  done
+  HOME="$h" PATH="$h/bin:/usr/bin:/bin" sh < get.sh > /dev/null 2>&1; [ -e "$h/ran" ]
+}
+# Read from a pipe, with the questions on the terminal. Not when the output goes elsewhere: an agent would wait for ever.
+get_on_terminal() {
+  published && printf 'cat get.sh | sh -s -- "$@"\n' > "$tmp/pipe.sh" && printf 'cat get.sh | sh -s -- "$@" > "$HOME/calls.out" 2>&1\n' > "$tmp/captured.sh" || return 1
+  no_config asked; serves; TMPDIR="$h/tmp" starts="bash $tmp/pipe.sh" on_terminal $'fr\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1 && grep -q '^exit 0' "$tmp/out" && leaves_nothing && state asked && no_config options && (cd "$tmp/repo" && run --skip-plugins --lang fr --claude-lang fr) && state options &&
+    sed 's/options home/asked home/g' "$tmp/options" > "$tmp/expected" && same "$tmp/expected" "$tmp/asked" && grep -qF 'main/get.sh | sh -s -- --uninstall' "$tmp/out" && ! grep -F './install.sh' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  no_config captured; serves; starts="bash $tmp/captured.sh" on_terminal "" --skip-plugins > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && grep -q '^settings merged' "$h/calls.out" && settings 'assert(!("language" in s))' || { cat "$tmp/out" "$h/calls.out"; return 1; }
+}
+# Only these tools on PATH.
+get_missing_tools() {
+  local t; no_config bare; printf '#!/bin/sh\necho 1000\n' > "$h/bin/id"; printf '#!/bin/sh\n' > "$h/bin/apk"; cp "$h/bin/apk" "$h/bin/sudo"; chmod +x "$h/bin/id" "$h/bin/apk" "$h/bin/sudo"; rm "$h/bin/curl"
+  files > "$tmp/before"; HOME="$h" PATH="$h/bin" "$(command -v sh)" < get.sh > "$tmp/out" 2>&1; [ $? = 2 ] && says "ACTION: install curl bash tar gzip coreutils (sudo apk add curl bash tar gzip coreutils), then run the same command again" && unchanged before || return 1
+  # No curl, but wget.
+  published && no_config wget && rm "$h/bin/curl" && mkdir "$h/tmp" && printf '%s\n' '#!/bin/sh' "$give" > "$h/bin/wget" && chmod +x "$h/bin/wget" || return 1
+  for t in awk bash cat cut dirname env grep gzip head id mkdir mktemp perl readlink rm sed sh sha256sum shasum tail tar tr uname; do ! t=$(command -v "$t") || ln -sf "$t" "$h/bin/"; done
+  HOME="$h" PATH="$h/bin" TMPDIR="$h/tmp" sh -s -- --lang en --skip-plugins < get.sh > "$tmp/out" 2>&1 && says "version: 9.9.9" && leaves_nothing && grep -q 'wget -qO- https://.*/get.sh | sh -s -- --uninstall removes' "$tmp/out" || { cat "$tmp/out"; return 1; }
+}
+# get.ps1 in the PowerShell $shell, as a person starts it. No answer of a server: a function has the name of the command that asks for one.
+get_ps1() {
+  cat > "$tmp/get.test.ps1" <<'PS1'
+function Invoke-WebRequest([switch]$UseBasicParsing, $Uri, $OutFile, [switch]$PassThru) {
+  $file = $Uri -replace '^https://github\.com/volchan/volchan-code/releases', $env:RELEASES
+  & icacls.exe (Split-Path -LiteralPath $OutFile) | Out-File -Encoding ascii "$env:USERPROFILE\rights"
+  if ($env:CLOSED) { throw [Net.WebException]::new('closed', [Net.WebExceptionStatus]::ConnectionClosed) }
+  if (-not (Test-Path $file)) { throw ([Exception]::new('404') | Add-Member Response @{ StatusCode = 404 } -PassThru) }
+  Copy-Item $file $OutFile; @{ BaseResponse = @{ ResponseUri = [uri]$env:ENDS } }
+}
+if ($env:PARENT) { & icacls.exe $env:TEMP /inheritance:r /grant:r "*$([Security.Principal.WindowsIdentity]::GetCurrent().User):F" $env:PARENT > $null; "parent $LASTEXITCODE" }
+$text = [IO.File]::ReadAllText($env:SCRIPT)
+if ($env:CUT) { $text = $text.Substring(0, $text.Length - $env:CUT) }
+if ($env:TYPED -eq 'no') { $null | & ([scriptblock]::Create($text)) @args } elseif ($args) { & ([scriptblock]::Create($text)) @args } else { $text | iex }
+"exit $LASTEXITCODE"
+"names $($repo)$($version)$($env:VOLCHAN_CODE_COMMAND)$($env:VOLCHAN_CODE_POWERSHELL)"
+PS1
+  (home=$(cygpath -w "$h"); export USERPROFILE="$home" TEMP="$home\\tmp${sub:-}" TMP="$home\\tmp${sub:-}" VOLCHAN_CODE_STARTED=x VOLCHAN_CODE_SPEAKS=fr VOLCHAN_CODE_WITHOUT_GIT=y ENDS="${ends:-https://x/}" RELEASES; RELEASES=$(cygpath -m "$RELEASES") SCRIPT=$(cygpath -m "$PWD/${script:-get.ps1}"); export SCRIPT; "$shell" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$tmp/get.test.ps1")" "$@") 2>&1 | tr -d '\r' > "$tmp/out"
+}
+get_ps1_fails() { local want=$1; shift; get_ps1 "$@"; grep -qF "$want" "$tmp/out" && says "exit ${code:-1}" && leaves_nothing && [ ! -e "$h/calls.ps1" ] || { echo "expected: $want"; cat "$tmp/out"; return 1; }; }
+windows_command() {
+  local shell parent bad n command='& ([scriptblock]::Create((irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1)))'
+  published && cp -R "$RELEASES" "$tmp/kept" || return 1
+  for shell in powershell pwsh; do
+    command -v $shell > /dev/null || continue
+    rm -rf "$RELEASES"; cp -R "$tmp/kept" "$RELEASES"; no_config powershell; mkdir -p "$h/tmp"
+    get_ps1; says "exit 7" && says said && says "on stderr" && says "names " && leaves_nothing && [ "$(cat "$h/calls.ps1")" = "$command||$command|" ] || { cat "$tmp/out" "$h/calls.ps1"; return 1; }
+    get_ps1 --take 'a b,c' --version v9.9.9 --uninstall; says "exit 7" && [ "$(cat "$h/calls.ps1")" = "--take|a b,c|--uninstall|$command|9.9.9|$command --version 9.9.9|" ] || { cat "$tmp/out" "$h/calls.ps1"; return 1; }
+    rm "$h/calls.ps1"; get_ps1_fails 'error: there is no version 1.2.3.' --version 1.2.3 && get_ps1_fails 'error: --version needs' --version '../9.9.9' && get_ps1_fails 'error: --version needs' --version && ends=http://x/ get_ps1_fails 'does not stay on HTTPS' || return 1
+    # An agent puts `$null |` before it. What is typed only comes through without that.
+    TYPED=yes get_ps1 --lang en <<< typed; says "read typed" && TYPED=no get_ps1 --lang en <<< typed && says "read " && rm "$h/calls.ps1" || return 1
+    CLOSED=1 get_ps1_fails 'closed Or this version does not exist: see https://github.com/volchan/volchan-code/releases' --version 1.2.3 || return 1
+    # Only this user has rights on its folder, whether TEMP passes on its own rights, none, for which Windows gives some by itself,
+    # or those of all users (S-1-5-32-545).
+    for parent in '' '*S-1-5-32-545:M' '*S-1-5-32-545:(OI)(CI)M'; do
+      rm -f "$h/rights"; PARENT="$parent" MSYS2_ENV_CONV_EXCL=PARENT get_ps1; { [ -z "$parent" ] || says "parent 0"; } && says "exit 7" && leaves_nothing && [ "$(grep -c ':(' "$h/rights")" = 1 ] && grep -qF ':(OI)(CI)(F)' "$h/rights" || { echo "$shell, TEMP with ${parent:-its own rights}"; cat "$h/rights" "$tmp/out"; return 1; }
+    done
+    # TEMP can have signs of a pattern in its name.
+    mkdir "$h/tmp/[x]"; sub='\[x]' get_ps1; says "exit 7" && rmdir "$h/tmp/[x]" && rm "$h/calls.ps1" || return 1
+    # Cut anywhere, it does not even start.
+    for n in 2 3 5 30 100 200 1000 3000 6000; do CUT=$n get_ps1; ! grep -E '^(said|Volchan code)' "$tmp/out" && [ ! -e "$h/calls.ps1" ] && leaves_nothing || { echo "cut by $n"; cat "$tmp/out"; return 1; }; done
+    while read -r bad; do odd_archive ${bad% *} "${bad##* }" && get_ps1_fails 'holds something else than the files of this setup' || return 1; done <<'CASES'
+volchan-code-9.9.9/link 2
+volchan-code-9.9.9/hard 1
+volchan-code-9.9.9/../out 0
+other/out 0
+CASES
+    echo >> "$RELEASES/download/v9.9.9/volchan-code-9.9.9.tar.gz"; get_ps1_fails 'its checksum is not the one of the release' || return 1
+    echo '<html>' > "$RELEASES/latest/download/SHA256SUMS"; get_ps1_fails 'is not the one of a release' && rm -r "$RELEASES/latest" && get_ps1_fails 'error: no version is published yet' || return 1
+  done
+}
+release_files() {
+  local to="$tmp/made" name=volchan-code-9.9.9
+  release_repo && "$tmp/repo/.claude/release.sh" v9.9.9 "$to" && tar -tzf "$to/$name.tar.gz" > "$tmp/names" || return 1
+  [ -z "$(grep -vE "^$name/((setup|home)/.*|install\.(sh|ps1)|CHANGELOG\.md|LICENSE|THIRD_PARTY\.md)?$" "$tmp/names")" ] && ! grep -F .test. "$tmp/names" && [ "$(LC_ALL=C ls "$to" | tr '\n' ' ')" = "SHA256SUMS notes.md $name.tar.gz " ] || { cat "$tmp/names"; return 1; }
+  # Every file that an install needs, as it is here.
+  mkdir "$tmp/files" && tar -xzf "$to/$name.tar.gz" -C "$tmp/files" && (cd "$tmp/repo" && git ls-files install.sh setup home ':!*.test.mjs' | while IFS= read -r f; do same "$f" "$tmp/files/$name/$f" || exit 1; done) || return 1
+  grep -qx -- '- One thing.' "$to/notes.md" && ! grep -E 'Another|^## \[|Unreleased' "$to/notes.md" && [ "$(sed -n '/^gh /,/^```/p' "$to/notes.md" | tr -s ' \\\n' ' ')" = "gh attestation verify $name.tar.gz --repo volchan/volchan-code --signer-workflow volchan/volchan-code/.github/workflows/release.yml --source-ref refs/tags/v9.9.9 --deny-self-hosted-runners \`\`\` " ] || { cat "$to/notes.md"; return 1; }
+  local refusal; refused() { refusal=$("$tmp/repo/.claude/release.sh" "$1" "$tmp/no" 2>&1); [ $? = 1 ] && [[ $refusal == "error: $2"* ]] && [ -z "$(ls -A "$tmp/no")" ] || { echo "expected: $2"; echo "$refusal"; return 1; }; }
+  refused 9.9.9 "the tag 9.9.9 is not a version" && refused v9.9.8 "CHANGELOG.md is at 9.9.9, not at 9.9.8" && refused 'v9.9.9;id' "the tag" || return 1
+  printf '## [Unreleased]\n\n- New.\n\n' | cat - "$tmp/repo/CHANGELOG.md" > "$tmp/changelog" && cp "$tmp/changelog" "$tmp/repo/CHANGELOG.md"; refused v9.9.9 "there are changes that are not committed" && commit_all && refused v9.9.9 "this commit is not on main" || return 1
+  # The workflow asks it too, before it runs anything of the commit.
+  local asks; asks=$(sed -n 's/^      - run: \(git merge-base .*\)/\1/p' .github/workflows/release.yml | sort -u); on_main() { (cd "$tmp/repo" && GITHUB_SHA=$(git rev-parse HEAD) sh -c "$asks"); }
+  [ -n "$asks" ] && [ "$(grep -c 'release\.sh "' .github/workflows/release.yml)" = 2 ] && [ "$(grep -B 1 'release\.sh "' .github/workflows/release.yml | grep -cF -- "- run: $asks")" = 2 ] && ! on_main || { echo "release.yml does not ask first whether the commit is on main"; return 1; }
+  git -C "$tmp/repo" update-ref refs/remotes/origin/main HEAD; on_main && refused v9.9.9 "CHANGELOG.md is at"
+}
+
 check "shell syntax" shell_syntax
 check "node syntax" node_syntax
 check "settings.json" settings_json
@@ -2203,6 +2390,8 @@ check "what the commands print" node setup/live.test.mjs
 check "panel of the install" node setup/report.test.mjs
 check "skills that could run something by themselves" node setup/plannotator.test.mjs
 check "line for the PATH" node setup/startup.test.mjs
+check "version of this copy" node setup/version.test.mjs
+check "commands of an install without a clone" node setup/download.test.mjs
 check "programs and commands of Windows" node setup/windows.test.mjs
 check "status line render" render
 check "quota hook tests" node home/hooks/quota-check.test.mjs
@@ -2320,9 +2509,16 @@ check "update renames a link to the old folder" renames_a_link
 check "a second account leaves the others alone" second_account
 check "the commands and what is shared follow the account" two_accounts
 check "a second account takes no name or folder of others" refuses_other_owners
+check "one command installs, updates and removes" one_command
+check "from a clone to the one command" from_clone_to_command
+check "a bad download installs nothing" bad_downloads
+check "a cut download of the script runs nothing" cut_download
+if no_rights; then check "one command in PowerShell" windows_command; else check "the one command says what is missing, and takes wget" get_missing_tools; fi
+[ -z "$has_script" ] || check "the one command asks on the terminal" get_on_terminal
+check "files of a release" release_files
 check "quota rule" quota_rule
 check "documented address" documented_address
-check "install.ps1 is plain ASCII" powershell_ascii
+check "install.ps1 and get.ps1 are plain ASCII" powershell_ascii
 if [ -n "$win_home" ]; then
   for shell in "$(cygpath -S)/WindowsPowerShell/v1.0/powershell.exe" "$(command -v pwsh)"; do
     [ -n "$shell" ] || { echo "skip  PowerShell 7 (not installed)"; continue; }
@@ -2332,7 +2528,7 @@ if [ -n "$win_home" ]; then
     check "install.ps1 says what is missing in ${shell##*/}" powershell_says_missing "$shell"
   done
 else echo "skip  install.ps1 (only on Windows)"; fi
-if command -v shellcheck >/dev/null; then check "shellcheck" shellcheck -S warning install.sh .claude/*.sh home/statusline/statusline.sh; else echo "skip  shellcheck (not installed)"; fi
+if command -v shellcheck >/dev/null; then check "shellcheck" shellcheck -S warning install.sh get.sh .claude/*.sh home/statusline/statusline.sh; else echo "skip  shellcheck (not installed)"; fi
 wait
 # A check that was killed says nothing itself.
 failed=""; for n in "${!names[@]}"; do [ -e "$all/$n.passed" ] || failed="$failed, ${names[n]}"; done

@@ -21,8 +21,8 @@ if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] && [ "$(id -u)" = 0 ]; th
   if [ -n "$writes" ]; then echo "ACTION: run the same command again without sudo, as $SUDO_USER: this setup only writes in your own Claude dir"; exit 2; fi
 fi
 
-# Without --account or CLAUDE_CONFIG_DIR, the same command is about the first account.
-again="./install.sh"; if [[ " $*" == *" --account"* || "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" != "$HOME/.claude" ]]; then again="the same command"; fi
+# Without --account or CLAUDE_CONFIG_DIR, the same command is about the first account. After get.sh, there is no ./install.sh to run.
+again="./install.sh"; if [[ " $*" == *" --account"* || "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" != "$HOME/.claude" || -n "${VOLCHAN_CODE_COMMAND:-}" ]]; then again="the same command"; fi
 
 # In WSL, PATH also lists the Windows programs: they would write in the Windows profile, not in this one.
 windows_program() {

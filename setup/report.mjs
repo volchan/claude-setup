@@ -4,7 +4,9 @@ import { adds, named, yours } from './menu.mjs';
 import { marketplaceOf, pinOf } from './merge.mjs';
 import { alive, band, blocks, bold, cut, dot, ends, fill, flow, frame, ink, label, line, PANES, plain, PROSE, rule, say, show, showBelow, sign, up, wide, wrap } from './stage.mjs';
 import { listed, spoken, t } from './texts.mjs';
+import { version } from './version.mjs';
 
+const about = () => ink.quiet(`Volchan code ${version}`);
 const bare = name => name.replace(/@.*/, ''), clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const title = (folder, what) => say('', `  ${ends(`${sign('Volchan code')}  ${folder}`, ink.quiet(what))}`, '');
 const row = (label, text) => wrap(text, Math.min(PROSE, flow() - 14)).forEach((l, i) => say(`  ${fill(i ? '' : ink.quiet(label), 14)}${l}`));
@@ -150,7 +152,7 @@ export function theEnd({ ready, result, seconds, installed, folder, backup, comm
     ...aboutProgram(program, run).map(text => ['Plannotator', text, program.skills ? '' : 'amber']),
   ].filter(Boolean);
   say(
-    '', `  ${ends(`${missing ? bold('!') : ink.green('✓')} ${bold(t('installed', folder) + (missing ? t('without', t('plugin_', missing)) : ''))}`, ink.quiet(time))}`, '',
+    '', `  ${ends(`${missing ? bold('!') : ink.green('✓')} ${bold(t('installed', folder) + (missing ? t('without', t('plugin_', missing)) : ''))}`, ink.quiet(`${version} · ${time}`))}`, '',
     ...facts.flatMap(([label, text, name]) => wrap(text, Math.min(PROSE, flow() - 14)).map((l, i) => `    ${fill(i ? '' : name === 'amber' ? bold(ink.amber(label)) : ink.quiet(label), 12)}${l}`)),
     ...commandOf(program), ...(notes.length ? ['', ...told(notes)] : []),
     ...(plain ? [''] : ['', `  ${rule()}`]), `  ${bold(t('now'))}`, ...next.map(l => `  ${l}`), '', ...(caveman ? [`  ${ink.quiet(t('headsUp'))}`, ''] : []),
@@ -166,7 +168,7 @@ export function updated({ ready, result, changed, canUndo, notes, run, program }
   if (!changed && !missing && !result.failed.size) {
     if (notes.length) say(...told(notes), '');
     if (needs.length) { rows(needs); say(...commandOf(program), ''); }
-    return say(`  ${ink.green('✓')} ${bold(t('upToDate'))} ${t('nothing')}`, '', `  ${ink.quiet(t('newer'))} ${run('git pull && ./install.sh')}`, '');
+    return say(`  ${ink.green('✓')} ${bold(t('upToDate'))} ${t('nothing')} ${about()}`, '', `  ${ink.quiet(t('newer'))} ${run('git pull && ./install.sh')}`, '');
   }
   rows([
     ...reasons(result, missing).map(text => [t('missing'), text]),
@@ -177,7 +179,7 @@ export function updated({ ready, result, changed, canUndo, notes, run, program }
   if (program.command) say(...commandOf(program));
   if (notes.length) say('', ...told(notes));
   if (missing) say('', `  ${bold('!')} ${t('forMissing')} ${ink.cyan(run('./install.sh'))}`, '');
-  else finished(t('updateDone'), t('restart'));
+  else finished(t('updateDone'), `${t('restart')} ${about()}`);
 }
 
 // left: what only the person has now, from whatIsHere(). plugins: how many went. lineIn: the startup file that lost our line.

@@ -86,7 +86,7 @@ export function stateOf(dir) {
   return hasState(old) && !hasState(now) ? old : now;
 }
 
-// manifest.json: { format,
+// manifest.json: { format, version: the one of the setup that wrote it,
 //   files: { "<path in the Claude dir>": "<hash of what was put there>" },
 //   settings: { "<model, env.X, statusLine, hooks.X…>": { wrote: <value of this setup> }, or {} when offered but not written },
 //   plugins: { "<plugin>": { added: true }, or {} when it was there or the person removed it },
@@ -106,11 +106,11 @@ export function readManifest(file) {
       broken = `note: ${file} is damaged and is made again. What you deleted of this setup comes back this time`;
     }
   }
-  return { files: entries(m.files), settings: entries(m.settings), plugins: entries(m.plugins), marketplaces: Array.isArray(m.marketplaces) ? m.marketplaces : [], pins: entries(m.pins), speaks: m.speaks, plannotator: { ...m.plannotator }, broken };
+  return { files: entries(m.files), settings: entries(m.settings), plugins: entries(m.plugins), marketplaces: Array.isArray(m.marketplaces) ? m.marketplaces : [], pins: entries(m.pins), speaks: m.speaks, plannotator: { ...m.plannotator }, version: m.version, broken };
 }
-export function manifestText({ files, settings, plugins, marketplaces, pins, speaks, plannotator = {} }) {
+export function manifestText({ version, files, settings, plugins, marketplaces, pins, speaks, plannotator = {} }) {
   const sorted = map => Object.fromEntries([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
-  return JSON.stringify({ format: FORMAT, files: sorted(files), settings: sorted(settings), plugins: sorted(plugins), marketplaces, pins: sorted(pins), speaks, plannotator: Object.keys(plannotator).length ? plannotator : undefined }, null, 2) + '\n';
+  return JSON.stringify({ format: FORMAT, version, files: sorted(files), settings: sorted(settings), plugins: sorted(plugins), marketplaces, pins: sorted(pins), speaks, plannotator: Object.keys(plannotator).length ? plannotator : undefined }, null, 2) + '\n';
 }
 
 // herdr-showcase drives the macOS window capture: other systems do not get it. merge.mjs says why Windows has no close-stdin.

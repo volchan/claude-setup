@@ -32,6 +32,32 @@ copied or adapted from elsewhere keeps its licence and gets an entry in [THIRD_P
 - Say what changes for someone who already installed the setup, on which systems you tested, and what you did not test.
 - Add an entry to [CHANGELOG.md](CHANGELOG.md) when the change is visible to them.
 
+## Releases
+
+For the maintainer. A merged pull request gives `CHANGELOG.md` its section `## [0.9.0] - <date>`, with nothing left under `[Unreleased]`.
+A tag cannot be moved or deleted, so try that commit first, checked out in a clean clone:
+
+```sh
+.claude/check.sh && .claude/release.sh v0.9.0 "$(mktemp -d)"
+```
+
+Then a tag on it does the rest. The ruleset `tags creation` refuses new tags from everyone: disable it in the settings of the repository,
+push the tag, and enable it again at once.
+
+```sh
+git tag v0.9.0 <commit> && git push origin v0.9.0
+```
+
+`.github/workflows/release.yml` refuses a tag that is not the version of `CHANGELOG.md` or not on `main`, runs the checks, makes the
+archive with `.claude/release.sh`, and publishes it with its checksum, its attestation and the notes. `get.sh` and `get.ps1` download the last
+release. They are read from `main`, so a change in them reaches everyone at once: they must work with every release.
+
+No release is public before the last step. If a job fails for a reason outside the commit, run the failed jobs again: the draft that was left is
+made again. If the commit is wrong, that version is lost: fix it on `main`, under the next version.
+
+To withdraw a release, publish a higher version without what was wrong. Deleting it, or marking an older one as the latest, takes people back to
+older files and tells nobody who already has it.
+
 ## The agent team (optional)
 
 `.claude/` holds the agents used to maintain this repo; `install.sh` does not install it. To use them, run

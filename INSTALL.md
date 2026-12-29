@@ -27,6 +27,8 @@ the clone and keep it: updates go through it (`git pull`, then install again).
   `/` is a folder whose files go together. Names only: never show the values of `settings.json`, it may hold tokens.
 - `yours`: how many files, settings and plugins only they have. An install leaves them alone.
 - `other_accounts`: their other Claude dirs (`claude_dir`), and whether this setup is in them (`installed`).
+- `version`: the one of this copy, and `installed_version` the one of the last install, or `null`. `unreleased`, or `+unreleased` at the end: changes
+  that no version has yet.
 - `claude_lang`: the `language` of their `settings.json`, the one Claude answers in, or `null`.
 - The tools found, the status line and its language, the hooks, `herdr_app`, `herdr_setup_clone` and `missing_plugins`.
 

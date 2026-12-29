@@ -7,8 +7,8 @@ import { follow } from './report.mjs';
 import { useTerminal, wide, wrap } from './stage.mjs';
 import { speak } from './texts.mjs';
 
-// A command that names its account stays whole: one of its lines alone would be about another one.
-for (const command of ["CLAUDE_CONFIG_DIR='/a b' ./install.sh --uninstall", 'env -u CLAUDE_CONFIG_DIR ./install.sh --take a', './install.sh --account work --uninstall', '\x1b[36m./install.sh --account work --take a\x1b[39m']) {
+// A command stays whole, as install.mjs gives it: one of its lines alone could be about another account.
+for (const command of ["CLAUDE_CONFIG_DIR='/a b' ./install.sh --uninstall", "\x1b[36m$env:CLAUDE_CONFIG_DIR='C:/a b'; .\\install.ps1 --undo\x1b[39m", "curl -fsSL https://x | CLAUDE_CONFIG_DIR='/a b' sh -s -- --undo"].map(all => all.replaceAll(' ', '\u00a0'))) {
   assert.deepEqual(wrap(`all of it: ${command}`, 16), ['all of it:', command]);
 }
 

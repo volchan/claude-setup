@@ -19,12 +19,12 @@ Every agent reads this file first, then follows it. The orchestrator puts its pa
 ## Who owns what
 
 The owner is the default author of a path. A brief may lend a file to another agent when no running item touches it.
-Paths do not overlap.
+Paths do not overlap, but for `.claude/release.sh`: it goes with the workflows, so it is the `release-engineer`'s.
 
 | Agent | Owns |
 |-------|------|
 | `orchestrator` | `.claude/`, `.gitignore` |
-| `installer-engineer` | `install.sh`, `install.ps1`, `setup/*.mjs`, `setup/known-files.json`, `INSTALL.md` |
+| `installer-engineer` | `install.sh`, `install.ps1`, `get.sh`, `get.ps1`, `setup/*.mjs`, `setup/known-files.json`, `INSTALL.md` |
 | `statusline-engineer` | `home/statusline/` |
 | `config-curator` | `setup/settings.json`, `home/rules/`, `home/commands/`, `home/skills/`, `home/hooks/` |
 | `release-engineer` | `.github/`, `.gitattributes`, `LICENSE`, `THIRD_PARTY.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` |
