@@ -163,7 +163,7 @@ export const TEXT = {
   pathTitle: ['The Plannotator plugin does not find its program', 'Le plugin Plannotator ne trouve pas son programme'],
   pathWhy: ['It is there, but {0} is not on your PATH.', "Il est là, mais {0} n'est pas dans ton PATH."],
   pathYes: ['add the line, after a backup', "ajouter la ligne, après une sauvegarde"],
-  pathNo: ['the end gives you the line', 'la fin te donne la ligne'],
+  pathNo: ['you get the line at the end', 'tu auras la ligne à la fin'],
   programPlan: ['its program and {0} skills, 0.2 GB more', 'son programme et {0} skills, 0,2 Go de plus'],
   programNot: ['without its program, so the plugin will not work', 'sans son programme, donc le plugin ne marchera pas'],
   programStep: ["Plannotator's program", 'Programme de Plannotator'],
