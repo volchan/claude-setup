@@ -7,8 +7,10 @@ and a last line `ACTION: …`: tell them exactly that action, wait until they di
 If your shell could be a terminal, add `</dev/null` to every `./install.sh` command: a first install would wait for an answer
 there. `Cancelled. Nothing was written.` (or `Annulé. Rien n'a été écrit.`), exit 130, means that this happened and the input ended.
 
-On Windows, run every command below in Git Bash, not in PowerShell. It comes with Git for Windows (https://git-scm.com),
-which Claude Code itself does not require but this installer does. The status line and the hooks run without it. In WSL,
+On Windows, in Git Bash, run the commands below as they are. In PowerShell, put `powershell -ExecutionPolicy Bypass -File install.ps1` in
+place of `./install.sh`: same options, output and exit codes. There, `$null |` before the command stands for `</dev/null`,
+`$env:CLAUDE_CONFIG_DIR='<claude_dir>';` for `CLAUDE_CONFIG_DIR=<claude_dir>` and `$env:CLAUDE_CONFIG_DIR=$null;` for
+`env -u CLAUDE_CONFIG_DIR`. Both last as long as the shell. Write `$HOME` for `~`. Never `bash install.sh` in PowerShell: that `bash` can be the one of WSL. In WSL,
 Node.js and Claude Code must be installed inside WSL: the Windows ones are not used.
 
 ## 1. The repository
@@ -104,7 +106,7 @@ Then, by exit code:
 - Exit 0: go on. Lines starting with `warn:`, `note:`, `kept:`, `move:` or `remove:` are things to report, not failures.
 - Exit 2: relay the `ACTION:` line, then run it again. When it says that the setup is in another account, ask which one they
   mean (step 3). Never use sudo: the installer refuses it. When Node.js is missing or older than 18, the line gives
-  the command for this system when there is one: the installer never runs it. When it says to update Claude Code, everything but
+  the command for this system when there is one, and `install.ps1` also gives those for git and Claude Code: the installer never runs them. When it says to update Claude Code, everything but
   the third-party plugins is installed: they need 2.1.324 or newer.
 - Exit 1: read the error; fix it if it is yours to fix (network, folder rights), otherwise report it as is.
   A line `error: the install stopped before the end, …` says whether the person's files were changed.

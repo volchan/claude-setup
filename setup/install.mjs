@@ -1,4 +1,4 @@
-// Installs this setup in the person's Claude dir. install.sh finds the programs, then starts it:
+// Installs this setup in the person's Claude dir. install.sh, or install.ps1 from PowerShell, finds the programs, then starts it:
 // node install.mjs <claude dir> <claude program or ""> <" inside WSL" or ""> <1 when the input is a terminal, 2 when the output is too, or "">
 //   <1 when ~/.local/bin is on PATH, or ""> [options]
 // Exit codes: 0 done, 1 error, 2 the person must act (last line starts with "ACTION:"), 130 cancelled at a question.
@@ -11,13 +11,14 @@ import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { accountCommands, BAND, countTheirs, fileName, fileNames, hash, hasState, isInstalled, manifestText, names, ourScript, ownFiles, planBack, planFiles, planSkills, readManifest, removeFolders, shippedFile, snapshots, stateOf, unitsOf } from './files.mjs';
 import { aboutAccount, ask, askMenu, askName, askPathLine, askProgram, askUpdate, Cancelled, choose, goThrough, languages, lineFact, planOf, reading, stopAsking, table } from './menu.mjs';
 import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadRtk, has, herdr, home, ID, languageName, LANGUAGE_SIGNS, lineScript, marketplaceOf, nodeDir, OLD_ID, pinOf, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginSources,
-  pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, rename, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups } from './merge.mjs';
+  pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, rename, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups, whereIs } from './merge.mjs';
 import { callable, command as programCommand, download, isReviewed, isSkill, PLUGIN as PLANNOTATOR, programFile, programState, release, scriptName, skillFiles, skillNames, start as startProgram, startEnv } from './plannotator.mjs';
 import { follow, restored, stoppedAt, theEnd, title, uninstalled, updated } from './report.mjs';
 import { pathLine, putsFolder, startupFile, withLine, withoutLine } from './startup.mjs';
 import { liveLog, REASON, withoutSecrets } from './live.mjs';
 import { askGround, closeStage, coloured, openStage, plain, showBelow, up, useTerminal } from './stage.mjs';
 import { speak, spoken, stays, t } from './texts.mjs';
+import { inPowerShell, launchOf, runsShellHooks } from './windows.mjs';
 
 const [firstDir, claude, inside, terminal, onPath, ...options] = process.argv.slice(2), given = [...options];
 // Read before the other options: all the rest is about its Claude dir.
@@ -28,6 +29,9 @@ for (let at; (at = options.findIndex(o => /^--account(=|$)/.test(o))) !== -1;) {
 }
 const NAME = /^[a-z0-9][a-z0-9_-]*$/, claudeDir = account === undefined ? firstDir : `${home}/.claude-${account}`, envDir = process.env.CLAUDE_CONFIG_DIR;
 const absolute = dir => path.resolve(dir).replaceAll(path.sep, '/'), dirNow = absolute(claudeDir);
+// install.ps1 gives what starts it again, and how to get git when the person goes on without it.
+const { VOLCHAN_CODE_POWERSHELL: starter, VOLCHAN_CODE_WITHOUT_GIT: gitCommand } = process.env, forShell = text => (starter && typeof text === 'string' ? inPowerShell(text, starter) : text);
+if (starter) for (const out of ['log', 'error']) { const write = console[out]; console[out] = text => write(forShell(text)); }
 const print = console.log;
 // For the programs started from here too.
 if (account) process.env.CLAUDE_CONFIG_DIR = claudeDir;
@@ -40,11 +44,11 @@ const self = account ? `./install.sh --account ${account}` : started ?? (isOther
 const variable = account ? `CLAUDE_CONFIG_DIR=${quoted(claudeDir)} ` : self?.replace('./install.sh', '') ?? '';
 // Not a command that already names its account: that of another one.
 const BARE = /(?<!CLAUDE_CONFIG_DIR(?:='(?:[^']|'\\'')*')? )\.\/install\.sh(?! --account)/g;
-let forAccount = text => text;
+let forAccount = forShell;
 if (self) {
   // The commands it tells the person to run would otherwise change the first account.
-  forAccount = text => (typeof text !== 'string' ? text : text.replace(BARE, () => self)
-    .replace(/\bclaude plugin (?=[a-z])/g, () => `${variable}claude plugin `));
+  forAccount = text => (typeof text !== 'string' ? text : forShell(text.replace(BARE, () => self)
+    .replace(/\bclaude plugin (?=[a-z])/g, () => `${variable}claude plugin `)));
   for (const out of ['log', 'error']) { const write = console[out]; console[out] = text => write(forAccount(text)); }
 }
 const again = 'then run ./install.sh again';
@@ -346,9 +350,9 @@ function moveState(dryRun) {
 let child, apart;
 const live = liveLog();
 // alone: never a terminal, whatever draws, nor the console of this window on Windows. limit: in ms. shown: the command in the log.
-const run = (program, args, { alone, limit, env, shown = [path.basename(program), ...args] } = {}) => new Promise((resolve, reject) => {
+const run = (program, args, { alone, limit, env, verbatim, shown = [path.basename(program), ...args] } = {}) => new Promise((resolve, reject) => {
   apart = (alone || !plain) && process.platform !== 'win32';
-  child = spawn(program, args, { cwd: nodeDir, stdio: ['ignore', 'pipe', 'pipe'], detached: apart, windowsHide: !!alone, env: { ...process.env, ...(coloured && { FORCE_COLOR: '1' }), ...env } });
+  child = spawn(program, args, { cwd: nodeDir, stdio: ['ignore', 'pipe', 'pipe'], detached: apart, windowsHide: !!alone, windowsVerbatimArguments: verbatim, env: { ...process.env, ...(coloured && { FORCE_COLOR: '1' }), ...env } });
   live.begin(shown.map(a => (/\s/.test(a) ? quoted(a) : a)).join(' '));
   const said = { stdout: '', stderr: '' }, timer = limit && setTimeout(() => { said.stderr = `it took more than ${limit / MINUTE} minutes`; stopChild(); }, limit);
   for (const name of ['stdout', 'stderr']) child[name].setEncoding('utf8').on('data', data => { live.print(name, data); if (said[name].length < 1e6) said[name] += data; });
@@ -363,8 +367,7 @@ function stopChild() {
   } catch {}
 }
 
-// On Windows, `claude` can be a shell script, which Node.js does not start.
-const THROUGH_BASH = ['-c', 'exec "$0" "$@"'], CLAUDE = [...THROUGH_BASH, path.isAbsolute(claude) ? claude : path.resolve(claude)];
+const CLAUDE = path.isAbsolute(claude) ? claude : path.resolve(claude);
 // A marketplace at a commit comes with its whole history: more than the two minutes Claude Code gives it on a slow network.
 process.env.CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS ??= '300000';
 // Claude Code adds a marketplace at a commit since this version.
@@ -372,7 +375,10 @@ const PINS_SINCE = [2, 1, 324];
 let version;
 // A version that cannot be read counts as new enough: the add then says what is wrong.
 function takesPins() {
-  version ??= /(\d+)\.(\d+)\.(\d+)/.exec(spawnSync('bash', [...CLAUDE, '--version'], { cwd: nodeDir, encoding: 'utf8', input: '' }).stdout)?.slice(1).map(Number) ?? [];
+  if (!version) {
+    const { program, args, env, verbatim } = launchOf(CLAUDE, ['--version']);
+    version = /(\d+)\.(\d+)\.(\d+)/.exec(spawnSync(program, args, { cwd: nodeDir, encoding: 'utf8', input: '', windowsVerbatimArguments: verbatim, env: { ...process.env, ...env } }).stdout)?.slice(1).map(Number) ?? [];
+  }
   const at = version.findIndex((n, i) => n !== PINS_SINCE[i]);
   return at < 0 || version[at] > PINS_SINCE[at];
 }
@@ -388,7 +394,13 @@ async function tryRun(...command) {
   }
 }
 
-const claudePlugin = (...args) => tryRun('bash', [...CLAUDE, 'plugin', ...args], { shown: ['claude', 'plugin', ...args] });
+// The same for a program that can be a script.
+async function tryStart(file, args, options) {
+  let start;
+  try { start = launchOf(file, args); } catch (e) { return e.message; }
+  return tryRun(start.program, start.args, { ...options, ...start });
+}
+const claudePlugin = (...args) => tryStart(CLAUDE, ['plugin', ...args], { shown: ['claude', 'plugin', ...args] });
 
 // Runs it, then restore, which puts back what was taken out for it.
 async function claudePluginThen(restore, ...args) {
@@ -474,8 +486,8 @@ async function installProgram() {
   progress?.program('runs');
   try {
     ownTemp = fs.mkdtempSync(path.join(os.tmpdir(), `${ID}-`));
-    const file = path.join(ownTemp, scriptName), get = download(file), [program, ...args] = startProgram(file);
-    reason = await tryRun('bash', [...THROUGH_BASH, ...get], { alone: true, limit: 3 * MINUTE, shown: get })
+    const file = path.join(ownTemp, scriptName), get = download(file), [curl, ...how] = get, [program, ...args] = startProgram(file);
+    reason = await tryStart(whereIs(curl), how, { alone: true, limit: 3 * MINUTE, shown: get })
       ?? await tryRun(program, args, { alone: true, limit: 15 * MINUTE, env: { ...startEnv, TMPDIR: ownTemp, TEMP: ownTemp, TMP: ownTemp } });
     if (!reason && !isReviewed()) reason = 'it is not the one that this setup reviewed';
     if (!reason) {
@@ -1156,7 +1168,7 @@ async function updateAll(accounts) {
 
 // What an install would do. All that could stop it midway is checked here, before the first write.
 function prepare({ lang, claudeLang, speaks, take, replace, skipPlugins, dryRun }) {
-  if (!has('git')) throw new Action(`install git, ${again}`);
+  if (!has('git') && !gitCommand) throw new Action(`install git, ${again}`);
   if (!claude) throw new Action(`install Claude Code${inside} (https://code.claude.com), ${again}`);
 
   const { taken, files: commands } = account ? accountCommands(account) : { files: [] };
@@ -1186,7 +1198,7 @@ function prepare({ lang, claudeLang, speaks, take, replace, skipPlugins, dryRun 
   const settings = plan(claudeDir, { ourScript: ownScript, keeps, take, before: manifest.settings, first, wrote: theirs.wrote, theirs: theirs.settings, claudeLang });
   const was = claudePlugins(claudeDir);
   const wanted = skipPlugins ? { record: was.exists ? manifest.plugins : new Map(), pins: manifest.pins, todo: [], sources: {}, moves: [], updates: [], waiting: [], theirs: [], said: [] }
-    : planPlugins(was, manifest, first ? updating : startedOver(past), takesPins);
+    : planPlugins(was, manifest, first ? updating : startedOver(past), () => has('git') && takesPins());
   const record = { files, settings: settings.record, plugins: wanted.record, marketplaces: manifest.marketplaces.filter(was.knows), pins: wanted.pins, speaks: speaks ?? manifest.speaks, plannotator: { ...manifest.plannotator } };
   // Its skills come with its program, now or at the next run that finds it.
   if (wanted.todo.includes(PLANNOTATOR) && !manifest.plugins.has(PLANNOTATOR)) record.plannotator.noSkills = true;
@@ -1225,6 +1237,7 @@ async function install(options) {
   sharing(actions, settings).forEach(say);
   // install.sh also finds it elsewhere, which Claude Code does not.
   if (process.platform === 'win32' && !has('node')) say(`note: node is not on your PATH, so the status line and the hooks do not run. Add this folder to it, then restart Claude Code: ${nodeDir}`);
+  if (wanted.todo.includes('caveman@caveman') && !runsShellHooks()) say('note: the hooks of the caveman plugin need Git Bash, which is not here, so it does not start by itself. Git for Windows brings it: https://git-scm.com');
   const hadSettings = settings.exists, savesSettings = settings.changed && hadSettings;
   if (dryRun) {
     if (saved.length || savesSettings) announceBackup();
@@ -1234,7 +1247,7 @@ async function install(options) {
       say(`marketplaces: ${Object.keys(wanted.sources).join(', ') || 'none to add'}`);
       say(`plugins: ${wanted.todo.join(', ') || 'none to add'}`);
       if (wanted.updates.length) say(`plugins to bring to the commits this setup reviewed: ${wanted.updates.join(', ')}`);
-      if (wanted.waiting.length) say(`plugins that need Claude Code ${PINS_SINCE.join('.')} or newer: ${wanted.waiting.join(', ')}`);
+      if (wanted.waiting.length) say(`plugins that need ${has('git') ? `Claude Code ${PINS_SINCE.join('.')} or newer` : 'git'}: ${wanted.waiting.join(', ')}`);
     }
     if (fs.existsSync(revive) && !revivesGrok) say("herdr: the install of its revive mod's hooks");
     if (updating) otherAccounts().forEach(l => print(l));
@@ -1398,7 +1411,8 @@ async function install(options) {
       console.log(`The account ${account} is ready:\n  command  ${command}\n  folder   ${claudeDir}\n  login    ${signedIn ? 'as before' : `the first ${command} asks you to sign in`}\n  update   git pull && ./install.sh`);
     }
     if (!onPath && !plannotator.line) {
-      console.log(`note: ~/.local/bin is not on your PATH. To have the command, add this line to the startup file of your shell, such as ~/.zshrc or ~/.bashrc:\n  alias ${command}='"$HOME/.local/bin/${command}"'`);
+      if (starter) console.log('note: ~/.local/bin is not on your PATH');
+      else console.log(`note: ~/.local/bin is not on your PATH. To have the command, add this line to the startup file of your shell, such as ~/.zshrc or ~/.bashrc:\n  alias ${command}='"$HOME/.local/bin/${command}"'`);
       if (process.platform === 'win32') console.log(`In PowerShell, add this one to the file that $PROFILE names:\n  function ${command} { & "$HOME\\.local\\bin\\${command}.cmd" @args }`);
     }
   }
@@ -1411,15 +1425,16 @@ async function install(options) {
     if (!isNew) updated({ ...all, program, changed: changed || progress.installed() > 0, canUndo: changed });
     else {
       const ours = ready.settings, keepsLanguage = ours.theirLanguage && !ours.updated.some(s => s.startsWith('language='));
-      theEnd({ ...all, seconds: Math.round(progress.past()), installed: progress.installed(), folder: short(claudeDir), backup: short(backup), command: account ? `claude-${account}` : `${variable}claude`,
-        signIn: account && !signedIn, lang: ready.lang, caveman: isOn('caveman'), program,
+      theEnd({ ...all, seconds: Math.round(progress.past()), installed: progress.installed(), folder: short(claudeDir), backup: short(backup), command: account ? `claude-${account}` : forShell(`${variable}claude`),
+        signIn: account && !signedIn, lang: ready.lang, caveman: isOn('caveman') && runsShellHooks(), program,
         kept: [...(fs.existsSync(`${claudeDir}/CLAUDE.md`) ? ['CLAUDE.md'] : []), ...ready.differ.keys(), ...ours.differ, ...(keepsLanguage ? ['language'] : [])] });
     }
   }
-  needsNewerClaude(wanted.waiting);
+  explainWaiting(wanted.waiting);
   return missing.length ? 1 : 0;
 }
-function needsNewerClaude(waiting) {
+function explainWaiting(waiting) {
+  if (waiting.length && !has('git')) throw new Action(`install git (${gitCommand}), ${again}. Claude Code gets these plugins with it, so they were not installed or updated: ${waiting.join(', ')}. Everything else is installed`);
   if (waiting.length) throw new Action(`update Claude Code, for example with claude update, then run ./install.sh again. This one is ${version.join('.')}, and these plugins need ${PINS_SINCE.join('.')} or newer, so they were not installed or updated: ${waiting.join(', ')}. Everything else is installed`);
 }
 

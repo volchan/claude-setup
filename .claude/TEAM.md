@@ -5,7 +5,7 @@ Every agent reads this file first, then follows it. The orchestrator puts its pa
 ## Context
 
 - A portable Claude Code setup (instructions, commands, skills, hooks, status line, settings, plugin list) that
-  strangers install on macOS, Linux and Windows (Git Bash).
+  strangers install on macOS, Linux and Windows (PowerShell or Git Bash).
 - Source of truth: `volchan/volchan-code`, public, branch `main`. Users update with `git pull && ./install.sh`, so
   **every commit on `main` is a release**: it must install cleanly at any time.
 - `home/` is copied as is into the person's Claude dir. `.claude/` is this repo's own team and is never installed.
@@ -24,7 +24,7 @@ Paths do not overlap.
 | Agent | Owns |
 |-------|------|
 | `orchestrator` | `.claude/`, `.gitignore` |
-| `installer-engineer` | `install.sh`, `setup/*.mjs`, `setup/known-files.json`, `INSTALL.md` |
+| `installer-engineer` | `install.sh`, `install.ps1`, `setup/*.mjs`, `setup/known-files.json`, `INSTALL.md` |
 | `statusline-engineer` | `home/statusline/` |
 | `config-curator` | `setup/settings.json`, `home/rules/`, `home/commands/`, `home/skills/`, `home/hooks/` |
 | `release-engineer` | `.github/`, `.gitattributes`, `LICENSE`, `THIRD_PARTY.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` |
@@ -72,6 +72,7 @@ The agent that receives a bug reproduces it, finds the cause, then takes the fir
 
 ## Checks
 
+On a machine that someone uses, `CHECK_JOBS=4 .claude/check.sh`: without it, one job per processor.
 `.claude/check.sh` runs everything (syntax, tests, render, team, personal data, a double install in a scratch HOME). Targeted while
 working: `node home/statusline/lib.test.mjs`, `node --check <file>`, `bash -n <file>`.
 
@@ -83,7 +84,7 @@ A behaviour change comes with the smallest test that fails without it.
 - No dependency: bash and Node standard library only, Node 18 minimum. No build step.
 - macOS ships bash 3.2 and BSD tools: no associative arrays, `mapfile`, `${x,,}`, `sed -i` without suffix, `grep -P`,
   `readlink -f`. Hooks are Node, and a failing hook never blocks. Quote every path, HOME may hold spaces.
-- Windows is Git Bash: paths given to node go through `cygpath -m`, `jq` may be missing, output may carry `\r`.
+- Windows is PowerShell 5.1 and 7 (`install.ps1`, ASCII only) and Git Bash: there, paths given to node go through `cygpath -m`. Output may carry `\r`.
 - Machine paths are resolved at install time, never written in the repo.
 - Smallest change that works, in the existing helper. No speculative option or abstraction.
 

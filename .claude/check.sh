@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Every check of this repo, on the working copy it sits in. Writes only to a temp folder: the real HOME is never used.
-# Usage: .claude/check.sh
+# Usage: [CHECK_JOBS=4] .claude/check.sh, where CHECK_JOBS is how many checks run at the same time
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 unset CLAUDE_CONFIG_DIR # Run from a Claude session, it names the live config: the stubs below would write in it.
 unset ZDOTDIR; export SHELL=/bin/sh # The startup file of the person: ZDOTDIR leads out of a scratch HOME. The installer writes in none for sh.
 all=$(mktemp -d) || exit 1; trap 'stop; rm -rf "$all"' EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
-n=0 slots=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || slots=${NUMBER_OF_PROCESSORS:-4}
-# One check per processor at a time, each with its own temp folder and process group. The lines come in the order they end.
+n=0 slots=${CHECK_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null)}; slots=${slots:-${NUMBER_OF_PROCESSORS:-4}}
+# Each check has its own temp folder and process group. The lines come in the order they end.
 check() {
   while [ "$(jobs -rp | wc -l)" -ge "$slots" ]; do sleep 0.1; done
   n=$((n + 1)); names[n]=$1; set -m; one_check "$all/$n" "$@" </dev/null & set +m
@@ -23,6 +23,8 @@ one_check() {
 shell_syntax() { local f rc=0; for f in install.sh .claude/*.sh home/statusline/statusline.sh; do bash -n "$f" || rc=1; done
   for f in home/skills/*/scripts/*.sh; do sh -n "$f" || rc=1; done; return $rc; }
 node_syntax() { find setup home \( -name '*.mjs' -o -name '*.js' \) -print0 | xargs -0 -n1 node --check; }
+# PowerShell 5.1 reads other signs wrong.
+powershell_ascii() { ! LC_ALL=C grep -n '[^ -~]' install.ps1; }
 settings_json() { node -e 'JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8"))'; }
 # Tracked and new files. Fixtures use ~ or $HOME, never a real-looking home path. .claude/private-terms of the main worktree, not in git,
 # holds the maintainer's own words to keep out, one regular expression per line.
@@ -1945,6 +1947,64 @@ names_all_missing() {
   no_config missing; rm "$h/bin/claude"; printf '#!/bin/sh\n[ "$1" != -p ] || { echo 16.20.0; exit; }\nexec "%s" "$@"\n' "$(command -v node)" > "$h/bin/node"
   on_terminal "" > "$tmp/out" 2>&1; tr -d '\r' < "$tmp/out" > "$tmp/end"; end_says '✓.* git$' '✗.* Node.js 18+, you have 16.20.0 ' '✗.* Claude Code .*https://code.claude.com' '^ACTION: install what is marked ✗, then run ./install.sh again. Nothing was written.$' '^exit 2'
 }
+# A home for install.ps1, $1 its name: programs as npm installs them, a .cmd next to a script for sh, and a bash that is none, as the one of
+# WSL. $2: the folder of the Windows programs, where a real Git can be.
+powershell_home() {
+  new_home "$1" claude git; programs=${2-$PROGRAMFILES}
+  printf '@echo off\r\nif not "%%~1"=="--version" echo claude %%*>> "%%USERPROFILE%%\\calls.cmd"\r\n' > "$h/bin/claude.cmd"
+  printf '@echo off\r\n' > "$h/bin/git.cmd"; files() { (cd "$c" && find . -type f -exec cksum {} + | sort); } # PowerShell writes its own caches in the home.
+  mkdir "$h/wsl"; cp "$SYSTEMROOT/System32/whoami.exe" "$h/wsl/bash.exe"
+}
+# install.ps1 with nothing of Git Bash, from $shell. Windows gives the second name of that folder to the programs it
+# starts, and Git Bash puts MSYSTEM back when it is unset. Its options, or -Command and a line of PowerShell.
+in_powershell() {
+  [ "${1:-}" = -Command ] || set -- -File install.ps1 "$@"
+  env -u CLAUDE_CONFIG_DIR -u HC_SESSION -u HC_TERMINAL_ID -u CLAUDECODE -u ANTHROPIC_DEFAULT_MODEL -u HOME -u SHELL MSYSTEM='' PROGRAMFILES="$programs" PROGRAMW6432="$programs" USERPROFILE="$(home_as_node)" LOCALAPPDATA="$(home_as_node)/AppData/Local" \
+    PATH="$h/bin:$h/wsl:$(dirname "$(command -v node)"):$(cygpath -S):$(cygpath -W)" "$shell" -NoProfile -ExecutionPolicy Bypass "$@" </dev/null
+}
+# 398f096 and 69a7137 are installs from Git Bash: the last one before install.ps1, and one whose hooks need a shell.
+installs_from_powershell() {
+  local shell=$1 v; for v in 398f096 69a7137; do
+    powershell_home "powershell $v"; printf '{"theme":"light","permissions":{"deny":["Read(.env)"]}}\n' > "$c/settings.json"; cp "$c/settings.json" "$tmp/theirs"
+    past $v --lang fr --skip-plugins && in_powershell > "$tmp/out" && settings 'assert.equal(s.statusLine.command, bar); assert.equal(s.theme, "light"); assert(Object.values(s.hooks).flat().flatMap(m => m.hooks).every(h => h.command === "node" && h.args))' || { cat "$tmp/out"; return 1; }
+    ! grep -F ./install.sh "$tmp/out" && grep -q '^note: .*install\.ps1 --restore undoes' "$tmp/out" && grep -q '^claude "plugin" "install" "caveman@caveman"' "$h/calls.cmd" && ! grep 'plugin' "$h/calls" || return 1
+    # A second time, from here and from Git Bash, nothing changes.
+    files > "$tmp/first"; in_powershell && unchanged first && run && unchanged first && in_powershell --uninstall && same "$tmp/theirs" "$c/settings.json" && [ ! -e "$c/statusline" ] || return 1
+  done
+}
+powershell_options() {
+  local shell=$1; powershell_home options
+  in_powershell --lang en --skip-plugins || return 1; edit_settings 's.model = "mine"; s.theme = "mine"; delete s.tui'
+  in_powershell -Command '.\install.ps1 --skip-plugins --take model,theme' && settings 'assert(s.model === "opus" && s.theme === "auto" && !("tui" in s))' || return 1
+  in_powershell --take 'a"b' > "$tmp/out" 2>&1; [ $? = 1 ] && grep -qF 'does not know "a"b"' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  in_powershell --doctor > "$tmp/out" && grep -q '"state": "installed"' "$tmp/out" || return 1
+  # What it changes for its own run is gone after it, and the command it gives works where scripts are refused.
+  in_powershell -Command 'Set-StrictMode -Version Latest; $was = $env:Path; function Get-ExecutionPolicy {}; .\install.ps1 --help; if ($Error -or $env:Path -ne $was -or $env:VOLCHAN_CODE_POWERSHELL) { "changed" }' > "$tmp/out" && ! grep '^changed' "$tmp/out" && grep -qF 'Usage: powershell -ExecutionPolicy Bypass -File install.ps1 [options]' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  in_powershell --account work --lang en > "$tmp/out" && grep -qE '^  update   git pull; .*install\.ps1 --account work' "$tmp/out" && ! grep -E 'zshrc|alias|&&' "$tmp/out" && [ -e "$h/.local/bin/claude-work.cmd" ] || { cat "$tmp/out"; return 1; }
+}
+# The commands to copy name the Claude dir of the run, for a new window where CLAUDE_CONFIG_DIR is not set. The first account stays as it is.
+powershell_other_dir() {
+  local shell=$1 undo; powershell_home elsewhere; in_powershell --lang en --skip-plugins && files > "$tmp/first" && c="$h/O'Neil dir" && mkdir "$c" && echo '{"theme":"light"}' > "$c/settings.json" || return 1
+  in_powershell -Command '$env:CLAUDE_CONFIG_DIR = "$env:USERPROFILE\O'"'"'Neil dir"; .\install.ps1 --here --lang en --skip-plugins' | tr -d '\r' > "$tmp/out"
+  settings 'assert(s.statusLine)' && [ -z "$(grep -F install.ps1 "$tmp/out" | sed "s/\$env:CLAUDE_CONFIG_DIR='[^']*O''Neil dir'; [^,]*install\.ps1//g" | grep -F install.ps1)" ] || { cat "$tmp/out"; return 1; }
+  undo=$(sed -n 's/^note: \(.* --restore\) undoes .*/\1/p' "$tmp/out"); in_powershell -Command "$undo" && settings 'assert.deepEqual(s, { theme: "light" })' && c="$h/.claude" && unchanged first || { echo "copied: $undo"; return 1; }
+}
+# Without a terminal, what is missing stops it before any write, with the command that gets it.
+powershell_says_missing() {
+  local shell=$1 last; powershell_home missing 'C:\none'; rm "$h/bin/git.cmd" "$h/bin/git"
+  missing() { files > "$tmp/before"; in_powershell "${@:2}" > "$tmp/out" 2>/dev/null; [ $? = 2 ] && unchanged before && last=$(tail -n 1 "$tmp/out" | tr -d '\r') && [[ $last == "ACTION: "*"$1"*", then run "*" again" ]] || { echo "expected: $1"; cat "$tmp/out"; return 1; }; }
+  missing "install git (https://git-scm.com)" --lang en && missing "install git" --dry-run || return 1
+  printf '@echo off\r\n' > "$h/bin/winget.cmd"; missing "install git (winget install Git.Git)" --lang en || return 1
+  # The person said yes to go on: all but what needs git.
+  env MSYSTEM='' PROGRAMFILES="$programs" PROGRAMW6432="$programs" VOLCHAN_CODE_WITHOUT_GIT="winget install Git.Git" PATH="$h/bin:$(cygpath -S)" USERPROFILE="$(home_as_node)" "$(command -v node)" setup/install.mjs "$(cygpath -m "$c")" "$(cygpath -m "$h/bin/claude.cmd")" "" "" "" --lang en > "$tmp/out" 2>&1; [ $? = 2 ] &&
+    [[ $(tail -n 1 "$tmp/out") == "ACTION: install git (winget install Git.Git), then run "*"caveman@caveman"*"Everything else is installed" ]] && grep -q '"frontend-design@claude-plugins-official"' "$h/calls.cmd" && ! grep 'caveman@' "$h/calls.cmd" && settings 'assert(s.statusLine)' || { cat "$tmp/out"; return 1; }
+  # git without Git Bash: the hooks of caveman do not run, which is said once.
+  printf '@echo off\r\n' > "$h/bin/git.cmd"; in_powershell --dry-run > "$tmp/out" && [ "$(grep -c '^note: the hooks of the caveman plugin need Git Bash' "$tmp/out")" = 1 ] || { cat "$tmp/out"; return 1; }
+  # The next run brings the plugins that waited for git.
+  in_powershell > "$tmp/out" && grep -q '"install" "caveman@caveman"' "$h/calls.cmd" && settings 'assert(s.statusLine)' || { cat "$tmp/out"; return 1; }
+  rm "$h/bin/claude.cmd"; missing "install Claude Code (irm https://claude.ai/install.ps1 | iex)" || return 1
+  cp "$SYSTEMROOT/System32/whoami.exe" "$h/bin/node.exe"; missing "node.exe is broken (with the tool that installed it, or from https://nodejs.org)" --doctor
+}
 # What --doctor says of the three states, without a value, and that the install agrees.
 doctor() { run --doctor > "$tmp/doctor" && ! grep -E 'secret-value|my-(model|theme)' "$tmp/doctor" && node -e 'const assert = require("assert"), d = JSON.parse(require("fs").readFileSync(0, "utf8")); eval(process.argv[1])' "$1" < "$tmp/doctor" || { cat "$tmp/doctor"; return 1; }; }
 doctor_states() {
@@ -2143,6 +2203,7 @@ check "what the commands print" node setup/live.test.mjs
 check "panel of the install" node setup/report.test.mjs
 check "skills that could run something by themselves" node setup/plannotator.test.mjs
 check "line for the PATH" node setup/startup.test.mjs
+check "programs and commands of Windows" node setup/windows.test.mjs
 check "status line render" render
 check "quota hook tests" node home/hooks/quota-check.test.mjs
 check "stdin hook tests" node home/hooks/close-stdin.test.mjs
@@ -2261,6 +2322,16 @@ check "the commands and what is shared follow the account" two_accounts
 check "a second account takes no name or folder of others" refuses_other_owners
 check "quota rule" quota_rule
 check "documented address" documented_address
+check "install.ps1 is plain ASCII" powershell_ascii
+if [ -n "$win_home" ]; then
+  for shell in "$(cygpath -S)/WindowsPowerShell/v1.0/powershell.exe" "$(command -v pwsh)"; do
+    [ -n "$shell" ] || { echo "skip  PowerShell 7 (not installed)"; continue; }
+    check "install, update and uninstall from ${shell##*/}" installs_from_powershell "$shell"
+    check "options of install.ps1 in ${shell##*/}" powershell_options "$shell"
+    check "commands of another Claude dir in ${shell##*/}" powershell_other_dir "$shell"
+    check "install.ps1 says what is missing in ${shell##*/}" powershell_says_missing "$shell"
+  done
+else echo "skip  install.ps1 (only on Windows)"; fi
 if command -v shellcheck >/dev/null; then check "shellcheck" shellcheck -S warning install.sh .claude/*.sh home/statusline/statusline.sh; else echo "skip  shellcheck (not installed)"; fi
 wait
 # A check that was killed says nothing itself.
