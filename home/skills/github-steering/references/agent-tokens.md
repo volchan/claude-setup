@@ -19,6 +19,8 @@ Already there: `<D>` exists and `command -v gh` prints `<D>/bin/gh`. `<D>` alone
 - The person's own account owns `R`, not an organization nor someone else, and the board too.
 - They are at ease with a terminal. A beginner: say in one line that it exists.
 - The sessions run on their computer, not in the cloud or CI. macOS: tried with real tokens. Linux: **not tried**, say so. Windows: no.
+- macOS: sessions started over SSH cannot read the keychain (`launchctl managername` prints `Background`, not `Aqua`), so `gh`
+  and `git` fail there. Say it before the tokens are made.
 - `GH_TOKEN` and `GITHUB_TOKEN` are not set in their shell: they would win over the files below. Test it without printing them.
 - The `git config` line of part 4 already prints `0`. Else a rule of theirs sends GitHub addresses elsewhere, and the checks would fail.
 
@@ -77,7 +79,11 @@ Auto mode may refuse you the commands that change your own access: do not work a
 item="<id>"
 [ "${0##*/}" != gh-board ] || item="<board id>"
 GH_TOKEN=$(security find-generic-password -s "$item" -a "<owner>" -w 2>/dev/null)
-[ -n "$GH_TOKEN" ] || { echo "gh: no token '$item' in the keychain" >&2; exit 1; }
+case $? in
+  36) why="the keychain is locked for this session, see launchctl managername" ;;
+  *) why="no token '$item' in the keychain" ;;
+esac
+[ -n "$GH_TOKEN" ] || { echo "gh: $why" >&2; exit 1; }
 export GH_TOKEN
 exec "<gh>" "$@"
 ```
@@ -171,6 +177,9 @@ Then run the project's own tests once: every git they start inherits these varia
 From now on:
 
 - 401: an expired token, or a `gh` that missed the wrapper.
+- `the keychain is locked for this session`: macOS, the terminal program or Claude was started over SSH, after a reboot for
+  instance. Start it again from the desktop. Another way, **not tried**, say so: the person types `security unlock-keychain` in
+  their own terminal. Never ask for the password in the chat.
 - In these sessions nobody runs `gh auth login`, `refresh`, `switch` or `logout`, even when `gh` suggests it: they replace the full
   login or bring it back. Nor is `hosts.yml` ever deleted alone.
 
