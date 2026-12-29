@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Every check of this repo, on the working copy it sits in. Writes only to a temp folder: the real HOME is never used.
-# Usage: .claude/check.sh
+# Usage: [CHECK_JOBS=4] .claude/check.sh, where CHECK_JOBS is how many checks run at the same time
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 unset CLAUDE_CONFIG_DIR # Run from a Claude session, it names the live config: the stubs below would write in it.
 unset ZDOTDIR; export SHELL=/bin/sh # The startup file of the person: ZDOTDIR leads out of a scratch HOME. The installer writes in none for sh.
 all=$(mktemp -d) || exit 1; trap 'stop; rm -rf "$all"' EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
-n=0 slots=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || slots=${NUMBER_OF_PROCESSORS:-4}
-# One check per processor at a time, each with its own temp folder and process group. The lines come in the order they end.
+n=0 slots=${CHECK_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null)}; slots=${slots:-${NUMBER_OF_PROCESSORS:-4}}
+# Each check has its own temp folder and process group. The lines come in the order they end.
 check() {
   while [ "$(jobs -rp | wc -l)" -ge "$slots" ]; do sleep 0.1; done
   n=$((n + 1)); names[n]=$1; set -m; one_check "$all/$n" "$@" </dev/null & set +m
@@ -23,6 +23,8 @@ one_check() {
 shell_syntax() { local f rc=0; for f in install.sh .claude/*.sh home/statusline/statusline.sh; do bash -n "$f" || rc=1; done
   for f in get.sh home/skills/*/scripts/*.sh; do sh -n "$f" || rc=1; done; return $rc; }
 node_syntax() { find setup home \( -name '*.mjs' -o -name '*.js' \) -print0 | xargs -0 -n1 node --check; }
+# PowerShell 5.1 reads other signs wrong.
+powershell_ascii() { ! LC_ALL=C grep -n '[^ -~]' install.ps1 get.ps1; }
 settings_json() { node -e 'JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8"))'; }
 # Tracked and new files. Fixtures use ~ or $HOME, never a real-looking home path. .claude/private-terms of the main worktree, not in git,
 # holds the maintainer's own words to keep out, one regular expression per line.
@@ -398,7 +400,7 @@ refuses_shell_characters() {
   local name; for name in 'a$HOME' 'a`id`' 'a"b'; do
     # Windows has no such name.
     [[ $name != *'"'* ]] || ! command -v cygpath > /dev/null || continue
-    new_home "$name" claude git; refuses "or set CLAUDE_CONFIG_DIR to another one, then run ./install.sh again" && run --doctor > /dev/null && tree start || return 1
+    new_home "$name" claude git; refuses "or set CLAUDE_CONFIG_DIR to another one, then start the installer again" && run --doctor > /dev/null && tree start || return 1
     past 0b70be9 --lang en --skip-plugins && refuses "rename that folder" && tree old && run --restore && same_tree start && run --restore && same_tree old && run --uninstall && same_tree start || { echo "$name"; return 1; }
   done
 }
@@ -1524,7 +1526,7 @@ answer() {
     setTimeout(() => { console.log("still running after a minute"); process.exit(9); }, 60000).unref()' "${@:2}"
 }
 # In English, whatever this machine speaks.
-at_home() { (unset CLAUDE_CONFIG_DIR HC_SESSION HC_TERMINAL_ID CLAUDECODE ANTHROPIC_DEFAULT_MODEL; all=$(cygpath -m "$all" 2>/dev/null || echo "$all"); export LC_ALL=C REVIEWED="$reviewed" NODE_OPTIONS="${NODE_OPTIONS:-} --require \"$all/reviewed.cjs\""; USERPROFILE=$(home_as_node) LOCALAPPDATA="$(home_as_node)/AppData/Local" HOME=$h PATH="$h/bin:/usr/bin:/bin"; export USERPROFILE LOCALAPPDATA HOME PATH; "$@"); }
+at_home() { (unset CLAUDE_CONFIG_DIR HC_SESSION HC_TERMINAL_ID CLAUDECODE ANTHROPIC_DEFAULT_MODEL; [ -z "${account:-}" ] || export CLAUDE_CONFIG_DIR="$account"; all=$(cygpath -m "$all" 2>/dev/null || echo "$all"); export LC_ALL=C REVIEWED="$reviewed" NODE_OPTIONS="${NODE_OPTIONS:-} --require \"$all/reviewed.cjs\""; USERPROFILE=$(home_as_node) LOCALAPPDATA="$(home_as_node)/AppData/Local" HOME=$h PATH="$h/bin:/usr/bin:/bin"; export USERPROFILE LOCALAPPDATA HOME PATH; "$@"); }
 # The installer as install.sh starts it on a terminal, on every system. $1: the answers, "-" for an empty one, then options.
 asked() { local given=$1; shift; at_home answer "$given" node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" "$@"; }
 # install.sh itself, or $starts, on a real terminal, which adds a last line "exit <code>".
@@ -1881,7 +1883,7 @@ path_line_removed() {
   # Another account needs it: the last one takes it away, whichever that is, and its command does not count.
   for args in "" "--account work"; do
     back; run --account work --skip-plugins --lang en > "$tmp/out" && run $args --uninstall > "$tmp/out" && line_there || return 1
-    if [ -n "$args" ]; then args=""; else says 'kept: the line in ~/.zshrc that puts ~/.local/bin on your PATH, which another account with this setup needs' && args="--account work" || return 1; fi
+    if [ -n "$args" ]; then args=""; else says 'kept: the line in ~/.zshrc that puts ~/.local/bin on your PATH, also used by ~/.claude-work' && args="--account work" || return 1; fi
     run $args --uninstall > "$tmp/out" && [ "$(cat "$startup")" = $'a=1\nb=2' ] || { echo "last: $args"; cat "$tmp/out"; return 1; }
   done
   # Its record cannot be written: the uninstall goes on, and leaves it as it was.
@@ -1945,6 +1947,67 @@ names_all_missing() {
   no_config missing; rm "$h/bin/claude"; printf '#!/bin/sh\n[ "$1" != -p ] || { echo 16.20.0; exit; }\nexec "%s" "$@"\n' "$(command -v node)" > "$h/bin/node"
   on_terminal "" > "$tmp/out" 2>&1; tr -d '\r' < "$tmp/out" > "$tmp/end"; end_says '✓.* git$' '✗.* Node.js 18+, you have 16.20.0 ' '✗.* Claude Code .*https://code.claude.com' '^ACTION: install what is marked ✗, then run ./install.sh again. Nothing was written.$' '^exit 2'
 }
+# A home for install.ps1, $1 its name: programs as npm installs them, a .cmd next to a script for sh, and a bash that is none, as the one of
+# WSL. $2: the folder of the Windows programs, where a real Git can be.
+powershell_home() {
+  new_home "$1" claude git; programs=${2-$PROGRAMFILES}
+  printf '@echo off\r\nif not "%%~1"=="--version" echo claude %%*>> "%%USERPROFILE%%\\calls.cmd"\r\n' > "$h/bin/claude.cmd"
+  printf '@echo off\r\n' > "$h/bin/git.cmd"; files() { (cd "$c" && find . -type f -exec cksum {} + | sort); } # PowerShell writes its own caches in the home.
+  mkdir "$h/wsl"; cp "$SYSTEMROOT/System32/whoami.exe" "$h/wsl/bash.exe"
+}
+# install.ps1 with nothing of Git Bash, from $shell. Windows gives the second name of that folder to the programs it
+# starts, and Git Bash puts MSYSTEM back when it is unset. Its options, or -Command and a line of PowerShell.
+in_powershell() {
+  [ "${1:-}" = -Command ] || set -- -File install.ps1 "$@"
+  env -u CLAUDE_CONFIG_DIR -u HC_SESSION -u HC_TERMINAL_ID -u CLAUDECODE -u ANTHROPIC_DEFAULT_MODEL -u HOME -u SHELL MSYSTEM='' PROGRAMFILES="$programs" PROGRAMW6432="$programs" USERPROFILE="$(home_as_node)" LOCALAPPDATA="$(home_as_node)/AppData/Local" \
+    PATH="$h/bin:$h/wsl:$(dirname "$(command -v node)"):$(cygpath -S):$(cygpath -W)" "$shell" -NoProfile -ExecutionPolicy Bypass "$@" </dev/null
+}
+# 398f096 and 69a7137 are installs from Git Bash: the last one before install.ps1, and one whose hooks need a shell.
+installs_from_powershell() {
+  local shell=$1 v; for v in 398f096 69a7137; do
+    powershell_home "powershell $v"; printf '{"theme":"light","permissions":{"deny":["Read(.env)"]}}\n' > "$c/settings.json"; cp "$c/settings.json" "$tmp/theirs"
+    past $v --lang fr --skip-plugins && in_powershell > "$tmp/out" && settings 'assert.equal(s.statusLine.command, bar); assert.equal(s.theme, "light"); assert(Object.values(s.hooks).flat().flatMap(m => m.hooks).every(h => h.command === "node" && h.args))' || { cat "$tmp/out"; return 1; }
+    ! grep -F ./install.sh "$tmp/out" && grep -q '^note: .*install\.ps1 --restore undoes' "$tmp/out" && grep -q '^claude "plugin" "install" "caveman@caveman"' "$h/calls.cmd" && ! grep 'plugin' "$h/calls" || return 1
+    # A second time, from here and from Git Bash, nothing changes.
+    files > "$tmp/first"; in_powershell && unchanged first && run && unchanged first && in_powershell --uninstall && same "$tmp/theirs" "$c/settings.json" && [ ! -e "$c/statusline" ] || return 1
+  done
+}
+powershell_options() {
+  local shell=$1; powershell_home options
+  in_powershell --lang en --skip-plugins || return 1; edit_settings 's.model = "mine"; s.theme = "mine"; delete s.tui'
+  in_powershell -Command '.\install.ps1 --skip-plugins --take model,theme' && settings 'assert(s.model === "opus" && s.theme === "auto" && !("tui" in s))' || return 1
+  in_powershell --take 'a"b' > "$tmp/out" 2>&1; [ $? = 1 ] && grep -qF 'does not know "a"b"' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  in_powershell --doctor > "$tmp/out" && grep -q '"state": "installed"' "$tmp/out" || return 1
+  # What it changes for its own run is gone after it, and the command it gives works where scripts are refused.
+  in_powershell -Command 'Set-StrictMode -Version Latest; $was = $env:Path; function Get-ExecutionPolicy {}; .\install.ps1 --help; if ($Error -or $env:Path -ne $was -or $env:VOLCHAN_CODE_POWERSHELL) { "changed" }' > "$tmp/out" && ! grep '^changed' "$tmp/out" && grep -qF 'Usage: powershell -ExecutionPolicy Bypass -File install.ps1 [options]' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  # get.ps1 gives it the command that starts it again: the name it uses is read there.
+  local given; given=$(sed -n 's/^ *\$env:\(VOLCHAN_CODE_[A-Z]*\) = \$env:VOLCHAN_CODE_COMMAND; .*/\1/p' get.ps1)
+  in_powershell -Command "\$env:$given = '& (get.ps1) --version 9.9.9'; .\\install.ps1 --help; \"left \$env:$given\"" > "$tmp/out" && grep -qF 'Usage: & (get.ps1) --version 9.9.9 [options]' "$tmp/out" && grep -q '^left & (get.ps1) --version 9.9.9' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  in_powershell --account work --lang en > "$tmp/out" && grep -qE '^  update   git pull; .*install\.ps1 --account work' "$tmp/out" && ! grep -E 'zshrc|alias|&&' "$tmp/out" && [ -e "$h/.local/bin/claude-work.cmd" ] || { cat "$tmp/out"; return 1; }
+}
+# The commands to copy name the Claude dir of the run, for a new window where CLAUDE_CONFIG_DIR is not set. The first account stays as it is.
+powershell_other_dir() {
+  local shell=$1 undo; powershell_home elsewhere; in_powershell --lang en --skip-plugins && files > "$tmp/first" && c="$h/O'Neil dir" && mkdir "$c" && echo '{"theme":"light"}' > "$c/settings.json" || return 1
+  in_powershell -Command '$env:CLAUDE_CONFIG_DIR = "$env:USERPROFILE\O'"'"'Neil dir"; .\install.ps1 --here --lang en --skip-plugins' | tr -d '\r' > "$tmp/out"
+  settings 'assert(s.statusLine)' && [ -z "$(grep -F install.ps1 "$tmp/out" | sed "s/\$env:CLAUDE_CONFIG_DIR='[^']*O''Neil dir'; [^,]*install\.ps1//g" | grep -F install.ps1)" ] || { cat "$tmp/out"; return 1; }
+  undo=$(sed -n 's/^note: \(.* --restore\) undoes .*/\1/p' "$tmp/out"); in_powershell -Command "$undo" && settings 'assert.deepEqual(s, { theme: "light" })' && c="$h/.claude" && unchanged first || { echo "copied: $undo"; return 1; }
+}
+# Without a terminal, what is missing stops it before any write, with the command that gets it.
+powershell_says_missing() {
+  local shell=$1 last; powershell_home missing 'C:\none'; rm "$h/bin/git.cmd" "$h/bin/git"
+  missing() { files > "$tmp/before"; in_powershell "${@:2}" > "$tmp/out" 2>/dev/null; [ $? = 2 ] && unchanged before && last=$(tail -n 1 "$tmp/out" | tr -d '\r') && [[ $last == "ACTION: "*"$1"*", then run "*" again" ]] || { echo "expected: $1"; cat "$tmp/out"; return 1; }; }
+  missing "install git (https://git-scm.com)" --lang en && missing "install git" --dry-run || return 1
+  printf '@echo off\r\n' > "$h/bin/winget.cmd"; missing "install git (winget install Git.Git)" --lang en || return 1
+  # The person said yes to go on: all but what needs git.
+  env MSYSTEM='' PROGRAMFILES="$programs" PROGRAMW6432="$programs" VOLCHAN_CODE_WITHOUT_GIT="winget install Git.Git" PATH="$h/bin:$(cygpath -S)" USERPROFILE="$(home_as_node)" "$(command -v node)" setup/install.mjs "$(cygpath -m "$c")" "$(cygpath -m "$h/bin/claude.cmd")" "" "" "" --lang en > "$tmp/out" 2>&1; [ $? = 2 ] &&
+    [[ $(tail -n 1 "$tmp/out") == "ACTION: install git (winget install Git.Git), then run "*"caveman@caveman"*"Everything else is installed" ]] && grep -q '"frontend-design@claude-plugins-official"' "$h/calls.cmd" && ! grep 'caveman@' "$h/calls.cmd" && settings 'assert(s.statusLine)' || { cat "$tmp/out"; return 1; }
+  # git without Git Bash: the hooks of caveman do not run, which is said once.
+  printf '@echo off\r\n' > "$h/bin/git.cmd"; in_powershell --dry-run > "$tmp/out" && [ "$(grep -c '^note: the hooks of the caveman plugin need Git Bash' "$tmp/out")" = 1 ] || { cat "$tmp/out"; return 1; }
+  # The next run brings the plugins that waited for git.
+  in_powershell > "$tmp/out" && grep -q '"install" "caveman@caveman"' "$h/calls.cmd" && settings 'assert(s.statusLine)' || { cat "$tmp/out"; return 1; }
+  rm "$h/bin/claude.cmd"; missing "install Claude Code (irm https://claude.ai/install.ps1 | iex)" || return 1
+  cp "$SYSTEMROOT/System32/whoami.exe" "$h/bin/node.exe"; missing "node.exe is broken (with the tool that installed it, or from https://nodejs.org)" --doctor
+}
 # What --doctor says of the three states, without a value, and that the install agrees.
 doctor() { run --doctor > "$tmp/doctor" && ! grep -E 'secret-value|my-(model|theme)' "$tmp/doctor" && node -e 'const assert = require("assert"), d = JSON.parse(require("fs").readFileSync(0, "utf8")); eval(process.argv[1])' "$1" < "$tmp/doctor" || { cat "$tmp/doctor"; return 1; }; }
 doctor_states() {
@@ -1963,6 +2026,43 @@ doctor_states() {
 # Everything but the account "work" and its command: the other accounts, their login and their plugins.
 others() { (cd "$h" && find . -type f ! -path './.claude-work/*' ! -path './.local/bin/claude-work*' ! -path './calls*' -exec cksum {} + | sort) > "$tmp/$1"; }
 same_others() { others now_others; same "$tmp/others" "$tmp/now_others"; }
+# Each command that it says to copy ($1: what goes before it) is about the account of this run.
+all_about() { [ "$(grep -oF './install.sh' "$tmp/out" | wc -l)" = "$(grep -oF "$1 ./install.sh" "$tmp/out" | wc -l)" ] || { echo "a command without $1"; cat "$tmp/out"; return 1; }; }
+# Two accounts that CLAUDE_CONFIG_DIR names: the commands given, and what both use.
+two_accounts() {
+  new_home "two accounts" claude git; plugin_claude
+  local first="$c" pro="$h/.claude-pro" program="$h/.local/bin/plannotator" how shared
+  if [ -n "$win_home" ]; then program="$h/AppData/Local/plannotator/plannotator.exe"; mkdir -p "${program%/*}"; cp "$(command -v node)" "$program"; else program_at_home; fi
+  program="$(home_as_node)${program#"$h"}" how="CLAUDE_CONFIG_DIR='$(home_as_node)/.claude-pro'" shared="note: the program of plannotator is also used by ~/.claude: it is kept as it is"
+  run --lang en > "$tmp/out" && says 'note: ./install.sh --restore undoes the last change, ./install.sh --uninstall removes this setup' && ! grep -E 'CLAUDE_CONFIG_DIR|also used' "$tmp/out" || return 1
+  manifest 'm.plannotator = { added: true }'
+  c="$pro"; mkdir "$c"; echo '{}' > "$c/.claude.json"
+  account="$c" run --here --lang en > "$tmp/out" && says "note: $how ./install.sh --restore undoes the last change, $how ./install.sh --uninstall removes this setup" && says "$shared" && all_about "$how" || { cat "$tmp/out"; return 1; }
+  account="$c" run > "$tmp/out" && ! grep 'also used' "$tmp/out" || return 1
+  (export HOME="$h" CLAUDE_CONFIG_DIR="$c"; PATH="$h/bin:$PATH"; claude plugin uninstall caveman@caveman) && account="$c" run > "$tmp/out" && gone "To get one back, run $how claude plugin install <name>" || return 1
+  cp "$c/settings.json" "$tmp/settings"; echo '{"a": 1,}' > "$c/settings.json"; account="$c" run > "$tmp/out"; [ $? = 2 ] && gone "then run $how ./install.sh again" && all_about "$how" || return 1
+  cp "$tmp/settings" "$c/settings.json"
+  account="$c" run --uninstall > "$tmp/out" && says "kept: $program, the program of plannotator, also used by ~/.claude" && ! grep 'plannotator uninstall' "$tmp/out" && all_about "$how" || { cat "$tmp/out"; return 1; }
+  # The one that added the program goes first: the other one then says how to remove it.
+  account="$c" run --here --lang en > "$tmp/out" && c="$first" && run --uninstall > "$tmp/out" && says "kept: $program, the program of plannotator, also used by ~/.claude-pro" || { cat "$tmp/out"; return 1; }
+  c="$pro"; account="$c" run --uninstall > "$tmp/out" && says "kept: $program, the program of plannotator. To remove it, run: plannotator uninstall" || { cat "$tmp/out"; return 1; }
+  # Only one record says who added the program, also when the plugin stays here.
+  c="$first"; run --lang en > "$tmp/out" && manifest 'm.plannotator = { added: true }' && account="$pro" run --here --lang en > "$tmp/out" && run --uninstall --skip-plugins > "$tmp/out" || { cat "$tmp/out"; return 1; }
+  manifest 'require("assert")(!m.plannotator?.added)' && c="$pro" && manifest 'require("assert")(m.plannotator.added)' || return 1
+  # A command acts on the account when it is run as it was copied, whatever the folder is called. Windows takes no \ in a name.
+  local odd='& (x);touch \'; [ -z "$win_home" ] || odd='& (x);touch y'
+  c="$h/.claude-O'Brien é $odd"; mkdir "$c"; echo '{}' > "$c/.claude.json"; account="$c" run --here --lang en > "$tmp/out" && [ -e "$c/plugins/installed_plugins.json" ] && account="$c" run --restore > "$tmp/out" || { cat "$tmp/out"; return 1; }
+  printf '#!/bin/sh\nprintf "%%s\\n" "$CLAUDE_CONFIG_DIR" "$@"\n' > "$h/install.sh"; chmod +x "$h/install.sh"
+  [ "$(cd "$h" && sh -c "$(sed -n 's/^backup: .*\(CLAUDE_CONFIG_DIR=.* --restore\) goes back to it$/\1/p' "$tmp/out")")" = "$(printf '%s\n' "$(home_as_node)${c#"$h"}" --restore)" ] || { cat "$tmp/out"; return 1; }
+  # A file that a link shares: both accounts change, and the run says so. Git Bash copies instead of linking.
+  run --here --lang en --skip-plugins > "$tmp/out"; mkdir "$h/.claude-link"; echo '{}' > "$h/.claude-link/.claude.json"; ln -s ../.claude/commands "$h/.claude-link/commands"; [ -L "$h/.claude-link/commands" ] || return 0
+  rm "$first/commands/tutor.md"; run --skip-plugins --take commands/tutor.md > "$tmp/out" && says "note: files changed here are shared with ~/.claude-link through a link, so that account changes too"
+}
+# On a terminal, the end starts Claude Code with that account.
+account_window() {
+  no_config window; c="$h/.claude-pro"; mkdir "$c"
+  account="$c" in_window && end_says '^exit 0$' "CLAUDE_CONFIG_DIR='.*/.claude-pro' claude" "CLAUDE_CONFIG_DIR='.*/.claude-pro' ./install.sh --uninstall"
+}
 # Runs the command of the account, as a shell does.
 account_command() { env -u CLAUDE_CONFIG_DIR HOME="$h" USERPROFILE="$(cygpath -w "$h" 2>/dev/null || echo "$h")" PATH="$h/bin:/usr/bin:/bin" "$h/.local/bin/claude-work" "$@"; }
 second_account() {
@@ -2083,6 +2183,12 @@ account_in_cmd() {
     remove(h + "\\npm\\claude.cmd"); deepEqual(run("-p 1+1", 850).stdout.trim(), "2"); remove(h + "\\WindowsApps\\claude.exe"); const { status, stderr } = run("", 850); deepEqual(status, 127); match(stderr, /Claude Code was not found/)'
 }
 quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/volchan-code.md); grep -q 'A hook reports a high quota' <<<"$s" && grep -q 'refresh-usage.mjs' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
+# The shell and the JSON that the reference gives to copy.
+agent_tokens_parse() { node -e '
+  const text = require("fs").readFileSync("home/skills/github-steering/references/agent-tokens.md", "utf8");
+  const blocks = lang => { const b = [...text.matchAll(new RegExp("^ *```" + lang + "\\n(.*?)^ *```", "gms"))].map(m => m[1]); if (!b.length) throw Error("no " + lang); return b; };
+  blocks("json").forEach(b => JSON.parse(b));
+  blocks("sh").forEach(b => require("child_process").execFileSync("sh", ["-n"], { input: b }));'; }
 # GitHub writes stay behind a command the person types, and a skill folder is updated whole or not at all: each may be older or missing.
 steering_apart() {
   [ "$(sed -n '2,/^---$/p' home/skills/github-steering/SKILL.md | grep -cx 'disable-model-invocation: true')" = 1 ] &&
@@ -2095,7 +2201,7 @@ documented_address() { grep -q 'git clone https://github.com/volchan/volchan-cod
 release_repo() {
   umask 022
   mkdir -p "$tmp/repo/.claude" && cp -R install.sh setup home LICENSE THIRD_PARTY.md .gitattributes .gitignore "$tmp/repo" && cp .claude/release.sh "$tmp/repo/.claude" && chmod -R u=rwX,go=rX "$tmp/repo" || return 1
-  printf '%s\n' '[IO.File]::WriteAllText("$env:USERPROFILE\calls.ps1", (@($args) + $env:VOLCHAN_CODE_COMMAND + $env:VOLCHAN_CODE_VERSION + $env:VOLCHAN_CODE_POWERSHELL + "$env:VOLCHAN_CODE_STARTED$env:VOLCHAN_CODE_SPEAKS" -join "|"))' '"said"' '[Console]::Error.WriteLine("on stderr")' 'exit 7' > "$tmp/repo/install.ps1"
+  printf '%s\n' '[IO.File]::WriteAllText("$env:USERPROFILE\calls.ps1", (@($args) + $env:VOLCHAN_CODE_COMMAND + $env:VOLCHAN_CODE_VERSION + $env:VOLCHAN_CODE_POWERSHELL + "$env:VOLCHAN_CODE_STARTED$env:VOLCHAN_CODE_SPEAKS$env:VOLCHAN_CODE_WITHOUT_GIT" -join "|"))' '"said"' '[Console]::Error.WriteLine("on stderr")' 'exit 7' > "$tmp/repo/install.ps1"
   printf '%s\n' '# Changelog' '' '## [Unreleased]' '' '## [9.9.9] - 2027-01-02' '' '- One thing.' '' '## [9.9.8] - 2027-01-01' '' '- Another.' > "$tmp/repo/CHANGELOG.md"
   git -C "$tmp/repo" init -q && commit_all && git -C "$tmp/repo" update-ref refs/remotes/origin/main HEAD
 }
@@ -2124,7 +2230,7 @@ one_command() {
   published && no_config clone && (cd "$tmp/repo" && run --lang en --skip-plugins) && state clone && sed 's/clone home/command home/g' "$tmp/clone" > "$tmp/expected" || return 1
   for shell in sh $(command -v dash); do
     rm -rf "$tmp/command home"; no_config command; serves; tree start
-    VOLCHAN_CODE_STARTED='./install.sh --other' VOLCHAN_CODE_SPEAKS=fr get --lang en --skip-plugins > "$tmp/out" 2>&1 && state command && same "$tmp/expected" "$tmp/command" && leaves_nothing && says "version: 9.9.9" && says "note: $command -s -- --restore undoes the last change, $command -s -- --uninstall removes this setup" || { cat "$tmp/out"; return 1; }
+    VOLCHAN_CODE_STARTED='./install.sh --other' VOLCHAN_CODE_SPEAKS=fr VOLCHAN_CODE_POWERSHELL=x get --lang en --skip-plugins > "$tmp/out" 2>&1 && state command && same "$tmp/expected" "$tmp/command" && leaves_nothing && says "version: 9.9.9" && says "note: $command -s -- --restore undoes the last change, $command -s -- --uninstall removes this setup" || { cat "$tmp/out"; return 1; }
     ! grep -F './install.sh' "$tmp/out" && ! grep -rE 'volchan-code\.[A-Za-z0-9]{6}/' "$c" && files > "$tmp/first" && get --skip-plugins > "$tmp/out" 2>&1 && unchanged first || return 1
     # The options come through as they are, and --version is not one of them.
     get --version v9.9.9 --take 'no such name' > "$tmp/out" 2>&1; [ $? = 1 ] && grep -q '^--take does not know "no such name"' "$tmp/out" && unchanged first || { cat "$tmp/out"; return 1; }
@@ -2221,7 +2327,7 @@ if ($args) { & ([scriptblock]::Create($text)) @args } else { $text | iex }
 "exit $LASTEXITCODE"
 "names $($repo)$($version)$($env:VOLCHAN_CODE_COMMAND)$($env:VOLCHAN_CODE_POWERSHELL)"
 PS1
-  (home=$(cygpath -w "$h"); export USERPROFILE="$home" TEMP="$home\\tmp${sub:-}" TMP="$home\\tmp${sub:-}" VOLCHAN_CODE_STARTED=x VOLCHAN_CODE_SPEAKS=fr ENDS="${ends:-https://x/}" RELEASES; RELEASES=$(cygpath -m "$RELEASES") SCRIPT=$(cygpath -m "$PWD/${script:-get.ps1}"); export SCRIPT; "$shell" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$tmp/get.test.ps1")" "$@") 2>&1 | tr -d '\r' > "$tmp/out"
+  (home=$(cygpath -w "$h"); export USERPROFILE="$home" TEMP="$home\\tmp${sub:-}" TMP="$home\\tmp${sub:-}" VOLCHAN_CODE_STARTED=x VOLCHAN_CODE_SPEAKS=fr VOLCHAN_CODE_WITHOUT_GIT=y ENDS="${ends:-https://x/}" RELEASES; RELEASES=$(cygpath -m "$RELEASES") SCRIPT=$(cygpath -m "$PWD/${script:-get.ps1}"); export SCRIPT; "$shell" -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$tmp/get.test.ps1")" "$@") 2>&1 | tr -d '\r' > "$tmp/out"
 }
 get_ps1_fails() { local want=$1; shift; get_ps1 "$@"; grep -qF "$want" "$tmp/out" && says "exit ${code:-1}" && leaves_nothing && [ ! -e "$h/calls.ps1" ] || { echo "expected: $want"; cat "$tmp/out"; return 1; }; }
 windows_command() {
@@ -2277,12 +2383,14 @@ check "skills that could run something by themselves" node setup/plannotator.tes
 check "line for the PATH" node setup/startup.test.mjs
 check "version of this copy" node setup/version.test.mjs
 check "commands of an install without a clone" node setup/download.test.mjs
+check "programs and commands of Windows" node setup/windows.test.mjs
 check "status line render" render
 check "quota hook tests" node home/hooks/quota-check.test.mjs
 check "stdin hook tests" node home/hooks/close-stdin.test.mjs
 check "design hook tests" node home/hooks/herdr-design-gate.test.mjs
 check "agent team" node home/skills/create-orchestrator/scripts/check-team.mjs .
 check "github-steering stays apart" steering_apart
+check "the files of agent-tokens.md parse" agent_tokens_parse
 check "no personal data" personal_data
 check "scratch install, twice" scratch_install
 check "shipped settings" shipped_settings
@@ -2317,7 +2425,7 @@ check "an update from another folder leaves it alone" update_from_another_dir
 check "an update names an account in upper case" names_upper_case
 check "an update asks nothing, nor an option that decides" no_question
 check "a cancelled question changes nothing" cancelled_questions
-if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; check "the window of a first install gives the terminal back" full_window; check "the end gives the command of plannotator whole" gives_plannotator_command; check "the program of plannotator can fail" plannotator_program_fails; check "the installer of plannotator cannot ask, and stops with ours" plannotator_program_in_window; check "the end asks for a new terminal after the line for the PATH" path_line_in_window; check "an install names all that is missing" names_all_missing; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
+if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; check "the end of an install starts the account it was for" account_window; check "the window of a first install gives the terminal back" full_window; check "the end gives the command of plannotator whole" gives_plannotator_command; check "the program of plannotator can fail" plannotator_program_fails; check "the installer of plannotator cannot ask, and stops with ours" plannotator_program_in_window; check "the end asks for a new terminal after the line for the PATH" path_line_in_window; check "an install names all that is missing" names_all_missing; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
 check "the language of the answers is a setting like the others" claude_language
 check "doctor tells the three states apart" doctor_states
 check "install runs no third-party script" no_third_party_script
@@ -2390,6 +2498,7 @@ check "two folders, or a file under either name" handles_both_folders
 check "update from a clone in the old folder" keeps_a_clone_there
 check "update renames a link to the old folder" renames_a_link
 check "a second account leaves the others alone" second_account
+check "the commands and what is shared follow the account" two_accounts
 check "a second account takes no name or folder of others" refuses_other_owners
 check "one command installs, updates and removes" one_command
 check "from a clone to the one command" from_clone_to_command
@@ -2400,6 +2509,16 @@ if no_rights; then check "one command in PowerShell" windows_command; else check
 check "files of a release" release_files
 check "quota rule" quota_rule
 check "documented address" documented_address
+check "install.ps1 and get.ps1 are plain ASCII" powershell_ascii
+if [ -n "$win_home" ]; then
+  for shell in "$(cygpath -S)/WindowsPowerShell/v1.0/powershell.exe" "$(command -v pwsh)"; do
+    [ -n "$shell" ] || { echo "skip  PowerShell 7 (not installed)"; continue; }
+    check "install, update and uninstall from ${shell##*/}" installs_from_powershell "$shell"
+    check "options of install.ps1 in ${shell##*/}" powershell_options "$shell"
+    check "commands of another Claude dir in ${shell##*/}" powershell_other_dir "$shell"
+    check "install.ps1 says what is missing in ${shell##*/}" powershell_says_missing "$shell"
+  done
+else echo "skip  install.ps1 (only on Windows)"; fi
 if command -v shellcheck >/dev/null; then check "shellcheck" shellcheck -S warning install.sh get.sh .claude/*.sh home/statusline/statusline.sh; else echo "skip  shellcheck (not installed)"; fi
 wait
 # A check that was killed says nothing itself.

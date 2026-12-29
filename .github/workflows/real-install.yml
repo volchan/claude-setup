@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   # What check.sh cannot prove, since it replaces claude: the plugins, their sources and the installer itself.
   pull_request:
-    paths: [.github/workflows/real-install.yml, .claude/real-install.sh, install.sh, 'setup/**']
+    paths: [.github/workflows/real-install.yml, .claude/real-install.sh, install.sh, install.ps1, 'setup/**']
 
 permissions:
   contents: read
@@ -29,6 +29,8 @@ jobs:
           - { name: linux, os: ubuntu-latest }
           - { name: macos, os: macos-latest }
           - { name: windows, os: windows-latest }
+          # install.ps1, without Git Bash on its PATH.
+          - { name: powershell, os: windows-latest, with: powershell }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,5 +39,5 @@ jobs:
         with:
           node-version: 20
           package-manager-cache: false
-      - run: .claude/real-install.sh
+      - run: .claude/real-install.sh ${{ matrix.with }}
         shell: bash

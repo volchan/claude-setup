@@ -21,13 +21,22 @@ git clone https://github.com/volchan/volchan-code.git ~/volchan-code
 ~/volchan-code/install.sh
 ```
 
-On Windows, install [Git for Windows](https://git-scm.com), open **Git Bash** from the Start menu and run these commands
-there, not in PowerShell. Only the installer needs Git Bash: the status line and the hooks then run with Node.js alone, also when Claude
-Code uses PowerShell. The hooks of the caveman plugin still need it.
+On Windows, in PowerShell 5.1 or 7:
+
+```powershell
+git clone https://github.com/volchan/volchan-code.git "$HOME\volchan-code"
+cd "$HOME\volchan-code"
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+Where this page says `./install.sh`, type `.\install.ps1` with the same options, or that last line if Windows refuses to run scripts.
+PowerShell 5.1 has no `&&`: use `git pull; .\install.ps1`. In Git Bash, the commands for macOS and Linux work as they are. The status line
+and the hooks need Node.js, not Git Bash. Only the hooks of the caveman plugin do: without it, the plugin is installed, and a `note:` says so.
 
 To have an agent do it, give it this repo and say "install this setup": it follows `INSTALL.md`.
 
-The installer needs git, Claude Code and Node.js 18 or newer. If one is missing, it stops, writes nothing and says what to install. With a Claude
+The installer needs git, Claude Code and Node.js 18 or newer. If one is missing, it stops, writes nothing and says what to install. In a
+terminal, `install.ps1` can go on without git: most plugins then wait for the next run. With a Claude
 Code older than 2.1.324, it installs all but the third-party [plugins](#plugins), and says how to get them. On Windows, the hooks need
 2.1.139: an older one shows an error for each and goes on.
 
@@ -69,7 +78,7 @@ At the end of a first install, a short summary says what was added, how to undo 
 | `home/hooks/close-stdin.mjs` | Commands that Claude runs no longer wait for ever for an answer: see [Commands that ask a question](#commands-that-ask-a-question) (not on Windows) |
 | `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents and the quota hook can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line and the quota hook run it in the background, at most every 5 minutes and never with Haiku, for old measures and the weekly quota of one model (for example Fable), which Claude Code does not send it. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
 | `setup/settings.json` | Settings, permission rules, marketplaces and plugins, and the permission rules of older versions to remove |
-| `install.sh`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
+| `install.sh`, `install.ps1`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
 | `setup/menu.mjs`, `setup/report.mjs` | The questions of the first install, and what a person reads during and after a run |
 | `setup/texts.mjs` | Those texts, in English and French |
 | `setup/stage.mjs`, `setup/intro.mjs`, `setup/live.mjs` | The window of the first install (keys, colours), its picture, and the commands that run, with what they print |
@@ -193,8 +202,9 @@ on the original command, yours too, may no longer match. With rtk, list the comm
 ## A second account
 
 `./install.sh --account work` installs the setup, plugins included, in `~/.claude-work`, and adds the command `claude-work`,
-which starts Claude Code with that folder. The first `claude-work` asks you to sign in. Accounts share nothing, and the others
-are not changed.
+which starts Claude Code with that folder. The first `claude-work` asks you to sign in. The others are not changed. Accounts
+share only what is on the machine: the [plannotator](#plugins) CLI and the line for your `PATH`. An uninstall keeps them while
+another account needs them, and says so. The commands that the installer gives are about the account it ran for.
 
 - **Every option works with it**: `./install.sh --account work --dry-run`, `--take`, `--restore`, `--uninstall`… Without
   `--account`, a command is about `~/.claude`, or the folder in `CLAUDE_CONFIG_DIR` when it is set; `--account` wins over it.

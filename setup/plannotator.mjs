@@ -27,7 +27,9 @@ export const start = file => (win ? [powershell, '-NoProfile', '-NonInteractive'
   : ['bash', file, '--minimal', '--non-interactive', '--version', release]);
 export const scriptName = path.basename(script);
 // For that script: what it checks before it puts the program there, on macOS and Linux, and no other address than the one of the release.
-export const startEnv = { PLANNOTATOR_EXPECTED_SHA256: Object.entries(plannotatorHashes).map(([system, hash]) => `plannotator-${system}=${hash}`).join(' '), PLANNOTATOR_RELEASE_DOWNLOAD_URL: '' };
+export const startEnv = { PLANNOTATOR_EXPECTED_SHA256: Object.entries(plannotatorHashes).map(([system, hash]) => `plannotator-${system}=${hash}`).join(' '), PLANNOTATOR_RELEASE_DOWNLOAD_URL: '',
+  // Windows PowerShell does not find its own commands in the modules of PowerShell 7, when this installer runs from there.
+  PSModulePath: undefined };
 // Whether the program there is one of the release that this setup reviewed.
 export const isReviewed = () => Object.values(plannotatorHashes).includes(crypto.createHash('sha256').update(fs.readFileSync(programFile)).digest('hex'));
 

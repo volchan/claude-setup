@@ -81,8 +81,8 @@ if ($true) {
       # The installer names this command in what it says, since there is no install.ps1 to run again. install.ps1 reads the last one.
       $env:VOLCHAN_CODE_COMMAND = "& ([scriptblock]::Create((irm $start)))"; $env:VOLCHAN_CODE_VERSION = $version
       $env:VOLCHAN_CODE_POWERSHELL = $env:VOLCHAN_CODE_COMMAND; if ($version) { $env:VOLCHAN_CODE_POWERSHELL += " --version $version" }
-      # install.mjs gives them to the runs it starts: from elsewhere, they would change its commands and its questions.
-      $env:VOLCHAN_CODE_STARTED = $env:VOLCHAN_CODE_SPEAKS = $null
+      # Only the installer sets these: from elsewhere, they would change its commands and its questions.
+      $env:VOLCHAN_CODE_STARTED = $env:VOLCHAN_CODE_SPEAKS = $env:VOLCHAN_CODE_WITHOUT_GIT = $null
       # A program of its own: this one may not be allowed to run a script that is in a file.
       if ($PSVersionTable.PSEdition -eq 'Core') { $shell = "$PSHOME\pwsh.exe" } else { $shell = "$PSHOME\powershell.exe" }
       # What it prints as an error is no error of this script.

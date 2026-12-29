@@ -45,7 +45,7 @@ already checked out.
   install in a terminal asks for it. If you installed before, nothing changes until you use the option. `--doctor` gives it
   as `claude_lang`.
 - An install ends with the version it put there, and `--doctor` gives it as `installed_version`. `version` is the one of your copy of this
-  setup.
+  setup. An install that goes back to an older version says so.
 - `./install.sh --plain` asks and reports line by line, without a picture, for a screen reader for example.
 - On a terminal, updates, `--uninstall` and `--restore` end with a short summary, in the language you chose for your first install, else
   that of your system. Warnings and errors still show in full, in English. Without a terminal, the output stays the same.
@@ -66,6 +66,13 @@ already checked out.
   `~/.claude-<name>` you already use: what is yours there is kept.
 - An update names the other accounts that have this setup, with the command that updates each one. The end of the first install
   in a second account gives its own.
+- **On Windows, `install.ps1` installs, updates and uninstalls from PowerShell 5.1 or 7**, with the options of `install.sh`. Git Bash is no
+  longer needed. If you installed from Git Bash, both do the same on the same install: use either. When git is missing, you can go on without
+  it in a terminal: the plugins that need it wait for the next run. Without Git Bash, the hooks of the caveman plugin do not run, and a
+  `note:` says so.
+- When two accounts share the plannotator CLI, an install and an uninstall of one name the other, and the CLI is kept.
+  An uninstall also names the accounts that need the line for your `PATH`.
+- Without `--account`, a run that changes a file shared with another account through a link names that account.
 - `./install.sh --here` installs in this config when only another account has this setup.
 - Permission rules: Claude asks before a force push, `git reset --hard`, `git clean` and `sudo`, and is refused the usual ways of
   reading your SSH, AWS and GPG keys and `.env.production`. They are added to your own rules. An ask rule wins over an allow rule:
@@ -92,8 +99,7 @@ already checked out.
 
 - **On Windows, the status line and the hooks no longer need Git Bash**, only Node.js on your `PATH`. Without Git Bash, Claude Code uses
   PowerShell: the status line stayed empty and every agent was refused. An update puts the new commands in place of the old ones in
-  `settings.json`, also where you had changed the `PATH` in one: it says so, and yours is in the backup. The installer itself still runs
-  in Git Bash.
+  `settings.json`, also where you had changed the `PATH` in one: it says so, and yours is in the backup.
 - The herdr design hook is now `hooks/herdr-design-gate.mjs`, on every system, and no longer uses `jq`. It also knows `mods\`, the Windows
   spelling. An update replaces the hook and removes `herdr-design-gate.sh`. If you changed that file, the file and its hook stay:
   `./install.sh --take hooks.herdr-design-gate` takes the new one. `--doctor` no longer looks for `jq`.
@@ -196,6 +202,9 @@ Update if you installed before 2026-12-28: `git pull && ./install.sh`. No use of
 
 ### Fixed
 
+- The commands that the installer gives to copy act on the account it ran for, also when `CLAUDE_CONFIG_DIR` named its folder.
+  They acted on `~/.claude`.
+- On Windows, with a `'` in the folder that `CLAUDE_CONFIG_DIR` names, the plugins went to another folder, under `C:\c`.
 - With a `'` or a `&` in the path of your home, an update replaced a hook of this setup that you had changed, and an uninstall left one
   behind.
 - `--uninstall` also gives back your own file when this setup had replaced it, on `--replace`, and has stopped shipping it since.

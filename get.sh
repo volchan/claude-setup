@@ -63,8 +63,8 @@ main() {
   # The installer names this command in what it says, since there is no ./install.sh to run again.
   if has curl; then VOLCHAN_CODE_COMMAND="curl -fsSL $start | sh"; else VOLCHAN_CODE_COMMAND="wget -qO- $start | sh"; fi
   VOLCHAN_CODE_VERSION=$version
-  # install.mjs gives them to the runs it starts: from elsewhere, they would change its commands and its questions.
-  unset VOLCHAN_CODE_STARTED VOLCHAN_CODE_SPEAKS
+  # Only the installer sets these: from elsewhere, they would change its commands and its questions.
+  unset VOLCHAN_CODE_STARTED VOLCHAN_CODE_SPEAKS VOLCHAN_CODE_POWERSHELL VOLCHAN_CODE_WITHOUT_GIT
   export VOLCHAN_CODE_COMMAND VOLCHAN_CODE_VERSION
   set -- "$tmp/files/volchan-code-$found/install.sh" "$@"
   code=0
