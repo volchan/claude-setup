@@ -52,7 +52,7 @@ git tag v0.9.0 <commit> && git push origin v0.9.0
 archive with `.claude/release.sh`, and publishes it with its checksum, its attestation and the notes. `get.sh` and `get.ps1` download the last
 release. They are read from `main`, so a change in them reaches everyone at once: they must work with every release.
 
-Nothing is public before the last step. If a job fails for a reason outside the commit, run the failed jobs again: the draft that was left is
+No release is public before the last step. If a job fails for a reason outside the commit, run the failed jobs again: the draft that was left is
 made again. If the commit is wrong, that version is lost: fix it on `main`, under the next version.
 
 To withdraw a release, publish a higher version without what was wrong. Deleting it, or marking an older one as the latest, takes people back to
