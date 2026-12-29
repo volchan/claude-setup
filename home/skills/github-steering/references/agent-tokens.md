@@ -131,6 +131,9 @@ Then run the project's own tests once: every git they start inherits these varia
 From now on:
 
 - 401: an expired token, or a `gh` that missed the wrapper.
+- A session started in a linked worktree reads the main checkout's `settings.local.json`. On Windows, or before Claude Code
+  2.1.211, it reads the worktree's own, so the full login serves, with no error: start sessions in the main checkout, without
+  `claude --worktree`.
 - In these sessions nobody runs `gh auth login`, `refresh`, `switch` or `logout`, even when `gh` suggests it: they replace the full
   login or bring it back. Nor is `hosts.yml` ever deleted alone.
 
@@ -160,9 +163,10 @@ gh-board api graphql -f query='mutation{updateProjectV2ItemFieldValue(input:{pro
 
 ## 6. Write down
 
-- Git section of `TEAM.md`, if any: the lead's sessions use reduced tokens; a refused `gh` or `git` call is reported, no agent looks
-  for another credential or runs `gh auth login`, `refresh`, `switch` or `logout`; settings, rules and security are commands for the
-  lead to run; with a board token, the board goes through `gh-board api graphql`, with the two commands above.
+- Git section of `TEAM.md`, if any: the lead's sessions use reduced tokens (Windows: only those started in the main checkout); a
+  refused `gh` or `git` call is reported, no agent looks for another credential or runs `gh auth login`, `refresh`, `switch` or
+  `logout`; settings, rules and security are commands for the lead to run; with a board token, the board goes through
+  `gh-board api graphql`, with the two commands above.
 - Report: the renewal date, and that a new token stored with part 2 replaces the old one. An expired token fails, nothing falls
   back to the full login.
 - Report the undo, in this order:

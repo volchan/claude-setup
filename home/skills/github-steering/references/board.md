@@ -23,8 +23,9 @@ since each move of a card then changes its issue.
 > - GitHub moves open issues by itself, and now their cards: from `Backlog` to `Todo` when someone is assigned, and from either to
 >   `In progress` or `In review` when a pull request is linked. So both count as accepting a ticket.
 
-- Say what was tried: on a public repository of a personal account, from the issue to the board. The rest comes from GitHub's
-  documentation. A private repository or an organization: not tried.
+- Say what was tried, on a public repository of a personal account: from the issue to the board, and a card moved by hand (the
+  issue followed at once, the card stayed). The rest comes from GitHub's documentation: closing by a card, pull requests, a private
+  repository or an organization are not tried.
 - `R` public and the board private: anyone sees the status of an issue, so what the board says of these issues becomes public.
 - No `In review` on the board: the card stays where it is, even in `Todo`, while the issue is in review.
 - Pull requests on the board have no such status: the sync leaves their cards alone, and agents without a board token cannot move them.
