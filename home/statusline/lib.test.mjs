@@ -171,6 +171,14 @@ try {
   assert.match(out, /explorer.*scan the repo/, 'background agents are shown');
   assert.match(out, /CLAUDE\.md/, 'config counts are shown');
   assert.ok(out.split('\n').every(l => vlen(l) === 156), 'every row fits the width, borders with nothing on the right too');
+  // caveman 4 writes one mode per session, and a copy of the last one set in any session.
+  const shared = path.join(dir, '.caveman-active'), own = path.join(dir, '.caveman-sessions', 'abc.mode');
+  fs.mkdirSync(path.dirname(own));
+  for (const [last, mine, badge] of [['caveman', null, '[CAVEMAN]'], ['full', null, '[CAVEMAN]'], [null, 'caveman', '[CAVEMAN]'], ['caveman', 'ultracave', '[ULTRACAVE]'],
+    ['caveman', 'megacave', '[MEGACAVE]'], ['caveman', 'commit', '[CAVEMAN:COMMIT]'], ['caveman', 'off', undefined], ['constructor', null, undefined], [null, null, undefined]]) {
+    for (const [file, mode] of [[shared, last], [own, mine]]) mode ? fs.writeFileSync(file, mode) : fs.rmSync(file, { force: true });
+    assert.equal(render().match(/\[[A-Z:]*CAVE[A-Z:]*\]/)?.[0], badge, `shared ${last}, session ${mine}`);
+  }
   // Claude Code cuts a row that is not 4 columns narrower than the terminal.
   for (const [columns, cells] of [[40, 40], [80, 76], [100, 96], ['', 116], [0, 40], ['odd', 40], ['Infinity', 40]]) {
     assert.ok(render({}, columns).split('\n').every(l => vlen(l) === cells), `COLUMNS=${columns}`);

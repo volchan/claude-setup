@@ -123,7 +123,13 @@ function readFlag(p, raw = false) {
     return raw ? t.replace(/[\x00-\x1f]/g, '').trim() : t.split(/\r?\n/)[0].trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
   } catch { return null; }
 }
-const CAVE_OK = ['off', 'lite', 'full', 'ultra', 'wenyan-lite', 'wenyan', 'wenyan-full', 'wenyan-ultra', 'commit', 'review', 'compress'];
+// Same names as caveman-statusline.sh 4.1.0: a level of an older version shows as the skill it became, any other value shows nothing.
+const CAVE_BADGES = Object.fromEntries([
+  [{ name: 'CAVEMAN', short: 'CAVE', mode: '' }, ['caveman', 'lite', 'full']],
+  [{ name: 'ULTRACAVE', short: 'ULTRA', mode: '' }, ['ultracave', 'ultra']],
+  [{ name: 'MEGACAVE', short: 'MEGA', mode: '' }, ['megacave', 'wenyan', 'wenyan-lite', 'wenyan-full', 'wenyan-ultra']],
+  ...['commit', 'review', 'compress'].map(m => [{ name: 'CAVEMAN', short: 'CAVE', mode: ':' + m.toUpperCase() }, [m]]),
+].flatMap(([badge, modes]) => modes.map(m => [m, badge])));
 // The last folder of the path, without a leading dot and `claude-`: ~/.claude-work is Work. Latin letters only, one cell each.
 export function accountName(dir, p = path) {
   const name = p.basename(p.resolve(dir)).normalize('NFC').replace(/\s+/g, ' ').replace(/[^\x20-\x7e\u00c0-\u024f]/g, '').trim().replace(/^\.*(claude([-_ ]+|$))?/i, '') || 'Claude';
@@ -131,10 +137,12 @@ export function accountName(dir, p = path) {
 }
 function readBadges(input) {
   const out = [];
-  const cm = readFlag(path.join(CLAUDE_DIR, '.caveman-active'));
-  if (cm !== null && CAVE_OK.includes(cm)) {
+  // The mode of this session first, 'off' included: the shared file holds the last mode set in any session, and `claude -p` removes it.
+  const sid = /^[\w-]{1,128}$/.test(input.session_id || '') ? input.session_id : null;
+  const cm = (sid && readFlag(path.join(CLAUDE_DIR, '.caveman-sessions', sid + '.mode'))) ?? readFlag(path.join(CLAUDE_DIR, '.caveman-active'));
+  if (Object.hasOwn(CAVE_BADGES, cm)) {
     const suffix = process.env.CAVEMAN_STATUSLINE_SAVINGS !== '0' ? readFlag(path.join(CLAUDE_DIR, '.caveman-statusline-suffix'), true) : null;
-    out.push({ name: 'CAVEMAN', short: 'CAVE', mode: !cm || cm === 'full' ? '' : ':' + cm.toUpperCase(), color: T.orange, suffix: suffix || '' });
+    out.push({ ...CAVE_BADGES[cm], color: T.orange, suffix: suffix || '' });
   }
   const proj = input.workspace?.project_dir;
   let pm = proj ? readFlag(path.join(CLAUDE_DIR, 'ponytail-modes', crypto.createHash('sha256').update(path.normalize(proj)).digest('hex'))) : null;
