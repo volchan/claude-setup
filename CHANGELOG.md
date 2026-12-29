@@ -7,6 +7,10 @@ Only test versions are released yet: you follow `main`, so `git pull && bash ins
 
 ## [Unreleased]
 
+### Fixed
+
+- PowerShell, one command without a clone: a list such as `--take model,theme` is no longer refused.
+
 ## [0.9.0-rc.1] - 2026-12-29
 
 Test version of 0.9.0.
