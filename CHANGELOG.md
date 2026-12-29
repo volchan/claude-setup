@@ -203,6 +203,9 @@ Update if you installed before 2026-12-28: `git pull && ./install.sh`. No use of
 ### Fixed
 
 - Status line: the caveman badge shows again with caveman 4, and follows the mode of each session.
+- Status line: the ponytail badge goes when ponytail is off in the project, or its plugin is not enabled. ponytail installed
+  without the plugin system, or a version that keeps no mode per project, has no badge any more.
+- Status line: the savings figure after the caveman badge is gone. caveman 4 no longer updates it, so it could be old.
 - The commands that the installer gives to copy act on the account it ran for, also when `CLAUDE_CONFIG_DIR` named its folder.
   They acted on `~/.claude`.
 - On Windows, with a `'` in the folder that `CLAUDE_CONFIG_DIR` names, the plugins went to another folder, under `C:\c`.
