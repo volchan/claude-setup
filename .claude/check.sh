@@ -398,7 +398,7 @@ refuses_shell_characters() {
   local name; for name in 'a$HOME' 'a`id`' 'a"b'; do
     # Windows has no such name.
     [[ $name != *'"'* ]] || ! command -v cygpath > /dev/null || continue
-    new_home "$name" claude git; refuses "or set CLAUDE_CONFIG_DIR to another one, then run ./install.sh again" && run --doctor > /dev/null && tree start || return 1
+    new_home "$name" claude git; refuses "or set CLAUDE_CONFIG_DIR to another one, then start the installer again" && run --doctor > /dev/null && tree start || return 1
     past 0b70be9 --lang en --skip-plugins && refuses "rename that folder" && tree old && run --restore && same_tree start && run --restore && same_tree old && run --uninstall && same_tree start || { echo "$name"; return 1; }
   done
 }
@@ -1524,7 +1524,7 @@ answer() {
     setTimeout(() => { console.log("still running after a minute"); process.exit(9); }, 60000).unref()' "${@:2}"
 }
 # In English, whatever this machine speaks.
-at_home() { (unset CLAUDE_CONFIG_DIR HC_SESSION HC_TERMINAL_ID CLAUDECODE ANTHROPIC_DEFAULT_MODEL; all=$(cygpath -m "$all" 2>/dev/null || echo "$all"); export LC_ALL=C REVIEWED="$reviewed" NODE_OPTIONS="${NODE_OPTIONS:-} --require \"$all/reviewed.cjs\""; USERPROFILE=$(home_as_node) LOCALAPPDATA="$(home_as_node)/AppData/Local" HOME=$h PATH="$h/bin:/usr/bin:/bin"; export USERPROFILE LOCALAPPDATA HOME PATH; "$@"); }
+at_home() { (unset CLAUDE_CONFIG_DIR HC_SESSION HC_TERMINAL_ID CLAUDECODE ANTHROPIC_DEFAULT_MODEL; [ -z "${account:-}" ] || export CLAUDE_CONFIG_DIR="$account"; all=$(cygpath -m "$all" 2>/dev/null || echo "$all"); export LC_ALL=C REVIEWED="$reviewed" NODE_OPTIONS="${NODE_OPTIONS:-} --require \"$all/reviewed.cjs\""; USERPROFILE=$(home_as_node) LOCALAPPDATA="$(home_as_node)/AppData/Local" HOME=$h PATH="$h/bin:/usr/bin:/bin"; export USERPROFILE LOCALAPPDATA HOME PATH; "$@"); }
 # The installer as install.sh starts it on a terminal, on every system. $1: the answers, "-" for an empty one, then options.
 asked() { local given=$1; shift; at_home answer "$given" node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" "$@"; }
 # install.sh itself, on a real terminal, which adds a last line "exit <code>".
@@ -1881,7 +1881,7 @@ path_line_removed() {
   # Another account needs it: the last one takes it away, whichever that is, and its command does not count.
   for args in "" "--account work"; do
     back; run --account work --skip-plugins --lang en > "$tmp/out" && run $args --uninstall > "$tmp/out" && line_there || return 1
-    if [ -n "$args" ]; then args=""; else says 'kept: the line in ~/.zshrc that puts ~/.local/bin on your PATH, which another account with this setup needs' && args="--account work" || return 1; fi
+    if [ -n "$args" ]; then args=""; else says 'kept: the line in ~/.zshrc that puts ~/.local/bin on your PATH, also used by ~/.claude-work' && args="--account work" || return 1; fi
     run $args --uninstall > "$tmp/out" && [ "$(cat "$startup")" = $'a=1\nb=2' ] || { echo "last: $args"; cat "$tmp/out"; return 1; }
   done
   # Its record cannot be written: the uninstall goes on, and leaves it as it was.
@@ -1963,6 +1963,43 @@ doctor_states() {
 # Everything but the account "work" and its command: the other accounts, their login and their plugins.
 others() { (cd "$h" && find . -type f ! -path './.claude-work/*' ! -path './.local/bin/claude-work*' ! -path './calls*' -exec cksum {} + | sort) > "$tmp/$1"; }
 same_others() { others now_others; same "$tmp/others" "$tmp/now_others"; }
+# Each command that it says to copy ($1: what goes before it) is about the account of this run.
+all_about() { [ "$(grep -oF './install.sh' "$tmp/out" | wc -l)" = "$(grep -oF "$1 ./install.sh" "$tmp/out" | wc -l)" ] || { echo "a command without $1"; cat "$tmp/out"; return 1; }; }
+# Two accounts that CLAUDE_CONFIG_DIR names: the commands given, and what both use.
+two_accounts() {
+  new_home "two accounts" claude git; plugin_claude
+  local first="$c" pro="$h/.claude-pro" program="$h/.local/bin/plannotator" how shared
+  if [ -n "$win_home" ]; then program="$h/AppData/Local/plannotator/plannotator.exe"; mkdir -p "${program%/*}"; cp "$(command -v node)" "$program"; else program_at_home; fi
+  program="$(home_as_node)${program#"$h"}" how="CLAUDE_CONFIG_DIR='$(home_as_node)/.claude-pro'" shared="note: the program of plannotator is also used by ~/.claude: it is kept as it is"
+  run --lang en > "$tmp/out" && says 'note: ./install.sh --restore undoes the last change, ./install.sh --uninstall removes this setup' && ! grep -E 'CLAUDE_CONFIG_DIR|also used' "$tmp/out" || return 1
+  manifest 'm.plannotator = { added: true }'
+  c="$pro"; mkdir "$c"; echo '{}' > "$c/.claude.json"
+  account="$c" run --here --lang en > "$tmp/out" && says "note: $how ./install.sh --restore undoes the last change, $how ./install.sh --uninstall removes this setup" && says "$shared" && all_about "$how" || { cat "$tmp/out"; return 1; }
+  account="$c" run > "$tmp/out" && ! grep 'also used' "$tmp/out" || return 1
+  (export HOME="$h" CLAUDE_CONFIG_DIR="$c"; PATH="$h/bin:$PATH"; claude plugin uninstall caveman@caveman) && account="$c" run > "$tmp/out" && gone "To get one back, run $how claude plugin install <name>" || return 1
+  cp "$c/settings.json" "$tmp/settings"; echo '{"a": 1,}' > "$c/settings.json"; account="$c" run > "$tmp/out"; [ $? = 2 ] && gone "then run $how ./install.sh again" && all_about "$how" || return 1
+  cp "$tmp/settings" "$c/settings.json"
+  account="$c" run --uninstall > "$tmp/out" && says "kept: $program, the program of plannotator, also used by ~/.claude" && ! grep 'plannotator uninstall' "$tmp/out" && all_about "$how" || { cat "$tmp/out"; return 1; }
+  # The one that added the program goes first: the other one then says how to remove it.
+  account="$c" run --here --lang en > "$tmp/out" && c="$first" && run --uninstall > "$tmp/out" && says "kept: $program, the program of plannotator, also used by ~/.claude-pro" || { cat "$tmp/out"; return 1; }
+  c="$pro"; account="$c" run --uninstall > "$tmp/out" && says "kept: $program, the program of plannotator. To remove it, run: plannotator uninstall" || { cat "$tmp/out"; return 1; }
+  # Only one record says who added the program, also when the plugin stays here.
+  c="$first"; run --lang en > "$tmp/out" && manifest 'm.plannotator = { added: true }' && account="$pro" run --here --lang en > "$tmp/out" && run --uninstall --skip-plugins > "$tmp/out" || { cat "$tmp/out"; return 1; }
+  manifest 'require("assert")(!m.plannotator?.added)' && c="$pro" && manifest 'require("assert")(m.plannotator.added)' || return 1
+  # A command acts on the account when it is run as it was copied, whatever the folder is called. Windows takes no \ in a name.
+  local odd='& (x);touch \'; [ -z "$win_home" ] || odd='& (x);touch y'
+  c="$h/.claude-O'Brien é $odd"; mkdir "$c"; echo '{}' > "$c/.claude.json"; account="$c" run --here --lang en > "$tmp/out" && [ -e "$c/plugins/installed_plugins.json" ] && account="$c" run --restore > "$tmp/out" || { cat "$tmp/out"; return 1; }
+  printf '#!/bin/sh\nprintf "%%s\\n" "$CLAUDE_CONFIG_DIR" "$@"\n' > "$h/install.sh"; chmod +x "$h/install.sh"
+  [ "$(cd "$h" && sh -c "$(sed -n 's/^backup: .*\(CLAUDE_CONFIG_DIR=.* --restore\) goes back to it$/\1/p' "$tmp/out")")" = "$(printf '%s\n' "$(home_as_node)${c#"$h"}" --restore)" ] || { cat "$tmp/out"; return 1; }
+  # A file that a link shares: both accounts change, and the run says so. Git Bash copies instead of linking.
+  run --here --lang en --skip-plugins > "$tmp/out"; mkdir "$h/.claude-link"; echo '{}' > "$h/.claude-link/.claude.json"; ln -s ../.claude/commands "$h/.claude-link/commands"; [ -L "$h/.claude-link/commands" ] || return 0
+  rm "$first/commands/tutor.md"; run --skip-plugins --take commands/tutor.md > "$tmp/out" && says "note: files changed here are shared with ~/.claude-link through a link, so that account changes too"
+}
+# On a terminal, the end starts Claude Code with that account.
+account_window() {
+  no_config window; c="$h/.claude-pro"; mkdir "$c"
+  account="$c" in_window && end_says '^exit 0$' "CLAUDE_CONFIG_DIR='.*/.claude-pro' claude" "CLAUDE_CONFIG_DIR='.*/.claude-pro' ./install.sh --uninstall"
+}
 # Runs the command of the account, as a shell does.
 account_command() { env -u CLAUDE_CONFIG_DIR HOME="$h" USERPROFILE="$(cygpath -w "$h" 2>/dev/null || echo "$h")" PATH="$h/bin:/usr/bin:/bin" "$h/.local/bin/claude-work" "$@"; }
 second_account() {
@@ -2147,7 +2184,7 @@ check "an update from another folder leaves it alone" update_from_another_dir
 check "an update names an account in upper case" names_upper_case
 check "an update asks nothing, nor an option that decides" no_question
 check "a cancelled question changes nothing" cancelled_questions
-if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; check "the window of a first install gives the terminal back" full_window; check "the end gives the command of plannotator whole" gives_plannotator_command; check "the program of plannotator can fail" plannotator_program_fails; check "the installer of plannotator cannot ask, and stops with ours" plannotator_program_in_window; check "the end asks for a new terminal after the line for the PATH" path_line_in_window; check "an install names all that is missing" names_all_missing; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
+if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; check "the end of an install starts the account it was for" account_window; check "the window of a first install gives the terminal back" full_window; check "the end gives the command of plannotator whole" gives_plannotator_command; check "the program of plannotator can fail" plannotator_program_fails; check "the installer of plannotator cannot ask, and stops with ours" plannotator_program_in_window; check "the end asks for a new terminal after the line for the PATH" path_line_in_window; check "an install names all that is missing" names_all_missing; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
 check "the language of the answers is a setting like the others" claude_language
 check "doctor tells the three states apart" doctor_states
 check "install runs no third-party script" no_third_party_script
@@ -2220,6 +2257,7 @@ check "two folders, or a file under either name" handles_both_folders
 check "update from a clone in the old folder" keeps_a_clone_there
 check "update renames a link to the old folder" renames_a_link
 check "a second account leaves the others alone" second_account
+check "the commands and what is shared follow the account" two_accounts
 check "a second account takes no name or folder of others" refuses_other_owners
 check "quota rule" quota_rule
 check "documented address" documented_address

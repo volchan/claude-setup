@@ -193,8 +193,9 @@ on the original command, yours too, may no longer match. With rtk, list the comm
 ## A second account
 
 `./install.sh --account work` installs the setup, plugins included, in `~/.claude-work`, and adds the command `claude-work`,
-which starts Claude Code with that folder. The first `claude-work` asks you to sign in. Accounts share nothing, and the others
-are not changed.
+which starts Claude Code with that folder. The first `claude-work` asks you to sign in. The others are not changed. Accounts
+share only what is on the machine: the [plannotator](#plugins) CLI and the line for your `PATH`. An uninstall keeps them while
+another account needs them, and says so. The commands that the installer gives are about the account it ran for.
 
 - **Every option works with it**: `./install.sh --account work --dry-run`, `--take`, `--restore`, `--uninstall`… Without
   `--account`, a command is about `~/.claude`, or the folder in `CLAUDE_CONFIG_DIR` when it is set; `--account` wins over it.

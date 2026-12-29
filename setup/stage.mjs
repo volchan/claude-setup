@@ -95,8 +95,9 @@ function clip(text, to) {
 }
 export const cut = (text, to) => (wide(text) > to ? `${clip(text, to - 1)}…` : text);
 export function wrap(text, width) {
-  const all = [''];
-  for (const word of text.split(' ')) {
+  const all = [''], at = text.search(/(?:\x1b\[[\d;]*m)*(?:(?:env -u )?CLAUDE_CONFIG_DIR\b|\.\/install\.sh --account )/);
+  // A command that names its account ends the text, and is never folded: one of its lines alone would be about another one.
+  for (const word of at < 0 ? text.split(' ') : [...text.slice(0, at).trimEnd().split(' '), text.slice(at)]) {
     const last = all[all.length - 1];
     if (last && wide(last) + 1 + wide(word) > width) all.push(word);
     else all[all.length - 1] = last ? `${last} ${word}` : word;

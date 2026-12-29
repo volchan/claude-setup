@@ -64,6 +64,9 @@ already checked out.
   `~/.claude-<name>` you already use: what is yours there is kept.
 - An update names the other accounts that have this setup, with the command that updates each one. The end of the first install
   in a second account gives its own.
+- When two accounts share the plannotator CLI, an install and an uninstall of one name the other, and the CLI is kept.
+  An uninstall also names the accounts that need the line for your `PATH`.
+- Without `--account`, a run that changes a file shared with another account through a link names that account.
 - `./install.sh --here` installs in this config when only another account has this setup.
 - Permission rules: Claude asks before a force push, `git reset --hard`, `git clean` and `sudo`, and is refused the usual ways of
   reading your SSH, AWS and GPG keys and `.env.production`. They are added to your own rules. An ask rule wins over an allow rule:
@@ -194,6 +197,9 @@ Update if you installed before 2026-12-28: `git pull && ./install.sh`. No use of
 
 ### Fixed
 
+- The commands that the installer gives to copy act on the account it ran for, also when `CLAUDE_CONFIG_DIR` named its folder.
+  They acted on `~/.claude`.
+- On Windows, with a `'` in the folder that `CLAUDE_CONFIG_DIR` names, the plugins went to another folder, under `C:\c`.
 - With a `'` or a `&` in the path of your home, an update replaced a hook of this setup that you had changed, and an uninstall left one
   behind.
 - `--uninstall` also gives back your own file when this setup had replaced it, on `--replace`, and has stopped shipping it since.
