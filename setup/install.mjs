@@ -27,12 +27,14 @@ for (let at; (at = options.findIndex(o => /^--account(=|$)/.test(o))) !== -1;) {
   account = name ?? option.slice('--account='.length);
 }
 const NAME = /^[a-z0-9][a-z0-9_-]*$/, claudeDir = account === undefined ? firstDir : `${home}/.claude-${account}`, envDir = process.env.CLAUDE_CONFIG_DIR;
+const absolute = dir => path.resolve(dir).replaceAll(path.sep, '/'), dirNow = absolute(claudeDir);
 const print = console.log;
 // For the programs started from here too.
 if (account) process.env.CLAUDE_CONFIG_DIR = claudeDir;
-else if (envDir && !path.isAbsolute(envDir)) process.env.CLAUDE_CONFIG_DIR = path.resolve(envDir);
+// Git Bash does not translate a path with a ' for a Windows program, which takes /c/Users/O'Brien for C:\c\Users\O'Brien.
+else if (envDir) process.env.CLAUDE_CONFIG_DIR = dirNow;
 // started: the command that updates this account, in a run that startFor() began.
-const started = process.env.VOLCHAN_CODE_STARTED, absolute = dir => path.resolve(dir).replaceAll(path.sep, '/'), dirNow = absolute(claudeDir), isOther = dirNow !== absolute(`${home}/.claude`);
+const started = process.env.VOLCHAN_CODE_STARTED, isOther = dirNow !== absolute(`${home}/.claude`);
 const self = account ? `./install.sh --account ${account}` : started ?? (isOther ? `CLAUDE_CONFIG_DIR=${quoted(dirNow)} ./install.sh` : undefined);
 // What goes before a `claude` command for it to be about this account.
 const variable = account ? `CLAUDE_CONFIG_DIR=${quoted(claudeDir)} ` : self?.replace('./install.sh', '') ?? '';

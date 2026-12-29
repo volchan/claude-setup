@@ -1988,7 +1988,7 @@ two_accounts() {
   manifest 'require("assert")(!m.plannotator?.added)' && c="$pro" && manifest 'require("assert")(m.plannotator.added)' || return 1
   # A command acts on the account when it is run as it was copied, whatever the folder is called. Windows takes no \ in a name.
   local odd='& (x);touch \'; [ -z "$win_home" ] || odd='& (x);touch y'
-  c="$h/.claude-O'Brien é $odd"; mkdir "$c"; echo '{}' > "$c/.claude.json"; account="$c" run --here --lang en --skip-plugins > "$tmp/out" && account="$c" run --restore > "$tmp/out" || { cat "$tmp/out"; return 1; }
+  c="$h/.claude-O'Brien é $odd"; mkdir "$c"; echo '{}' > "$c/.claude.json"; account="$c" run --here --lang en > "$tmp/out" && [ -e "$c/plugins/installed_plugins.json" ] && account="$c" run --restore > "$tmp/out" || { cat "$tmp/out"; return 1; }
   printf '#!/bin/sh\nprintf "%%s\\n" "$CLAUDE_CONFIG_DIR" "$@"\n' > "$h/install.sh"; chmod +x "$h/install.sh"
   [ "$(cd "$h" && sh -c "$(sed -n 's/^backup: .*\(CLAUDE_CONFIG_DIR=.* --restore\) goes back to it$/\1/p' "$tmp/out")")" = "$(printf '%s\n' "$(home_as_node)${c#"$h"}" --restore)" ] || { cat "$tmp/out"; return 1; }
   # A file that a link shares: both accounts change, and the run says so. Git Bash copies instead of linking.

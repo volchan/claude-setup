@@ -199,6 +199,7 @@ Update if you installed before 2026-12-28: `git pull && ./install.sh`. No use of
 
 - The commands that the installer gives to copy act on the account it ran for, also when `CLAUDE_CONFIG_DIR` named its folder.
   They acted on `~/.claude`.
+- On Windows, with a `'` in the folder that `CLAUDE_CONFIG_DIR` names, the plugins went to another folder, under `C:\c`.
 - With a `'` or a `&` in the path of your home, an update replaced a hook of this setup that you had changed, and an uninstall left one
   behind.
 - `--uninstall` also gives back your own file when this setup had replaced it, on `--replace`, and has stopped shipping it since.
