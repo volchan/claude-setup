@@ -16,6 +16,70 @@ one [skill](#contents) fewer.*
 
 ## Install
 
+On macOS, Linux, WSL and Git Bash:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | sh
+```
+
+In PowerShell on Windows:
+
+```powershell
+irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1 | iex
+```
+
+This downloads the last release, checks it, runs its installer and leaves no copy of it on your machine. Run it again to update. The options
+go at the end, for example to uninstall:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | sh -s -- --uninstall
+```
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1))) --uninstall
+```
+
+The installer needs git, Claude Code and Node.js 18 or newer. If one is missing, it stops, writes nothing and says what to install. In a
+terminal, `install.ps1` can go on without git: most plugins then wait for the next run. With a Claude Code older than 2.1.324, it installs
+all but the third-party [plugins](#plugins), and says how to get them. On Windows, the hooks need 2.1.139: an older one shows an error for
+each and goes on.
+
+On Windows, the status line and the hooks need Node.js, not Git Bash. Only the hooks of the caveman plugin do: without it, the plugin is
+installed, and a `note:` says so.
+
+To download, the command also needs bash, tar, gzip and `sha256sum` or `shasum`; on Windows, Windows 10 1803 or later. It says what is
+missing. Without curl, start it with `wget -qO-` in place of `curl -fsSL`.
+
+To have an agent do it, give it this repo and say "install this setup": it follows `INSTALL.md`.
+
+`--version 0.9.0` takes that version instead of the last one. **In the rest of this page, `./install.sh` stands for this command.**
+
+### Check a release before you run it
+
+The checksum protects you from a damaged download, not from someone who can write to this repo: they can change the script, or publish another
+archive with its checksum. The attestation of GitHub proves that `release.yml`, as it was at that tag, made this archive from that tag. It does
+not prove that the code is harmless, or that the release was not withdrawn since. To check it, and read the code before it runs, put the
+[version you want](https://github.com/volchan/volchan-code/releases) in place of `0.9.0`. This needs
+[GitHub CLI](https://cli.github.com) (`gh`), signed in:
+
+```sh
+mkdir volchan-code-check && cd volchan-code-check
+gh release download v0.9.0 --repo volchan/volchan-code --pattern '*.tar.gz'
+gh attestation verify volchan-code-0.9.0.tar.gz --repo volchan/volchan-code \
+  --signer-workflow volchan/volchan-code/.github/workflows/release.yml --source-ref refs/tags/v0.9.0 --deny-self-hosted-runners &&
+  tar -xzf volchan-code-0.9.0.tar.gz
+```
+
+It unpacks the files only when the check passes. Read them, then:
+
+```sh
+bash volchan-code-0.9.0/install.sh
+```
+
+### From a clone
+
+A clone follows `main`, which can be ahead of the last release:
+
 ```sh
 git clone https://github.com/volchan/volchan-code.git ~/volchan-code
 ~/volchan-code/install.sh
@@ -29,16 +93,13 @@ cd "$HOME\volchan-code"
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-Where this page says `./install.sh`, type `.\install.ps1` with the same options, or that last line if Windows refuses to run scripts.
-PowerShell 5.1 has no `&&`: use `git pull; .\install.ps1`. In Git Bash, the commands for macOS and Linux work as they are. The status line
-and the hooks need Node.js, not Git Bash. Only the hooks of the caveman plugin do: without it, the plugin is installed, and a `note:` says so.
+In PowerShell, `./install.sh` is then `.\install.ps1` with the same options, or that last line if Windows refuses to run scripts.
+PowerShell 5.1 has no `&&`: use `git pull; .\install.ps1`. In Git Bash, the commands for macOS and Linux work as they are.
 
-To have an agent do it, give it this repo and say "install this setup": it follows `INSTALL.md`.
+You can go from the clone to the one command, and back: it is the same install, with the same backups. Nothing in it needs the clone:
+you can then delete that folder, unless it is `claude-setup/` or `volchan-code/` in your Claude dir: it can also hold your backups.
 
-The installer needs git, Claude Code and Node.js 18 or newer. If one is missing, it stops, writes nothing and says what to install. In a
-terminal, `install.ps1` can go on without git: most plugins then wait for the next run. With a Claude
-Code older than 2.1.324, it installs all but the third-party [plugins](#plugins), and says how to get them. On Windows, the hooks need
-2.1.139: an older one shows an error for each and goes on.
+### The first install
 
 In a terminal, the first install asks three languages, English or French: its own, the one of the status line, and the one Claude
 answers in, where you can type any other. Then it shows what goes into your config. Enter accepts each step, and nothing is
@@ -54,7 +115,7 @@ On that screen and on the one before a new install, `d` lists every file, settin
 
 `←` goes back. Ctrl-C cancels: nothing is written, exit code 130. During the plugins, it stops there and says how to finish or
 remove. An update asks nothing, and neither does a first install with `--lang`, `--claude-lang` and one of `--take` or
-`--replace`. Without a terminal (`./install.sh --lang en </dev/null`), it asks nothing and merges, unless
+`--replace`. Without a terminal (`./install.sh --lang en </dev/null` in a clone), it asks nothing and merges, unless
 [only another account has this setup](#a-second-account).
 
 With a screen reader, use `./install.sh --plain`: no picture and no moving text, one question per line. The installer does the same
@@ -78,6 +139,7 @@ At the end of a first install, a short summary says what was added, how to undo 
 | `home/hooks/close-stdin.mjs` | Commands that Claude runs no longer wait for ever for an answer: see [Commands that ask a question](#commands-that-ask-a-question) (not on Windows) |
 | `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents and the quota hook can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line and the quota hook run it in the background, at most every 5 minutes and never with Haiku, for old measures, the weekly quota of one model (for example Fable) and the paid usage credits, which Claude Code does not send it. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
 | `setup/settings.json` | Settings, permission rules, marketplaces and plugins, and the permission rules of older versions to remove |
+| `get.sh`, `get.ps1` | Download the last release, check it and run its installer |
 | `install.sh`, `install.ps1`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
 | `setup/menu.mjs`, `setup/report.mjs` | The questions of the first install, and what a person reads during and after a run |
 | `setup/texts.mjs` | Those texts, in English and French |
@@ -214,7 +276,7 @@ another account needs them, and says so. The commands that the installer gives a
 - **The command** is the file `~/.local/bin/claude-work`, and `claude-work.cmd` on Windows for cmd and PowerShell. If something
   else already has that name, nothing is installed. If you change the file, it is kept. When
   `~/.local/bin` is not on your `PATH`, the installer prints the alias to add, unless you accepted [the line for plannotator](#plugins).
-- **To update**, run `git pull`, then the installer once per account: it names the others that have this setup.
+- **To update**, run the installer once per account, after `git pull` in a clone: it names the others that have this setup.
 - **A config you left alone stays alone.** When it lacks this setup and another account has it, `./install.sh` asks: update that
   account (Enter), or install here too. Without a terminal it writes nothing, gives both commands and stops with exit code 2.
   `./install.sh --here` installs here without that question; `--take` and `--replace` do too.
@@ -223,7 +285,7 @@ another account needs them, and says so. The commands that the installer gives a
 
 ## Update
 
-`git pull && ./install.sh`, or `git pull && ./install.sh --account work` for [a second account](#a-second-account). Add
+Run [the one command](#install) again, with `--account work` for [a second account](#a-second-account). In a clone, `git pull` first. Add
 `--dry-run` to see what would change without writing anything.
 
 - **Your files stay.** A file that was yours before, or that you changed, is kept, with a `kept:` line. In `statusline/`

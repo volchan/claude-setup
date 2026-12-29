@@ -1,32 +1,32 @@
 # Changelog
 
 What changes for you when you update. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow
-[SemVer](https://semver.org/): `0.x` while the installer is being reworked, `1.0.0` once the one-command install is ready.
+[SemVer](https://semver.org/): `0.x` while the installer is being reworked, then `1.0.0`.
 
-Only test versions are released yet: you follow `main`, so `git pull && bash install.sh` gives you everything below.
+The one command of the README installs the last version. In a clone you follow `main`: `git pull && ./install.sh` also gives you what is
+under Unreleased.
 
 ## [Unreleased]
 
-### Changed
+## [0.9.0] - 2026-12-30
 
-- Effort is `medium` for every model: Opus 5.5 is no longer set to `high`. A `high` that an earlier version wrote stays until you
-  delete it from `modelSettings` in `settings.json`, or uninstall.
+The first release that is not a test version. Where an entry says `./install.sh`, [the one command](https://github.com/volchan/volchan-code#install) does the same, with
+the same options.
 
-### Fixed
+**Update if you installed before**: run the one command, or `git pull && ./install.sh` in your clone. It also cleans up settings of earlier
+versions.
 
-- PowerShell, one command without a clone: a list such as `--take model,theme` is no longer refused.
-
-## [0.9.0-rc.1] - 2026-12-29
-
-Test version of 0.9.0.
-
-**Update if you installed before**: run `git pull && ./install.sh`, it also cleans up settings of earlier versions.
-
-Nothing to do by hand, except on Windows if a script fails on `\r`: clone the repo again, Git does not convert files
-already checked out.
+Nothing to do by hand, except in a clone on Windows if a script fails on `\r`: clone the repo again, Git does not convert files
+already checked out. The one command does not need the clone.
 
 ### Added
 
+- **One command installs this setup, updates it, restores it and removes it**, without a clone:
+  `curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | sh`, or
+  `irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1 | iex` in PowerShell. It takes the
+  last release, or the one you name with `--version`, and checks its checksum. If you installed from a clone, you can switch: it is the same
+  install, and you can then delete the clone, unless it is `claude-setup/` or `volchan-code/` in your Claude dir: that folder can also hold
+  your backups.
 - MIT licence, and credits for third-party code in `THIRD_PARTY.md`.
 - `create-orchestrator` skill: sets up a team of agents for a project.
 - `create-orchestrator` asks your role, lead or developer, and where its files go, in the repository or in a folder that is not
@@ -117,6 +117,8 @@ already checked out.
 
 ### Changed
 
+- Effort is `medium` for every model: Opus 5.5 is no longer set to `high`. A `high` that an earlier version wrote stays until you
+  delete it from `modelSettings` in `settings.json`, or uninstall.
 - **On Windows, the status line and the hooks no longer need Git Bash**, only Node.js on your `PATH`. Without Git Bash, Claude Code uses
   PowerShell: the status line stayed empty and every agent was refused. An update puts the new commands in place of the old ones in
   `settings.json`, also where you had changed the `PATH` in one: it says so, and yours is in the backup.
@@ -154,11 +156,11 @@ already checked out.
   later no longer wins. An update of that account brings it.
 - The account badge of the status line follows the name of the Claude dir (`~/.claude-work` shows `Work`), shows `Personal`
   for `~/.claude` with English labels, and a second account keeps its snapshots and MCP count in its own folder.
-- **The global instructions move from `CLAUDE.md` to `rules/claude-setup.md`**, which Claude Code loads the same way. Your
+- **The global instructions move from `CLAUDE.md` to `rules/volchan-code.md`**, which Claude Code loads the same way. Your
   `CLAUDE.md` is no longer written. If yours is still the one this setup installed, it is saved, then removed. If you wrote
   or changed it, it stays as it is, and a `note:` tells you when it repeats the new file. If an install replaced your own
-  `CLAUDE.md`, a copy is in `claude-setup/backups/<date>/` only if that version made such backups, from
-  [#36](https://github.com/volchan/claude-setup/pull/36) on. Older versions saved `settings.json` alone: they kept no copy.
+  `CLAUDE.md`, a copy is in `volchan-code/backups/<date>/` only if that version made such backups, from
+  [#36](https://github.com/volchan/volchan-code/pull/36) on. Older versions saved `settings.json` alone: they kept no copy.
 - Files that are yours or that you changed are kept, with a `kept:` line; until now an update replaced them. When you
   changed a file of `statusline/` or of a skill, the other files of that folder are not updated either.
 - A file of this setup you delete stays deleted, except in `statusline/` and `hooks/`. This starts with the first install
@@ -178,7 +180,7 @@ already checked out.
 - On a new install, compaction at 400k tokens is set with `autoCompactWindow`, so `/autocompact` works. If you installed
   before, you keep `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, which blocks that command. To get the same, delete it and
   `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` from `env` in `settings.json`, then update.
-- Files the installer replaces or removes are saved first in `claude-setup/backups/` in your Claude dir: `original/` always
+- Files the installer replaces or removes are saved first in `volchan-code/backups/` in your Claude dir: `original/` always
   stays, then the 5 newest installs that changed something. This takes the place of the
   `settings.json.bak-claude-setup-*` copies: the ones you have are left there, and so are the dated folders made before.
 - A marketplace or plugin that fails is tried once more. The end of the install lists what is still missing and why, and the
@@ -211,7 +213,7 @@ already checked out.
 
 ### Security
 
-Update if you installed before 2026-12-28: `git pull && ./install.sh`. No use of these flaws is known.
+Update if you installed before 2026-12-28: run the one command, or `git pull && ./install.sh` in your clone. No use of these flaws is known.
 
 - Every system: on each render, the status line ran `git status` in your project, and the settings in the `.git` folder of a project can
   make that command start a program. A project received with its `.git` folder, in an archive for example, could so run code when you
@@ -269,3 +271,8 @@ Update if you installed before 2026-12-28: `git pull && ./install.sh`. No use of
 - The `understand-anything` plugin is no longer installed, and ponytail's options are no longer set. To remove the plugin
   from your machine: `claude plugin uninstall understand-anything@understand-anything`, then
   `claude plugin marketplace remove understand-anything`.
+
+## [0.9.0-rc.1] - 2026-12-29
+
+The test version of 0.9.0. What it brought is listed under 0.9.0. Two things changed since: the effort of Opus 5.5, and a
+list such as `--take model,theme` in PowerShell, which the one command refused.

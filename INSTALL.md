@@ -4,19 +4,36 @@ You install Volchan code, a Claude Code setup, on the person's machine. Without 
 person, in their language, then run the command that does what they chose. When only they can act, it stops with exit code 2
 and a last line `ACTION: …`: tell them exactly that action, wait until they did it, then run the same command again.
 
-If your shell could be a terminal, add `</dev/null` to every `./install.sh` command: a first install would wait for an answer
-there. `Cancelled. Nothing was written.` (or `Annulé. Rien n'a été écrit.`), exit 130, means that this happened and the input ended.
+If your shell could be a terminal, add `</dev/null` to every `./install.sh` command of a clone (step 1 says what to do without one): a
+first install would wait for an answer there. `Cancelled. Nothing was written.` (or `Annulé. Rien n'a été écrit.`), exit 130, means that
+this happened and the input ended.
 
-On Windows, in Git Bash, run the commands below as they are. In PowerShell, put `powershell -ExecutionPolicy Bypass -File install.ps1` in
-place of `./install.sh`: same options, output and exit codes. There, `$null |` before the command stands for `</dev/null`,
-`$env:CLAUDE_CONFIG_DIR='<claude_dir>';` for `CLAUDE_CONFIG_DIR=<claude_dir>` and `$env:CLAUDE_CONFIG_DIR=$null;` for
-`env -u CLAUDE_CONFIG_DIR`. Both last as long as the shell. Write `$HOME` for `~`. Never `bash install.sh` in PowerShell: that `bash` can be the one of WSL. In WSL,
-Node.js and Claude Code must be installed inside WSL: the Windows ones are not used.
+On Windows, in Git Bash, run the commands below as they are. In PowerShell, put the command of step 1 in place of
+`./install.sh`, or `powershell -ExecutionPolicy Bypass -File install.ps1` in a clone: same options, output and exit codes. There,
+`$null |` before the command stands for `</dev/null`, `$env:CLAUDE_CONFIG_DIR='<claude_dir>';` for `CLAUDE_CONFIG_DIR=<claude_dir>`
+and `$env:CLAUDE_CONFIG_DIR=$null;` for `env -u CLAUDE_CONFIG_DIR`. Both last as long as the shell. Write `$HOME` for `~`. Never
+`bash install.sh` in PowerShell: that `bash` can be the one of WSL. In WSL, Node.js and Claude Code must be installed inside WSL:
+the Windows ones are not used.
 
-## 1. The repository
+## 1. The command
 
-If it is not cloned yet: `git clone https://github.com/volchan/volchan-code.git ~/volchan-code`. Work from the root of
-the clone and keep it: updates go through it (`git pull`, then install again).
+Without a clone, which is the default: in every command below, put this in place of `./install.sh`, with the same options. It runs the
+installer of the last release, or of another one with `--version 0.9.0`, and leaves no copy of it.
+
+- macOS, Linux, WSL, Git Bash: `curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | sh -s -- <options>`. It
+  asks nothing when its output is not a terminal: if yours could be one, send the output to a file (`| cat` would hide the exit
+  code). Never add `</dev/null` to it: `sh` would read that and not the script. What a command has before `./install.sh`, such as
+  `CLAUDE_CONFIG_DIR=…` or `env -u CLAUDE_CONFIG_DIR`, goes before `sh`, not before `curl`: `curl … | env -u CLAUDE_CONFIG_DIR sh -s -- <options>`.
+- PowerShell: `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1))) <options>`, then
+  read `$LASTEXITCODE`.
+
+When the script itself cannot be downloaded, nothing ran, but the exit code does not say so: usually 0 after `curl … | sh`, the one of an
+earlier command in PowerShell. An error of `curl` or `irm` in the output means that: solve it (network, proxy), then run the command again.
+
+The files named below, such as `setup/settings.json` and `home/<file>`, are then on GitHub, under the tag `v` followed by the version.
+
+When the person has a clone, or wants one to follow `main`: `git clone https://github.com/volchan/volchan-code.git ~/volchan-code`, work from
+its root, and `git pull` before each update. Both ways lead to the same install: nothing is there twice when they change.
 
 ## 2. Look
 

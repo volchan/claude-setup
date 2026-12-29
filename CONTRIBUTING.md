@@ -21,7 +21,7 @@ stubs `claude`: only CI installs the real plugins, each week and when the instal
 
 The checks install past versions of this setup, so they need the full git history (no shallow clone).
 
-No dependencies and no build step. Scripts must work with macOS bash 3.2 and BSD tools; hooks are POSIX `sh`. Code
+No dependencies and no build step. Scripts must work with macOS bash 3.2 and BSD tools; hooks run on Node.js. Code
 copied or adapted from elsewhere keeps its licence and gets an entry in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## Pull requests

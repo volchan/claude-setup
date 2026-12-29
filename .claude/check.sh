@@ -2269,7 +2269,8 @@ steering_apart() {
   [ "$(sed -n '2,/^---$/p' home/skills/github-steering/SKILL.md | grep -cx 'disable-model-invocation: true')" = 1 ] &&
     ! grep -rnE 'create-orchestrator/|\.\./' home/skills/github-steering && ! grep -rn 'github-steering/' home/skills/create-orchestrator
 }
-documented_address() { grep -q 'git clone https://github.com/volchan/volchan-code.git' README.md && grep -q 'git clone https://github.com/volchan/volchan-code.git' INSTALL.md && ! grep -n '<url>' README.md INSTALL.md; }
+documented_address() { local f; for f in README.md INSTALL.md CHANGELOG.md; do grep -qF "$(sed -n 's/^#   curl -fsSL \(.*\) | sh$/\1/p' get.sh)" $f && grep -qF "$(sed -n 's/^#   irm \(.*\) | iex$/\1/p' get.ps1)" $f || { echo "$f"; return 1; }; done
+  grep -q 'git clone https://github.com/volchan/volchan-code.git' README.md && grep -q 'git clone https://github.com/volchan/volchan-code.git' INSTALL.md && ! grep -n '<url>' README.md INSTALL.md; }
 
 # A repo that holds this working copy at version 9.9.9 on its main, in $tmp/repo. Its install.ps1 notes how it was started. Its files have
 # the rights of those in an archive, whatever the umask of who cloned this one.
