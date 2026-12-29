@@ -86,7 +86,7 @@ is_version() {
 fetch() {
   if has curl; then curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 --retry 2 -o "$2" "$1" 2> "$tmp/error"
   # Unlike curl, wget cannot refuse a redirection that leaves HTTPS: here, only GitHub could send one.
-  else wget -T 30 -O "$2" "$1" 2> "$tmp/error"; fi
+  else LC_ALL=C wget -T 30 -O "$2" "$1" 2> "$tmp/error"; fi
 }
 is_missing() { grep -qi 'error.* 404' "$tmp/error"; }
 checksum() { if has sha256sum; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | cut -d ' ' -f 1; }
