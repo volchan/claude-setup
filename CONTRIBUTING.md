@@ -32,6 +32,19 @@ copied or adapted from elsewhere keeps its licence and gets an entry in [THIRD_P
 - Say what changes for someone who already installed the setup, on which systems you tested, and what you did not test.
 - Add an entry to [CHANGELOG.md](CHANGELOG.md) when the change is visible to them.
 
+## Releases
+
+For the maintainer. A merged pull request gives `CHANGELOG.md` its section `## [0.9.0] - <date>`, with nothing left under `[Unreleased]`.
+Then a tag on that commit of `main` does the rest:
+
+```sh
+git tag v0.9.0 <commit> && git push origin v0.9.0
+```
+
+`.github/workflows/release.yml` refuses a tag that is not the version of `CHANGELOG.md` or not on `main`, runs the checks, makes the
+archive with `.claude/release.sh`, and publishes it with its checksum, its attestation and the notes. `get.sh` and `get.ps1` download the last
+release. They are read from `main`, so a change in them reaches everyone at once: they must work with every release.
+
 ## The agent team (optional)
 
 `.claude/` holds the agents used to maintain this repo; `install.sh` does not install it. To use them, run

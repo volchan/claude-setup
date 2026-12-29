@@ -44,6 +44,8 @@ already checked out.
 - `./install.sh --claude-lang fr`, or any other language, sets `language` in `settings.json`: Claude and its agents answer in it. A first
   install in a terminal asks for it. If you installed before, nothing changes until you use the option. `--doctor` gives it
   as `claude_lang`.
+- An install ends with the version it put there, and `--doctor` gives it as `installed_version`. `version` is the one of your copy of this
+  setup.
 - `./install.sh --plain` asks and reports line by line, without a picture, for a screen reader for example.
 - On a terminal, updates, `--uninstall` and `--restore` end with a short summary, in the language you chose for your first install, else
   that of your system. Warnings and errors still show in full, in English. Without a terminal, the output stays the same.
