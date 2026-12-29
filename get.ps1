@@ -87,7 +87,9 @@ if ($true) {
       if ($PSVersionTable.PSEdition -eq 'Core') { $shell = "$PSHOME\pwsh.exe" } else { $shell = "$PSHOME\powershell.exe" }
       # What it prints as an error is no error of this script.
       $ErrorActionPreference = 'Continue'
-      & $shell -NoProfile -ExecutionPolicy Bypass -File "$tmp\files\volchan-code-$found\install.ps1" @options
+      $run = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$tmp\files\volchan-code-$found\install.ps1") + $options
+      # With `$null |` before the command, install.ps1 asks nothing: it has to get that input itself.
+      if ((Get-Variable MyInvocation -Scope 1 -ValueOnly).ExpectingInput) { $null | & $shell $run } else { & $shell $run }
       $code = $LASTEXITCODE
     } catch {
       $text = $_.Exception.Message

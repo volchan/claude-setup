@@ -2201,7 +2201,7 @@ documented_address() { grep -q 'git clone https://github.com/volchan/volchan-cod
 release_repo() {
   umask 022
   mkdir -p "$tmp/repo/.claude" && cp -R install.sh setup home LICENSE THIRD_PARTY.md .gitattributes .gitignore "$tmp/repo" && cp .claude/release.sh "$tmp/repo/.claude" && chmod -R u=rwX,go=rX "$tmp/repo" || return 1
-  printf '%s\n' '[IO.File]::WriteAllText("$env:USERPROFILE\calls.ps1", (@($args) + $env:VOLCHAN_CODE_COMMAND + $env:VOLCHAN_CODE_VERSION + $env:VOLCHAN_CODE_POWERSHELL + "$env:VOLCHAN_CODE_STARTED$env:VOLCHAN_CODE_SPEAKS$env:VOLCHAN_CODE_WITHOUT_GIT" -join "|"))' '"said"' '[Console]::Error.WriteLine("on stderr")' 'exit 7' > "$tmp/repo/install.ps1"
+  printf '%s\n' '[IO.File]::WriteAllText("$env:USERPROFILE\calls.ps1", (@($args) + $env:VOLCHAN_CODE_COMMAND + $env:VOLCHAN_CODE_VERSION + $env:VOLCHAN_CODE_POWERSHELL + "$env:VOLCHAN_CODE_STARTED$env:VOLCHAN_CODE_SPEAKS$env:VOLCHAN_CODE_WITHOUT_GIT" -join "|"))' 'if ($env:TYPED) { "read " + [Console]::In.ReadToEnd().Trim() }' '"said"' '[Console]::Error.WriteLine("on stderr")' 'exit 7' > "$tmp/repo/install.ps1"
   printf '%s\n' '# Changelog' '' '## [Unreleased]' '' '## [9.9.9] - 2027-01-02' '' '- One thing.' '' '## [9.9.8] - 2027-01-01' '' '- Another.' > "$tmp/repo/CHANGELOG.md"
   git -C "$tmp/repo" init -q && commit_all && git -C "$tmp/repo" update-ref refs/remotes/origin/main HEAD
 }
@@ -2323,7 +2323,7 @@ function Invoke-WebRequest([switch]$UseBasicParsing, $Uri, $OutFile, [switch]$Pa
 }
 $text = [IO.File]::ReadAllText($env:SCRIPT)
 if ($env:CUT) { $text = $text.Substring(0, $text.Length - $env:CUT) }
-if ($args) { & ([scriptblock]::Create($text)) @args } else { $text | iex }
+if ($env:TYPED -eq 'no') { $null | & ([scriptblock]::Create($text)) @args } elseif ($args) { & ([scriptblock]::Create($text)) @args } else { $text | iex }
 "exit $LASTEXITCODE"
 "names $($repo)$($version)$($env:VOLCHAN_CODE_COMMAND)$($env:VOLCHAN_CODE_POWERSHELL)"
 PS1
@@ -2339,6 +2339,8 @@ windows_command() {
     get_ps1; says "exit 7" && says said && says "on stderr" && says "names " && leaves_nothing && [ "$(cat "$h/calls.ps1")" = "$command||$command|" ] || { cat "$tmp/out" "$h/calls.ps1"; return 1; }
     get_ps1 --take 'a b,c' --version v9.9.9 --uninstall; says "exit 7" && [ "$(cat "$h/calls.ps1")" = "--take|a b,c|--uninstall|$command|9.9.9|$command --version 9.9.9|" ] || { cat "$tmp/out" "$h/calls.ps1"; return 1; }
     rm "$h/calls.ps1"; get_ps1_fails 'error: there is no version 1.2.3.' --version 1.2.3 && get_ps1_fails 'error: --version needs' --version '../9.9.9' && get_ps1_fails 'error: --version needs' --version && ends=http://x/ get_ps1_fails 'does not stay on HTTPS' || return 1
+    # An agent puts `$null |` before it. What is typed only comes through without that.
+    TYPED=yes get_ps1 --lang en <<< typed; says "read typed" && TYPED=no get_ps1 --lang en <<< typed && says "read " && rm "$h/calls.ps1" || return 1
     CLOSED=1 get_ps1_fails 'closed Or this version does not exist: see https://github.com/volchan/volchan-code/releases' --version 1.2.3 || return 1
     # Only this user has rights on its folder, whatever those of TEMP, which can have signs of a pattern in its name.
     [ "$(grep -c ':(' "$h/rights")" = 1 ] && grep -qF ':(OI)(CI)(F)' "$h/rights" || { cat "$h/rights"; return 1; }
