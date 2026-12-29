@@ -1478,7 +1478,9 @@ handles_both_folders() {
 keeps_a_clone_there() {
   new_home clone claude git; local there="$c/claude-setup" n; mkdir "$there" && cp -R install.sh setup home "$there" && (cd "$there" && run --lang en --skip-plugins) > "$tmp/out" && ! grep '^move:' "$tmp/out" && [ -e "$there/install.sh" ] && [ -e "$c/volchan-code/manifest.json" ] || return 1
   rm -r "$c"; mkdir -p "$there"; unpack 574d8b3 "$there" && (cd "$there" && run --lang en --skip-plugins) && (cd "$there" && rm -r setup home) && cp -R install.sh setup home "$there" || return 1
-  for n in 1 2; do (cd "$there" && run --skip-plugins) > "$tmp/out" && grep -q '^note: .*/claude-setup keeps its name, because this copy of the setup is in it$' "$tmp/out" && [ -e "$there/manifest.json" ] && [ ! -e "$c/volchan-code" ] && [ "$(ls "$c/rules")" = volchan-code.md ] || { cat "$tmp/out"; return 1; }; done
+  for n in 1 2; do (cd "$there" && run --skip-plugins) > "$tmp/out" && grep -q '^note: .*/claude-setup keeps its name, because a copy of this setup is in it$' "$tmp/out" && [ -e "$there/manifest.json" ] && [ ! -e "$c/volchan-code" ] && [ "$(ls "$c/rules")" = volchan-code.md ] || { cat "$tmp/out"; return 1; }; done
+  # Another copy, such as the one of get.sh, leaves the clone there too.
+  run --skip-plugins > "$tmp/out" && ! grep '^move:' "$tmp/out" && [ -e "$there/install.sh" ] && [ ! -e "$c/volchan-code" ] || { cat "$tmp/out"; return 1; }
 }
 # A link to a folder: the link gets the new name, its folder stays where it is, and all goes through it.
 renames_a_link() {

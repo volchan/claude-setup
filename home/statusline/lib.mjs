@@ -115,12 +115,12 @@ export const clock = (epoch, now) => {
 
 // ── Data sources ──
 // Same hardening as caveman-statusline.ps1: no symlink, ≤ 64 bytes, whitelist characters.
-function readFlag(p, raw = false) {
+function readFlag(p) {
   try {
     const st = fs.lstatSync(p);
     if (st.isSymbolicLink() || st.size > 64) return null;
     const t = fs.readFileSync(p, 'utf8');
-    return raw ? t.replace(/[\x00-\x1f]/g, '').trim() : t.split(/\r?\n/)[0].trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+    return t.split(/\r?\n/)[0].trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
   } catch { return null; }
 }
 // Same names as caveman-statusline.sh 4.1.0: a level of an older version shows as the skill it became, any other value shows nothing.
@@ -135,21 +135,27 @@ export function accountName(dir, p = path) {
   const name = p.basename(p.resolve(dir)).normalize('NFC').replace(/\s+/g, ' ').replace(/[^\x20-\x7e\u00c0-\u024f]/g, '').trim().replace(/^\.*(claude([-_ ]+|$))?/i, '') || 'Claude';
   return cut(name[0].toUpperCase() + name.slice(1), 12);
 }
+// As Claude Code reads it: user, project, then local settings, the last one to name a plugin wins. A disabled or removed
+// plugin leaves its mode files behind.
+function pluginEnabled(name, proj) {
+  const local = proj ? ['settings.json', 'settings.local.json'].map(f => path.join(proj, '.claude', f)) : [];
+  const set = Object.assign({}, ...[path.join(CLAUDE_DIR, 'settings.json'), ...local].map(f => readJson(f)?.enabledPlugins));
+  return Object.entries(set).some(([id, on]) => on && id.startsWith(name + '@'));
+}
 function readBadges(input) {
   const out = [];
   // The mode of this session first, 'off' included: the shared file holds the last mode set in any session, and `claude -p` removes it.
   const sid = /^[\w-]{1,128}$/.test(input.session_id || '') ? input.session_id : null;
   const cm = (sid && readFlag(path.join(CLAUDE_DIR, '.caveman-sessions', sid + '.mode'))) ?? readFlag(path.join(CLAUDE_DIR, '.caveman-active'));
-  if (Object.hasOwn(CAVE_BADGES, cm)) {
-    const suffix = process.env.CAVEMAN_STATUSLINE_SAVINGS !== '0' ? readFlag(path.join(CLAUDE_DIR, '.caveman-statusline-suffix'), true) : null;
-    out.push({ ...CAVE_BADGES[cm], color: T.orange, suffix: suffix || '' });
-  }
-  const proj = input.workspace?.project_dir;
-  let pm = proj ? readFlag(path.join(CLAUDE_DIR, 'ponytail-modes', crypto.createHash('sha256').update(path.normalize(proj)).digest('hex'))) : null;
-  if (pm === null) pm = readFlag(path.join(CLAUDE_DIR, '.ponytail-active'));
-  if (pm && pm !== 'off') out.push({ name: 'PONYTAIL', short: 'PONY', mode: pm === 'full' ? '' : ':' + pm.toUpperCase(), color: T.ok, suffix: '' });
+  if (Object.hasOwn(CAVE_BADGES, cm)) out.push({ ...CAVE_BADGES[cm], color: T.orange });
+  // As ponytail reads it: in a project, off is a missing file, and the shared one holds the last mode of any project.
+  // Its project comes from the variable that hooks get too: after /cd, project_dir is the new folder and the variable is not.
+  const proj = input.workspace?.project_dir, key = process.env.CLAUDE_PROJECT_DIR?.trim() || proj;
+  const flag = key ? path.join('ponytail-modes', crypto.createHash('sha256').update(path.normalize(key)).digest('hex')) : '.ponytail-active';
+  const pm = readFlag(path.join(CLAUDE_DIR, flag));
+  if (pm && pm !== 'off' && pluginEnabled('ponytail', proj)) out.push({ name: 'PONYTAIL', short: 'PONY', mode: pm === 'full' ? '' : ':' + pm.toUpperCase(), color: T.ok });
   const personal = path.relative(DEFAULT_DIR, CLAUDE_DIR) === '', account = personal ? L.personal : accountName(CLAUDE_DIR);
-  out.unshift({ name: account, short: account, mode: '', color: personal ? '#fd79a8' : T.done, suffix: '', plain: true });
+  out.unshift({ name: account, short: account, mode: '', color: personal ? '#fd79a8' : T.done, plain: true });
   // herdr session-bar mod reads <terminal>.account to label the tab; only write on change.
   const term = process.env.HC_TERMINAL_ID;
   if (term && /^[\w-]+$/.test(term)) {
@@ -261,7 +267,7 @@ export const SEP = ` ${fg(T.track, '│')} `;
 const MODES = { auto: ['auto', T.warn], plan: ['plan', T.done], acceptEdits: ['accept edits', T.orange], bypassPermissions: ['bypass', T.err], dontAsk: ['dont ask', T.err] };
 export const P = {
   account: d => d.badges.filter(b => b.plain).map(b => fg(b.color, b.name)).join(''),
-  badges: (d, short) => d.badges.filter(b => !b.plain).map(b => fg(b.color, `[${short ? b.short : b.name}${b.mode}]`) + (b.suffix ? ' ' + fg(b.color, b.suffix) : '')).join(' '),
+  badges: (d, short) => d.badges.filter(b => !b.plain).map(b => fg(b.color, `[${short ? b.short : b.name}${b.mode}]`)).join(' '),
   model: d => bold(fg(T.accent, d.model)),
   flags: d => [MODES[d.mode] && fg(MODES[d.mode][1], MODES[d.mode][0]), d.effort && fg(T.fg, d.effort), d.thinking && fg(T.done, L.thinking), d.fast && fg(T.warn, L.fast),
     d.style && fg(T.cyan, `style ${d.style}`), d.vim && fg(T.muted, d.vim), d.agentName && fg(T.muted, `@${d.agentName}`)].filter(Boolean).join(` ${dot} `),
@@ -323,7 +329,7 @@ export const hasActivity = d => d.tools.length || d.agents.length || d.todos.len
 // ── Entry point shared by every variant file ──
 // Reads stdin, exposes it to agents (atomic write: tmp + rename), renders, prints.
 // STATUSLINE_STATE overrides the target file (tests only).
-export const readJson = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+export const readJson = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { return null; } };
 // Best effort: some file systems refuse chmod. Windows ignores these modes.
 const chmod = (p, mode) => { try { fs.chmodSync(p, mode); } catch {} };
 // chmod too: `mode` only applies to a new file.

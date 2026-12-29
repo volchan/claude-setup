@@ -34,7 +34,7 @@ const absolute = dir => path.resolve(dir).replaceAll(path.sep, '/'), dirNow = ab
 // install.ps1 gives what starts it again, and how to get git when the person goes on without it.
 const { VOLCHAN_CODE_POWERSHELL: starter, VOLCHAN_CODE_WITHOUT_GIT: gitCommand } = process.env, forShell = text => {
   if (typeof text !== 'string') return text;
-  const own = isDownloaded ? withDownload(text) : text;
+  const own = withDownload(text);
   return starter ? inPowerShell(own, starter) : own;
 };
 if (starter || isDownloaded) for (const out of ['log', 'error']) { const write = console[out]; console[out] = text => write(forShell(text)); }
@@ -57,7 +57,7 @@ if (self) {
     .replace(/\bclaude plugin (?=[a-z])/g, () => `${variable}claude plugin `)));
   for (const out of ['log', 'error']) { const write = console[out]; console[out] = text => write(forAccount(text)); }
 }
-// For report.mjs: a command that is folded cannot be copied. say() writes a normal space.
+// For report.mjs, which then never folds a command: one of its lines alone could act on another account. say() writes a normal space.
 const whole = command => forAccount(command).replaceAll(' ', '\u00a0');
 const again = 'then run ./install.sh again';
 // On a terminal, report.mjs says it, in the language of the person. The lines that it does not cover are kept for its end: they show in full.
@@ -331,9 +331,9 @@ function otherAccounts() {
 function moveState(dryRun) {
   const now = `${claudeDir}/${ID}`, old = `${claudeDir}/${OLD_ID}`;
   if (state === old) {
-    // Renamed, the files this run still has to read would be gone.
-    if (realPath(slash(process.argv[1])).startsWith(`${realPath(old)}/`)) {
-      console.log(`note: ${old} keeps its name, because this copy of the setup is in it`);
+    // Renamed, the files this run still has to read would be gone, or the person would not find their clone any more.
+    if (realPath(slash(process.argv[1])).startsWith(`${realPath(old)}/`) || fs.existsSync(`${old}/setup/install.mjs`)) {
+      console.log(`note: ${old} keeps its name, because a copy of this setup is in it`);
       return old;
     }
     // A rename only takes the place of an empty folder. One that cannot be read counts as full.
