@@ -1,4 +1,6 @@
 // What the installer says on a terminal, English then French. {0}: a value. a|b: for one, for more, by the first value.
+import { literal } from './merge.mjs';
+
 export const TEXT = {
   // the languages
   tongue: ['Language of this installation', "Langue de l'installation"],
@@ -158,6 +160,10 @@ export const TEXT = {
   programSendsFact: ['anonymous usage counts, unless NO_ANON_PING=1 is set', "compteurs d'usage anonymes, sauf avec NO_ANON_PING=1"],
   programYes: ['install it after the plugins', "l'installer après les plugins"],
   programNo: ['the plugin will wait for it', "le plugin l'attendra"],
+  pathTitle: ['The Plannotator plugin does not find its program', 'Le plugin Plannotator ne trouve pas son programme'],
+  pathWhy: ['It is there, but {0} is not on your PATH.', "Il est là, mais {0} n'est pas dans ton PATH."],
+  pathYes: ['add the line, after a backup', "ajouter la ligne, après une sauvegarde"],
+  pathNo: ['you get the line at the end', 'tu auras la ligne à la fin'],
   programPlan: ['its program and {0} skills, 0.2 GB more', 'son programme et {0} skills, 0,2 Go de plus'],
   programNot: ['without its program, so the plugin will not work', 'sans son programme, donc le plugin ne marchera pas'],
   programStep: ["Plannotator's program", 'Programme de Plannotator'],
@@ -254,6 +260,7 @@ export const STAYS = [
   ['kept: the line of this setup in {0}, which you changed', 'gardé : la ligne de ce setup dans {0}, que tu as modifiée'],
   ['kept: the line in {0} that puts ~/.local/bin on your PATH, which other programs there need', "gardé : la ligne dans {0} qui met ~/.local/bin dans ton PATH, dont d'autres programmes ont besoin"],
   ['kept: the line in {0} that puts ~/.local/bin on your PATH, which another account with this setup needs', 'gardé : la ligne dans {0} qui met ~/.local/bin dans ton PATH, dont un autre compte avec ce setup a besoin'],
+  ['kept: the line in {0} that puts ~/.local/bin on your PATH, which the plannotator plugin needs', "gardé : la ligne dans {0} qui met ~/.local/bin dans ton PATH, dont le plugin plannotator a besoin"],
   ['kept: the line in {0} that puts ~/.local/bin on your PATH, since the file cannot be changed. Remove it yourself if you do not need it', "gardé : la ligne dans {0} qui met ~/.local/bin dans ton PATH, car le fichier ne peut pas être modifié. Retire-la toi-même si tu n'en as pas besoin"],
   ['kept: {0}, which you changed', 'gardé : {0}, que tu as modifié'],
   ['kept: {0}, yours or changed by you', 'gardé : {0}, à toi ou modifié par toi'],
@@ -279,7 +286,7 @@ speak();
 // A line of STAYS in the language of the texts. Any other one stays as it is.
 export function stays(line) {
   for (const [english, french] of at ? STAYS : []) {
-    const found = new RegExp(`^${english.split(/\{\d\}/).map(part => part.replace(/[.()]/g, '\\$&')).join('(.+)')}$`).exec(line);
+    const found = new RegExp(`^${english.split(/\{\d\}/).map(literal).join('(.+)')}$`).exec(line);
     if (found) return filled(french, found.slice(1));
   }
   return line;

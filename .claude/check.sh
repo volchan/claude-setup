@@ -775,7 +775,8 @@ quota_says() {
   local sh command input='{"session_id":"a","hook_event_name":"UserPromptSubmit","prompt":"x"}'; sh=$(command -v "$1") || return 1
   [ "$2" = prompt ] || input='{"session_id":"a","hook_event_name":"PreToolUse","tool_name":"Agent","model":"claude-opus-5-6","tool_input":{"model":"fable"}}'
   command=$(WHEN=$2 settings 'process.stdout.write(Object.values(s.hooks).flat().flatMap(m => m.hooks).find(h => h.command.endsWith(process.env.WHEN + " || exit 0")).command)') || return 1
-  printf '%s' "$input" | HOME="$h" USERPROFILE="$(cygpath -m "$h" 2>/dev/null || echo "$h")" PATH="${from-/none}" CLAUDE_CODE_ENTRYPOINT=cli STATUSLINE_REFRESH=1 "$sh" -c "${command/ node / ${3:-node} }"
+  # Not a pipe: a hook that ends without reading, as without node, would fail the writer under pipefail. The status is the hook's.
+  HOME="$h" USERPROFILE="$(cygpath -m "$h" 2>/dev/null || echo "$h")" PATH="${from-/none}" CLAUDE_CODE_ENTRYPOINT=cli STATUSLINE_REFRESH=1 "$sh" -c "${command/ node / ${3:-node} }" <<<"$input"
 }
 # The status line of $h measures 90% of the 5-hour quota, and the last refresh 90% of Fable's. STATUSLINE_REFRESH: it starts none.
 measures() {
@@ -1573,7 +1574,7 @@ plugins_on_screen() {
   new_home new claude git; plugin_claude; files > "$tmp/before"
   asked $'-\n-\n-\n-\nn' > "$tmp/out" 2>&1; [ $? = 130 ] && unchanged before && [ ! -e "$h/calls" ] && [ ! -e "$h/calls.curl" ] && grep -qx '  34 plugins: from 7 sources, made by others. 0.5 GB, 2 to 5 minutes' "$tmp/out" && [ "$(grep -o 'Press Enter to install' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] || { cat "$tmp/out"; return 1; }
   asked $'-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && [ "$(calls install)" = 34 ] && grep -q "^note: the plannotator plugin needs its CLI.* https://raw.githubusercontent.com/backnotprop/plannotator/$(pin_of plannotator)/scripts/install\." "$tmp/out" || { cat "$tmp/out"; return 1; }
-  own_config own; asked $'-\n-\n-\nd' > "$tmp/out" 2>&1; grep -q '^  Plugins .*coderabbit' "$tmp/out" && tr '\n' ' ' < "$tmp/out" | grep -qF "ayghri/i-have-adhd#$(pin_of i-have-adhd | cut -c1-7)" && grep -qF 'web-scripting' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  own_config own; asked $'-\n-\n-\nd' > "$tmp/out" 2>&1; grep -q '^  Plugins .*coderabbit' "$tmp/out" && grep -qF "ayghri/i-have-adhd#$(pin_of i-have-adhd | cut -c1-7)" <(tr '\n' ' ' < "$tmp/out") && grep -qF 'web-scripting' "$tmp/out" || { cat "$tmp/out"; return 1; }
   # From a marketplace of the person, no commit is promised.
   put settings.json '{"enabledPlugins":{"ponytail@ponytail":true},"extraKnownMarketplaces":{"ponytail":{"source":{"source":"github","repo":"DietrichGebert/ponytail"}}}}'
   asked $'-\n-\n-\nd' > "$tmp/out" 2>&1; ! grep -F "ponytail#" "$tmp/out" && [ "$(grep -cF 'i-have-adhd#' "$tmp/out")" = 1 ] || { cat "$tmp/out"; return 1; }
@@ -1722,7 +1723,7 @@ plannotator_program() {
   # Yes is the answer of Enter. The pinned script runs, as a file, for the program alone.
   no_config yes; plugin_claude; PLANNOTATOR_RELEASE_DOWNLOAD_URL=https://example.org asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && program_there && has_skills && no_leftovers && [ "$(downloads)" = 1 ] && grep -q "/plannotator/$(pin_of plannotator)/scripts/install\." "$h/calls.curl" || { cat "$tmp/out"; return 1; }
   if [ -z "$win_home" ]; then grep -qE "^plannotator-darwin-arm64=[0-9a-f]{64} .* from=$" "$h/calls.env" || { cat "$h/calls.env"; return 1; }; fi
-  tr '\r\n' '  ' < "$h/calls.plannotator" | grep -qiE -- '^-?-minimal +-?-non-?interactive +-?-version +v[0-9.]+ *$' && ! grep 'needs its CLI' "$tmp/out" || { cat "$h/calls.plannotator"; return 1; }
+  grep -qiE -- '^-?-minimal +-?-non-?interactive +-?-version +v[0-9.]+ *$' <(tr '\r\n' '  ' < "$h/calls.plannotator") && ! grep 'needs its CLI' "$tmp/out" || { cat "$h/calls.plannotator"; return 1; }
   grep -q 'Plannotator: its program and 6 skills' "$tmp/out" || { cat "$tmp/out"; return 1; }
   # An update asks nothing and downloads nothing. An uninstall keeps the program and takes the skills.
   run > "$tmp/out" && [ "$(downloads)" = 1 ] && has_skills && run --uninstall > "$tmp/out" && grep -q '^kept: .*plannotator uninstall$' "$tmp/out" && program_there && no_skills && [ ! -e "$c/skills" ] || { cat "$tmp/out"; return 1; }
@@ -1744,12 +1745,12 @@ plannotator_program_fails() {
   local what broken='#!/bin/sh\necho error: no such libc >&2; exit 1\n' reviewed=$reviewed
   for what in 'echo "error: no such release" >&2; exit 3' 'mkdir -p "$HOME/.local/bin"; printf %b '"'$broken'"' > "$HOME/.local/bin/plannotator"; chmod +x "$HOME/.local/bin/plannotator"'; do
     no_config "fails ${#what}"; plugin_claude; echo "$what" > "$h/plannotator"; reviewed=$(sha_of "$broken")
-    on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && no_program && no_skills && no_leftovers && tr -d '\r\n' < "$tmp/out" | grep -q 'error: no such' && grep -q -- '--minimal --version' "$tmp/out" || { cat "$tmp/out"; return 1; }
+    on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && no_program && no_skills && no_leftovers && grep -q 'error: no such' <(tr -d '\r\n' < "$tmp/out") && grep -q -- '--minimal --version' "$tmp/out" || { cat "$tmp/out"; return 1; }
   done
   # Another program than the one of the release does not run, and goes.
-  reviewed=""; no_config other; plugin_claude; on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && [ -e "$h/calls.plannotator" ] && [ ! -e "$h/calls.program" ] && no_program && no_skills && tr -d '\r\n ' < "$tmp/out" | grep -q 'itisnottheonethatthissetupreviewed' || { cat "$tmp/out"; return 1; }
+  reviewed=""; no_config other; plugin_claude; on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && [ -e "$h/calls.plannotator" ] && [ ! -e "$h/calls.program" ] && no_program && no_skills && grep -q 'itisnottheonethatthissetupreviewed' <(tr -d '\r\n ' < "$tmp/out") || { cat "$tmp/out"; return 1; }
   # One that cannot be removed is said.
-  no_rights || { no_config stays; plugin_claude; echo 'chmod a-w "$HOME/.local/bin"' >> "$h/plannotator"; on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; chmod u+w "$h/.local/bin"; program_there && [ ! -e "$h/calls.program" ] && tr -d '\r\n ' < "$tmp/out" | grep -q 'thissetupcouldnot' || { cat "$tmp/out"; return 1; }; }
+  no_rights || { no_config stays; plugin_claude; echo 'chmod a-w "$HOME/.local/bin"' >> "$h/plannotator"; on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; chmod u+w "$h/.local/bin"; program_there && [ ! -e "$h/calls.program" ] && grep -q 'thissetupcouldnot' <(tr -d '\r\n ' < "$tmp/out") || { cat "$tmp/out"; return 1; }; }
   # The download itself.
   no_config download; plugin_claude; printf '#!/bin/sh\necho "curl: (22) error 404" >&2; exit 22\n' > "$h/bin/curl"
   on_terminal $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1; grep -q '^exit 0' "$tmp/out" && no_skills && no_leftovers && grep -q '(22) error 404' "$tmp/out" || { cat "$tmp/out"; return 1; }
@@ -1778,7 +1779,7 @@ line_there() { [ "$(tail -n 1 "$startup")" = "$LINE" ] && [ "$(grep -cF 'volchan
 # A missing file makes grep fail also when another one has the line.
 no_line() { local found; found=$(grep -F volchan-code "$h"/.zshrc "$h"/.zdot/.zshrc "$h"/.bash* "$h"/.profile 2>/dev/null); [ -z "$found" ] || { echo "$found"; return 1; }; }
 # What the shell $1 finds in a new terminal.
-finds_program() { (cd "$h" && env -i HOME="$h" PATH=/usr/bin:/bin "$@" 'command -v plannotator' 2>/dev/null) | grep -qx "$h/.local/bin/plannotator" || { echo "not found by: $*"; return 1; }; }
+finds_program() { grep -qx "$h/.local/bin/plannotator" <<<"$(cd "$h" && env -i HOME="$h" PATH=/usr/bin:/bin "$@" 'command -v plannotator' 2>/dev/null)" || { echo "not found by: $*"; return 1; }; }
 gone() { grep -qF "$1" "$tmp/out" || { echo "expected: $1"; cat "$tmp/out"; return 1; }; }
 path_line_added() {
   local file="" login="" startup
@@ -1802,9 +1803,8 @@ path_line_not_added() {
   startup_home refused; echo a=1 > "$startup"; asked $'-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && no_line || return 1
   startup_home onpath; at_home answer $'-\n-\n-\n-\n-' node setup/install.mjs "$c" "$h/bin/claude" "" 1 1 > "$tmp/out" 2>&1 && program_there && no_line && ! grep 'Adds:' "$tmp/out" || return 1
   startup_home has; echo 'export PATH="$HOME/.local/bin:$PATH"' > "$startup"; adds && no_line && ! grep 'Adds:' "$tmp/out" && gone 'in a new terminal: ~/.zshrc puts' || return 1
-  # With the program there before the first install, there is no question, so no yes.
-  startup_home there; echo a=1 > "$startup"; mkdir -p "$h/.local/bin"; printf '#!/bin/sh\n' > "$h/.local/bin/plannotator"; chmod +x "$h/.local/bin/plannotator"; cp -R "$h" "$tmp/there"
-  run --lang en > "$tmp/out" && no_line && gone 'Add this line to the startup file' && rm -rf "$h" && mv "$tmp/there" "$h" && asked $'-\n-\n-\n-' > "$tmp/out" 2>&1 && no_line && gone 'Add this line to the startup file' || return 1
+  # With the program there, no terminal means no question, so no yes.
+  startup_home there; echo a=1 > "$startup"; program_at_home; run --lang en > "$tmp/out" && no_line && gone 'Add this line to the startup file' || return 1
   startup_home readonly; echo a=1 > "$startup"; chmod 400 "$startup"; [ -w "$startup" ] || { adds && no_line && ! grep 'Adds:' "$tmp/out" && gone 'Add this line to the startup file' || return 1; }
   startup_home broken; ln -s missing "$startup"; adds && [ -L "$startup" ] && [ ! -e "$h/missing" ] && gone 'Add this line to the startup file' || return 1
   # Where the line would be a part of a command, and a file with two names, that a rename would part.
@@ -1812,6 +1812,25 @@ path_line_not_added() {
   startup_home hard; echo a=1 > "$startup"; ln "$startup" "$h/other"; adds && no_line && [ "$startup" -ef "$h/other" ] && gone 'Add this line to the startup file' || return 1
   # Changed by another program just before ours takes its place.
   startup_home race; echo a=1 > "$startup"; NODE_OPTIONS="--require \"$(changes_startup)\"" adds && [ "$(cat "$startup")" = $'a=1\nb=2' ] && gone 'Add this line to the startup file'
+}
+# A program that is in ~/.local/bin already, which the PATH lacks.
+program_at_home() { mkdir -p "$h/.local/bin"; printf '#!/bin/sh\necho plannotator 0.1\n' > "$h/.local/bin/plannotator"; chmod +x "$h/.local/bin/plannotator"; }
+# It is there at a first install: one question, for the line alone.
+path_line_alone() {
+  local file="" login="" startup title='The Plannotator plugin does not find its program'
+  # Enter is yes. The same line, backup, record and end as with the program's question, and nothing is downloaded.
+  startup_home yes; echo a=1 > "$startup"; cp "$startup" "$tmp/mine"; program_at_home; asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && line_there && [ ! -e "$h/calls.curl" ] && gone "$title" && gone 'one line to ~/.zshrc, to put it on your PATH' &&
+    same "$tmp/mine" "$c/volchan-code/backups/original/volchan-code/.zshrc" && says 'note: the plannotator plugin finds its CLI in a new terminal: a line added to ~/.zshrc puts ~/.local/bin on your PATH' && manifest 'require("assert").match(m.plannotator.path.file, /\/\.zshrc$/)' || { cat "$tmp/out"; return 1; }
+  # Deleted, it does not come back with an update. An uninstall, then a first install, ask again.
+  cp "$tmp/mine" "$startup"; run > "$tmp/out" && asked "" > "$tmp/out" 2>&1 && same "$tmp/mine" "$startup" && ! grep "$title" "$tmp/out" || { cat "$tmp/out"; return 1; }
+  run --uninstall > "$tmp/out" && program_there && asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && line_there && run --uninstall > "$tmp/out" && same "$tmp/mine" "$startup" || { cat "$tmp/out"; return 1; }
+  # The uninstall of an install that brought the program leaves it: the next install asks for the line alone.
+  startup_home again; adds && line_there && run --uninstall > "$tmp/out" && no_line && asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && line_there && gone "$title" && [ "$(downloads)" = 1 ] || { cat "$tmp/out"; return 1; }
+  # With a config of theirs, after the choice to merge.
+  startup_home mine; echo a=1 > "$startup"; put CLAUDE.md mine; program_at_home; asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && line_there && gone "$title" || { cat "$tmp/out"; return 1; }
+  startup_home no; echo a=1 > "$startup"; program_at_home; asked $'-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && no_line && gone "$title" && gone 'Add this line to the startup file' || return 1
+  startup_home has; echo 'export PATH="$HOME/.local/bin:$PATH"' > "$startup"; program_at_home; asked $'-\n-\n-\n-' > "$tmp/out" 2>&1 && no_line && ! grep "$title" "$tmp/out" && gone 'in a new terminal: ~/.zshrc puts' || return 1
+  file="" login=fish; startup_home fish; program_at_home; asked $'-\n-\n-\n-' > "$tmp/out" 2>&1 && no_line && ! grep "$title" "$tmp/out" && gone 'Add this line to the startup file'
 }
 # A module that adds a line to the startup file as soon as ours is ready next to it.
 changes_startup() {
@@ -1848,6 +1867,10 @@ path_line_removed() {
     back; echo x > "$h/.local/bin/env"; cp "$h/bin/claude" "$h/.local/bin/claude"; cp "$startup" "$tmp/mine"; run $args > "$tmp/out" && same "$tmp/mine" "$startup" && says 'kept: the line in ~/.zshrc that puts ~/.local/bin on your PATH, which other programs there need' || return 1
     back; echo x > "$h/.local/bin/env"; run $args > "$tmp/out" && [ "$(cat "$startup")" = $'a=1\nb=2' ] || return 1
   done
+  # The plugin that stays needs the line: a later uninstall, with the plugin, takes it.
+  back; run --uninstall --skip-plugins > "$tmp/out" && line_there && says 'kept: the line in ~/.zshrc that puts ~/.local/bin on your PATH, which the plannotator plugin needs' && run --uninstall > "$tmp/out" && [ "$(cat "$startup")" = $'a=1\nb=2' ] || { cat "$tmp/out"; return 1; }
+  # Also when the person removed the plugins and marketplaces meanwhile: the line is then all there is to remove.
+  back; run --uninstall --skip-plugins > "$tmp/out" && put plugins/installed_plugins.json '{}' && put plugins/known_marketplaces.json '{}' && rm "$c/settings.json" && run --uninstall > "$tmp/out" && [ "$(cat "$startup")" = $'a=1\nb=2' ] || { cat "$tmp/out"; return 1; }
   # What a restore brings back is the setup, not the line.
   run --restore > "$tmp/out" && [ "$(cat "$startup")" = $'a=1\nb=2' ] && [ -e "$c/rules/volchan-code.md" ] || return 1
   # A file that cannot be changed keeps the line, and the uninstall goes on.
@@ -1865,6 +1888,10 @@ path_line_removed() {
   back; run --account work --skip-plugins --lang en > "$tmp/out" || return 1
   local other="$h/.claude-work/volchan-code/manifest.json"; cp "$other" "$tmp/mine"; chmod 400 "$other"
   [ -w "$other" ] || { run --uninstall > "$tmp/out" && line_there && same "$tmp/mine" "$other" && [ ! -e "$c/rules/volchan-code.md" ] || return 1; }
+  # Their own plugin keeps the line too, when nothing else of this setup stays, also the second time.
+  startup_home own; echo a=1 > "$startup"; cp "$startup" "$tmp/mine"; program_at_home; put settings.json '{"enabledPlugins":{"plannotator@plannotator":true}}'; put plugins/installed_plugins.json '{"plugins":{"plannotator@plannotator":[{"scope":"user"}]}}'; put plugins/known_marketplaces.json '{"plannotator":{}}'
+  asked $'-\n-\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1 && line_there && run --uninstall --skip-plugins > "$tmp/out" && line_there || { cat "$tmp/out"; return 1; }
+  run --uninstall --skip-plugins > "$tmp/out" && line_there && gone 'which the plannotator plugin needs' && run --uninstall > "$tmp/out" && same "$tmp/mine" "$startup" && [ ! -e "$c/volchan-code/manifest.json" ] || { cat "$tmp/out"; return 1; }
 }
 # On a real terminal, the end names the file and asks for a new terminal, in the language of the person.
 path_line_in_window() {
@@ -2105,7 +2132,7 @@ check "the details show on the screen" details_on_screen
 check "the plugins show before an install" plugins_on_screen
 check "the program of plannotator comes when the person says so" plannotator_program
 check "the skills of plannotator come with its program and follow its commit" plannotator_skills
-if ! no_rights; then check "the line for the PATH goes in once, and only with a yes" path_line_added; check "the line for the PATH stays out of the other cases" path_line_not_added; check "the line for the PATH goes in the file that the shell reads" path_line_files; check "an uninstall takes the line for the PATH out of the file of now" path_line_removed; else echo "skip  the line for the PATH (Windows adds none)"; fi
+if ! no_rights; then check "the line for the PATH goes in once, and only with a yes" path_line_added; check "a program that is there already gets a question for its line" path_line_alone; check "the line for the PATH stays out of the other cases" path_line_not_added; check "the line for the PATH goes in the file that the shell reads" path_line_files; check "an uninstall takes the line for the PATH out of the file of now" path_line_removed; else echo "skip  the line for the PATH (Windows adds none)"; fi
 check "the menu makes a second account" menu_second_account
 check "an update leaves alone the config without the setup" update_after_separate
 check "an install beside another account is asked for" install_beside_another

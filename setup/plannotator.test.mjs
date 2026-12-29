@@ -1,5 +1,6 @@
 // Which skills of plannotator are taken: none that could run something before the person says yes.
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import { runsAlone } from './plannotator.mjs';
 
 const skill = (...header) => `---\nname: a\n${header.map(l => `${l}\n`).join('')}---\n\nRun \`plannotator review\`.\n\n---\n`;
@@ -34,3 +35,6 @@ const bad = {
 for (const [name, text] of Object.entries(good)) assert(!runsAlone(text, ['SKILL.md', 'references/a.b.md']), name);
 for (const [name, text] of Object.entries(bad)) assert(runsAlone(text, ['SKILL.md']), name);
 for (const f of ['.mcp.json', '.claude-plugin/plugin.json', 'references/.x/a.md']) assert(runsAlone(good['one line'], ['SKILL.md', f]), f);
+// A header that does not end is read in linear time. The timeout stops one that is not.
+const endless = `---\ndescription: b\n${'\t\t\n'.repeat(5000)}`;
+assert(vm.runInNewContext('run()', { run: () => runsAlone(endless, ['SKILL.md']) }, { timeout: 2000 }));

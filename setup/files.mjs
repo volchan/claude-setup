@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Action, hasHerdr, home as userHome, ID, OLD_ID, slash } from './merge.mjs';
+import { Action, hasHerdr, home as userHome, ID, literal, OLD_ID, slash } from './merge.mjs';
 import { isSkill } from './plannotator.mjs';
 
 const setup = path.dirname(fileURLToPath(import.meta.url)), win = process.platform === 'win32';
@@ -360,7 +360,7 @@ exit /b %ERRORLEVEL%
 // taken: a program that has the name of the command and is not of this setup. files: { file, next, state, verb when it must be
 // written }. state is none, ours, changed by the person, or theirs.
 export function accountCommands(name) {
-  const bin = `${userHome}/.local/bin`, mark = new RegExp(`(?:${ID}|${OLD_ID}), account ${name}, ([0-9a-f]{16})`);
+  const bin = `${userHome}/.local/bin`, mark = new RegExp(`(?:${ID}|${OLD_ID}), account ${literal(name)}, ([0-9a-f]{16})`);
   const look = file => {
     let plain, text = '';
     try { plain = fs.lstatSync(file).isFile(); } catch { return { state: 'none' }; }
