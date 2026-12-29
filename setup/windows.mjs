@@ -13,11 +13,12 @@ export function launchOf(file, args) {
   return /\.exe$/i.test(real) ? { program: real, args } : throughCmd(path.win32.normalize(real), args);
 }
 // Node.js refuses to start a .cmd, because of what cmd reads in the arguments. Here cmd only reads the name of a variable: it does not look
-// for others in its value, and between quotes every other sign is text, there and in the .cmd. Only a quote could end them.
+// for others in its value, and between quotes every other sign is text, there and in the .cmd. Only a quote could end them, or, for the
+// program that the .cmd starts, a \ before it.
 export function throughCmd(file, args) {
   const all = [file, ...args];
   if (all.some(text => /["\r\n]/.test(text))) throw new Error('a quote or a line break cannot be given to a .cmd');
-  const env = { VOLCHAN_CODE_LINE: all.map(text => `"${text}"`).join(' ') };
+  const env = { VOLCHAN_CODE_LINE: all.map(text => `"${text.replace(/\\+$/, '$&$&')}"`).join(' ') };
   // With / in its own path, cmd takes the rest of it for an option.
   return { program: `${process.env.SystemRoot ?? 'C:\\Windows'}\\System32\\cmd.exe`, args: ['/d', '/v:off', '/s', '/c', '"%VOLCHAN_CODE_LINE%"'], env, verbatim: true };
 }

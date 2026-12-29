@@ -24,10 +24,10 @@ const run = (file, args) => {
   const { status, stdout } = spawnSync(program, all, { encoding: 'utf8', input: '', windowsVerbatimArguments: verbatim, env: { ...process.env, ...env } });
   return [status, stdout.trimEnd().split(/\r?\n/)];
 };
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "win & (x) 100% ^ o'k ! ")), file = path.join(dir, 'claude');
-const nasty = ['plugin', 'a b', '%PATH%', '%OS', '^&|<>()!x!', "o'k", '', 'C:/Tom & Jerry/x', 'owner/repo#0123', '--scope'];
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "win & (x) 100% ^ o'k é ! ")), file = path.join(dir, 'claude');
+const nasty = ['plugin', 'a b', '%PATH%', '%OS', '^&|<>()!x!', "o'k", '', 'C:/Tom & Jerry/x', 'C:\\été x\\', '\\\\', 'owner/repo#0123', '--scope'];
 try {
-  fs.writeFileSync(file, '#!/bin/sh\nfor a; do echo "[$a]"; done\nexit 7\n', { mode: 0o755 });
+  fs.writeFileSync(file, '#!/bin/sh\nprintf "[%s]\\n" "$@"\nexit 7\n', { mode: 0o755 });
   if (process.platform === 'win32') {
     // The same as the ones that npm writes: a .cmd next to a script for sh, which must not be the one that runs.
     fs.writeFileSync(file, '#!/bin/sh\necho wrong\n');
