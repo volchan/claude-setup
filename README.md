@@ -39,12 +39,16 @@ curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | 
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1))) --uninstall
 ```
 
+The command needs curl or wget, bash, tar, gzip and `sha256sum` or `shasum`; on Windows, Windows 10 1803 or later. It says what is
+missing.
+
 `--version 0.9.0` takes that version instead of the last one. **In the rest of this page, `./install.sh` stands for this command.**
 
 The checksum protects you from a damaged download, not from someone who can write to this repo: they can change the script, or publish another
 archive with its checksum. The attestation of GitHub proves that `release.yml`, as it was at that tag, made this archive from that tag. It does
 not prove that the code is harmless, or that the release was not withdrawn since. To check it, and read the code before it runs, put the
-[version you want](https://github.com/volchan/volchan-code/releases) in place of `0.9.0`:
+[version you want](https://github.com/volchan/volchan-code/releases) in place of `0.9.0`. This needs
+[GitHub CLI](https://cli.github.com) (`gh`), signed in:
 
 ```sh
 mkdir volchan-code-check && cd volchan-code-check
@@ -76,7 +80,7 @@ In PowerShell, `./install.sh` is then `.\install.ps1` with the same options, or 
 PowerShell 5.1 has no `&&`: use `git pull; .\install.ps1`. In Git Bash, the commands for macOS and Linux work as they are.
 
 You can go from the clone to the one command, and back: it is the same install, with the same backups. Nothing in it needs the clone:
-you can then delete that folder, unless it is `claude-setup/` in your Claude dir, which can also hold your backups.
+you can then delete that folder, unless it is `claude-setup/` or `volchan-code/` in your Claude dir: it can also hold your backups.
 
 On Windows, the status line and the hooks need Node.js, not Git Bash. Only the hooks of the caveman plugin do: without it, the plugin is
 installed, and a `note:` says so.

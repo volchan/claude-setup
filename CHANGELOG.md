@@ -1,17 +1,23 @@
 # Changelog
 
 What changes for you when you update. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow
-[SemVer](https://semver.org/): `0.x` while the installer is being reworked, `1.0.0` once the one-command install is ready.
+[SemVer](https://semver.org/): `0.x` while the installer is being reworked, then `1.0.0`.
 
 The one command of the README installs the last version. In a clone you follow `main`: `git pull && ./install.sh` also gives you what is
 under Unreleased.
 
 ## [Unreleased]
 
-**Update if you installed before**: run `git pull && ./install.sh`, it also cleans up settings of earlier versions.
+## [0.9.0] - 2026-12-29
 
-Nothing to do by hand, except on Windows if a script fails on `\r`: clone the repo again, Git does not convert files
-already checked out.
+The first release that is not a test version. Where an entry says `./install.sh`, [the one command](https://github.com/volchan/volchan-code#install) does the same, with
+the same options.
+
+**Update if you installed before**: run the one command, or `git pull && ./install.sh` in your clone. It also cleans up settings of earlier
+versions.
+
+Nothing to do by hand, except in a clone on Windows if a script fails on `\r`: clone the repo again, Git does not convert files
+already checked out. The one command does not need the clone.
 
 ### Added
 
@@ -32,6 +38,11 @@ already checked out.
 - `github-steering` skill: sets up GitHub for a repository you lead (board, branch protection, security, traffic history), with
   or without a team. Only you can start it, with `/github-steering`. It looks first and changes only what you accept.
   `create-orchestrator` changes nothing on GitHub: it ends by naming that command.
+- `github-steering` can give the Claude sessions of a project GitHub tokens of your own account with fewer rights, if you choose it:
+  now on Linux, WSL and Windows too, tried there with made-up tokens only.
+- `github-steering` proposes to sync the board with the status that GitHub now gives each issue (public preview): agents change the issue,
+  the board follows, and they need no token for all your boards. You turn it on with one click. A board you already have can do it too,
+  unless one of its open statuses, such as Blocked, does not exist on issues.
 - `/create-orchestrator` on a team you already have lists what a newer version would add, and applies only what you accept.
 - Global instructions: a Plannotator workflow for plans and diffs, and port rules for background agents.
 - `./install.sh --dry-run` shows what would change and writes nothing. `--help` lists the options.
@@ -198,7 +209,7 @@ already checked out.
 
 ### Security
 
-Update if you installed before 2026-12-28: `git pull && ./install.sh`. No use of these flaws is known.
+Update if you installed before 2026-12-28: run the one command, or `git pull && ./install.sh` in your clone. No use of these flaws is known.
 
 - Every system: on each render, the status line ran `git status` in your project, and the settings in the `.git` folder of a project can
   make that command start a program. A project received with its `.git` folder, in an archive for example, could so run code when you
@@ -235,6 +246,7 @@ Update if you installed before 2026-12-28: `git pull && ./install.sh`. No use of
 - The note about your own status line is no longer printed twice.
 - The status line's bottom border no longer sticks out by one character when it has nothing on its right.
 - The status line keeps a quota answer that it sometimes threw away, mostly on a busy Linux machine.
+- The status line shows names and paths as plain text on one row, and the link of a folder works with `#`, `?` or `%` in its path.
 - When an older copy of this setup ran after the new one, its unchanged `rules/claude-setup.md` is removed: Claude loaded the
   instructions twice.
 
@@ -255,3 +267,7 @@ Update if you installed before 2026-12-28: `git pull && ./install.sh`. No use of
 - The `understand-anything` plugin is no longer installed, and ponytail's options are no longer set. To remove the plugin
   from your machine: `claude plugin uninstall understand-anything@understand-anything`, then
   `claude plugin marketplace remove understand-anything`.
+
+## [0.9.0-rc.1] - 2026-12-29
+
+The test version of 0.9.0. What it brought is listed under 0.9.0.

@@ -40,7 +40,7 @@ body:
     id: doctor
     attributes:
       label: Doctor output
-      description: Output of the command you install with, with `--doctor` at its end (`curl … | sh -s -- --doctor`, or `./install.sh --doctor` in a clone), or its error if it fails. Replace your home path with `~`.
+      description: Output of the command you install with, with `--doctor` at its end (`curl … | sh -s -- --doctor`, or `./install.sh --doctor` in a clone; in PowerShell, see [Install](https://github.com/volchan/volchan-code#install)), or its error if it fails. Replace your home path with `~`.
       render: json
     validations:
       required: true

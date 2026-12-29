@@ -49,7 +49,9 @@ gh api graphql -f query='{repositoryOwner(login:"O"){... on ProjectV2Owner{proje
   field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name color description}}}
   milestone:field(name:"Milestone"){... on ProjectV2FieldCommon{databaseId}}}}}}'
 gh project item-list N --owner O --limit 2000 --format json --jq '.items[]|[.id,.content.url,.status]|@tsv' # 2000 lines: raise it
-gh issue list -R R --state all --limit 2000 --json url,state,author,issueType,labels
+gh api repos/R/planning-statuses --jq '.[].name' # the native statuses of issues, 404 when none
+gh api --paginate "repos/R/issues?state=all&per_page=100" --jq '.[]|select(.pull_request|not)|
+  [.html_url,.state,.status.name,.user.login,.type.name,([.labels[].name]|join(","))]|@tsv'
 gh api "repos/R/milestones?state=all"
 # Protection
 gh api --paginate repos/R/collaborators --jq '.[]|select(.permissions.push)|.login'
@@ -85,11 +87,11 @@ Show the filled table, then ask, in the person's language.
 > | Statistics | … | … |
 > | Agents' tokens | … | only if you choose it |
 >
-> With the protection, you too change `B` only through a pull request with green checks. Agents act with your token: this lowers
-> the risk without removing it, since that token can still edit the rule.
+> With the protection, you too change `B` only through a pull request with green checks. Agents act with your token, which can
+> still edit the rule: this lowers the risk without removing it.
 > Statistics adds a weekly job on this computer, which one command removes.
-> Agents' tokens gives this project's Claude sessions two tokens of your own account with fewer rights, in your name as before. You
-> make them by hand, and again every 90 days.
+> Agents' tokens gives this project's Claude sessions one or two tokens of your own account with fewer rights, in your name.
+> You make them by hand, again every 90 days.
 >
 > - **All that is missing** (recommended)
 > - **Choose the groups**
@@ -105,16 +107,17 @@ Show the filled table, then ask, in the person's language.
   that unless you say otherwise."
 - An organization's repository, or several people who can push: say that the settings apply to them all, and recommend **Choose the
   groups**, once those who decide with the person agree. Same for a project that other repositories use.
-- Board and planning: only when tickets are on GitHub, or nowhere yet. Statistics: only a public repository with commits, or one
-  they ask it for.
-- Agents' tokens: never part of "All that is missing", applied last. Only on a personal account, not on Windows. First read
+- Board and planning: only when tickets are on GitHub, or nowhere yet. First read `${CLAUDE_SKILL_DIR}/references/board.md`: when to
+  propose the sync of the board with the issues, and what the question then says.
+- Statistics: only a public repository with commits, or one they ask it for.
+- Agents' tokens: never part of "All that is missing", applied last. Only on a personal account. First read
   `${CLAUDE_SKILL_DIR}/references/agent-tokens.md`.
 - Drop a row that does not apply or has nothing to add, and its sentences; no row left: no question, `done`. No checks to require:
   "with a pull request". Refused by the plan or the repository: "not available", with why.
 
 ## 3. Apply
 
-- First save the present values of what will change, item statuses included, and the table with the answer, to
+- First save the present values of what will change, statuses of items and issues included, and the table with the answer, to
   `~/github-setup/<owner>-<repo>-<date>-<time>.json`. After a compaction, read it first; never take a second one for the
   original values.
 - Only add or turn on. Never delete, turn off or loosen what is there.
@@ -127,12 +130,14 @@ Show the filled table, then ask, in the person's language.
 - Status: `Backlog` (received) goes before `Todo` (accepted). A board with its own words for both: add nothing, and use its words
   below. Else send **every** option with its `id` and its own `name`, `color` and `description`: one sent without its `id` empties
   it on every item. Compare the statuses after, and set a lost one back.
-- The commands for the status, the items and the views: `${CLAUDE_SKILL_DIR}/references/board.md`.
+- `board.md` has the commands, and the steps of the sync, which come after the items. With the sync on already, a card moved below
+  changes its issue too, and `board.md` wins over this list.
 - Move only issues of `R` (`content.url`), never a pull request, a draft or another repository's item:
   - `Backlog` is new: `Todo` now means accepted. Open issues there whose author cannot push move to `Backlog`. The question counts the
     person's own too: they stay, unless the answer says which move. `Backlog` was there: none moves to it from `Todo`.
   - Closed, on the board with no status or one of open work: `Done`. Another final status (Released) stays.
-  - Open, with no status or off the board: `Backlog`. `item-list` hides archived ones: `items(archivedStates:[ARCHIVED])`. They stay.
+  - Open, with no status or off the board: `Backlog`, or with the sync what `board.md` says. `item-list` hides archived ones:
+    `items(archivedStates:[ARCHIVED])`. They stay.
 - Views `Now`, `Triage` and `Release`, those whose name is not taken.
 - Milestone for the next version, named like the tags, unless an open one covers it.
 - Open issues without a type: `gh issue edit <n> -R R --type Bug` for the label `bug`, `Feature` for `enhancement`, else `Task`.
@@ -206,6 +211,6 @@ In the person's language: what was set and read back, what was refused and why, 
 that removes a scheduled job, and what only the person can do, with links. CodeQL turned on: what part 2 says it changes, with
 the link to its alerts.
 
-- Files changed in the repository are not committed: with the protection on, they reach `B` through a pull request.
+- Files changed in the repository are not committed. With the protection, they need a pull request.
 - Nothing pushed yet: give the commands that commit and push, then `/github-steering` again for the protection.
 - No team: `/create-orchestrator` makes one.
