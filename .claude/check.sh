@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Every check of this repo, on the working copy it sits in. Writes only to a temp folder: the real HOME is never used.
-# Usage: .claude/check.sh
+# Usage: [CHECK_JOBS=4] .claude/check.sh, where CHECK_JOBS is how many checks run at the same time
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 unset CLAUDE_CONFIG_DIR # Run from a Claude session, it names the live config: the stubs below would write in it.
 unset ZDOTDIR; export SHELL=/bin/sh # The startup file of the person: ZDOTDIR leads out of a scratch HOME. The installer writes in none for sh.
 all=$(mktemp -d) || exit 1; trap 'stop; rm -rf "$all"' EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
 n=0 slots=${CHECK_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null)}; slots=${slots:-${NUMBER_OF_PROCESSORS:-4}}
-# One check per processor at a time, each with its own temp folder and process group. The lines come in the order they end.
+# Each check has its own temp folder and process group. The lines come in the order they end.
 check() {
   while [ "$(jobs -rp | wc -l)" -ge "$slots" ]; do sleep 0.1; done
   n=$((n + 1)); names[n]=$1; set -m; one_check "$all/$n" "$@" </dev/null & set +m
@@ -2000,6 +2000,8 @@ powershell_says_missing() {
     [[ $(tail -n 1 "$tmp/out") == "ACTION: install git (winget install Git.Git), then run "*"caveman@caveman"*"Everything else is installed" ]] && grep -q '"frontend-design@claude-plugins-official"' "$h/calls.cmd" && ! grep 'caveman@' "$h/calls.cmd" && settings 'assert(s.statusLine)' || { cat "$tmp/out"; return 1; }
   # git without Git Bash: the hooks of caveman do not run, which is said once.
   printf '@echo off\r\n' > "$h/bin/git.cmd"; in_powershell --dry-run > "$tmp/out" && [ "$(grep -c '^note: the hooks of the caveman plugin need Git Bash' "$tmp/out")" = 1 ] || { cat "$tmp/out"; return 1; }
+  # The next run brings the plugins that waited for git.
+  in_powershell > "$tmp/out" && grep -q '"install" "caveman@caveman"' "$h/calls.cmd" && settings 'assert(s.statusLine)' || { cat "$tmp/out"; return 1; }
   rm "$h/bin/claude.cmd"; missing "install Claude Code (irm https://claude.ai/install.ps1 | iex)" || return 1
   cp "$SYSTEMROOT/System32/whoami.exe" "$h/bin/node.exe"; missing "node.exe is broken (with the tool that installed it, or from https://nodejs.org)" --doctor
 }
