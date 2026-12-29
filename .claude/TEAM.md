@@ -54,6 +54,8 @@ Paths do not overlap.
 - A pushed branch is public at once: `.claude/check.sh` passes before each push.
 - PRs target `main`, squash-merged by the maintainer or on their explicit request. The body says what changes for a
   person already installed, how it was checked, on which systems, and what was not checked.
+- The maintainer may give agents reduced GitHub rights. A refused `gh` or `git` call: report it, never look for another credential.
+  Settings, rules and security of the repository are commands for the maintainer to run.
 
 ## Reported bugs
 
@@ -80,7 +82,7 @@ A behaviour change comes with the smallest test that fails without it.
 
 - No dependency: bash and Node standard library only, Node 18 minimum. No build step.
 - macOS ships bash 3.2 and BSD tools: no associative arrays, `mapfile`, `${x,,}`, `sed -i` without suffix, `grep -P`,
-  `readlink -f`. Hooks are POSIX `sh`. Quote every path, HOME may hold spaces.
+  `readlink -f`. Hooks are Node, and a failing hook never blocks. Quote every path, HOME may hold spaces.
 - Windows is Git Bash: paths given to node go through `cygpath -m`, `jq` may be missing, output may carry `\r`.
 - Machine paths are resolved at install time, never written in the repo.
 - Smallest change that works, in the existing helper. No speculative option or abstraction.

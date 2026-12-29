@@ -2178,6 +2178,12 @@ account_in_cmd() {
     remove(h + "\\npm\\claude.cmd"); deepEqual(run("-p 1+1", 850).stdout.trim(), "2"); remove(h + "\\WindowsApps\\claude.exe"); const { status, stderr } = run("", 850); deepEqual(status, 127); match(stderr, /Claude Code was not found/)'
 }
 quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/volchan-code.md); grep -q 'A hook reports a high quota' <<<"$s" && grep -q 'refresh-usage.mjs' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
+# The shell and the JSON that the reference gives to copy.
+agent_tokens_parse() { node -e '
+  const text = require("fs").readFileSync("home/skills/github-steering/references/agent-tokens.md", "utf8");
+  const blocks = lang => { const b = [...text.matchAll(new RegExp("^ *```" + lang + "\\n(.*?)^ *```", "gms"))].map(m => m[1]); if (!b.length) throw Error("no " + lang); return b; };
+  blocks("json").forEach(b => JSON.parse(b));
+  blocks("sh").forEach(b => require("child_process").execFileSync("sh", ["-n"], { input: b }));'; }
 # GitHub writes stay behind a command the person types, and a skill folder is updated whole or not at all: each may be older or missing.
 steering_apart() {
   [ "$(sed -n '2,/^---$/p' home/skills/github-steering/SKILL.md | grep -cx 'disable-model-invocation: true')" = 1 ] &&
@@ -2202,6 +2208,7 @@ check "stdin hook tests" node home/hooks/close-stdin.test.mjs
 check "design hook tests" node home/hooks/herdr-design-gate.test.mjs
 check "agent team" node home/skills/create-orchestrator/scripts/check-team.mjs .
 check "github-steering stays apart" steering_apart
+check "the files of agent-tokens.md parse" agent_tokens_parse
 check "no personal data" personal_data
 check "scratch install, twice" scratch_install
 check "shipped settings" shipped_settings
