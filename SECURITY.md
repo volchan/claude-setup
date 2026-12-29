@@ -9,4 +9,4 @@ Say what an attacker can do, how to reproduce it, and which system you used. Rem
 
 ## Supported versions
 
-Only the latest `main`. There is no released version yet.
+Only the last release and the latest `main`.

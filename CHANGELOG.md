@@ -3,7 +3,8 @@
 What changes for you when you update. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow
 [SemVer](https://semver.org/): `0.x` while the installer is being reworked, `1.0.0` once the one-command install is ready.
 
-No version is released yet: you follow `main`, so `git pull && bash install.sh` gives you everything below.
+The one command of the README installs the last version. In a clone you follow `main`: `git pull && ./install.sh` also gives you what is
+under Unreleased.
 
 ## [Unreleased]
 
@@ -14,6 +15,10 @@ already checked out.
 
 ### Added
 
+- **One command installs this setup, updates it, restores it and removes it**, without a clone: `curl -fsSL
+  https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | sh`, or `irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1 | iex` in
+  PowerShell. It takes the last release, or the one you name with `--version`, and checks its checksum. If you installed from a clone, you
+  can switch: it is the same install, and you can then delete the clone.
 - MIT licence, and credits for third-party code in `THIRD_PARTY.md`.
 - `create-orchestrator` skill: sets up a team of agents for a project.
 - `create-orchestrator` asks your role, lead or developer, and where its files go, in the repository or in a folder that is not

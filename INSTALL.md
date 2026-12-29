@@ -11,10 +11,21 @@ On Windows, run every command below in Git Bash, not in PowerShell. It comes wit
 which Claude Code itself does not require but this installer does. The status line and the hooks run without it. In WSL,
 Node.js and Claude Code must be installed inside WSL: the Windows ones are not used.
 
-## 1. The repository
+## 1. The command
 
-If it is not cloned yet: `git clone https://github.com/volchan/volchan-code.git ~/volchan-code`. Work from the root of
-the clone and keep it: updates go through it (`git pull`, then install again).
+Without a clone, which is the default: in every command below, put this in place of `./install.sh`, with the same options. It runs the
+installer of the last release, or of another one with `--version 0.9.0`, and leaves no copy of it.
+
+- macOS, Linux, WSL, Git Bash: `curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | sh -s -- <options>`. It
+  asks nothing when its output is not a terminal: if yours could be one, send the output to a file (`| cat` would hide the exit code). A variable such as `CLAUDE_CONFIG_DIR=…` goes
+  before `sh`, not before `curl`.
+- PowerShell: `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1))) <options>`, then
+  read `$LASTEXITCODE`.
+
+The files named below, such as `setup/settings.json` and `home/<file>`, are then on GitHub, under the tag `v` followed by the version.
+
+When the person has a clone, or wants one to follow `main`: `git clone https://github.com/volchan/volchan-code.git ~/volchan-code`, work from
+its root, and `git pull` before each update. Both ways lead to the same install: nothing is there twice when they change.
 
 ## 2. Look
 

@@ -16,13 +16,56 @@ one [skill](#contents) fewer.*
 
 ## Install
 
+On macOS, Linux, WSL and Git Bash:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | sh
+```
+
+In PowerShell on Windows:
+
+```powershell
+irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1 | iex
+```
+
+This downloads the last release, checks it, runs its installer and leaves no copy of it on your machine. Run it again to update. The options
+go at the end, for example to uninstall:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | sh -s -- --uninstall
+```
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1))) --uninstall
+```
+
+`--version 0.9.0` takes that version instead of the last one. **In the rest of this page, `./install.sh` stands for this command.**
+
+The checksum protects you from a damaged download, not from a stolen GitHub account: whoever has the account can change the script, the
+archive and the checksum. Each archive also has an attestation of GitHub, which proves that the release workflow of this repo made it from a
+public commit, not that the commit is harmless. To check it, and read the code before it runs:
+
+```sh
+gh release download --repo volchan/volchan-code --pattern '*.tar.gz'
+gh attestation verify volchan-code-*.tar.gz --repo volchan/volchan-code
+tar -xzf volchan-code-*.tar.gz
+bash volchan-code-*/install.sh
+```
+
+### From a clone
+
+A clone follows `main`, which can be ahead of the last release:
+
 ```sh
 git clone https://github.com/volchan/volchan-code.git ~/volchan-code
 ~/volchan-code/install.sh
 ```
 
+You can go from the clone to the one command, and back: it is the same install, with the same backups. Nothing in it needs the clone, so
+you can then delete that folder.
+
 On Windows, install [Git for Windows](https://git-scm.com), open **Git Bash** from the Start menu and run these commands
-there, not in PowerShell. Only the installer needs Git Bash: the status line and the hooks then run with Node.js alone, also when Claude
+there, not in PowerShell. Only the installer of a clone needs Git Bash: the status line and the hooks then run with Node.js alone, also when Claude
 Code uses PowerShell. The hooks of the caveman plugin still need it.
 
 To have an agent do it, give it this repo and say "install this setup": it follows `INSTALL.md`.
@@ -69,6 +112,7 @@ At the end of a first install, a short summary says what was added, how to undo 
 | `home/hooks/close-stdin.mjs` | Commands that Claude runs no longer wait for ever for an answer: see [Commands that ask a question](#commands-that-ask-a-question) (not on Windows) |
 | `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents and the quota hook can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line and the quota hook run it in the background, at most every 5 minutes and never with Haiku, for old measures and the weekly quota of one model (for example Fable), which Claude Code does not send it. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
 | `setup/settings.json` | Settings, permission rules, marketplaces and plugins, and the permission rules of older versions to remove |
+| `get.sh`, `get.ps1` | Download the last release, check it and run its installer |
 | `install.sh`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
 | `setup/menu.mjs`, `setup/report.mjs` | The questions of the first install, and what a person reads during and after a run |
 | `setup/texts.mjs` | Those texts, in English and French |
@@ -204,7 +248,7 @@ are not changed.
 - **The command** is the file `~/.local/bin/claude-work`, and `claude-work.cmd` on Windows for cmd and PowerShell. If something
   else already has that name, nothing is installed. If you change the file, it is kept. When
   `~/.local/bin` is not on your `PATH`, the installer prints the alias to add, unless you accepted [the line for plannotator](#plugins).
-- **To update**, run `git pull`, then the installer once per account: it names the others that have this setup.
+- **To update**, run the installer once per account, after `git pull` in a clone: it names the others that have this setup.
 - **A config you left alone stays alone.** When it lacks this setup and another account has it, `./install.sh` asks: update that
   account (Enter), or install here too. Without a terminal it writes nothing, gives both commands and stops with exit code 2.
   `./install.sh --here` installs here without that question; `--take` and `--replace` do too.
@@ -213,7 +257,7 @@ are not changed.
 
 ## Update
 
-`git pull && ./install.sh`, or `git pull && ./install.sh --account work` for [a second account](#a-second-account). Add
+Run [the one command](#install) again, with `--account work` for [a second account](#a-second-account). In a clone, `git pull` first. Add
 `--dry-run` to see what would change without writing anything.
 
 - **Your files stay.** A file that was yours before, or that you changed, is kept, with a `kept:` line. In `statusline/`
