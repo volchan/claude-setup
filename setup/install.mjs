@@ -331,9 +331,9 @@ function otherAccounts() {
 function moveState(dryRun) {
   const now = `${claudeDir}/${ID}`, old = `${claudeDir}/${OLD_ID}`;
   if (state === old) {
-    // Renamed, the files this run still has to read would be gone.
-    if (realPath(slash(process.argv[1])).startsWith(`${realPath(old)}/`)) {
-      console.log(`note: ${old} keeps its name, because this copy of the setup is in it`);
+    // Renamed, the files this run still has to read would be gone, or the person would not find their clone any more.
+    if (realPath(slash(process.argv[1])).startsWith(`${realPath(old)}/`) || fs.existsSync(`${old}/setup/install.mjs`)) {
+      console.log(`note: ${old} keeps its name, because a copy of this setup is in it`);
       return old;
     }
     // A rename only takes the place of an empty folder. One that cannot be read counts as full.
