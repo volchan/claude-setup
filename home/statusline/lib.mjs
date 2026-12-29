@@ -43,10 +43,25 @@ export const bold = s => `\x1b[1m${s}\x1b[22m`;
 export const tint = (h, a = 0.2) => '#' + rgb(h).map((v, i) => Math.round(v * a + rgb(T.bg)[i] * (1 - a)).toString(16).padStart(2, '0')).join('');
 export const strip = s => s.replace(/\x1b\[[0-9;]*m|\x1b\]8;;[^\x1b]*\x1b\\/g, '');
 export const vlen = s => [...strip(s)].length; // shortcut: 1 code point = 1 cell; no emoji / CJK in our own parts
-export const link = (url, s) => `\x1b]8;;${url}\x1b\\${s}\x1b]8;;\x1b\\`;
+// The address as URL writes it, all in ASCII. Another scheme or a broken address: the text alone.
+export const link = (url, s) => {
+  try { const { protocol, href } = new URL(url); if (['https:', 'file:'].includes(protocol)) return `\x1b]8;;${href}\x1b\\${s}\x1b]8;;\x1b\\`; } catch {}
+  return s;
+};
+// Text on one row, without what has no shape of its own: control characters, halves of a pair, marks of direction, zero-width signs.
+// Kept where writing needs them: joiners after an emoji or a letter that is not Latin, and the tags of a flag.
+const SHAPELESS = /[\p{Cc}\p{Cs}\xad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]|(?<!\u{1f3f4}[\u{e0020}-\u{e007e}]{0,6})[\u{e0000}-\u{e007f}]/gu;
+const plainText = s => strip(s).replace(/[\t-\r\x85\u2028\u2029]+/g, ' ').replace(SHAPELESS, '').replace(/(?<![^\0-\u024f\u200c\u200d])[\u200c\u200d]+/g, '');
+// Every string in a value. Dates and numbers stay.
+function plain(v) {
+  if (typeof v === 'string') return plainText(v);
+  if (Array.isArray(v)) return v.map(plain);
+  return v && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)])) : v;
+}
 export const pad = (s, n) => s + ' '.repeat(Math.max(0, n - vlen(s)));
 export const lpad = (s, n) => ' '.repeat(Math.max(0, n - vlen(s))) + s;
-export const cut = (s, n) => [...s].length <= n ? s : [...s].slice(0, Math.max(1, n - 1)).join('') + '…';
+// A value that is not text is written as text: the transcript keeps what the model gave.
+export const cut = (s, n) => { const all = [...(s = String(s ?? ''))]; return all.length <= n ? s : all.slice(0, Math.max(1, n - 1)).join('') + '…'; };
 
 // Hard clip of an ANSI string to w visible cells (last resort, after fit()).
 export function clip(s, w) {
@@ -233,6 +248,9 @@ function creditInUse(input, { q5, q7, models }, now) {
   return full ? freshCredit(input, now) : null;
 }
 
+// From the path as received: the text next to a link can lose characters, its address cannot.
+const folderUrl = dir => { try { return pathToFileURL(dir).href; } catch { return ''; } };
+
 export async function collect(input, { now = Date.now() / 1000, w = width() } = {}) {
   const cw = input.context_window || {}, cu = cw.current_usage || {}, cost = input.cost || {}, pc = input.prompt_cache || {};
   const cwd = input.workspace?.current_dir || input.cwd || process.cwd();
@@ -247,7 +265,8 @@ export async function collect(input, { now = Date.now() / 1000, w = width() } = 
     q7: quota(input.rate_limits?.seven_day, 7 * 86400, now),
     models: (input.rate_limits?.model_scoped ?? []).map(m => ({ name: m.display_name, ...quota(m, 7 * 86400, now) })),
   };
-  return {
+  // The one place that makes names, paths and texts plain: the parts below draw them as they are.
+  return plain({
     now, w,
     model: input.model?.display_name || input.model?.id || '?',
     effort: typeof input.effort === 'string' ? input.effort : input.effort?.level || '',
@@ -256,7 +275,7 @@ export async function collect(input, { now = Date.now() / 1000, w = width() } = 
     mode: input.permission_mode || readMode(input.transcript_path),
     vim: input.vim?.mode || '', agentName: input.agent?.name || '',
     version: input.version || '',
-    cwd, dirName: path.basename(cwd), repo: input.workspace?.repo || null, added: input.workspace?.added_dirs?.length || 0,
+    cwd, dirName: path.basename(cwd), dirUrl: folderUrl(cwd), repo: input.workspace?.repo || null, added: input.workspace?.added_dirs?.length || 0,
     worktree: input.workspace?.git_worktree || '',
     session: input.session_name || tr.sessionName || '',
     durSec: (cost.total_duration_ms || 0) / 1000,
@@ -274,21 +293,21 @@ export async function collect(input, { now = Date.now() / 1000, w = width() } = 
     tools: tr.tools || [], agents: tr.agents || [], todos: tr.todos || [],
     outTokens: tr.sessionTokens?.outputTokens || 0,
     compactedAt: tr.lastCompactBoundaryAt ? new Date(tr.lastCompactBoundaryAt).getTime() / 1000 : null,
-  };
+  });
 }
 
 // ── Reusable parts (French labels, herdr tokens). Each returns '' when it has nothing to say. ──
 const dot = fg(T.dim, '·');
 export const SEP = ` ${fg(T.track, '│')} `;
 // default mode shows nothing; others are labelled like the native footer.
-const MODES = { auto: ['auto', T.warn], plan: ['plan', T.done], acceptEdits: ['accept edits', T.orange], bypassPermissions: ['bypass', T.err], dontAsk: ['dont ask', T.err] };
+const MODES = { __proto__: null, auto: ['auto', T.warn], plan: ['plan', T.done], acceptEdits: ['accept edits', T.orange], bypassPermissions: ['bypass', T.err], dontAsk: ['dont ask', T.err] };
 export const P = {
   account: d => d.badges.filter(b => b.plain).map(b => fg(b.color, b.name)).join(''),
   badges: (d, short) => d.badges.filter(b => !b.plain).map(b => fg(b.color, `[${short ? b.short : b.name}${b.mode}]`)).join(' '),
   model: d => bold(fg(T.accent, d.model)),
   flags: d => [MODES[d.mode] && fg(MODES[d.mode][1], MODES[d.mode][0]), d.effort && fg(T.fg, d.effort), d.thinking && fg(T.done, L.thinking), d.fast && fg(T.warn, L.fast),
     d.style && fg(T.cyan, `style ${d.style}`), d.vim && fg(T.muted, d.vim), d.agentName && fg(T.muted, `@${d.agentName}`)].filter(Boolean).join(` ${dot} `),
-  dir: (d, n = 28) => link('file:///' + d.cwd.replace(/\\/g, '/'), fg(T.fg, cut(d.dirName, n))) + (d.added ? fg(T.dim, ` +${d.added} ${L.dirs}`) : ''),
+  dir: (d, n = 28) => link(d.dirUrl, fg(T.fg, cut(d.dirName, n))) + (d.added ? fg(T.dim, ` +${d.added} ${L.dirs}`) : ''),
   repo: d => d.repo ? link(`https://${d.repo.host}/${d.repo.owner}/${d.repo.name}`, fg(T.muted, `${d.repo.owner}/${d.repo.name}`)) : '',
   branch: (d, n = 24) => fg(T.cyan, cut(d.branch, n)),
   session: (d, n = 36) => d.session ? fg(T.muted, cut(d.session, n)) : '',

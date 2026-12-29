@@ -235,6 +235,7 @@ Update if you installed before 2026-12-28: `git pull && ./install.sh`. No use of
 - The note about your own status line is no longer printed twice.
 - The status line's bottom border no longer sticks out by one character when it has nothing on its right.
 - The status line keeps a quota answer that it sometimes threw away, mostly on a busy Linux machine.
+- The status line shows names and paths as plain text on one row, and the link of a folder works with `#`, `?` or `%` in its path.
 - When an older copy of this setup ran after the new one, its unchanged `rules/claude-setup.md` is removed: Claude loaded the
   instructions twice.
 
