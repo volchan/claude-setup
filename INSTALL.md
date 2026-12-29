@@ -21,8 +21,8 @@ installer of the last release, or of another one with `--version 0.9.0`, and lea
 
 - macOS, Linux, WSL, Git Bash: `curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | sh -s -- <options>`. It
   asks nothing when its output is not a terminal: if yours could be one, send the output to a file (`| cat` would hide the exit
-  code). Never add `</dev/null` to it: `sh` would read that and not the script. A variable such as `CLAUDE_CONFIG_DIR=…` goes before
-  `sh`, not before `curl`.
+  code). Never add `</dev/null` to it: `sh` would read that and not the script. What a command has before `./install.sh`, such as
+  `CLAUDE_CONFIG_DIR=…` or `env -u CLAUDE_CONFIG_DIR`, goes before `sh`, not before `curl`: `curl … | env -u CLAUDE_CONFIG_DIR sh -s -- <options>`.
 - PowerShell: `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1))) <options>`, then
   read `$LASTEXITCODE`.
 
