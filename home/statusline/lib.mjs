@@ -179,9 +179,9 @@ export function quota(q, windowSec, now) {
   return out;
 }
 
+// Claude Code gives the width of the terminal in COLUMNS and cuts a row that is not 4 columns narrower.
 export function width() {
-  // stdout is a pipe under Claude Code: the wrapper passes COLUMNS (from stty) — see statusline-v2.sh.
-  return Math.max(40, process.stdout.columns || Number(process.env.COLUMNS) || 120);
+  return Math.max(40, process.stdout.columns || (parseInt(process.env.COLUMNS || 120, 10) || 0) - 4);
 }
 
 // Permission mode is not in the status line stdin; each user entry of the transcript records it, so read the latest from the tail.

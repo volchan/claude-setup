@@ -114,7 +114,7 @@ export function manifestText({ files, settings, plugins, marketplaces, pins, spe
 }
 
 // herdr-showcase drives the macOS window capture: other systems do not get it. merge.mjs says why Windows has no close-stdin.
-const forHere = f => (f.startsWith('skills/herdr-showcase/') ? process.platform === 'darwin' : f === 'hooks/herdr-design-gate.sh' ? hasHerdr : f === 'hooks/close-stdin.mjs' ? !win : true);
+const forHere = f => (f.startsWith('skills/herdr-showcase/') ? process.platform === 'darwin' : f === 'hooks/herdr-design-gate.mjs' ? hasHerdr : f === 'hooks/close-stdin.mjs' ? !win : true);
 // The names --take knows here for the files: a file, or a folder whose files work together, with its last slash.
 export const fileNames = () => [...new Set(toInstall.filter(forHere).map(unit))];
 export const fileName = name => fileNames().find(u => u === unit(name) || u === `${name}/`);
@@ -277,8 +277,8 @@ export function planBack({ claudeDir, before, originals, to }) {
     if (to?.leaves(f) || (f === BAND.file && !before.has(f))) continue;
     const own = to?.files.has(f) ? undefined : theirs(f);
     if (!data) {
-      // Older versions removed it without giving theirs back. One replaced under its old name went with that name.
-      if (!to && own && (/^\w+\.md$/.test(f) || f.startsWith(`rules/${OLD_ID}`)) && before.size && !exists(f)) put(f, own);
+      // An update took ours away without giving theirs back.
+      if (!to && own && !toInstall.includes(f) && before.size && !exists(f)) put(f, own);
     } else if (!isOurs(before, f, data) || (f === 'RTK.md' && keepsRtk())) {
       if ((before.has(f) || !to) && !(own && data.equals(fs.readFileSync(own)))) lines.push(`kept: ${f}, ${before.has(f) ? 'which you changed' : 'yours or changed by you'}`);
     } else if (own) put(f, own);

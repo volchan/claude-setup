@@ -10,7 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { accountCommands, BAND, countTheirs, fileName, fileNames, hash, hasState, isInstalled, manifestText, names, ourScript, ownFiles, planBack, planFiles, planSkills, readManifest, removeFolders, shippedFile, snapshots, stateOf, unitsOf } from './files.mjs';
 import { aboutAccount, ask, askMenu, askName, askProgram, askUpdate, Cancelled, choose, goThrough, languages, lineFact, planOf, reading, stopAsking, table } from './menu.mjs';
-import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadRtk, has, herdr, home, ID, languageName, LANGUAGE_SIGNS, marketplaceOf, nodeDir, OLD_ID, pinOf, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginSources,
+import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadRtk, has, herdr, home, ID, languageName, LANGUAGE_SIGNS, lineScript, marketplaceOf, nodeDir, OLD_ID, pinOf, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginSources,
   pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, rename, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups } from './merge.mjs';
 import { callable, command as programCommand, download, isReviewed, isSkill, PLUGIN as PLANNOTATOR, programFile, programState, release, scriptName, skillFiles, skillNames, start as startProgram, startEnv } from './plannotator.mjs';
 import { follow, restored, stoppedAt, theEnd, title, uninstalled, updated } from './report.mjs';
@@ -958,12 +958,15 @@ function startedHere() {
 }
 const short = dir => (dir.startsWith(`${home}/`) ? `~${dir.slice(home.length)}` : dir);
 
+// Whether a file is still in the Claude dir after these actions.
+const keepsAfter = actions => f => fs.existsSync(`${claudeDir}/${f}`) && !actions.some(a => a.verb === 'remove' && a.f === f);
+
 // What an install finds here, for --doctor and for the questions: names and counts, never a value.
 function whatIsHere(claudeLang) {
   const { manifest, first, theirs } = readState(true);
-  const { differ } = planFiles({ claudeDir, lang: 'en', before: manifest.files, made: theirs.folders });
+  const { differ, actions } = planFiles({ claudeDir, lang: 'en', before: manifest.files, made: theirs.folders });
   // As if the files were all taken: the status line of this setup is one of them.
-  const settings = plan(claudeDir, { ourScript: () => true, take: [], before: manifest.settings, first, wrote: theirs.wrote, theirs: theirs.settings, reading: true, claudeLang });
+  const settings = plan(claudeDir, { ourScript: () => true, keeps: keepsAfter(actions), take: [], before: manifest.settings, first, wrote: theirs.wrote, theirs: theirs.settings, reading: true, claudeLang });
   const yours = { ...countTheirs(claudeDir, ownFiles(claudeDir, manifest.files), differ), ...Object.fromEntries(Object.entries(settings.theirs).filter(([, n]) => n)) };
   return {
     state: isHere(manifest) ? 'installed' : Object.keys(yours).length || differ.size || settings.differ.length || !settings.empty ? 'own_config' : 'new',
@@ -1074,7 +1077,7 @@ function details({ actions, settings, newCommands, hidesBand, revive, revivesGro
 const differences = (here, settings, taken) => [
   ...here.files_differ.map(name => ({ name, diff: () => showDifference(name) })),
   ...here.settings_differ.filter(name => name !== 'statusLine' || taken.get('statusline/') !== false)
-    .map(name => ({ name, yours: settings.value(name) ?? '…', ours: simpleValue(name) ?? (name === 'statusLine' ? 'statusline/statusline.sh' : '…') })),
+    .map(name => ({ name, yours: settings.value(name) ?? '…', ours: simpleValue(name) ?? (name === 'statusLine' ? lineScript : '…') })),
 ];
 
 // Asks for the name of a second account, then starts again for it: that run does the rest.
@@ -1144,9 +1147,9 @@ function prepare({ lang, claudeLang, speaks, take, replace, skipPlugins, dryRun 
   const backup = first ? original : `${backups}/${id}`;
   mustBeWritable(`${backup}/settings.json`);
   const { actions, lines, files, folders, differ } = planFiles({ claudeDir, lang, replace, take, before: manifest.files, made: theirs.folders });
-  const ownScript = f => files.has(f);
+  const ownScript = f => files.has(f), keeps = keepsAfter(actions);
   if (replace) take = [...take, 'all'];
-  const settings = plan(claudeDir, { ourScript: ownScript, take, before: manifest.settings, first, wrote: theirs.wrote, theirs: theirs.settings, claudeLang });
+  const settings = plan(claudeDir, { ourScript: ownScript, keeps, take, before: manifest.settings, first, wrote: theirs.wrote, theirs: theirs.settings, claudeLang });
   const was = claudePlugins(claudeDir);
   const wanted = skipPlugins ? { record: was.exists ? manifest.plugins : new Map(), pins: manifest.pins, todo: [], sources: {}, moves: [], updates: [], waiting: [], theirs: [], said: [] }
     : planPlugins(was, manifest, first ? updating : startedOver(past), takesPins);
@@ -1156,7 +1159,7 @@ function prepare({ lang, claudeLang, speaks, take, replace, skipPlugins, dryRun 
   // Only for someone who never had ponytail here: without the file, the others may have chosen to see the band.
   const hidesBand = wanted.todo.includes(BAND.plugin) && !manifest.plugins.has(BAND.plugin) && !was.needs(marketplaceOf(BAND.plugin), []) && !fs.lstatSync(`${claudeDir}/${BAND.file}`, { throwIfNoEntry: false });
   for (const f of [...actions.map(a => a.f), ...(hidesBand ? [BAND.file] : [])]) mustBeWritable(`${claudeDir}/${f}`);
-  return { lang, differ, commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownScript, take, settings, was, wanted, hidesBand, record };
+  return { lang, differ, commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownScript, keeps, take, settings, was, wanted, hidesBand, record };
 }
 
 async function install(options) {
@@ -1166,7 +1169,7 @@ async function install(options) {
   else prepare({ ...options, dryRun: true });
   const folder = moveState(dryRun);
   const ready = prepare(options);
-  const { commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownScript, take, was, wanted, hidesBand, record } = ready;
+  const { commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownScript, keeps, take, was, wanted, hidesBand, record } = ready;
   let { settings } = ready, hasNewSkills = false;
   if (onScreen && !isNew) { speak(told ?? manifest.speaks); await askGround(); title(short(claudeDir), t('updateTitle')); }
   const say = sayer();
@@ -1183,6 +1186,8 @@ async function install(options) {
   const oldRtk = [settings.dropsRtk && 'hook', actions.some(a => a.verb === 'remove' && /\brtk\.md$/i.test(a.f)) && 'guide'].filter(Boolean);
   if (oldRtk.length) say(`note: this setup no longer adds rtk, so the ${oldRtk.join(' and ')} it had added ${oldRtk.length > 1 ? 'are' : 'is'} removed. An rtk you set up yourself stays`);
   wanted.said.forEach(say);
+  // install.sh also finds it elsewhere, which Claude Code does not.
+  if (process.platform === 'win32' && !has('node')) say(`note: node is not on your PATH, so the status line and the hooks do not run. Add this folder to it, then restart Claude Code: ${nodeDir}`);
   const hadSettings = settings.exists, savesSettings = settings.changed && hadSettings;
   if (dryRun) {
     if (saved.length || savesSettings) announceBackup();
@@ -1296,7 +1301,7 @@ async function install(options) {
   progress?.close();
   stopped = '';
   // The plugins just installed can make some old hooks useless.
-  settings = plan(claudeDir, { ourScript: ownScript, take, before: record.settings });
+  settings = plan(claudeDir, { ourScript: ownScript, keeps, take, before: record.settings });
   const cleans = settings.changed;
   if (cleans) {
     // Settings made by this very install are not a state to go back to.

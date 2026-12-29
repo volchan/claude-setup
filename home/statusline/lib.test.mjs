@@ -170,7 +170,15 @@ try {
   assert.match(out, /Bash/, 'running tools are shown');
   assert.match(out, /explorer.*scan the repo/, 'background agents are shown');
   assert.match(out, /CLAUDE\.md/, 'config counts are shown');
-  assert.ok(out.split('\n').every(l => vlen(l) === 160), 'every row fits the width, borders with nothing on the right too');
+  assert.ok(out.split('\n').every(l => vlen(l) === 156), 'every row fits the width, borders with nothing on the right too');
+  // Claude Code cuts a row that is not 4 columns narrower than the terminal.
+  for (const [columns, cells] of [[40, 40], [80, 76], [100, 96], ['', 116], [0, 40], ['odd', 40], ['Infinity', 40]]) {
+    assert.ok(render({}, columns).split('\n').every(l => vlen(l) === cells), `COLUMNS=${columns}`);
+  }
+  if (process.platform !== 'win32') {
+    const wrapped = spawnSync('bash', [fileURLToPath(new URL('./statusline.sh', import.meta.url))], { env: { ...environment, COLUMNS: '100' }, encoding: 'utf8', input: JSON.stringify({ cwd: dir }) });
+    assert.ok(wrapped.stdout && wrapped.stdout.split('\n').every(l => vlen(l) === 96), `the margin counts once: ${wrapped.stdout}${wrapped.stderr}`);
+  }
   assert.equal(written().filter(p => p.endsWith('.json')).length, 4, 'snapshot, session and both caches are written');
   assertPrivate('created');
 
@@ -216,9 +224,9 @@ try {
   assert.equal(json('abc.json').rate_limits.model_scoped[0].display_name, 'Fable');
   assert.ok(json('abc.json').model_scoped_captured_at, 'the snapshot has its time');
   assert.equal(shown.split('\n').length, plain.split('\n').length, 'the height does not change');
-  for (const columns of [40, 76, 96]) {
+  for (const columns of [44, 80, 100]) {
     const out = strip(render({ rate_limits: limits, context_window: { used_percentage: 40 } }, columns)).split('\n');
-    assert.ok(out.length === 7 && out.every(l => vlen(l) === columns) && /Fable .*90%/.test(out[1]), `${columns} columns:\n${out.join('\n')}`);
+    assert.ok(out.length === 7 && out.every(l => vlen(l) === columns - 4) && /Fable .*90%/.test(out[1]), `${columns} columns:\n${out.join('\n')}`);
   }
 
   // A lock left by a killed process, from before the clock was set back.
@@ -358,7 +366,7 @@ try {
     const r = spawnSync(process.execPath, [path.join(from, 'e-cadre.mjs')], { cwd: home, encoding: 'utf8', input: JSON.stringify({ session_id: 's', cwd: home, ...input }),
       env: { ...env, ...(config && { CLAUDE_CONFIG_DIR: config }) } });
     assert.equal(r.status, 0, r.stderr);
-    assert.ok(r.stdout.split('\n').every(l => vlen(l) === 120), r.stdout);
+    assert.ok(r.stdout.split('\n').every(l => vlen(l) === 116), r.stdout);
     return { out: r.stdout, name: strip(r.stdout).match(/^╭─ (.+?) /)[1], herdr: fs.readFileSync(at('.local', 'state', 'herdr-session-bar', 't1.account'), 'utf8') };
   };
   const pink = '38;2;253;121;168m', blue = '38;2;116;185;255m';
