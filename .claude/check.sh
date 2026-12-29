@@ -91,7 +91,7 @@ scratch_install() {
 }
 shipped_settings() { node -e '
   const assert = require("assert"), s = JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8"));
-  assert.deepEqual(s.settings, { model: "opus", effortLevel: "medium", modelSettings: { "claude-opus-5-5": { effortLevel: "high" } },
+  assert.deepEqual(s.settings, { model: "opus", effortLevel: "medium",
     autoCompactWindow: 400000, enableWorkflows: true, switchModelsOnFlag: false, agentPushNotifEnabled: false, tui: "fullscreen", theme: "auto",
     permissions: {
       ask: ["git push* --force*", "git push* -f*", "git push* -uf*", "git push* +*", "git -* push* --force*", "git -* push* -f*", "git reset* --hard*", "git -* reset* --hard*", "git clean *", "git -* clean -*", "sudo *"].map(r => `Bash(${r})`),
@@ -104,15 +104,20 @@ adds_defaults() {
   run --lang en --skip-plugins > "$tmp/out" && settings '
     const ours = JSON.parse(fs.readFileSync("setup/settings.json", "utf8")).settings;
     const { hooks, statusLine, ...got } = s; assert.deepEqual(got, ours)' || return 1
-  [ "$(grep -c '^note: settings of this setup added' "$tmp/out")" = 1 ] && grep -qF 'model=opus, effortLevel=medium, modelSettings.claude-opus-5-5.effortLevel=high, autoCompactWindow=400000, enableWorkflows=true, switchModelsOnFlag=false, agentPushNotifEnabled=false, tui=fullscreen, theme=auto, env.CLAUDE_CODE_ARTIFACT_AUTO_OPEN=0, env.PLANNOTATOR_PORT=0, statusLine, hooks.quota-check.prompt, hooks.quota-check.agent'"$stdin"'. To refuse one, change it or delete it in' "$tmp/out" || return 1
+  [ "$(grep -c '^note: settings of this setup added' "$tmp/out")" = 1 ] && grep -qF 'model=opus, effortLevel=medium, autoCompactWindow=400000, enableWorkflows=true, switchModelsOnFlag=false, agentPushNotifEnabled=false, tui=fullscreen, theme=auto, env.CLAUDE_CODE_ARTIFACT_AUTO_OPEN=0, env.PLANNOTATOR_PORT=0, statusLine, hooks.quota-check.prompt, hooks.quota-check.agent'"$stdin"'. To refuse one, change it or delete it in' "$tmp/out" || return 1
   run --skip-plugins > "$tmp/out" && ! grep -i setting "$tmp/out"
 }
-fills_model_settings() {
-  new_home models claude git
-  echo '{"modelSettings":{"claude-opus-5-5":{"autoCompactWindow":1000000},"claude-sonnet-5":{"effortLevel":"low"}}}' > "$c/settings.json"
-  run --lang en --skip-plugins && settings 'assert.deepEqual(s.modelSettings, { "claude-opus-5-5": { autoCompactWindow: 1000000, effortLevel: "high" }, "claude-sonnet-5": { effortLevel: "low" } })' || return 1
-  echo '{"modelSettings":{"claude-opus-5-5":{"effortLevel":"low"}}}' > "$c/settings.json"
-  run --skip-plugins && settings 'assert.deepEqual(s.modelSettings, { "claude-opus-5-5": { effortLevel: "low" } })'
+# This setup no longer sets an effort per model. What an earlier version wrote stays until an uninstall, and a value of theirs stays.
+drops_model_effort() {
+  local after
+  for after in high low; do
+    new_home "effort $after" claude git; echo '{"modelSettings":{"claude-opus-5-5":{"autoCompactWindow":1000000}}}' > "$c/settings.json"
+    past e09d9a4 --lang en --skip-plugins && AFTER=$after edit_settings 'const m = s.modelSettings["claude-opus-5-5"]; assert.equal(m.effortLevel, "high"); m.effortLevel = process.env.AFTER' || return 1
+    run --skip-plugins && AFTER=$after settings 'assert.equal(s.modelSettings["claude-opus-5-5"].effortLevel, process.env.AFTER)' || return 1
+    run --uninstall && AFTER=$after settings 'assert.deepEqual(s.modelSettings, { "claude-opus-5-5": { autoCompactWindow: 1000000, ...(process.env.AFTER === "low" ? { effortLevel: "low" } : {}) } })' || return 1
+  done
+  # Nothing of theirs: the groups this setup made go too.
+  new_home effort claude git; past e09d9a4 --lang en --skip-plugins && run --skip-plugins && run --uninstall && [ ! -e "$c/settings.json" ]
 }
 keeps_compaction_variables() {
   new_home compaction claude git
@@ -693,7 +698,7 @@ stays_after_updates() {
 keeps_deleted_settings() {
   new_home deleted claude git; mkdir -p "$h/.config/herdr-app/bin"; touch "$h/.config/herdr-app/bin/herdr-open-url"
   run --lang en --skip-plugins && cp "$c/settings.json" "$tmp/all.json" || return 1
-  edit_settings 'delete s.model; delete s.theme; delete s.env.PLANNOTATOR_PORT; delete s.modelSettings["claude-opus-5-5"].effortLevel; delete s.statusLine; delete s.hooks' && stays_after_updates || return 1
+  edit_settings 'delete s.model; delete s.theme; delete s.env.PLANNOTATOR_PORT; delete s.effortLevel; delete s.statusLine; delete s.hooks' && stays_after_updates || return 1
   run --skip-plugins --take theme,env --take=hooks.herdr-design-gate > "$tmp/out" && settings 'assert(s.theme === "auto" && s.env.PLANNOTATOR_PORT === "0" && !("model" in s) && !("statusLine" in s)); assert.deepEqual(s.hooks, { PreToolUse: [{ matcher: "Agent", hooks: [{ type: "command", ...(win ? { command: "node", args: [`${dir}/hooks/herdr-design-gate.mjs`] } : { command: gate }) }] }] })' || return 1
   run --skip-plugins --replace && ALL="$tmp/all.json" node -e 'const load = f => JSON.parse(require("fs").readFileSync(f, "utf8")); require("assert").deepEqual(load(process.argv[1]), load(process.env.ALL))' "$c/settings.json" || return 1
   # Whole groups, and a file that is gone altogether: that one starts again.
@@ -730,7 +735,7 @@ takes_settings() {
   run --skip-plugins --take model > "$tmp/out" && settings 'const before = JSON.parse(fs.readFileSync(process.argv[1] + "/../../mine.json", "utf8")); assert.equal(JSON.stringify(s), JSON.stringify({ ...before, model: "opus" }))' &&
     same "$tmp/mine.json" "$c/volchan-code/backups/2"*/settings.json || return 1
   cp "$c/settings.json" "$tmp/mine.json"
-  run --skip-plugins --take all > "$tmp/out" && settings 'const ours = JSON.parse(fs.readFileSync("setup/settings.json", "utf8")).settings; for (const k of ["model", "effortLevel", "theme", "tui", "enableWorkflows", "modelSettings"]) assert.deepEqual(s[k], ours[k], k);
+  run --skip-plugins --take all > "$tmp/out" && settings 'const ours = JSON.parse(fs.readFileSync("setup/settings.json", "utf8")).settings; for (const k of ["model", "effortLevel", "theme", "tui", "enableWorkflows"]) assert.deepEqual(s[k], ours[k], k);
     assert.equal(s.zeta, null); assert.deepEqual(s.env, { MINE: "", ...ours.env }); assert.deepEqual(s.permissions, { defaultMode: "plan", deny: ["a", ...ours.permissions.deny], ask: ["b", ...ours.permissions.ask] }); assert.deepEqual(s.statusLine, { type: "command", command: bar, padding: 0 }); assert.equal(s.hooks.Stop.length, 1)' || return 1
   local b; b=$(sed -n 's/^backup: .* are in //p' "$tmp/out"); cp "$b/settings.json" "$c/settings.json"; same "$tmp/mine.json" "$c/settings.json"
 }
@@ -1253,7 +1258,7 @@ uninstalls_older_installs() {
   past b289531 --lang fr --skip-plugins && cp -R "$h" "$tmp/older" || return 1
   local update; for update in "" 1; do
     rm -rf "$h"; cp -R "$tmp/older" "$h"; [ -z "$update" ] || run --skip-plugins || return 1
-    as_announced --uninstall && grep -q '^kept: settings that an earlier version of this setup may have added: model, .*env.PLANNOTATOR_PORT\. ' "$tmp/out" && grep -q '^kept: plugins that an earlier version of this setup may have added: caveman@caveman\. ' "$tmp/out" && settings 'assert(!s.statusLine && !s.hooks && s.model === "opus"); assert.deepEqual(s.permissions, { allow: ["Bash(mine *)"] })' &&
+    as_announced --uninstall && grep -q '^kept: settings that an earlier version of this setup may have added: model, .*env.PLANNOTATOR_PORT, modelSettings.claude-opus-5-5.effortLevel\. ' "$tmp/out" && grep -q '^kept: plugins that an earlier version of this setup may have added: caveman@caveman\. ' "$tmp/out" && settings 'assert(!s.statusLine && !s.hooks && s.model === "opus"); assert.deepEqual(s.permissions, { allow: ["Bash(mine *)"] })' &&
       [ "$(cd "$c" && cat CLAUDE.md commands/tutor.md && find . -type f ! -path './volchan-code/*' ! -path './plugins/*' | wc -l | tr -d ' ')" = "$(printf 'mine\nmine\n3')" ] || return 1
   done
   # The last version without backups: what it added that this one does not know any more, and the copy that has their status line.
@@ -1262,7 +1267,7 @@ uninstalls_older_installs() {
   local copy; copy=$(cd "$c" && ls -d settings.json.bak-claude-setup-*); cp "$c/settings.json" "$c/settings.json.bak-claude-setup-20000101-000000"; echo '{"statusLine":{"command":"later"}}' > "$c/settings.json.bak-claude-setup-29991231-000000"
   edit_settings 's.pluginConfigs = { "ponytail@ponytail": { options: {} } }'; put skills/plannotator-last/SKILL.md x; put skills/diagram/SKILL.md mine; mkdir -p "$h/.local/bin"; touch "$h/.local/bin/plannotator"
   put plugins/installed_plugins.json '{"plugins":{"understand-anything@understand-anything":[{"scope":"user"}],"plannotator-run@plannotator":[{"scope":"user"}]}}'; put plugins/known_marketplaces.json '{"understand-anything":{},"mine":{}}'
-  as_announced --uninstall && grep -q "^note: your own status line, .* is in $copy\. " "$tmp/out" && grep -q '^kept: settings .* added: model, .*skipWorkflowUsageWarning, env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, pluginConfigs.ponytail@ponytail\. ' "$tmp/out" &&
+  as_announced --uninstall && grep -q "^note: your own status line, .* is in $copy\. " "$tmp/out" && grep -q '^kept: settings .* added: model, .*skipWorkflowUsageWarning, env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, pluginConfigs.ponytail@ponytail, modelSettings.claude-opus-5-5.effortLevel\. ' "$tmp/out" &&
     grep -q '^kept: plugins .* added: understand-anything@understand-anything\. ' "$tmp/out" && grep -q '^kept: marketplaces .* added: understand-anything\. ' "$tmp/out" && grep -q '^kept: what plannotator.* run: skills/plannotator-last, plannotator-run@plannotator, ~/.local/bin/plannotator$' "$tmp/out" || { cat "$tmp/out"; return 1; }
   # Their own status line kept by a version whose record has no settings. What they had before it is not listed.
   new_home kept claude git rtk; echo '{"theme":"auto","statusLine":{"type":"command","command":"mine"},"enabledPlugins":{"ponytail@ponytail":true}}' > "$c/settings.json"
@@ -1555,7 +1560,7 @@ same_as_options() {
 no_config() { new_home "$1" claude git; }
 # The three languages come first. An answer that is not one is asked again, and the first language is that of the questions.
 menu_like_options() {
-  local count=16; [ -n "$stdin" ] || count=15
+  local count=15; [ -n "$stdin" ] || count=14
   same_as_options no_config $'francais\nfr\n-\n-\n-' --lang fr --claude-lang fr && [ "$(grep -c '^Language of this installation (1 of 3)$' "$tmp/out")" = 1 ] && grep -q "^  $count réglages: Claude te répond en français, Opus, plein écran, …$" "$tmp/out" && grep -q "Barre d'état: .* en français$" "$tmp/out" || { cat "$tmp/out"; return 1; }
   same_as_options own_config $'-\n-\n-\n-' --claude-lang english && same_as_options own_config $'-\nfr\nGerman\n9\nd\n1' --lang fr --claude-lang German && grep -q '^  1) Merge: add what is missing, keep everything of yours$' "$tmp/out" && same_as_options own_config $'-\nEN\n3\nitalian\n3' --replace --claude-lang italian || return 1
   # One file and one setting taken, one of each kept, then an update.
@@ -2471,7 +2476,7 @@ check "no personal data" personal_data
 check "scratch install, twice" scratch_install
 check "shipped settings" shipped_settings
 check "install adds the settings of this setup" adds_defaults
-check "install fills modelSettings per model" fills_model_settings
+check "uninstall takes back the effort per model of an earlier version" drops_model_effort
 check "install keeps the compaction variables" keeps_compaction_variables
 check "install keeps empty values" keeps_empty_values
 check "install keeps ANTHROPIC_DEFAULT_MODEL" keeps_default_model
