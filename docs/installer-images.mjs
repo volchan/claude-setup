@@ -121,7 +121,7 @@ stage.useTerminal({ both: true });
 const asked = stage.askGround();
 process.stdin.emit('data', `\x1b]11;rgb:${rgb.map(v => v.toString(16).padStart(2, '0')).join('/')}\x07\x1b[?62c`);
 await asked;
-await stage.openStage(counts, true);
+await stage.openStage(counts, { again: true });
 
 const live = liveLog(), progress = follow({ sources: marketplaces, todo: plugins, updates: [] }, true, live);
 // One command of the install, with what `claude` prints. Without `seconds` it still runs.
