@@ -146,6 +146,7 @@ At the end of a first install, a short summary says what was added, how to undo 
 | `home/hooks/quota-check.mjs` | Warns when a quota or the context runs high: see [Quota warnings](#quota-warnings) (only with this status line) |
 | `home/hooks/close-stdin.mjs` | Commands that Claude runs no longer wait for ever for an answer: see [Commands that ask a question](#commands-that-ask-a-question) (not on Windows) |
 | `home/hooks/volchan-new-version*.mjs` | Says when a newer version of this setup is published: see [New versions](#new-versions) |
+| `home/hooks/volchan-terminal.mjs` | Asks about it when a terminal opens, if you accepted the line for it |
 | `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents and the quota hook can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line and the quota hook run it in the background, at most every 5 minutes and never with Haiku, for old measures, the weekly quota of one model (for example Fable) and the paid usage credits, which Claude Code does not send it. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
 | `setup/settings.json` | Settings, permission rules, marketplaces and plugins, and the permission rules of older versions to remove |
 | `get.sh`, `get.ps1` | Download the last release, check it and run its installer |
@@ -154,6 +155,7 @@ At the end of a first install, a short summary says what was added, how to undo 
 | `setup/texts.mjs` | Those texts, in English and French |
 | `setup/stage.mjs`, `setup/intro.mjs`, `setup/live.mjs` | The window of the installer (keys, colours), its picture, and the commands that run, with what they print |
 | `setup/files.mjs`, `setup/known-files.json` | Decides which files are added, updated, kept or removed; the list recognises installs older than `manifest.json`, and the rules under their old name |
+| `setup/startup.mjs`, `setup/terminal.*` | The lines for the startup file of your shell, and what the one about [new versions](#new-versions) runs |
 | `setup/merge.mjs` | Merges the settings into `settings.json` with this machine's paths |
 
 ## Settings
@@ -241,11 +243,44 @@ When a newer version is published, the status line shows `Volchan code v0.10.0 a
 so when it starts, with the command that updates this account. That message is for you: Claude does not get it. Nothing updates by
 itself. Test versions are not announced.
 
-To know it, a hook sends a request to `https://github.com/volchan/volchan-code/releases/latest` when Claude Code starts, at most once a
-day per account, in the background. It carries nothing about you, your machine or your setup: GitHub sees your IP address, as for any
-download. It does not go through a proxy set in `HTTPS_PROXY`.
+**When a terminal opens**, it can also ask, once a day at most for all your windows and accounts:
 
-**To turn it off**, message, mention and request together, set this in `settings.json`:
+```
+Volchan code v0.11.0 is available (you have v0.10.0). Update? [y/N]
+```
+
+`y` runs the [one command](#install) for the accounts that are not up to date, and you still see its summary before any change. Enter, `n`
+and Ctrl-C go on to your prompt. Another text does not run and is not lost: zsh puts it on your prompt, bash and PowerShell show it. If you
+are typing already, it does not ask.
+
+This needs one line in the startup file of your shell. The installer names the file and asks first, Enter for yes, at a first install and
+once at an update. It makes a backup, and keeps your answer. Without a terminal, it adds nothing and gives you the line.
+
+- **Where it works**: zsh and bash on macOS, Linux and WSL, and PowerShell 5.1 and 7 when you install from PowerShell. Not in Git Bash, nor
+  where the PowerShell profile is signed or refused by the execution policy. bash before version 4, such as the one of macOS, shows the
+  version and the command to run, without a question.
+- **No delay**: a terminal reads a small file in `~/.local/share/volchan-code/`, and does not wait for the network. That folder holds what
+  the line runs, for all your accounts.
+- **When it stays silent**: in a script, in a shell inside another one, for a Claude folder that belongs to someone else or, on Windows, is
+  outside your user folder, and for the agents that set `CLAUDECODE`, `AI_AGENT`, `AGENT`, `CODEX_CI`, `CURSOR_AGENT`, `GEMINI_CLI`,
+  `OPENCODE`, `CLINE_ACTIVE` or `CI`. Another agent that opens a real terminal can get the question.
+- **To remove it**, delete the line that names `terminal.sh` or `terminal.ps1` and ends with `# volchan-code`. Updates do not bring it back.
+  The uninstall of your last account removes it too, unless you changed it.
+- **To add it later**, put it at the end of the startup file of zsh or bash, or of the file that `$PROFILE` names in PowerShell:
+
+```sh
+[ ! -f ~/.local/share/volchan-code/terminal.sh ] || . ~/.local/share/volchan-code/terminal.sh # volchan-code
+```
+
+```powershell
+try { if (Test-Path -LiteralPath "$env:USERPROFILE\.local\share\volchan-code\terminal.ps1") { . "$env:USERPROFILE\.local\share\volchan-code\terminal.ps1" } } catch {} # volchan-code
+```
+
+To know it, this setup sends a request to `https://github.com/volchan/volchan-code/releases/latest` when Claude Code starts, or when a
+terminal with that line opens, at most once a day per account, in the background. It carries nothing about you, your machine or your
+setup: GitHub sees your IP address, as for any download. It does not go through a proxy set in `HTTPS_PROXY`.
+
+**To turn it off**, message, mention, question and request together, set this in `settings.json`:
 
 ```json
 { "env": { "VOLCHAN_CODE_NO_VERSION_CHECK": "1" } }
@@ -255,7 +290,8 @@ download. It does not go through a proxy set in `HTTPS_PROXY`.
 for both, also `0`.
 
 To remove the message and the request, delete the entry with `volchan-new-version-notice.mjs` under `hooks`: updates leave it that way.
-The status line then only knows what was found before. `./install.sh --take hooks.new-version` brings the hook back.
+The status line then only knows what was found before, or by a terminal with the line above. `./install.sh --take hooks.new-version` brings
+the hook back.
 
 ## Permissions
 
@@ -296,7 +332,7 @@ on the original command, yours too, may no longer match. With rtk, list the comm
 
 `./install.sh --account work` installs the setup, plugins included, in `~/.claude-work`, and adds the command `claude-work`,
 which starts Claude Code with that folder. The first `claude-work` asks you to sign in. The others are not changed. Accounts
-share only what is on the machine: the [plannotator](#plugins) CLI and the line for your `PATH`. An uninstall keeps them while
+share only what is on the machine: the [plannotator](#plugins) CLI, the line for your `PATH` and the one that asks about [new versions](#new-versions). An uninstall keeps them while
 another account needs them, and says so. The commands that the installer gives are about the account it ran for.
 
 - **Every option works with it**: `./install.sh --account work --dry-run`, `--take`, `--restore`, `--uninstall`… Without

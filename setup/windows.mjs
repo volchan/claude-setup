@@ -1,6 +1,8 @@
 // What Windows needs in its own way: how to start a program that npm installed, commands in the words of PowerShell, whether Git Bash is there.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { whereIs } from './merge.mjs';
 
 const isFile = p => fs.statSync(p, { throwIfNoEntry: false })?.isFile() ?? false;
@@ -36,4 +38,27 @@ export function runsShellHooks() {
   if (process.platform !== 'win32') return true;
   const { CLAUDE_CODE_GIT_BASH_PATH: chosen, MSYSTEM, ProgramFiles } = process.env, git = whereIs('git');
   return !!MSYSTEM || [chosen, git && path.resolve(git, '../../bin/bash.exe'), ProgramFiles && `${ProgramFiles}/Git/bin/bash.exe`].some(f => f && isFile(f));
+}
+
+// Runs a line of PowerShell without the profile, and gives what it prints. Without a double quote in it: 5.1 and Node.js do not quote them alike.
+// The policy of -ExecutionPolicy is for one run, and the modules of another PowerShell hide those of this one: both come from the variables.
+function askPowerShell(program, script, more = {}) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(PSExecutionPolicyPreference|PSModulePath)$/i.test(name)));
+  return spawnSync(program, ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', input: '', windowsHide: true, env: { ...env, ...more } }).stdout?.trim() ?? '';
+}
+// The profile of each PowerShell that is here, as that one names it: Documents can be anywhere. Not where the policy would refuse it: each window
+// would then show an error. A profile on the network counts as downloaded. Windows has its own PowerShell, also when PATH does not name it.
+const ownPowerShell = () => [`${process.env.SystemRoot ?? 'C:\\Windows'}/System32/WindowsPowerShell/v1.0/powershell.exe`].find(isFile);
+export const profiles = () => [whereIs('powershell') ?? ownPowerShell(), whereIs('pwsh')].filter(Boolean).flatMap(program => {
+  const file = Buffer.from(askPowerShell(program, "$far = $PROFILE -like '\\\\*' -or ([IO.DriveInfo]$PROFILE.Substring(0, 1)).DriveType -eq 'Network'; "
+    + "if ([string](Get-ExecutionPolicy) -in $(if ($far) { 'Bypass' } else { 'RemoteSigned', 'Unrestricted', 'Bypass' })) { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($PROFILE)) }"), 'base64').toString();
+  return path.isAbsolute(file) ? [{ program, file: file.replaceAll('\\', '/') }] : [];
+});
+// Whether this PowerShell reads this profile without an error, with this line as its last command: not in a block, a text or a comment left open.
+export function endsWithLine(program, data, line) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'volchan-code-')), file = path.join(dir, 'profile.ps1');
+  try {
+    fs.writeFileSync(file, data);
+    return askPowerShell(program, '$e = $null; $all = [Management.Automation.Language.Parser]::ParseFile($env:VOLCHAN_CODE_FILE, [ref]$null, [ref]$e); if (-not $e) { $all.EndBlock.Statements[-1].Extent.Text }', { VOLCHAN_CODE_FILE: file }) === line;
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }

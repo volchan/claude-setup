@@ -156,13 +156,14 @@ export function adds({ actions, settings, wanted: { todo } }) {
 }
 export const lineFact = lang => [t('line'), t('lineFact', bold(named(lang)))];
 // What the setup is for a new config: { sources, all: whether all its plugins are to install, program: the answer about that of plannotator,
-// skills: how many come with it. startup: the file that gets a line for a program that is there already }.
-export function planOf(ready, { claudeLang, sources, all, program, skills, startup }) {
+// skills: how many come with it. startup: the file that gets a line for a program that is there already, notice: those that get one that asks
+// about new versions }.
+export function planOf(ready, { claudeLang, sources, all, program, skills, startup, notice }) {
   const { lang, settings, wanted: { todo } } = ready, { of } = adds(ready), some = [['model=opus', 'Opus'], ['tui=fullscreen', t('fullScreen')]].filter(([name]) => settings.added.includes(name)).map(([, text]) => text);
   return [
     lineFact(lang), [t('setting_', settings.added.length), [t('answersIn', bold(named(claudeLang))), ...some, '…'].join(', ')], [t('instructions'), t('instructionsFact')], [t('safety'), t('safetyFact')],
     [t('command_', of('commands').length), of('commands').map(f => `/${f.slice('commands/'.length, -'.md'.length)}`).join('  ')], [t('skill_', of('skills').length), of('skills').map(f => f.split('/')[1]).join('  ')],
-    ...(todo.length ? [[t('plugin_', todo.length), `${t('pluginsFact', t('source_', sources.length))}${all ? `. ${t('cost')}` : ''}`]] : []), ...(program === undefined ? [] : [['Plannotator', program ? t('programPlan', skills) : t('programNot')]]), ...(startup ? [['Plannotator', t('programAddsFact', startup)]] : []),
+    ...(todo.length ? [[t('plugin_', todo.length), `${t('pluginsFact', t('source_', sources.length))}${all ? `. ${t('cost')}` : ''}`]] : []), ...(program === undefined ? [] : [['Plannotator', program ? t('programPlan', skills) : t('programNot')]]), ...(startup ? [['Plannotator', t('programAddsFact', startup)]] : []), ...(notice ? [[t('newVersions'), t('noticeAdds', notice.join(', '))]] : []),
   ];
 }
 // What only the person has, in words: from whatIsHere().
@@ -230,21 +231,26 @@ export async function askName(refuse, { folder, plugins }) {
   });
 }
 
-// A yes or no about the program of plannotator. wants: the answer it had before. screen(): { title, facts, yes, no }.
-const askAboutProgram = ({ wants, canGoBack }, screen) => ask(() => {
+// A yes or no. wants: the answer it had before. screen(): { title, facts, yes, no }.
+const askYesOrNo = ({ wants, canGoBack }, step, screen) => ask(() => {
   const { title, facts, yes, no } = screen();
-  return { step: 'plannotator', title, facts, start: wants === false ? 1 : 0, keys: canGoBack && { left: 'back' }, options: [{ name: t('yes'), text: yes }, { name: t('no'), text: no }] };
+  return { step, title, facts, start: wants === false ? 1 : 0, keys: canGoBack && { left: 'back' }, options: [{ name: t('yes'), text: yes }, { name: t('no'), text: no }] };
 });
 const addsLine = startup => [t('programAdds'), t('programAddsFact', startup)];
 // Whether to install the program that the plugin of plannotator needs.
 // skills: how many come with it, and callable: how many of them Claude can start. startup: the file that gets a line for the PATH, if any.
-export const askProgram = ({ release, folder, startup, skills, callable, ...answer }) => askAboutProgram(answer, () => ({
+export const askProgram = ({ release, folder, startup, skills, callable, ...answer }) => askYesOrNo(answer, 'plannotator', () => ({
   title: t('programTitle'), yes: t('programYes'), no: t('programNo'),
   facts: [[null, t('programWhy')], [t('programRuns'), t('programRunsFact', release)], [t('programSize'), t('programSizeFact')], [t('programFolder'), process.platform === 'win32' ? t('programPath', folder) : folder], ...(startup ? [addsLine(startup)] : []), [t('programBrings'), t('programBringsFact', skills, callable)], [t('programSends'), t('programSendsFact')]],
 }));
 // The program is there, in a folder that is not on the PATH: whether to add the line for it.
-export const askPathLine = ({ folder, startup, ...answer }) => askAboutProgram(answer, () => ({
+export const askPathLine = ({ folder, startup, ...answer }) => askYesOrNo(answer, 'plannotator', () => ({
   title: t('pathTitle'), yes: t('pathYes'), no: t('pathNo'), facts: [[null, t('pathWhy', folder)], addsLine(startup)],
+}));
+// Whether a terminal that opens asks about a new version. files: the startup files that get a line for it.
+export const askNotice = ({ files, ...answer }) => askYesOrNo(answer, 'newVersions', () => ({
+  title: t('noticeTitle'), yes: t('pathYes'), no: t('noticeNo'),
+  facts: [[t('noticeAsks'), t('noticeAsksFact')], [t('noticeWhen'), t('noticeWhenFact')], [t('programSends'), t('noticeSendsFact')], ...(files.length === 1 && wide(files[0]) < 40 ? [[t('programAdds'), t('noticeAdds', files[0])]] : [[t('programAdds'), t('noticeAddsTo', files.length)], ...files.map(f => [null, f])])],
 }));
 
 // What an update changes, in one row: names when they fit in `room` columns, else how many of each kind. files: from unitsOf(). more: [[what,
