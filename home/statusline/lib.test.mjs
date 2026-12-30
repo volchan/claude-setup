@@ -569,4 +569,33 @@ try {
     }
   }
 } finally { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+
+// The newer version of this setup, from the lookup that hooks/volchan-new-version.mjs reads: the first thing to go on a narrow line.
+const setup = fs.mkdtempSync(path.join(os.tmpdir(), 'statusline-'));
+try {
+  const put = (f, data) => { fs.mkdirSync(path.dirname(path.join(setup, f)), { recursive: true }); fs.writeFileSync(path.join(setup, f), JSON.stringify(data)); };
+  put('volchan-code/manifest.json', { version: '0.9.0' });
+  // Old enough for a lookup, which a render never starts.
+  const saved = { captured_at: 1, version: '0.10.0' };
+  put('statusline-sessions/new-version.json', saved);
+  const foot = (columns, off = '') => {
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('e-cadre.mjs', import.meta.url))], { encoding: 'utf8', input: JSON.stringify({ cwd: setup, session_name: 'a session', version: '2.1.300' }),
+      env: { ...environment, CLAUDE_CONFIG_DIR: setup, HOME: setup, USERPROFILE: setup, COLUMNS: String(columns), VOLCHAN_CODE_NO_VERSION_CHECK: off, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '' } });
+    assert.equal(r.status, 0, r.stderr);
+    const rows = strip(r.stdout).split('\n');
+    assert.ok(rows.length === 7 && rows.every(l => vlen(l) === Math.max(40, columns - 4)), `${columns} columns:\n${r.stdout}`);
+    return rows[6];
+  };
+  for (const columns of [100, 160]) assert.match(foot(columns), /a session · v2\.1\.300 · Volchan code v0\.10\.0 (available|dispo) ─╯$/);
+  for (const columns of [40, 80, 100, 160]) {
+    const without = foot(columns, '1'), with_ = foot(columns);
+    assert.doesNotMatch(without, /0\.10\.0/, 'turned off');
+    // Whole or not at all, and it takes the place of nothing.
+    if (/0\.10\.0/.test(with_)) assert.ok(without.replace(/[─╯ ]+$/, '').split(' · ').every(p => with_.includes(p.replace(/^.*─ /, ''))), with_);
+    else assert.equal(with_, without);
+  }
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(setup, 'statusline-sessions/new-version.json'), 'utf8')), saved);
+  put('volchan-code/manifest.json', { version: '0.10.0' });
+  assert.doesNotMatch(foot(160), /0\.10\.0/, 'gone at once after an update');
+} finally { fs.rmSync(setup, { recursive: true, force: true }); }
 console.log('ok');
