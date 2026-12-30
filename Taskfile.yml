@@ -1,0 +1,30 @@
+# Shortcuts for those who have Task (https://taskfile.dev). Optional: each one runs the command it shows, nothing more.
+version: "3"
+tasks:
+  default:
+    desc: This list
+    cmd: task --list
+    silent: true
+  checks:
+    desc: Every check, in a temporary HOME
+    cmd: bash .claude/check.sh
+  images:
+    desc: Draw the pictures of the README again
+    cmd: node docs/installer-images.mjs
+  preview:
+    desc: What an install of this clone would change on your machine. Writes nothing
+    cmd: bash ./install.sh --dry-run {{.CLI_ARGS}}
+  install:
+    desc: "Install this clone on your machine, or update it: task install -- --lang fr"
+    cmd: bash ./install.sh {{.CLI_ARGS}}
+    interactive: true
+  doctor:
+    desc: What is installed on your machine. Writes nothing
+    cmd: bash ./install.sh --doctor
+  release:
+    desc: Make the files of the version of CHANGELOG.md in a temporary folder. Publishes nothing
+    cmd: to=$(mktemp -d) && bash .claude/release.sh "v$(node --input-type=module -e 'process.stdout.write((await import("./setup/version.mjs")).version)')" "$to" && echo "$to"
+  tag:
+    desc: "Maintainer: put the tag of the version of CHANGELOG.md on main, which publishes it. Asks first"
+    cmd: bash .claude/tag-release.sh {{.CLI_ARGS}}
+    interactive: true

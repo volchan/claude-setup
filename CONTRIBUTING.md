@@ -21,6 +21,8 @@ stubs `claude`: only CI installs the real plugins, each week and when the instal
 
 The checks install past versions of this setup, so they need the full git history (no shallow clone).
 
+With [Task](https://taskfile.dev), `task` lists shortcuts for these commands: `task checks`, `task images`, `task tag`.
+
 No dependencies and no build step. Scripts must work with macOS bash 3.2 and BSD tools; hooks run on Node.js. Code
 copied or adapted from elsewhere keeps its licence and gets an entry in [THIRD_PARTY.md](THIRD_PARTY.md).
 
@@ -41,12 +43,14 @@ A tag cannot be moved or deleted, so try that commit first, checked out in a cle
 .claude/check.sh && .claude/release.sh v0.9.0 "$(mktemp -d)"
 ```
 
-Then a tag on it does the rest. The ruleset `tags creation` refuses new tags from everyone: disable it in the settings of the repository,
-push the tag, and enable it again at once.
+Then a tag on it does the rest:
 
 ```sh
-git tag v0.9.0 <commit> && git push origin v0.9.0
+.claude/tag-release.sh
 ```
+
+It takes the version from `CHANGELOG.md` on `main`, stops unless the checks of that commit are green, and asks. The ruleset `tags creation`
+refuses new tags from everyone: the script turns it off, creates the tag, and turns it on again at once.
 
 `.github/workflows/release.yml` refuses a tag that is not the version of `CHANGELOG.md` or not on `main`, runs the checks, makes the
 archive with `.claude/release.sh`, and publishes it with its checksum, its attestation and the notes. `get.sh` and `get.ps1` download the last
