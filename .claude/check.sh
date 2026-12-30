@@ -2822,7 +2822,7 @@ CASES
 # without a window, which Node.js gives only when no output is inherited.
 windows_ctrl_c() {
   local shell="$tmp/apart" when; published || return 1
-  printf '%s\n' '#!/bin/sh' 'exec node -e '"'"'process.stdout.write(Buffer.concat(require("child_process").spawnSync(process.env.APART, process.argv.slice(1), { stdio: ["ignore", "pipe", "pipe"], windowsHide: true, timeout: 90000 }).output.slice(1)))'"'"' -- "$@"' > "$shell"; chmod +x "$shell"
+  printf '%s\n' '#!/bin/sh' 'exec node -e '"'"'const { output, error } = require("child_process").spawnSync(process.env.APART, process.argv.slice(1), { stdio: ["ignore", "pipe", "pipe"], windowsHide: true, timeout: 90000 }); process.stdout.write(Buffer.concat([...output.slice(1), Buffer.from(error ? `\nexit: ${error.code}\n` : "")]))'"'"' -- "$@"' > "$shell"; chmod +x "$shell"
   for APART in powershell pwsh; do
     command -v $APART > /dev/null || continue
     export APART; no_config "ctrl-c $APART"; mkdir -p "$h/tmp" "$h/theirs"; echo mine > "$h/theirs/file"
@@ -2836,7 +2836,7 @@ if ($env:CTRL_C -eq 'runs') { Start-Sleep 60 }
 PS1
     for when in never runs removes; do
       rm -f "$h/first"; CTRL_C=$when get_ps1
-      # Stopped, it does not come to its last lines.
+      # Stopped, it does not come to its last lines, nor does it wait until it is killed.
       [ -e "$h/first" ] && leaves_nothing && [ "$(cat "$h/theirs/file")" = mine ] && if [ $when = never ]; then says "exit 7"; else ! grep '^exit' "$tmp/out"; fi || { echo "$APART, Ctrl-C: $when"; cat "$tmp/out"; return 1; }
     done
   done
