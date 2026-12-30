@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { stripVTControlCharacters } from 'node:util';
 import { liveLog } from './live.mjs';
-import { follow } from './report.mjs';
+import { follow, previewed } from './report.mjs';
 import { useTerminal, wide, wrap } from './stage.mjs';
-import { speak } from './texts.mjs';
+import { speak, stays } from './texts.mjs';
 
 // A command stays whole, as install.mjs gives it: one of its lines alone could be about another account.
 for (const command of ["CLAUDE_CONFIG_DIR='/a b' ./install.sh --uninstall", "\x1b[36m$env:CLAUDE_CONFIG_DIR='C:/a b'; .\\install.ps1 --undo\x1b[39m", "curl -fsSL https://x | CLAUDE_CONFIG_DIR='/a b' sh -s -- --undo"].map(all => all.replaceAll(' ', '\u00a0'))) {
@@ -70,3 +70,44 @@ speak('en'); columns(130);
 const [, first] = play({ sources, todo: plugins, updates: [] }, [['begin', 'caveman']]);
 says(first, /[●•] caveman +downloading/, /· ponytail +to come/, 'plugins come after');
 says(play({ sources: {}, todo: plugins, updates: [] }, both(few), true)[2], 'Plugins removed', `1 / ${plugins.length}`, /claude-code-workflows +1 \/ \d+/);
+
+// The notes of a last screen keep to the column of its summary, wrapped between words. A command stays whole, a line of code too.
+const run = command => `CLAUDE_CONFIG_DIR='/a b' ${command}`.replaceAll(' ', '\u00a0');
+const code = `  export PATH="$HOME/.local/bin:$PATH" ${'# '.repeat(60)}end`;
+const commands = [`${run('claude plugin uninstall')} <name>`, `${run('./install.sh')} --account work --uninstall`].map(one => one.replaceAll('\u00a0', ' '));
+const notes = [`note: this setup no longer brings these plugins, and leaves those you have: ${plugins.slice(0, 4).join(', ')}. To remove one, run ${commands[0]}`,
+  `note: its plugins and marketplaces are still there: ${plugins.slice(0, 2).join(', ')}. Run ${commands[1]} without --skip-plugins to remove them`];
+// A window, and where its summary ends.
+for (const lang of ['en', 'fr']) for (const [size, edge] of [[190, 104], [100, 98], [80, 78], [60, 58]]) {
+  speak(lang); columns(size);
+  let text = '';
+  process.stdout.write = more => { text += stripVTControlCharacters(more); };
+  try { previewed({ facts: [['Undo', 'word '.repeat(80).trim()]], notes: [...notes.map(stays), `${stays(notes[0])}\n${code}`], run, command: './install.sh' }); } finally { process.stdout.write = write; }
+  const [summary, ...blocks] = text.replace(/\n\n+/g, '\n').split(/\n(?=  (?:note|✓))/), rows = blocks.slice(0, -1);
+  assert.equal(rows.length, 3, text);
+  const end = Math.max(...summary.split('\n').map(wide));
+  assert(end <= edge && end > edge - 5, `${size}: the summary ends at ${end}`);
+  for (const [i, block] of rows.entries()) {
+    const lines = block.split('\n').filter(Boolean), label = /^  note ?: /.exec(lines[0])[0], last = i === 2 ? lines.pop() : '';
+    assert.equal(last, i === 2 ? `  ${code}` : '', text);
+    for (const [n, line] of lines.entries()) {
+      // A command longer than the column has its own line.
+      assert(wide(line) <= edge || commands.includes(line.trim()), `${size}, ${edge}: ${line}`);
+      if (n) assert.equal(/^ */.exec(line)[0].length, wide(label), line);
+    }
+    assert.equal(lines.map((line, n) => line.slice(n ? wide(label) : 2)).join(' '), stays(notes[i % 2]).replaceAll('\u00a0', ' '));
+    assert(block.includes(commands[i % 2]), `${size}: ${block}`);
+  }
+}
+// Nor is a command or a path cut that only some notes have. The run is `run` above, for another account.
+const folder = 'C:\\Program Files\\nodejs', added = `${run('claude plugin marketplace add')} a/b#1,`.replaceAll('\u00a0', ' ');
+for (const lang of ['en', 'fr']) for (let size = 40; size < 100; size++) {
+  speak(lang); columns(size);
+  let text = '';
+  process.stdout.write = more => { text += more; };
+  try {
+    previewed({ facts: [], run, command: './install.sh', notes: [`note: not installed again, since you uninstalled them: a@b. To get one back, run ${added} then ${commands[0].replace('un', '')}`,
+      `note: node is not on your PATH, so the status line and the hooks do not run. Add this folder to it, then restart Claude Code: ${folder}`].map(stays) });
+  } finally { process.stdout.write = write; }
+  for (const one of [added, commands[0].replace('un', ''), folder]) assert(text.includes(one), `${size}: ${text}`);
+}
