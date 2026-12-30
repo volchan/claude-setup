@@ -2457,7 +2457,6 @@ account_in_cmd() {
     fs.copyFileSync(process.execPath, h + "\\winget\\claude.exe"); deepEqual(run("-p 1+1", 850).stdout.trim(), "2"); remove(h + "\\winget\\claude.exe");
     remove(h + "\\npm\\claude.cmd"); deepEqual(run("-p 1+1", 850).stdout.trim(), "2"); remove(h + "\\WindowsApps\\claude.exe"); const { status, stderr } = run("", 850); deepEqual(status, 127); match(stderr, /Claude Code was not found/)'
 }
-quota_rule() { local s; s=$(sed -n '/^## Quota/,/^## Review/p' home/rules/volchan-code.md); grep -q 'A hook reports a high quota' <<<"$s" && grep -q 'refresh-usage.mjs' <<<"$s" && ! grep -qE '400k|AUTO_?COMPACT' <<<"$s"; }
 # The shell that the references give to copy, and the files that agent-files.sh writes, parse.
 agent_tokens_parse() { node -e '
   const fs = require("fs"), dir = "home/skills/github-steering/references/";
@@ -2867,7 +2866,6 @@ check "a cut download of the script runs nothing" cut_download
 if no_rights; then check "one command in PowerShell" windows_command; else check "the one command says what is missing, and takes wget" get_missing_tools; fi
 [ -z "$has_script" ] || check "the one command asks on the terminal" get_on_terminal
 check "files of a release" release_files
-check "quota rule" quota_rule
 check "documented address" documented_address
 check "the files for PowerShell are plain ASCII" powershell_ascii
 if [ -n "$win_home" ]; then

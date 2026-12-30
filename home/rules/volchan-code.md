@@ -1,3 +1,5 @@
+The project's own rules and habits win over these.
+
 ## Language
 
 Write every file in English, whatever the `language` setting says: code, comments, documentation, commit messages, PR titles and descriptions. Talk to the user in the language of that setting, or in theirs when it is not set. When you give a task to a subagent, tell it to report in that same language.
@@ -12,20 +14,23 @@ E2E selectors: use only data-testid, id, or role with ID-based name. Add data-te
 
 ## Git
 
-Commit messages and PR titles follow Conventional Commits (`type(scope): summary`, e.g. `feat:`, `fix:`, `refactor:`, `chore:`, `docs:`, `test:`; `!` or a `BREAKING CHANGE:` footer for breaking changes). No gitmoji. PRs target main.
+Commit messages and PR titles follow Conventional Commits (`type(scope): summary`, e.g. `feat:`, `fix:`, `refactor:`, `chore:`, `docs:`, `test:`; `!` or a `BREAKING CHANGE:` footer for breaking changes). No gitmoji. PRs target the default branch.
 
 When the PR of a worktree is merged, free the disk: from the main clone, `git worktree remove <path>`, then `git branch -D <branch>`. Do the same for older worktrees before you create a new one. First check that no other session or agent works there, that its `HEAD` is the PR's `headRefOid` (`gh pr view <n> --json state,headRefOid`), and that `git status --short --ignored -unormal` shows no file to keep that exists only there: git deletes ignored files, such as `.env`, without a word. Never use `--force`: in doubt, or if git refuses, leave it and tell the user.
 
 ## Workflow
 
-Track progress in progress.md, bugs in bug.md, and architectural decisions in decision.md after every run. Write self-documenting code without comments; use temporary logs for debugging but remove them when done.
+Track progress in progress.md, bugs in bug.md, and architectural decisions in decision.md, each only when the project already has it. Write self-documenting code, with no comment that repeats the code; use temporary logs for debugging but remove them when done.
+
+Before you say a change is done, run the project's check if it has one, show the command and its result, and say what was not checked.
 
 ## Plannotator Workflow
 
-Plannotator is the review surface for plans and diffs: run its CLI, never invent the review.
+This section applies only if the `plannotator` command exists. It is the review surface for plans and diffs: run its CLI, never invent the review.
 
 - Large feature or unclear scope: `plannotator-setup-goal` (interview, facts, `goals/<slug>/plan.md`, gate; without this skill, write that plan and gate it as below), then implement the plan one step at a time without editing it, check the result against the facts, and run `plannotator-review` on the diff.
-- Medium feature or small fix: write the plan, gate it with `plannotator annotate <plan> --gate`, implement once approved, then `plannotator-review` (optional for a small fix).
+- Medium feature: write the plan, gate it with `plannotator annotate <plan> --gate`, implement once approved, then `plannotator-review`.
+- Small fix: no written plan, no gate; `plannotator-review` is optional.
 - Review the last answer with `plannotator last`; reopen an interrupted gate with `plannotator sessions --open 1`.
 - Keep `goals/` out of git and delete `goals/<slug>` once the PR is merged or abandoned.
 
@@ -37,24 +42,17 @@ Before launching background agents that may start servers (dev server, API, Stor
 - Write the assigned ports in the agent's prompt. The agent passes them through env vars or CLI flags (`PORT=3100`), never by editing committed config, checks a port is free before using it, and stops its servers when done.
 - Never pick or assume a Plannotator port: read the review's URL (`url`) in `~/.plannotator/sessions/<pid>.json`.
 
-## Quota and Context Check
+## Review Loop
 
-A hook reports a high quota or context. Quota: give the user the value and reset time, and start the task only once they confirm. Context: before a long task, warn them that a compaction may happen. For the current values, run `node <claude dir>/statusline/refresh-usage.mjs`.
+Main session only: a subagent, the reviewer included, starts no review. After a task that changed files, unless trivial (typo, rename, one-line fix), launch an agent specialized for the task: back-end, front-end, or one of each for full-stack work. It reviews the changed code and what it touches for:
 
-## Review Loop After Each Task
-
-After each task, launch an agent specialized for the side of the task: a back-end agent for back-end work, a front-end agent for front-end work (both for full-stack work). It reviews the changed code and what it touches for:
-
+- Correctness, first: what was asked, edge cases, failures, what the change breaks elsewhere.
 - DRY: duplicated logic, values or structures that should be shared.
 - SRP: functions, classes or modules with more than one reason to change.
 - Caveman: wordy comments, docs, logs or messages; keep them terse and exact.
 - Ponytail: code, abstractions, options or dependencies that are not needed; the smallest complete change wins.
 - Security: input validation at trust boundaries, injection, authentication and authorization, secrets, data exposure.
 
-It applies the needed fixes, runs the relevant tests, then starts a new review round on the result, until a round finds nothing to fix, with 5 rounds at most.
+It applies the needed fixes and runs the relevant tests. If it fixed something, launch a fresh agent for a new round, 3 rounds at most. If the third still finds something, stop and tell the user.
 
 A fix that needs human intervention (product or behavior change, breaking API or data change, migration, credentials or infrastructure, a trade-off between findings) is not applied: the agent writes a report (file and line, problem, proposed fix, impact) that is presented to the user, and the fix is made only after the user answers.
-
-## Auto-Reflection & Continuous Improvement
-
-When you finish a task, self-reflect on what caused trouble, errors, or confusion. Record a short note in MEMORY.md so you do not repeat the same mistakes in future sessions.
