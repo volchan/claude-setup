@@ -22,11 +22,11 @@ When the PR of a worktree is merged, free the disk: from the main clone, `git wo
 
 Track progress in progress.md, bugs in bug.md, and architectural decisions in decision.md, each only when the project already has it. Write self-documenting code, with no comment that repeats the code; use temporary logs for debugging but remove them when done.
 
-Before you say done, run the project's check, show the command and its result, and say what was not checked.
+Before you say a change is done, run the project's check if it has one, show the command and its result, and say what was not checked.
 
 ## Plannotator Workflow
 
-Only when the `plannotator` command exists: it is the review surface for plans and diffs. Run its CLI, never invent the review.
+This section applies only if the `plannotator` command exists. It is the review surface for plans and diffs: run its CLI, never invent the review.
 
 - Large feature or unclear scope: `plannotator-setup-goal` (interview, facts, `goals/<slug>/plan.md`, gate; without this skill, write that plan and gate it as below), then implement the plan one step at a time without editing it, check the result against the facts, and run `plannotator-review` on the diff.
 - Medium feature: write the plan, gate it with `plannotator annotate <plan> --gate`, implement once approved, then `plannotator-review`.
@@ -44,7 +44,7 @@ Before launching background agents that may start servers (dev server, API, Stor
 
 ## Review Loop
 
-After a change, unless it is trivial (typo, rename, one-line fix), launch an agent specialized for the side of the task: a back-end agent for back-end work, a front-end agent for front-end work (both for full-stack work). It reviews the changed code and what it touches for:
+Main session only: a subagent, the reviewer included, starts no review. After a task that changed files, unless trivial (typo, rename, one-line fix), launch an agent specialized for the task: back-end, front-end, or one of each for full-stack work. It reviews the changed code and what it touches for:
 
 - Correctness, first: what was asked, edge cases, failures, what the change breaks elsewhere.
 - DRY: duplicated logic, values or structures that should be shared.
@@ -53,6 +53,6 @@ After a change, unless it is trivial (typo, rename, one-line fix), launch an age
 - Ponytail: code, abstractions, options or dependencies that are not needed; the smallest complete change wins.
 - Security: input validation at trust boundaries, injection, authentication and authorization, secrets, data exposure.
 
-It applies the needed fixes, runs the relevant tests and launches no agent itself. Then launch a fresh agent for a new round on the result, until a round finds nothing to fix, with 3 rounds at most. Still open after the third: stop and tell the user.
+It applies the needed fixes and runs the relevant tests. If it fixed something, launch a fresh agent for a new round, 3 rounds at most. If the third still finds something, stop and tell the user.
 
 A fix that needs human intervention (product or behavior change, breaking API or data change, migration, credentials or infrastructure, a trade-off between findings) is not applied: the agent writes a report (file and line, problem, proposed fix, impact) that is presented to the user, and the fix is made only after the user answers.
