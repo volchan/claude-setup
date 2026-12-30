@@ -1,7 +1,7 @@
 // What the installer says on a terminal while it works, and once it is done. Without one, it prints its own lines instead.
 import { unitsOf } from './files.mjs';
 import { adds, named, yours } from './menu.mjs';
-import { marketplaceOf, pinOf } from './merge.mjs';
+import { home, literal, marketplaceOf, pinOf } from './merge.mjs';
 import { alive, band, blocks, bold, cut, dot, ends, fill, flow, frame, ink, label, line, PANES, plain, PROSE, rule, say, show, showBelow, sign, up, wide, wrap } from './stage.mjs';
 import { listed, spoken, t } from './texts.mjs';
 import { version } from './version.mjs';
@@ -11,8 +11,21 @@ const bare = name => name.replace(/@.*/, ''), clock = s => `${Math.floor(s / 60)
 export const title = (folder, what) => say('', `  ${ends(`${sign('Volchan code')}  ${folder}`, ink.quiet(what))}`, '');
 const row = (label, text) => wrap(text, Math.min(PROSE, flow() - 14)).forEach((l, i) => say(`  ${fill(i ? '' : ink.quiet(label), 14)}${l}`));
 const rows = all => all.filter(([, text]) => text).forEach(([label, text]) => row(label, text));
-// Last, on their own lines: a long command must stay whole to be copied.
-const told = notes => notes.flatMap(note => note.split('\n')).map(l => `    ${l}`);
+// Last, in the column of the summary: from `margin` to where its rows end, or the window if that is narrower. Under "note: " and the like,
+// the next lines are under the text. A command stays whole, and a line of code, which starts with a space: to be copied.
+function told(notes, run, margin = 2) {
+  const width = Math.min(2 + Math.min(PROSE + 14, flow()), process.stdout.columns || Infinity) - margin, commands = commandsIn(run);
+  return notes.flatMap(note => note.split('\n')).flatMap(line => {
+    const label = /^[^ :]+: /.exec(line)?.[0] ?? '', text = line.slice(label.length).replace(commands, one => one.replaceAll(' ', '\u00a0'));
+    return (/^\s/.test(line) ? [line] : wrap(text, width - wide(label))).map((part, i) => `${' '.repeat(margin)}${i ? ' '.repeat(wide(label)) : label}${part}`);
+  });
+}
+// The commands that a note names, as run() writes them for this account and this system, and the paths that can hold a space: those in the home
+// folder, and that of Node.js on Windows, at the end of its note.
+function commandsIn(run) {
+  const [setup, claude] = ['./install.sh', 'claude plugin x'].map(command => literal(run(command).replaceAll('\u00a0', ' ')));
+  return new RegExp(`${setup}(?: --(?:account|take|version) \\S+| -[-\\w]*)*|${claude.slice(0, -1)}(?:install|uninstall|marketplace (?:add|remove)) \\S+|node "[^"]*" uninstall|\\S*plannotator uninstall|${literal(home)}|(?<=: )[A-Z]:[\\\\/].*$`, 'g');
+}
 const finished = (what, next, ...more) => say('', `  ${ink.green('✓')} ${bold(what)} ${next}`, ...more, '');
 const later = (what, command) => `    ${ink.quiet(what)} ${command}`;
 // The names of settings given as "name=value".
@@ -155,7 +168,7 @@ export function theEnd({ ready, result, seconds, installed, folder, backup, comm
   say(
     '', `  ${ends(`${missing ? bold('!') : ink.green('✓')} ${bold(t('installed', folder) + (missing ? t('without', t('plugin_', missing)) : ''))}`, ink.quiet(`${version} · ${time}`))}`, '',
     ...facts.flatMap(([label, text, name]) => wrap(text, Math.min(PROSE, flow() - 14)).map((l, i) => `    ${fill(i ? '' : name === 'amber' ? bold(ink.amber(label)) : ink.quiet(label), 12)}${l}`)),
-    ...commandOf(program), ...(notes.length ? ['', ...told(notes)] : []),
+    ...commandOf(program), ...(notes.length ? ['', ...told(notes, run, 4)] : []),
     ...(plain ? [''] : ['', `  ${rule()}`]), `  ${bold(t('now'))}`, ...next.map(l => `  ${l}`), '', ...(caveman ? [`  ${ink.quiet(t('headsUp'))}`, ''] : []),
   );
 }
@@ -163,9 +176,9 @@ export function theEnd({ ready, result, seconds, installed, folder, backup, comm
 // isAnswered: the answer to a question was written.
 export const upToDate = (run, isAnswered) => say(`  ${ink.green('✓')} ${bold(t('upToDate'))} ${isAnswered ? '' : `${t('nothing')} `}${about()}`, '', `  ${ink.quiet(t('newer'))} ${run('git pull && ./install.sh')}`, '');
 // A dry run. facts: the rows of its screen, which left with it. command: the same run, for real.
-export function previewed({ facts, notes, command }) {
+export function previewed({ facts, notes, command, run }) {
   if (!plain) rows(facts);
-  if (notes.length) say('', ...told(notes));
+  if (notes.length) say('', ...told(notes, run));
   finished(t('dryRunDone'), `${t('nothing')} ${about()}`, later(t('toDoIt'), command));
 }
 
@@ -176,7 +189,7 @@ export function updated({ ready, result, changed, canUndo, isAnswered, notes, ru
   const some = (key, all) => (all.length ? [t(key, all.length) + names(all)] : []), plugins = todo.filter(isIn), kept = [...differ.keys(), ...settings.kept];
   const needs = aboutProgram(program, run).map(text => ['Plannotator', text]);
   if (!changed && !missing && !result.failed.size) {
-    if (notes.length) say(...told(notes), '');
+    if (notes.length) say(...told(notes, run), '');
     if (needs.length) { rows(needs); say(...commandOf(program), ''); }
     return upToDate(run, isAnswered);
   }
@@ -187,7 +200,7 @@ export function updated({ ready, result, changed, canUndo, isAnswered, notes, ru
     [t('kept'), kept.length && t('youChanged', kept.join(', '))], ['', kept.length && t('takeIt', ink.cyan(run(`./install.sh --take ${kept.join(',')}`)))], [t('undo'), canUndo && ink.cyan(run('./install.sh --restore'))], ...needs,
   ]);
   if (program.command) say(...commandOf(program));
-  if (notes.length) say('', ...told(notes));
+  if (notes.length) say('', ...told(notes, run));
   if (missing) say('', `  ${bold('!')} ${t('forMissing')} ${ink.cyan(run('./install.sh'))}`, '');
   else finished(t('updateDone'), `${t('restart')} ${about()}`);
 }
@@ -205,7 +218,7 @@ export function uninstallRows({ actions, settings, plugins, commands = [], lines
 }
 export function uninstalled({ notes, run, isDone, ...plan }) {
   rows(uninstallRows(plan));
-  if (notes.length) say('', ...told(notes));
+  if (notes.length) say('', ...told(notes, run));
   if (isDone) finished(t('removeDone'), t('restart'), later(t('toHaveIt'), run('./install.sh')));
 }
 
@@ -221,7 +234,7 @@ export function restoreRows({ actions, settings, linesIn = [], from: { isFirst, 
 }
 export function restored({ notes, run, ...plan }) {
   rows(restoreRows(plan));
-  if (notes.length) say('', ...told(notes));
+  if (notes.length) say('', ...told(notes, run));
   finished(t('restoreDone'), t('restart'), later(t('toUndo'), run('./install.sh --restore')));
 }
 

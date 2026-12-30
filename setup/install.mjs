@@ -1175,7 +1175,7 @@ async function agree({ isNothing, what, rows, dryRun, goes, ...screen }) {
       if (choice === 'd') await reading(t('whatChanges'), table([...rows(), ...notes.map((note, i) => [i ? '' : t('notes'), note])]));
       else if (dryRun) {
         closeStage();
-        previewed({ facts: screen.facts(), notes: takeNotes(), command: whole(['./install.sh', ...typed.filter(o => o !== '--dry-run').map(o => (/^[\w./,=-]+$/.test(o) ? o : quoted(o)))].join(' ')) });
+        previewed({ facts: screen.facts(), notes: takeNotes(), run: whole, command: whole(['./install.sh', ...typed.filter(o => o !== '--dry-run').map(o => (/^[\w./,=-]+$/.test(o) ? o : quoted(o)))].join(' ')) });
         return false;
       } else { takeNotes(); throw new Cancelled(); }
     }
