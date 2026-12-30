@@ -68,7 +68,7 @@ first.
 Then, by `state`:
 
 - `installed`: ask nothing, it is an update. Go on with `./install.sh`.
-- `new`: say what it adds (global instructions, commands, skills, a status line, a hook that warns about high quotas, one that keeps
+- `new`: say what it adds (global instructions, skills, a status line, a hook that warns about high quotas, one that keeps
   commands from waiting for an answer, one that says when a newer version is published (it asks GitHub at most once a day),
   `missing_plugins`, and the settings, as below), then ask whether to install it and the two languages, as below.
 - `own_config`: say what is only theirs, name what differs, the plugins and the settings it adds, as below. Ask for the two
@@ -77,7 +77,7 @@ Then, by `state`:
 | Choice | Options |
 |--------|---------|
 | Merge (recommended): add what is missing, keep everything of theirs | none |
-| Choose: keep theirs or take the setup's, for each name that differs | `--take <names>`, those to take: `--take commands/tutor.md,theme` |
+| Choose: keep theirs or take the setup's, for each name that differs | `--take <names>`, those to take: `--take rules/volchan-code.md,theme` |
 | Replace: take the setup's version of all that differs, after a backup | `--replace` |
 | Separate: leave this config alone, install in a second account | `--account <name>`, made of `a-z`, `0-9`, `-` and `_` |
 | Cancel | run nothing |
@@ -123,7 +123,7 @@ Run the command with `--dry-run` first, for example `./install.sh --lang en --cl
 what would be added, updated, replaced, removed and kept. Tell the person what is added, settings included, what is replaced and
 what is kept, then run it without `--dry-run`.
 
-`--take` also brings back what they deleted. It takes groups such as `env` or `hooks`, and `all` for every setting. An unknown
+`--take` also brings back what they deleted. It takes groups such as `hooks`, and `all` for every setting. An unknown
 name writes nothing, exit 1, and the error lists the names. `--replace` never touches their `CLAUDE.md`. On an update, add one of
 them only if the person asks. `--skip-plugins` does everything but the marketplaces and plugins.
 
@@ -179,4 +179,3 @@ an error.
 - plannotator CLI there, but `~/.local/bin` not on `PATH`: a `note:` gives the line to add to the startup file of their shell. Without a terminal
   the installer never adds it: ask the person first. A first install on a terminal asks them itself. A line without ` # volchan-code` at its end is theirs, and an uninstall leaves it.
 - `typescript-lsp`, `pyright-lsp`, `ruby-lsp` and `rust-analyzer-lsp` need their language server on `PATH`, for the languages they use.
-- CodeRabbit plugin: sign in with its `/coderabbit:setup` command when first used.

@@ -1,19 +1,19 @@
 <!-- GitHub shows the picture of its own theme: its style hides the other `#gh-…-mode-only` link. <picture> follows the system instead,
 until a script of GitHub runs, and it may not. -->
 <p align="center">
-<a href="docs/installer-intro.svg#gh-dark-mode-only"><img src="docs/installer-intro.svg" alt="Animated pixel art of the installer: in a room at night, a screen lists what this setup brings (a status line, 4 skills, 3 commands, hooks, rules and 34 plugins), then lights up the name Volchan code, a Claude Code setup, while code is written on a laptop"></a>
-<a href="docs/installer-intro-light.svg#gh-light-mode-only"><img src="docs/installer-intro-light.svg" alt="Animated pixel art of the installer: in a room at night, a screen lists what this setup brings (a status line, 4 skills, 3 commands, hooks, rules and 34 plugins), then lights up the name Volchan code, a Claude Code setup, while code is written on a laptop"></a>
+<a href="docs/installer-intro.svg#gh-dark-mode-only"><img src="docs/installer-intro.svg" alt="Animated pixel art of the installer: in a room at night, a screen lists what this setup brings (a status line, 3 skills, hooks, rules and 31 plugins), then lights up the name Volchan code, a Claude Code setup, while code is written on a laptop"></a>
+<a href="docs/installer-intro-light.svg#gh-light-mode-only"><img src="docs/installer-intro-light.svg" alt="Animated pixel art of the installer: in a room at night, a screen lists what this setup brings (a status line, 3 skills, hooks, rules and 31 plugins), then lights up the name Volchan code, a Claude Code setup, while code is written on a laptop"></a>
 </p>
 
 # Volchan code
 
-A Claude Code setup for macOS, Linux and Windows: global instructions, commands, skills, hooks, a framed
+A Claude Code setup for macOS, Linux and Windows: global instructions, skills, hooks, a framed
 status line, settings and the list of plugins. Plugins are not shipped here: the installer adds their marketplaces
 and installs them from their own sources. The repo holds no personal data: every machine-specific path is resolved
 at install time.
 
 *Above, the picture of the installer in a terminal. It builds up in a few seconds on a first install, and any key skips that. Here it
-builds up once, then only the laptop moves. Outside macOS, there is one [skill](#contents) fewer.*
+builds up once, then only the laptop moves.*
 
 <a href="docs/claude-code.svg#gh-dark-mode-only"><img src="docs/claude-code.svg" alt="A Claude Code session with this setup, sample data"></a>
 <a href="docs/claude-code-light.svg#gh-light-mode-only"><img src="docs/claude-code-light.svg" alt="A Claude Code session with this setup, sample data"></a>
@@ -130,8 +130,8 @@ by itself in a window under 80 columns or 24 rows. `NO_COLOR` removes the pictur
 
 At the end of a first install, a short summary says what was added, how to undo it and what to do next.
 
-<a href="docs/installer-progress.svg#gh-dark-mode-only"><img src="docs/installer-progress.svg" alt="The installer at work, sample data: all 7 sources are downloaded and 16 of 34 plugins are installed. A list marks what is done, running and waiting, and a log shows each claude command with what it prints"></a>
-<a href="docs/installer-progress-light.svg#gh-light-mode-only"><img src="docs/installer-progress-light.svg" alt="The installer at work, sample data: all 7 sources are downloaded and 16 of 34 plugins are installed. A list marks what is done, running and waiting, and a log shows each claude command with what it prints"></a>
+<a href="docs/installer-progress.svg#gh-dark-mode-only"><img src="docs/installer-progress.svg" alt="The installer at work, sample data: all 6 sources are downloaded and 16 of 31 plugins are installed. A list marks what is done, running and waiting, and a log shows each claude command with what it prints"></a>
+<a href="docs/installer-progress-light.svg#gh-light-mode-only"><img src="docs/installer-progress-light.svg" alt="The installer at work, sample data: all 6 sources are downloaded and 16 of 31 plugins are installed. A list marks what is done, running and waiting, and a log shows each claude command with what it prints"></a>
 
 *The plugins step of a first install (sample data).*
 
@@ -140,8 +140,7 @@ At the end of a first install, a short summary says what was added, how to undo 
 | Path | What |
 |------|------|
 | `home/rules/` | Global instructions (English in files, Conventional Commits, DRY/SRP). Claude Code loads them next to your own `CLAUDE.md` |
-| `home/commands/` | `fix-code`, `improve-comments`, `tutor` |
-| `home/skills/` | `create-orchestrator` (a team of agents for a project, new or under way, for its lead or for one developer of a team), `github-steering` (GitHub board, branch protection, security settings and traffic history of a repository you lead; only you start it, with `/github-steering`), `tech-debt-audit`, `herdr-showcase` (macOS only) |
+| `home/skills/` | `create-orchestrator` (a team of agents for a project, new or under way, for its lead or for one developer of a team), `github-steering` (GitHub board, branch protection, security settings and traffic history of a repository you lead; only you start it, with `/github-steering`), `tech-debt-audit`, `herdr-showcase` (only on macOS with herdr) |
 | `home/hooks/herdr-design-gate.mjs` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` (only with herdr) |
 | `home/hooks/quota-check.mjs` | Warns when a quota or the context runs high: see [Quota warnings](#quota-warnings) (only with this status line) |
 | `home/hooks/close-stdin.mjs` | Commands that Claude runs no longer wait for ever for an answer: see [Commands that ask a question](#commands-that-ask-a-question) (not on Windows) |
@@ -161,14 +160,13 @@ At the end of a first install, a short summary says what was added, how to undo 
 ## Settings
 
 This setup brings its maintainer's settings: Opus as the model, medium effort (Opus 5.5 and newer models keep Claude Code's
-default, which is medium too), full screen, automatic theme, dynamic workflows on, compaction at 400k tokens, a question
-before switching models on a flagged message (a `-p` run stops there), no push notifications, and artifacts that do not open
-by themselves. What you already set is kept, and the installer lists what it adds, updates and keeps.
+default, which is medium too), full screen, automatic theme, compaction at 400k tokens and a question before switching models on a
+flagged message (a `-p` run stops there). What you already set is kept, and the installer lists what it adds, updates and keeps.
 
 - **To refuse one**, change it or delete it in `settings.json`: updates leave it that way. The same goes for the hooks and
   the status line this setup adds. A setting the installer added and you leave alone is updated when its value changes here.
 - **To take some**, name them: `./install.sh --take model,theme` replaces your value, or brings back what you deleted.
-  `env.PLANNOTATOR_PORT` and `statusLine` are names too, a group such as `env` or `hooks` takes all that
+  `hooks.close-stdin` and `statusLine` are names too, a group such as `hooks` takes all that
   this setup sets in it, and `all` takes every setting. Add `--dry-run` to look first.
 
 If you delete the whole `settings.json`, the next install starts again with everything.
@@ -204,9 +202,10 @@ waits for that too. `claude-plugins-official` cannot have a commit: it follows A
     stops both. It asks GitHub for a new version: `PLANNOTATOR_UPDATE_CHECK=0`. It reads a web page that you annotate through
     `r.jina.ai`: `PLANNOTATOR_JINA=0`.
   - On Windows, its installer adds the folder of the CLI to your PATH.
-- **coderabbit** sends your code to CodeRabbit once you sign in and ask for a review.
 - **The language plugins** run a server that you install yourself: `typescript-language-server`, `pyright-langserver`, `ruby-lsp`,
   `rust-analyzer`.
+- **coderabbit** (code reviews) is not installed: it sends your code to CodeRabbit once you sign in and ask for a review. If you want
+  it: `claude plugin install coderabbit@claude-plugins-official`.
 
 ## Quota warnings
 
@@ -299,7 +298,9 @@ The installer adds these rules at the end of your own lists, and names those it 
 
 - **Claude asks before** a force push (`--force`, `-f`, `+branch`), `git reset --hard`, `git clean` and `sudo`, also as
   `git -C <folder> …` except for `+branch`.
-- **Claude is refused** the usual ways of reading `~/.ssh`, `~/.aws`, `~/.gnupg` and `.env.production`.
+- **Claude is refused** the usual ways of reading `.env.production` and these places of your home, where keys and logins are kept:
+  `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.netrc`, `~/.npmrc`, `~/.kube`, `~/.docker/config.json`, `~/.config/gh`, `~/.config/gcloud` and
+  `~/.azure`. On Windows, also `~/_netrc`, and the `GitHub CLI` and `gcloud` folders of `~/AppData/Roaming`.
 
 A rule you already have, in any list, stays where it is. **To remove one**, delete it from `permissions.ask` or `permissions.deny`
 in `settings.json`, or in `/permissions`: updates do not bring it back, nor do `--take` and `--replace`.
@@ -308,7 +309,8 @@ An ask rule wins over an allow rule, so a run that cannot ask, such as `claude -
 
 These rules stop the usual forms only: `bash -c 'git push -f'` passes, and a search over a whole folder still prints the
 `.env.production` in it. They are not a security boundary. For one, use Claude Code's
-[sandbox](https://code.claude.com/docs/en/sandboxing).
+[sandbox](https://code.claude.com/docs/en/sandboxing). With it on, programs that Claude runs in it, such as `gh`, `npm` or `kubectl`,
+cannot read these places either: delete the rule of those you need.
 
 A hook that rewrites commands, such as the one of [rtk](https://github.com/rtk-ai/rtk), runs before the rules are checked, so rules
 on the original command, yours too, may no longer match. With rtk, list the commands to leave alone under `[hooks]` in its
@@ -325,8 +327,8 @@ on the original command, yours too, may no longer match. With rtk, list the comm
   install asks on a terminal. Without a terminal or the option, your `language` stays as it is, set or not.
 - **Account badge**: `~/.claude` shows `Personal` (`Perso` in French). Another Claude dir shows the name of its folder,
   without the leading dot and `claude-`: `~/.claude-work` shows `Work`.
-- **herdr**: with the herdr desktop app, the installer also adds the design hook, `herdr-open-url` (artifacts,
-  plannotator) and the revive mod; with a `~/herdr-setup` clone, it installs `session-bar@herdr-setup`.
+- **herdr**: with the herdr desktop app, the installer also adds the design hook, the `herdr-showcase` skill on macOS,
+  `herdr-open-url` (artifacts, which then do not open by themselves, and plannotator) and the revive mod; with a `~/herdr-setup` clone, it installs `session-bar@herdr-setup`.
 
 ## A second account
 
@@ -375,7 +377,7 @@ Run [the one command](#install) again, with `--account work` for [a second accou
   and in each skill, files work together: when one is kept, the others are not updated either.
 - **Files you deleted stay deleted**, except in `statusline/` and `hooks/`, which `settings.json` runs.
 - **Your `CLAUDE.md` is never written.** Only the one an earlier version of this setup installed, unchanged, is removed.
-- **`./install.sh --take commands/tutor.md`** takes this setup's version of one file, or brings it back. A skill and the
+- **`./install.sh --take rules/volchan-code.md`** takes this setup's version of one file, or brings it back. A skill and the
   status line are taken whole: `skills/create-orchestrator`, `statusline/`. Yours is saved first.
 - **`./install.sh --replace`** takes this setup's version of all these files, and its settings as `--take all` does. Your
   `CLAUDE.md`, your permissions and your other settings stay.
@@ -413,7 +415,7 @@ for a large plan. Shared rules are in `.claude/TEAM.md`.
 `.claude/check.sh` runs every check. It installs only in a temporary HOME.
 
 `node docs/installer-images.mjs` draws the three pictures of the installer again, dark and light, from its code. Run it when
-its screens, or the number of plugins, skills or commands, change.
+its screens, or the number of plugins or skills, change.
 `.claude/check.sh` fails when one of them, or a number in this page about what the setup holds, is out of date.
 
 ## Contributing and licence

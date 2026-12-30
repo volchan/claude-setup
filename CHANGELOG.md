@@ -29,6 +29,38 @@ under Unreleased.
 - In a terminal, `--dry-run` has the same screen. Send its output to a file to have it as text: `./install.sh --dry-run > plan.txt`.
 - When only another account has this setup, the question about it comes first, without the opening, and the language of the
   installer is asked only if you install here too.
+- Claude is now refused the usual ways of reading more places where keys and logins are kept: `~/.netrc`, `~/.npmrc`, `~/.kube`,
+  `~/.docker/config.json`, `~/.config/gh`, `~/.config/gcloud` and `~/.azure`; on Windows, also `~/_netrc`, and the `GitHub CLI` and
+  `gcloud` folders of `~/AppData/Roaming`. **An update adds these rules for you too.** `gh`, `npm` or `kubectl` work as before, except
+  in Claude Code's sandbox, if you turned it on. To remove a rule, delete it from `permissions.deny` in `settings.json`: updates do not
+  bring it back.
+- The `herdr-showcase` skill is only installed on macOS with herdr. Without herdr, an update removes it, unless you changed it.
+- A new install no longer sets these, and your update leaves those you have:
+  - `enableWorkflows` and `agentPushNotifEnabled`: Claude Code's own default applies.
+  - `env.PLANNOTATOR_PORT`: plannotator chooses its port, a free one, or 19432 over SSH.
+  - `env.CLAUDE_CODE_ARTIFACT_AUTO_OPEN`, except with herdr: artifacts open in your browser by themselves.
+
+  To have Claude Code's default too, delete them from `settings.json`. `--take` no longer knows these names. An uninstall removes
+  those you did not change.
+- `tech-debt-audit` names the task tools that Claude Code has today.
+
+### Removed
+
+- **Commands `/fix-code`, `/improve-comments` and `/tutor`.** An update removes your copies, unless you changed them: those stay, with a
+  `kept:` line. To keep one, copy it from `home/commands/` of
+  [0.9.0](https://github.com/volchan/volchan-code/tree/v0.9.0/home) to `commands/` in your Claude dir after the update.
+- **Plugins `codebase-cleanup`, `claude-hud` and `coderabbit`** are no longer installed: 31 plugins instead of 34. The status line does not
+  need `claude-hud`. **If you have them, they stay**, and each update says so. To remove them:
+
+  ```sh
+  claude plugin uninstall codebase-cleanup@claude-code-workflows
+  claude plugin uninstall claude-hud@claude-hud
+  claude plugin marketplace remove claude-hud
+  claude plugin uninstall coderabbit@claude-plugins-official
+  ```
+
+  For a new install that wants CodeRabbit, which sends your code to its service:
+  `claude plugin install coderabbit@claude-plugins-official`.
 
 ### Fixed
 
