@@ -138,6 +138,7 @@ At the end of a first install, a short summary says what was added, how to undo 
 | `home/hooks/herdr-design-gate.mjs` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` (only with herdr) |
 | `home/hooks/quota-check.mjs` | Warns when a quota or the context runs high: see [Quota warnings](#quota-warnings) (only with this status line) |
 | `home/hooks/close-stdin.mjs` | Commands that Claude runs no longer wait for ever for an answer: see [Commands that ask a question](#commands-that-ask-a-question) (not on Windows) |
+| `home/hooks/volchan-new-version*.mjs` | Says when a newer version of this setup is published: see [New versions](#new-versions) |
 | `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents and the quota hook can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line and the quota hook run it in the background, at most every 5 minutes and never with Haiku, for old measures, the weekly quota of one model (for example Fable) and the paid usage credits, which Claude Code does not send it. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
 | `setup/settings.json` | Settings, permission rules, marketplaces and plugins, and the permission rules of older versions to remove |
 | `get.sh`, `get.ps1` | Download the last release, check it and run its installer |
@@ -226,6 +227,28 @@ Claude Code's PowerShell tool on macOS or Linux, its commands no longer get the 
 
 **To remove it**, delete the entry with `close-stdin.mjs` under `hooks` in `settings.json`: updates leave it that way.
 `./install.sh --take hooks.close-stdin` brings it back.
+
+## New versions
+
+When a newer version is published, the status line shows `setup v0.10.0 available` where there is room for it, and Claude Code says
+so when it starts, with the command that updates this account. That message is for you: Claude does not get it. Nothing updates by
+itself. Test versions are not announced.
+
+To know it, a hook sends a request to `https://github.com/volchan/volchan-code/releases/latest` when Claude Code starts, at most once a
+day per account, in the background. It carries nothing about you, your machine or your setup: GitHub sees your IP address, as for any
+download. It does not go through a proxy set in `HTTPS_PROXY`.
+
+**To turn it off**, message, mention and request together, set this in `settings.json`:
+
+```json
+{ "env": { "VOLCHAN_CODE_NO_VERSION_CHECK": "1" } }
+```
+
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, which turns off the optional network traffic of Claude Code, does the same. Any value counts
+for both, also `0`.
+
+To remove the message and the request, delete the entry with `volchan-new-version-notice.mjs` under `hooks`: updates leave it that way.
+The status line then only knows what was found before. `./install.sh --take hooks.new-version` brings the hook back.
 
 ## Permissions
 

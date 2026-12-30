@@ -69,8 +69,8 @@ Then, by `state`:
 
 - `installed`: ask nothing, it is an update. Go on with `./install.sh`.
 - `new`: say what it adds (global instructions, commands, skills, a status line, a hook that warns about high quotas, one that keeps
-  commands from waiting for an answer, `missing_plugins`, and the settings, as below), then ask whether to install it and the two
-  languages, as below.
+  commands from waiting for an answer, one that says when a newer version is published (it asks GitHub at most once a day),
+  `missing_plugins`, and the settings, as below), then ask whether to install it and the two languages, as below.
 - `own_config`: say what is only theirs, name what differs, the plugins and the settings it adds, as below. Ask for the two
   languages, and which of these they want:
 
@@ -100,7 +100,8 @@ Claude will ask about, also when an allow rule covers it, and the files it is re
 names `hooks.quota-check`, on an update too, say what that hook does: from 85% of a quota, Claude gives the value and waits for their
 go-ahead, and they are asked before an agent starts on a model whose own quota is that high. To remove it, they delete its two
 entries under `hooks` in `settings.json`. For `hooks.close-stdin`: a command that Claude runs and that asks a question gets no answer
-instead of waiting for ever. It has one entry there.
+instead of waiting for ever. It has one entry there. For `hooks.new-version`: at most once a day, a request to GitHub looks for a newer
+version of this setup, and they are told when Claude Code starts. `VOLCHAN_CODE_NO_VERSION_CHECK=1` under `env` turns it off.
 
 Merge is the choice to suggest, not an answer: until they say yes to one, install nothing. To show how a file differs:
 `git diff --no-index <claude_dir>/<file> home/<file>`.

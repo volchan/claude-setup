@@ -8,6 +8,13 @@ under Unreleased.
 
 ## [Unreleased]
 
+### Added
+
+- When a newer version is published, the status line shows it, and Claude Code says so when it starts, with the command that
+  updates your account. For this, a request goes to GitHub when Claude Code starts, at most once a day per account, in the background.
+  `VOLCHAN_CODE_NO_VERSION_CHECK=1` under `env` in `settings.json` turns it off, and so does
+  `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`. Nothing updates by itself.
+
 ### Changed
 
 - In a terminal, an update, `--take` and `--replace` over an install, `--restore` and `--uninstall` now have the window of the first
