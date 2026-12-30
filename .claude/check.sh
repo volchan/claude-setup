@@ -2790,10 +2790,10 @@ CASES
   done
 }
 # Ctrl-C while the installer runs, then while its folder is being removed. All that is in a console gets that key: this one has its own,
-# without a window.
+# without a window, which Node.js gives only when no output is inherited.
 windows_ctrl_c() {
   local shell="$tmp/apart" when; published || return 1
-  printf '%s\n' '#!/bin/sh' 'exec node -e '"'"'process.exitCode = require("child_process").spawnSync(process.env.APART, process.argv.slice(1), { stdio: ["ignore", "inherit", "inherit"], windowsHide: true, timeout: 90000 }).status ?? 1'"'"' -- "$@"' > "$shell"; chmod +x "$shell"
+  printf '%s\n' '#!/bin/sh' 'exec node -e '"'"'process.stdout.write(Buffer.concat(require("child_process").spawnSync(process.env.APART, process.argv.slice(1), { stdio: ["ignore", "pipe", "pipe"], windowsHide: true, timeout: 90000 }).output.slice(1)))'"'"' -- "$@"' > "$shell"; chmod +x "$shell"
   for APART in powershell pwsh; do
     command -v $APART > /dev/null || continue
     export APART; no_config "ctrl-c $APART"; mkdir -p "$h/tmp" "$h/theirs"; echo mine > "$h/theirs/file"
