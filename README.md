@@ -7,8 +7,8 @@ at install time.
 
 ![Pixel art of the installer: a room at night, a laptop, and a screen that reads Volchan code, a Claude Code setup, and lists what it brings: a status line, 4 skills, 3 commands, hooks, rules and 34 plugins](docs/installer-intro.svg)
 
-*The picture that opens a first install in a terminal. It builds up in a few seconds, and any key skips that. Outside macOS, there is
-one [skill](#contents) fewer.*
+*The picture of the installer in a terminal. It builds up in a few seconds on a first install, and any key skips that. Outside
+macOS, there is one [skill](#contents) fewer.*
 
 ![A Claude Code session with this setup, sample data](docs/claude-code.svg)
 
@@ -114,12 +114,13 @@ command with what it prints. If you already have a config, choose:
 On that screen and on the one before a new install, `d` lists every file, setting and plugin that it adds, and the commit of each source.
 
 `←` goes back. Ctrl-C cancels: nothing is written, exit code 130. During the plugins, it stops there and says how to finish or
-remove. An update asks nothing, and neither does a first install with `--lang`, `--claude-lang` and one of `--take` or
-`--replace`. Without a terminal (`./install.sh --lang en </dev/null` in a clone), it asks nothing and merges, unless
+remove. A first install with `--lang`, `--claude-lang` and one of `--take` or `--replace` asks nothing.
+Without a terminal (`./install.sh --lang en </dev/null` in a clone), it asks nothing and merges, unless
 [only another account has this setup](#a-second-account).
 
 With a screen reader, use `./install.sh --plain`: no picture and no moving text, one question per line. The installer does the same
-by itself in a window under 80 columns or 24 rows. `NO_COLOR` removes the picture and the colours.
+by itself in a window under 80 columns or 24 rows. `NO_COLOR` removes the picture and the colours. Both also go for the
+[other modes](#what-a-run-changes).
 
 At the end of a first install, a short summary says what was added, how to undo it and what to do next.
 
@@ -141,9 +142,9 @@ At the end of a first install, a short summary says what was added, how to undo 
 | `setup/settings.json` | Settings, permission rules, marketplaces and plugins, and the permission rules of older versions to remove |
 | `get.sh`, `get.ps1` | Download the last release, check it and run its installer |
 | `install.sh`, `install.ps1`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
-| `setup/menu.mjs`, `setup/report.mjs` | The questions of the first install, and what a person reads during and after a run |
+| `setup/menu.mjs`, `setup/report.mjs` | The questions and the summaries, and what a person reads during and after a run |
 | `setup/texts.mjs` | Those texts, in English and French |
-| `setup/stage.mjs`, `setup/intro.mjs`, `setup/live.mjs` | The window of the first install (keys, colours), its picture, and the commands that run, with what they print |
+| `setup/stage.mjs`, `setup/intro.mjs`, `setup/live.mjs` | The window of the installer (keys, colours), its picture, and the commands that run, with what they print |
 | `setup/files.mjs`, `setup/known-files.json` | Decides which files are added, updated, kept or removed; the list recognises installs older than `manifest.json`, and the rules under their old name |
 | `setup/merge.mjs` | Merges the settings into `settings.json` with this machine's paths |
 
@@ -283,10 +284,21 @@ another account needs them, and says so. The commands that the installer gives a
 - **`./install.sh --account work --uninstall`** removes the setup and the command. The folder, its history and its login stay.
   `--restore` does not bring the command back: an install does.
 
+## What a run changes
+
+In a terminal, an update, `--restore` and `--uninstall` have the window of the first install. They start with one screen: what is
+added, updated, removed or put back, and what is kept because it is yours. An update also gives the version you have and the new
+one. `d` lists every name. Nothing is written before you choose to go on; quit or Ctrl-C writes nothing, exit code 130. When there
+is nothing to change, the run says so and asks nothing.
+
+`--dry-run` has the same screen, with no way to go on. To keep it as text, with each file on a line, send it to a file:
+`./install.sh --dry-run > plan.txt`. These screens never show when the output goes to a file or a pipe, nor without a terminal. In
+a script, send the output of [the one command](#install) to a file. In a clone, `./install.sh </dev/null` does it too.
+
 ## Update
 
 Run [the one command](#install) again, with `--account work` for [a second account](#a-second-account). In a clone, `git pull` first. Add
-`--dry-run` to see what would change without writing anything.
+`--dry-run` to see [what would change](#what-a-run-changes) without writing anything.
 
 - **Your files stay.** A file that was yours before, or that you changed, is kept, with a `kept:` line. In `statusline/`
   and in each skill, files work together: when one is kept, the others are not updated either.

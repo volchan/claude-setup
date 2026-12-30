@@ -1,4 +1,4 @@
-// The terminal of the installer: its colours, its keys, and the window of a first install, with the picture and one step at a time
+// The terminal of the installer: its colours, its keys, and its window, with the picture and one step at a time
 // under it. Without that window, `up` is false and all is normal text.
 import fs from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -239,17 +239,18 @@ const tall = () => out.rows >= ROWS + STEP;
 const above = () => Math.max(0, Math.min(2, out.rows - ROWS - (tall() ? STEP : 3))), side = () => Math.max(0, (out.columns - W) >> 1);
 // next(room, width): the rows of the step, drawn again each time. room: how many there is place for.
 export function show(next) { page = next; }
-// What was in the window goes up, as with any long output. numbers: for the picture. again: another run left it there, still.
-export async function openStage(numbers, again) {
-  if (plain) return;
+// What was in the window goes up, as with any long output. numbers: for the picture. still: without the opening. again: another run left
+// the picture there.
+export async function openStage(numbers, { again, still: noOpening = again } = {}) {
+  if (plain || up) return;
   await askGround();
   hold();
   up = true; shown = []; typed = []; page = () => []; counts = numbers;
   out.write(`\x1b[?25l${again ? '' : '\n'.repeat(out.rows - 1)}\x1b[H\x1b[J`);
-  if (depth > 1 && (tall() || !again)) picture = room();
+  if (depth > 1 && (tall() || !noOpening)) picture = room();
   out.on('resize', resized);
   run();
-  if (picture && !again) await opening();
+  if (picture && !noOpening) await opening();
 }
 // 30 pictures a second in the opening, then the 10 of the laptop.
 function run() {

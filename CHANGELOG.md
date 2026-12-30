@@ -8,6 +8,16 @@ under Unreleased.
 
 ## [Unreleased]
 
+### Changed
+
+- In a terminal, an update, `--take` and `--replace` over an install, `--restore` and `--uninstall` now have the window of the first
+  install, without its opening. They first show what they are about to change and what stays because it is yours, with every name on
+  `d`, then ask: go on or quit. Nothing is written before. A script that runs one of them in a terminal is now asked: send
+  its output to a file, or, in a clone, add `</dev/null`. Without a terminal, nothing changes.
+- In a terminal, `--dry-run` has the same screen. Send its output to a file to have it as text: `./install.sh --dry-run > plan.txt`.
+- When only another account has this setup, the question about it comes first, without the opening, and the language of the
+  installer is asked only if you install here too.
+
 ## [0.9.0] - 2026-12-30
 
 The first release that is not a test version. Where an entry says `./install.sh`, [the one command](https://github.com/volchan/volchan-code#install) does the same, with

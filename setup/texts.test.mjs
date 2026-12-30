@@ -27,7 +27,7 @@ assert.equal(listed(['a']), 'a');
 assert.equal(t('inSettings', 'a : b'), 'dans tes réglages\u00a0: a : b');
 
 // What stays: each line is one that the code prints, and gets its French.
-const code = ['install', 'files'].map(name => fs.readFileSync(new URL(`${name}.mjs`, import.meta.url), 'utf8')).join('\n');
+const code = ['install', 'files', 'merge'].map(name => fs.readFileSync(new URL(`${name}.mjs`, import.meta.url), 'utf8')).join('\n');
 for (const [english, french] of STAYS) {
   assert.equal(values(english), values(french), english);
   for (const part of english.replace(/^kept: /, '').split(/\{\d\}|, which you changed$|, yours or changed by you$/)) assert(code.includes(part), part);

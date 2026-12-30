@@ -110,6 +110,31 @@ export const TEXT = {
   notIn: ['Not in', 'Pas dans'],
   update: ['Update', 'Mettre à jour'],
   updateText: ['bring {0} up to date, leave {1} alone', '{0} seulement, {1} ne change pas'],
+  // before a run changes anything
+  installIn: ['Install in {0}', 'Installation dans {0}'],
+  updateOf: ['Update of {0}', 'Mise à jour de {0}'],
+  uninstallOf: ['Uninstall from {0}', 'Désinstallation de {0}'],
+  restoreOf: ['Restore of {0}', 'Restauration de {0}'],
+  dryRun: ['dry run: nothing is written', "essai : rien n'est écrit"],
+  dryRunDone: ['Dry run.', 'Essai.'],
+  toDoIt: ['To do it:', 'Pour le faire :'],
+  close: ['close', 'fermer'],
+  restoreIt: ['Restore', 'Restaurer'],
+  savesFirst: ['your files and settings are saved first', 'tes fichiers et réglages sont sauvegardés avant'],
+  quit: ['Quit', 'Quitter'],
+  writesNothing: ['nothing is written', "rien n'est écrit"],
+  whatChanges: ['What changes', 'Ce qui change'],
+  version: ['Version', 'Version'],
+  versionFirst: ['{0}, not installed here yet', '{0}, pas encore installée ici'],
+  versionNew: ['{0} is installed, this is {1}', '{0} est installée, voici la {1}'],
+  versionSame: ['{0}, the one installed', '{0}, celle qui est installée'],
+  versionOld: ['an early one is installed, this is {0}', 'une ancienne est installée, voici la {0}'],
+  keptWhy: ['What is kept is yours, or changed by you. Later, --take can take ours.', 'Ce qui est gardé est à toi, ou modifié par toi. Plus tard, --take peut prendre le nôtre.'],
+  together: ['In {0}, a file is yours or changed by you, so none is updated: they work together.', "Dans {0}, un fichier est à toi ou modifié par toi, donc aucun n'est mis à jour : ils vont ensemble."],
+  waits: ['{0} plugin waits for {1}.|{0} plugins wait for {1}.', '{0} plugin attend {1}.|{0} plugins attendent {1}.'],
+  orNewer: ['Claude Code {0} or newer', 'Claude Code {0} ou plus récent'],
+  notes: ['Notes', 'Notes'],
+  reviveHooks: ["the hooks of herdr's revive mod", 'les hooks du mod revive de herdr'],
   installHere: ['Install', 'Installer'],
   installHereText: ['install in {0} too', 'dans {0} aussi'],
   // the install
@@ -192,7 +217,7 @@ export const TEXT = {
   undo: ['Undo', 'Annuler'],
   allUndo: ['all of it: {0}', 'tout : {0}'],
   now: ['Now', 'Maintenant'],
-  close: ['Close the Claude Code sessions that are open.', 'Ferme les sessions Claude Code ouvertes.'],
+  closeAll: ['Close the Claude Code sessions that are open.', 'Ferme les sessions Claude Code ouvertes.'],
   closeAndOpen: ['Close the Claude Code sessions that are open, then open a new terminal.', 'Ferme les sessions Claude Code ouvertes, puis ouvre un nouveau terminal.'],
   openTerminal: ['Open a new terminal.', 'Ouvre un nouveau terminal.'],
   inProject: ['In one of your projects:', 'Dans un de tes projets :'],
@@ -255,7 +280,7 @@ export const TEXT = {
   restoreDone: ['Restored.', 'Restauré.'],
   toUndo: ['To undo this:', 'Pour annuler :'],
 };
-// What a run prints about what stays, as in the code that prints it, then in French.
+// What a run prints that its rows do not say, most of it about what stays: as in the code that prints it, then in French.
 export const STAYS = [
   ['kept: the line of this setup in {0}, which you changed', 'gardé : la ligne de ce setup dans {0}, que tu as modifiée'],
   ['kept: the line in {0} that puts ~/.local/bin on your PATH, which other programs there need', "gardé : la ligne dans {0} qui met ~/.local/bin dans ton PATH, dont d'autres programmes ont besoin"],
@@ -276,6 +301,29 @@ export const STAYS = [
   ['kept: {0}, the program of plannotator, also used by {1}', 'gardé : {0}, le programme de plannotator, utilisé aussi par {1}'],
   ['note: the program of plannotator is also used by {0}: it is kept as it is', 'note : le programme de plannotator est aussi utilisé par {0} : il est gardé tel quel'],
   ['note: files changed here are shared with {0} through a link, so that account changes too', 'note : des fichiers modifiés ici sont partagés avec {0} par un lien, donc ce compte change aussi'],
+  ['note: {0} stays deleted', 'note : {0} reste supprimé'],
+  ['note: the other files of {0} are not updated either, they work together', 'note : les autres fichiers de {0} ne sont pas mis à jour non plus, ils vont ensemble'],
+  ['note: Claude loads both {0} and {1}: delete the one you do not need', "note : Claude charge {0} et {1} : supprime celui dont tu n'as pas besoin"],
+  ['note: the instructions of this setup are now in {0}, CLAUDE.md is yours to write', "note : les consignes de ce setup sont maintenant dans {0}, CLAUDE.md est à toi"],
+  ['note: your CLAUDE.md holds {0} paragraphs that are also in {1}: Claude may load them twice. Remove them from CLAUDE.md', 'note : ton CLAUDE.md contient {0} paragraphes qui sont aussi dans {1} : Claude peut les charger deux fois. Retire-les de CLAUDE.md'],
+  ['note: {0} is damaged and is made again. What you deleted of this setup comes back this time', 'note : {0} est abîmé et va être refait. Ce que tu as supprimé de ce setup revient cette fois'],
+  ['warn: version {0} was installed here, and {1} is older. If you did not ask for it, see {2}', "attention : la version {0} était installée ici, et {1} est plus ancienne. Si tu ne l'as pas demandé, voir {2}"],
+  ['note: not installed again, since you uninstalled them: {0}. To get one back, run {1}', 'note : pas réinstallés, car tu les as retirés : {0}. Pour en remettre un : {1}'],
+  ['kept: your own marketplaces, not at a commit this setup reviewed: {0}. So these plugins of this setup are not installed: {1}. To install one, run {2}', "gardé : tes propres marketplaces, pas à un commit que ce setup a relu : {0}. Donc ces plugins de ce setup ne sont pas installés : {1}. Pour en installer un : {2}"],
+  ['kept: your own marketplaces, not at a commit this setup reviewed: {0}', 'gardé : tes propres marketplaces, pas à un commit que ce setup a relu : {0}'],
+  ['note: node is not on your PATH, so the status line and the hooks do not run. Add this folder to it, then restart Claude Code: {0}', "note : node n'est pas dans ton PATH, donc la barre d'état et les hooks ne marchent pas. Ajoutes-y ce dossier, puis relance Claude Code : {0}"],
+  ['note: the hooks of the caveman plugin need Git Bash, which is not here, so it does not start by itself. Git for Windows brings it: {0}', "note : les hooks du plugin caveman ont besoin de Git Bash, qui n'est pas là, donc il ne démarre pas tout seul. Git for Windows l'apporte : {0}"],
+  ['note: ~/.local/bin is not on your PATH. To have the command, add this line to the startup file of your shell, such as ~/.zshrc or ~/.bashrc:{0}', "note : ~/.local/bin n'est pas dans ton PATH. Pour avoir la commande, ajoute cette ligne au fichier de démarrage de ton shell, comme ~/.zshrc ou ~/.bashrc :{0}"],
+  ['move: {0}/ to {1}/, with your backups', 'déplacé : {0}/ vers {1}/, avec tes sauvegardes'],
+  ['nothing to remove: this setup is not installed in {0}', "rien à retirer : ce setup n'est pas installé dans {0}"],
+  ['nothing else to remove: this setup is not installed in {0}', "rien d'autre à retirer : ce setup n'est pas installé dans {0}"],
+  ['nothing to restore: your files and settings are as they were before {0}', 'rien à restaurer : tes fichiers et réglages sont comme avant {0}'],
+  ['replaced: {0}, which you changed since. Your version is in the backup made now', 'remplacé : {0}, que tu as modifié depuis. Ta version est dans la sauvegarde faite maintenant'],
+  ['note: its plugins and marketplaces are still there: {0}. Run {1} without --skip-plugins to remove them', 'note : ses plugins et marketplaces sont encore là : {0}. Lance {1} sans --skip-plugins pour les retirer'],
+  ['note: the plugins and marketplaces of this setup stay: {0}', 'note : les plugins et marketplaces de ce setup restent : {0}'],
+  ['not removed, because claude was not found. Once it is there, run {0} again, or these commands:', "pas retirés, car claude est introuvable. Quand il sera là, relance {0}, ou ces commandes :"],
+  ['not removed:', 'pas retirés :'],
+  ['Everything else is removed. Run {0} again to try these once more.', 'Tout le reste est retiré. Relance {0} pour réessayer ceux-là.'],
   ['kept: {0}, with its history and its login', 'gardé : {0}, avec son historique et sa connexion'],
 ];
 
@@ -289,7 +337,7 @@ speak();
 // A line of STAYS in the language of the texts. Any other one stays as it is.
 export function stays(line) {
   for (const [english, french] of at ? STAYS : []) {
-    const found = new RegExp(`^${english.split(/\{\d\}/).map(literal).join('(.+)')}$`).exec(line);
+    const found = new RegExp(`^${english.split(/\{\d\}/).map(literal).join('(.+)')}$`, 's').exec(line);
     if (found) return filled(french, found.slice(1));
   }
   return line;

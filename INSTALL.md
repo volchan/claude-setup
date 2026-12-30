@@ -4,9 +4,9 @@ You install Volchan code, a Claude Code setup, on the person's machine. Without 
 person, in their language, then run the command that does what they chose. When only they can act, it stops with exit code 2
 and a last line `ACTION: …`: tell them exactly that action, wait until they did it, then run the same command again.
 
-If your shell could be a terminal, add `</dev/null` to every `./install.sh` command of a clone (step 1 says what to do without one): a
-first install would wait for an answer there. `Cancelled. Nothing was written.` (or `Annulé. Rien n'a été écrit.`), exit 130, means that
-this happened and the input ended.
+If your shell could be a terminal, add `</dev/null` to every `./install.sh` command of a clone (step 1 says what to do without one):
+every mode but `--doctor` and `--help`, `--dry-run` too, would wait for an answer there. `Cancelled. Nothing was written.` (or
+`Annulé. Rien n'a été écrit.`), exit 130, means that this happened and the input ended.
 
 On Windows, in Git Bash, run the commands below as they are. In PowerShell, put the command of step 1 in place of
 `./install.sh`, or `powershell -ExecutionPolicy Bypass -File install.ps1` in a clone: same options, output and exit codes. There,

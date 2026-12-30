@@ -1,4 +1,4 @@
-// The questions of a first install in a terminal. The answers become options of install.mjs, which does the rest.
+// The questions of a run in a terminal. The answers become options of install.mjs, which does the rest.
 import { createInterface } from 'node:readline';
 import { unitsOf } from './files.mjs';
 import { languageName, LANGUAGE_SIGNS } from './merge.mjs';
@@ -77,9 +77,9 @@ const keyLine = (...all) => all.map(([key, says]) => `${bold(key)} ${ink.quiet(s
 // Without a label it starts at the left. Nothing is wider than the step.
 const fact = ([about, text, note = ''], left, width) => (about === null ? cut(text, width) : `${fill(bold(ink.cyan(about)), left)}${fill(cut(text, width - left - (note && wide(note) + 2)), note && 39)}${note && `  ${ink.quiet(note)}`}`);
 // Three rows at most: the step has no place for more.
-function short(text, width) {
+function short(text, width, most = 3) {
   const all = wrap(text, width);
-  return all.length > 3 ? [...all.slice(0, 2), cut(all.slice(2).join(' '), width)] : all;
+  return all.length > most ? [...all.slice(0, most - 1), cut(all.slice(most - 1).join(' '), width)] : all;
 }
 
 // The same questions as lines, for a screen reader, a small window or a terminal that cannot do more.
@@ -140,9 +140,9 @@ const LANGUAGES = {
     return answer;
   },
 };
-// asked: which ones, of LANGUAGES. theirs: the one of their settings.json. first: the one without a way back. at, end: those of now.
-export async function languages({ asked, theirs, first = 0, at = first, end = asked.length }) {
-  for (let i = at; i < end;) i += (await LANGUAGES[asked[i]](() => t('of', i + 1, asked.length), i > first ? { left: 'back' } : undefined, { asked, theirs })).key ? -1 : 1;
+// asked: which ones, of LANGUAGES. theirs: the one of their settings.json. at: the one to start with.
+export async function languages({ asked, theirs, at = 0 }) {
+  for (let i = at; i < asked.length;) i += (await LANGUAGES[asked[i]](() => t('of', i + 1, asked.length), i ? { left: 'back' } : undefined, { asked, theirs })).key ? -1 : 1;
   return { lang: ['en', 'fr'][given.lang], claudeLang: given.claude && (['english', 'french'][given.claude.place] ?? languageName(given.claude.text)) };
 }
 
@@ -247,11 +247,55 @@ export const askPathLine = ({ folder, startup, ...answer }) => askAboutProgram(a
   title: t('pathTitle'), yes: t('pathYes'), no: t('pathNo'), facts: [[null, t('pathWhy', folder)], addsLine(startup)],
 }));
 
+// What an update changes, in one row: names when they fit in `room` columns, else how many of each kind. files: from unitsOf(). more: [[what,
+// names]]. counts: [[what, how many]], for what has no short name.
+const ROOM = 54, KINDS = { commands: 'command_', skills: 'skill_', hooks: 'hook_', rules: 'instructions_' };
+function inWords(room, files, more, counts = []) {
+  const kindOf = f => KINDS[f.split('/')[0]], counted = counts.filter(([, n]) => n).map(([what, n]) => t(what, n));
+  const names = [...files, ...more.flatMap(([, all]) => all), ...counted].join(', ');
+  if (wide(names) <= room) return names;
+  const kinds = [...Object.values(KINDS).map(kind => [kind, files.filter(f => kindOf(f) === kind)]), ...more].filter(([, all]) => all.length);
+  // A number stays next to what it counts.
+  return [...files.filter(f => !kindOf(f)), ...[...kinds.map(([what, all]) => t(what, all.length)), ...counted].map(one => one.replaceAll(' ', '\u00a0'))].join(', ');
+}
+// The top level keys of settings.json that change with nothing to name, such as a hook that was there twice.
+export const unnamed = ({ changed, added, updated, removed, rules, keys: all }) => (changed && ![added, updated, removed, ...Object.values(rules)].some(list => list.length) ? all : []);
+// What an install or an update changes, as rows for askChanges() and for the end of a dry run. ready: from prepare(). actions: all the
+// files that change. from, to: the versions.
+export function changesOf({ updating, settings, differ, wanted: { todo, updates, moves } }, { actions, from, to }, room = ROOM) {
+  const files = verb => unitsOf(actions, verb, differ), bare = list => list.map(p => p.replace(/@.*/, ''));
+  return [
+    [t('version'), !updating && !from ? t('versionFirst', to) : !from ? t('versionOld', to) : from === to ? t('versionSame', to) : t('versionNew', from, to)],
+    [t('Added'), inWords(room, files('add'), [['setting_', settings.added], ['plugin_', bare(todo)]], [['rule_', Object.values(settings.rules).flat().length]])],
+    [t('updated'), inWords(room, files('update'), [['setting_', [...settings.updated, ...unnamed(settings)]], ['plugin_', bare(updates)]], [['source_', updates.length ? 0 : moves.length]])],
+    [t('replaced'), inWords(room, files('replace'), [])], [t('removed'), inWords(room, files('remove'), [], [['rule_', settings.removed.length]])],
+    [t('kept'), [...differ.keys(), ...settings.differ].join(', ')],
+  ];
+}
+// What to know about these changes, under them. needs: what the plugins that wait need.
+export function aboutChanges({ settings, differ, wanted: { waiting } }, needs) {
+  const groups = [...differ.keys()].filter(name => name.endsWith('/'));
+  return [...(waiting.length ? [t('waits', waiting.length, needs)] : []), ...(groups.length ? [t('together', listed(groups))] : []), ...(differ.size + settings.differ.length ? [t('keptWhy')] : [])];
+}
+// What a run is about to change, before it does. facts(room): [[label, text]]. goes: the name of the choice that goes on, none in a dry run.
+// Gives go, quit or d.
+export async function askChanges({ title, facts, foot, goes }) {
+  const choices = goes ? { options: [{ name: goes, text: t('savesFirst') }, { name: t('quit'), text: t('writesNothing') }] } : { action: t('close') };
+  const answer = ask(() => {
+    const room = up ? flow() - 22 : ROOM, all = facts(room).filter(([, text]) => text);
+    // In the lowest window, 11 rows leave a place for the choices.
+    const cutAt = most => all.flatMap(([about, text]) => short(text, room, most).map((row, i) => [i ? '' : about, row]));
+    return { title, note: t(goes ? 'untouched' : 'dryRun'), foot, keys: { d: 'details' }, ...choices, facts: up ? [3, 2].map(cutAt).find(rows => rows.length <= 11) ?? cutAt(1) : all };
+  });
+  const { key, place } = await answer.catch(e => { if (e instanceof Cancelled) return { key: 'quit' }; throw e; });
+  return key ?? (goes && place === 0 ? 'go' : 'quit');
+}
+
 // This config lacks the setup and the accounts in these folders have it. Says whether to update those, and not to install here.
 export async function askUpdate(folder, folders) {
   const all = folders.join(', ');
   return (await ask(() => ({
-    title: t('elsewhere', folders.length), facts: [[t('isIn'), all], [t('notIn'), folder, t('untouched')]],
+    title: t('elsewhere', folders.length), facts: [[t('isIn'), all], [t('notIn'), folder]],
     options: [{ name: t('update'), text: t('updateText', all, folder) }, { name: t('installHere'), text: t('installHereText', folder) }],
   }))).place === 0;
 }

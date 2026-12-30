@@ -22,7 +22,8 @@ export const BAND = { plugin: 'ponytail@ponytail', file: '.ponytail-band', text:
 const FORMAT = 3;
 // The files of such a folder work together: they are all updated, or none is. So does a file with the one of its old name.
 export const unit = f => /^(statusline|skills\/[^/]+)\//.exec(f)?.[0] ?? renamed.get(f) ?? f;
-export const unitsOf = (actions, verb) => [...new Set(actions.filter(a => a.verb === verb).map(a => unit(a.f)))];
+// differ: from planFiles. A folder that is kept is not named for the one file that changes in it, the language of the status line.
+export const unitsOf = (actions, verb, differ) => [...new Set(actions.filter(a => a.verb === verb).map(a => (differ?.has(unit(a.f)) ? a.f : unit(a.f))))];
 // Nothing else is ever removed, whatever the manifest says.
 const places = /^((CLAUDE|RTK)\.md$|(commands|hooks|rules|skills|statusline)\/)/;
 
@@ -256,10 +257,11 @@ export function countTheirs(claudeDir, own, differ) {
 }
 
 // Uninstall, or restore with `to`: { dir: the backup, files: those of its manifest, find(f): the copy to put back,
-// leaves(f): it says nothing of this file }. originals: the folders that hold what this setup replaced, best first.
+// leaves(f): it says nothing of this file }. originals: the folders that hold what this setup replaced, best first. kept: the
+// files that stay, because the person changed them.
 export function planBack({ claudeDir, before, originals, to }) {
   const { exists, read, inside } = disk(claudeDir);
-  const actions = [], lines = [];
+  const actions = [], lines = [], kept = [], keep = (f, why) => { kept.push(f); lines.push(`kept: ${f}, ${why}`); };
   // Never an old text of this setup. RTK.md in a backup is one, unless the CLAUDE.md that comes back imports it.
   const theirs = f => originals.map(dir => `${dir}/${f}`).find(p => isFile(p) && ((f === 'RTK.md' && importsRtk(newClaudeMd()?.next)) || ![before, new Map()].some(files => isOurs(files, f, fs.readFileSync(p)))));
   // What this run does with CLAUDE.md, which comes before RTK.md in `names`.
@@ -280,7 +282,7 @@ export function planBack({ claudeDir, before, originals, to }) {
       // An update took ours away without giving theirs back.
       if (!to && own && !toInstall.includes(f) && before.size && !exists(f)) put(f, own);
     } else if (!isOurs(before, f, data) || (f === 'RTK.md' && keepsRtk())) {
-      if ((before.has(f) || !to) && !(own && data.equals(fs.readFileSync(own)))) lines.push(`kept: ${f}, ${before.has(f) ? 'which you changed' : 'yours or changed by you'}`);
+      if ((before.has(f) || !to) && !(own && data.equals(fs.readFileSync(own)))) keep(f, before.has(f) ? 'which you changed' : 'yours or changed by you');
     } else if (own) put(f, own);
     else if (inside(f)) actions.push({ verb: 'remove', f });
     else lines.push(`kept: ${f}, reached through a link: remove it yourself if you do not need it`);
@@ -288,7 +290,7 @@ export function planBack({ claudeDir, before, originals, to }) {
   for (const f of before.keys()) {
     if (!names.includes(f) && !isSkill(f) && places.test(f) && inside(f) && !to?.files.has(f)) lines.push(`kept: ${f}, which this version of the setup does not know`);
   }
-  return { actions, lines };
+  return { actions, lines, kept };
 }
 
 // Removes these folders when they are empty, and nothing else: only those that a file of this setup can be in. Gives the lines
