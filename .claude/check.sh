@@ -640,11 +640,11 @@ tracks_files() {
 # A path of the manifest never leads out of the Claude dir, nor to a file this setup has no place for.
 stays_in_claude_dir() {
   new_home paths claude git; run --lang en --skip-plugins || return 1
-  echo ours > "$h/out.md"; echo ours > "$c/notes.md"; mkdir -p "$h/linked" "$c/dir"; echo ours > "$h/linked/x.md"
+  echo ours > "$h/out.md"; echo ours > "$c/notes.md"; mkdir -p "$h/linked" "$c/dir" "$c/commands"; echo ours > "$h/linked/x.md"
   # Git Bash copies instead of linking.
   ln -s "$h/linked" "$c/links"; [ -L "$c/links" ] || rm -r "$c/links"
   manifest 'for (const f of ["notes.md", "../out.md", "commands/../notes.md", "commands\\\\tutor.md", "dir/../../out.md", "/etc/hosts", dir + "/../out.md", "links/x.md", "constructor", "__proto__", "."]) Object.defineProperty(m.files, f, { value: hash("ours\n"), enumerable: true })' &&
-    run --skip-plugins > "$tmp/out" && ! grep -E '^(remove|kept)' "$tmp/out" && [ "$(cat "$h/out.md" "$h/linked/x.md" "$c/notes.md")" = "$(printf 'ours\nours\nours')" ] && ! grep -q 'out.md' "$c/volchan-code/manifest.json"
+    run --skip-plugins > "$tmp/out" && ! grep -E '^(remove|kept)' "$tmp/out" && [ "$(cat "$h/out.md" "$h/linked/x.md" "$c/notes.md")" = "$(printf 'ours\nours\nours')" ] && ! grep -qE '(out|notes)\.md' "$c/volchan-code/manifest.json"
 }
 survives_bad_manifest() {
   new_home manifest claude git; run --lang en --skip-plugins || return 1

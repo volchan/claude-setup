@@ -25,7 +25,7 @@ export const unit = f => /^(statusline|skills\/[^/]+)\//.exec(f)?.[0] ?? renamed
 // differ: from planFiles. A folder that is kept is not named for the one file that changes in it, the language of the status line.
 export const unitsOf = (actions, verb, differ) => [...new Set(actions.filter(a => a.verb === verb).map(a => (differ?.has(unit(a.f)) ? a.f : unit(a.f))))];
 // Nothing else is ever removed, whatever the manifest says.
-const places = /^((CLAUDE|RTK)\.md$|(commands|hooks|rules|skills|statusline)\/)/;
+const places = /^(?!.*\.\.)((CLAUDE|RTK)\.md$|(commands|hooks|rules|skills|statusline)\/)/;
 
 // A CRLF copy is the same file.
 export const hash = data => crypto.createHash('sha256').update(data.toString('latin1').replace(/\r\n/g, '\n'), 'latin1').digest('hex');
