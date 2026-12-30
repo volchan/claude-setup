@@ -230,7 +230,7 @@ Claude Code's PowerShell tool on macOS or Linux, its commands no longer get the 
 
 ## New versions
 
-When a newer version is published, the status line shows `setup v0.10.0 available` where there is room for it, and Claude Code says
+When a newer version is published, the status line shows `Volchan code v0.10.0 available` where there is room for it, and Claude Code says
 so when it starts, with the command that updates this account. That message is for you: Claude does not get it. Nothing updates by
 itself. Test versions are not announced.
 
