@@ -400,7 +400,7 @@ this setup for yours.
 
 ## Undo and uninstall
 
-Both commands ask nothing. Add `--dry-run` to look first.
+In a terminal, both show what they are about to change, then ask. Without one, they ask nothing: add `--dry-run` to look first.
 
 - **`./install.sh --restore`** goes back to the files and settings from before the last change, even if you edited them
   since. The current ones are saved first, so a second `--restore` undoes the first. `--restore original` goes back to before

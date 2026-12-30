@@ -146,7 +146,7 @@ rule, the person deletes it from `permissions` in `settings.json`: it does not c
 global instructions are in `rules/volchan-code.md`, which Claude Code loads next to it. If a `note:` says that `CLAUDE.md` holds
 the same paragraphs, show them, and remove them only if they agree. Same when a `note:` says that Claude loads two files of `rules/`.
 
-To undo or remove it, only when the person asks. Both commands ask nothing and go neither together nor with `--take`,
+To undo or remove it, only when the person asks. Without a terminal, both commands ask nothing. They go neither together nor with `--take`,
 `--replace`, `--lang` or `--claude-lang` (exit 1). Run them with `--dry-run` first and show the person the result: it is what the run does.
 
 - `./install.sh --restore`: files and settings as before the last change. `--restore original`: before the first install.
