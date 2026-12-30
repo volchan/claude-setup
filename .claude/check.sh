@@ -1098,7 +1098,7 @@ shipped_pins() { node -e 'const assert = require("assert"), s = JSON.parse(requi
 updates_to_pins() {
   unpinned_install pins || return 1
   run --dry-run > "$tmp/out" && grep -q '^plugins to bring to the commits this setup reviewed: caveman@caveman, ponytail@ponytail, ' "$tmp/out" && [ ! -e "$h/calls" ] && plugins_as "$tmp/now" && same "$tmp/unpinned" "$tmp/now" || return 1
-  run > "$tmp/out" && says "plugins: now at the commits this setup reviewed: caveman, ponytail, plannotator, claude-code-workflows, i-have-adhd (29 updated)" && grep -qx 'plugin typescript-lsp@claude-plugins-official' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  run > "$tmp/out" && says "plugins: now at the commits this setup reviewed: caveman, ponytail, plannotator, claude-code-workflows, i-have-adhd (29 updated)" && grep -qx 'plugin typescript-lsp@claude-plugins-official' "$tmp/out" && grep -qF '. No longer reviewed here, these follow their source: claude-hud@claude-hud. To remove one, run' "$tmp/out" || { cat "$tmp/out"; return 1; }
   # What the person chose stays, and so does a plugin this setup no longer has.
   plugin_state "$all_pinned"' assert.deepEqual([s.pluginConfigs, ...["ponytail@ponytail", "claude-hud@claude-hud", "conductor@claude-code-workflows"].map(p => s.enabledPlugins[p])], [{ "ponytail@ponytail": { options: { ledger: false } } }, false, false, true])' || return 1
   rm "$h"/calls*; files > "$tmp/first"; run > "$tmp/out" && unchanged first && [ -z "$(ls "$h"/calls* 2>/dev/null)" ] && ! grep '^plugin' "$tmp/out" || return 1

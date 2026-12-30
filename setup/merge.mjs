@@ -73,6 +73,7 @@ const marketplaces = { ...setup.marketplaces, ...(fs.existsSync(herdrPlugins) ? 
 const split = source => { const [, repo, commit] = /^(.*?)(?:#([0-9a-f]{40}))?$/.exec(source); return { repo, commit }; };
 export const marketplaceOf = plugin => plugin.slice(plugin.lastIndexOf('@') + 1);
 export const pinOf = marketplace => split(marketplaces[marketplace] ?? '').commit;
+const isCommit = ref => /^[0-9a-f]{40}$/.test(ref);
 const isRepo = repo => /^\w[\w.-]*\/[\w.-]+$/.test(repo);
 // The release of the plannotator CLI that goes with the pin of its plugin, with the sha256 of its program for each system, and its installer
 // at that commit, without .sh or .ps1.
@@ -765,6 +766,8 @@ export function planPlugins(was, manifest, older, takesPins) {
   // Uninstalled, one that this setup no longer brings can only come back from the person.
   const old = retired.plugins.filter(p => before.get(p)?.added), stay = old.filter(installed);
   for (const p of old) if (enabled(p) === undefined && !installed(p)) record.delete(p);
+  // Those whose marketplace this setup no longer has, when no earlier version brought it to a commit.
+  const follows = stay.filter(p => { const from = marketplaceOf(p), { declared, onDisk } = source(from), now = declared ?? onDisk; return now && !marketplaces[from] && !isCommit(now.ref); });
   const stands = Object.fromEntries(Object.keys(marketplaces).filter(pinOf).map(name => [name, standing(name, source, manifest, older)])), at = p => stands[marketplaceOf(p)];
   for (const [name, stand] of Object.entries(stands)) if (stand === 'pinned' && (older || manifest.marketplaces.includes(name))) pins.set(name, pinOf(name));
   // From a marketplace of the person, only what they turned on themselves.
@@ -790,7 +793,8 @@ export function planPlugins(was, manifest, older, takesPins) {
   return {
     record, pins, todo, sources, moves, updates, waiting, theirs,
     said: [
-      stay.length && `note: this setup no longer brings these plugins, and leaves those you have: ${stay.join(', ')}. To remove one, run claude plugin uninstall <name>`,
+      stay.length && `note: this setup no longer brings these plugins, and leaves those you have: ${stay.join(', ')}${follows.length
+        ? `. No longer reviewed here, these follow their source: ${follows.join(', ')}` : ''}. To remove one, run claude plugin uninstall <name>`,
       gone.length && `note: not installed again, since you uninstalled them: ${gone.join(', ')}. To get one back, run ${first.join('')}claude plugin install <name>`,
       theirs.length && `kept: your own marketplaces, not at a commit this setup reviewed: ${theirs.join(', ')}${held.length
         ? `. So these plugins of this setup are not installed: ${held.join(', ')}. To install one, run claude plugin install <name>` : ''}`,
