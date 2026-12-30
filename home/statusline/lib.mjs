@@ -336,7 +336,7 @@ export const P = {
   counts: d => !d.cfg ? '' : fg(T.dim, [d.cfg.claudeMdCount && `${d.cfg.claudeMdCount} CLAUDE.md`, d.cfg.rulesCount && `${d.cfg.rulesCount} ${L.rules}`,
     d.cfg.mcpCount && `${d.cfg.mcpCount} MCP`, d.cfg.hooksCount && `${d.cfg.hooksCount} hooks`].filter(Boolean).join(' · ')),
   version: d => d.version ? fg(T.dim, `v${d.version}`) : '',
-  newer: d => d.newer ? fg(T.warn, `setup v${d.newer} ${L.available}`) : '',
+  newer: d => d.newer ? fg(T.warn, `Volchan code v${d.newer} ${L.available}`) : '',
   // Static state marks (herdr: no spinner): ● running (amber), ✓ done (green), ✗ error (red).
   tools: (d, max = 4) => {
     const short = n => /^mcp__.+__.+$/.test(n) ? n.split('__').pop() : n;

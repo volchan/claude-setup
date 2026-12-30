@@ -586,7 +586,7 @@ try {
     assert.ok(rows.length === 7 && rows.every(l => vlen(l) === Math.max(40, columns - 4)), `${columns} columns:\n${r.stdout}`);
     return rows[6];
   };
-  for (const columns of [100, 160]) assert.match(foot(columns), /a session · v2\.1\.300 · setup v0\.10\.0 (available|dispo) ─╯$/);
+  for (const columns of [100, 160]) assert.match(foot(columns), /a session · v2\.1\.300 · Volchan code v0\.10\.0 (available|dispo) ─╯$/);
   for (const columns of [40, 80, 100, 160]) {
     const without = foot(columns, '1'), with_ = foot(columns);
     assert.doesNotMatch(without, /0\.10\.0/, 'turned off');
