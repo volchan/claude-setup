@@ -11,11 +11,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 // The colours of docs/claude-code.svg and docs/claude-code-light.svg, also for the 16 of a terminal.
 const TONES = {
   dark: {
-    suffix: '', ground: '#161b29', text: '#e7e9ef',
+    suffix: '', ground: '#0d1117', text: '#e7e9ef',
     ansi: { 31: '#ff7675', 32: '#00b894', 33: '#fdcb6e', 34: '#74b9ff', 35: '#a29bfe', 36: '#81ecec', 37: '#a9aebb', 90: '#868c9b' },
   },
   light: {
-    suffix: '-light', ground: '#f6f8fa', text: '#1c1530',
+    suffix: '-light', ground: '#ffffff', text: '#1c1530',
     ansi: { 31: '#cf222e', 32: '#116329', 33: '#7d4e00', 34: '#0550ae', 35: '#6639ba', 36: '#1b7c83', 37: '#57606a', 90: '#656d76' },
   },
 };
