@@ -242,19 +242,24 @@ itself. Test versions are not announced.
 Volchan code v0.11.0 is available (you have v0.10.0). Update? [y/N]
 ```
 
-`y` runs the [one command](#install) for the accounts that are not up to date, with its summary before any change. Anything else goes on to
-your prompt. It needs one line in the startup file of your shell. In a terminal, the installer names the file and asks first, Enter for yes: at a
+`y` runs the [one command](#install) for the accounts that are not up to date, with its summary before any change. Enter, `n` and Ctrl-C go
+on to your prompt. Another text is not lost and does not run: zsh puts it on your prompt, bash and PowerShell show it after `Not run:`. When you
+type before the question, it is not asked: you only see that the version is there. It needs one line in the startup file of your shell. In a terminal, the installer names the file and asks first, Enter for yes: at a
 first install, and once at an update if you already have the setup. The line goes in after a backup, and your answer is kept. Without a
 terminal it adds nothing and gives you the line.
 
 - It works with zsh and bash on macOS, Linux and WSL, and with PowerShell 5.1 and 7 when you install from PowerShell, one profile each. Where
   the execution policy refuses a profile, or the profile is signed, nothing is added. Git Bash has none.
-- The line reads a small file in `~/.local/share/volchan-code/`, which your accounts share. It does not wait for the network, and says nothing
-  in a script, for an agent such as Claude Code, in a shell inside another one, or once that folder is gone.
+- bash older than 4, such as the one of macOS, cannot tell what you typed already: it shows the version and the command to run, without a question.
+- The line reads a small file in `~/.local/share/volchan-code/`, which your accounts share and which holds the scripts it runs. It does not wait
+  for the network, and says nothing in a script, in a shell inside another one, or once that folder is gone.
+- It says nothing either to the agents it recognises, by a variable that they set: `CLAUDECODE`, `AI_AGENT`, `AGENT`, `CODEX_CI`,
+  `CURSOR_AGENT`, `GEMINI_CLI`, `OPENCODE`, `CLINE_ACTIVE`, or `CI`. Another agent that opens a real terminal can get the question.
+- It only counts the accounts whose folder is yours. On Windows, those in your user folder.
 - To remove it, delete the line that ends with `# volchan-code` and names `terminal.sh` or `terminal.ps1`: updates do not bring it back. An
   uninstall removes that line only, with the last account that has the setup, and keeps it when you changed it. To add it later, put it back:
   `[ ! -f ~/.local/share/volchan-code/terminal.sh ] || . ~/.local/share/volchan-code/terminal.sh # volchan-code`, or in PowerShell
-  `try { . "$env:USERPROFILE\.local\share\volchan-code\terminal.ps1" } catch {} # volchan-code`.
+  `try { if (Test-Path -LiteralPath "$env:USERPROFILE\.local\share\volchan-code\terminal.ps1") { . "$env:USERPROFILE\.local\share\volchan-code\terminal.ps1" } } catch {} # volchan-code`.
 
 To know it, this setup sends a request to `https://github.com/volchan/volchan-code/releases/latest` when Claude Code starts, or when a
 terminal with that line opens, at most once a day per account, in the background. It carries nothing about you, your machine or your
@@ -270,7 +275,7 @@ setup: GitHub sees your IP address, as for any download. It does not go through 
 for both, also `0`.
 
 To remove the message and the request, delete the entry with `volchan-new-version-notice.mjs` under `hooks`: updates leave it that way.
-The status line then only knows what was found before. `./install.sh --take hooks.new-version` brings the hook back.
+The status line then only knows what was found before. Terminals with the line above still look, until you delete that line. `./install.sh --take hooks.new-version` brings the hook back.
 
 ## Permissions
 

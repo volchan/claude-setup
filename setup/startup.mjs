@@ -9,7 +9,9 @@ import { endsWithLine } from './windows.mjs';
 export const pathLine = 'export PATH="$HOME/.local/bin:$PATH"';
 // Silent when the file is gone, also for sh, which can read ~/.profile: there, a file that is missing would end the shell.
 export const terminalLine = `[ ! -f ~/.local/share/${ID}/terminal.sh ] || . ~/.local/share/${ID}/terminal.sh`;
-export const profileLine = `try { . "$env:USERPROFILE\\.local\\share\\${ID}\\terminal.ps1" } catch {}`;
+// catch alone would leave an error in $Error.
+const inProfile = `"$env:USERPROFILE\\.local\\share\\${ID}\\terminal.ps1"`;
+export const profileLine = `try { if (Test-Path -LiteralPath ${inProfile}) { . ${inProfile} } } catch {}`;
 const isProfile = file => /\.ps1$/i.test(file), lineFor = file => (isProfile(file) ? profileLine : terminalLine);
 const MARK = `# ${ID}`, TERMINAL = new RegExp(`${ID}[/\\\\]terminal\\.(?:sh|ps1)`), marked = line => `${line} ${MARK}`;
 // The one that asks, as the person can add it.

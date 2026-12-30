@@ -250,7 +250,7 @@ export const askPathLine = ({ folder, startup, ...answer }) => askYesOrNo(answer
 // Whether a terminal that opens asks about a new version. files: the startup files that get a line for it.
 export const askNotice = ({ files, ...answer }) => askYesOrNo(answer, 'newVersions', () => ({
   title: t('noticeTitle'), yes: t('pathYes'), no: t('noticeNo'),
-  facts: [[t('noticeAsks'), t('noticeAsksFact')], [t('noticeWhen'), t('noticeWhenFact')], ...(files.length === 1 && wide(files[0]) < 40 ? [[t('programAdds'), t('noticeAdds', files[0])]] : [[t('programAdds'), t('noticeAddsTo', files.length)], ...files.map(f => [null, f])])],
+  facts: [[t('noticeAsks'), t('noticeAsksFact')], [t('noticeWhen'), t('noticeWhenFact')], [t('programSends'), t('noticeSendsFact')], ...(files.length === 1 && wide(files[0]) < 40 ? [[t('programAdds'), t('noticeAdds', files[0])]] : [[t('programAdds'), t('noticeAddsTo', files.length)], ...files.map(f => [null, f])])],
 }));
 
 // What an update changes, in one row: names when they fit in `room` columns, else how many of each kind. files: from unitsOf(). more: [[what,

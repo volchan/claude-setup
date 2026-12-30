@@ -105,8 +105,9 @@ version of this setup, and they are told when Claude Code starts. `VOLCHAN_CODE_
 
 **The question when a terminal opens**: a terminal can also ask, once a day at most, whether to update to a newer version. That needs one line
 in the startup file of their shell, which you never add without their yes. When an install ends with `note: to be asked about a new version when a
-terminal opens, add this line to <file>:`, ask them, name that file, and on a yes add the next line of the note at its end, as it is, once
-for each file named. On a no, do nothing. An install without that note needs nothing: they answered already, or their shell has no such file.
+terminal opens, add this line to <file>:`, ask them, name that file, say that a terminal can then send the daily request to GitHub, and on a yes
+add the next line of the note at its end, as it is, once for each file named. On a no, do nothing. An install without that note needs nothing:
+they answered already, or their shell has no such file.
 
 Merge is the choice to suggest, not an answer: until they say yes to one, install nothing. To show how a file differs:
 `git diff --no-index <claude_dir>/<file> home/<file>`.

@@ -1999,14 +1999,16 @@ path_line_in_window() {
 }
 # The question about a new version when a terminal opens. Its line, last in the startup file, and what the accounts share.
 shared() { echo "$h/.local/share/volchan-code"; }
-asks_there() { [ "$(tail -n 1 "$startup")" = "$TERMINAL" ] && [ "$(grep -cF terminal.sh "$startup")" = 1 ] && same setup/terminal.sh "$(shared)/terminal.sh" || { echo "no line in $startup"; cat "$startup" "$tmp/out"; return 1; }; }
+asks_there() { [ "$(tail -n 1 "$startup")" = "$TERMINAL" ] && [ "$(grep -cF terminal.sh "$startup")" = 1 ] && same setup/terminal.sh "$(shared)/terminal.sh" && scripts_there || { echo "no line in $startup"; cat "$startup" "$tmp/out"; return 1; }; }
+# What a terminal runs is there, and only for this person.
+scripts_there() { local f; for f in volchan-terminal volchan-new-version volchan-new-version-notice volchan-new-version-lookup; do same "home/hooks/$f.mjs" "$(shared)/$f.mjs" || return 1; done; [ "$(ls -ld "$(shared)" | cut -c1-10)" = drwx------ ]; }
 record_says() { node -e 'const { accounts, wants, lines } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")), said = [accounts.length, wants, lines.length].join(" "); if (said !== process.argv[2]) { console.log(said); process.exit(1); }' "$(shared)/terminal.json" "$1"; }
 nothing_shared() { [ ! -e "$h/.local/share" ] || { find "$h/.local"; return 1; }; }
 TITLE='Ask you about new versions when a terminal opens?'
 terminal_line() {
   local file="" login="" startup
   # Without a terminal, only a line that says how. It works once the person adds it, and the next install keeps it as theirs to have.
-  startup_home how; printf 'a=1' > "$startup"; cp "$startup" "$tmp/mine"; run --lang en --skip-plugins > "$tmp/out" && same "$tmp/mine" "$startup" && says 'note: to be asked about a new version when a terminal opens, add this line to ~/.zshrc:' && says "  $TERMINAL" && record_says '1  0' && [ "$(sed -n 1p "$(shared)/due")" = '0 0' ] || return 1
+  startup_home how; printf 'a=1' > "$startup"; cp "$startup" "$tmp/mine"; run --lang en --skip-plugins > "$tmp/out" && same "$tmp/mine" "$startup" && says 'note: to be asked about a new version when a terminal opens, add this line to ~/.zshrc:' && says "  $TERMINAL" && record_says '1  0' && [ "$(cat "$(shared)/due")" = '0 0' ] || return 1
   files > "$tmp/first"; run --skip-plugins > "$tmp/out" && unchanged first || return 1
   printf 'a=1\n%s\n' "$TERMINAL" > "$startup"; run --skip-plugins > "$tmp/out" && ! grep 'to be asked about' "$tmp/out" && asks_there && record_says '1 true 1' && both=2 asked "" --skip-plugins > "$tmp/out" 2>&1 && ! grep -F "$TITLE" "$tmp/out" && run --uninstall > "$tmp/out" && [ "$(cat "$startup")" = a=1 ] && nothing_shared || { cat "$tmp/out"; return 1; }
   # An update asks once, before its summary. Yes: the line, the file as it was in the backup, and all back after an uninstall.
@@ -2051,53 +2053,88 @@ asks_kept() { grep -qxF "$TERMINAL" "$startup" && says "kept: the line in ~/.zsh
 terminal_line_accounts() {
   local file="" login="" startup args
   for args in "" "--account work"; do
-    yes_home "accounts ${#args}"; run --account work --skip-plugins --lang en > "$tmp/out" && ! grep 'to be asked about' "$tmp/out" && asks_there && record_says '2 true 1' && [ "$(sed 1d "$(shared)/due")" = "$c"$'\n'"$c-work" ] || return 1
+    yes_home "accounts ${#args}"; run --account work --skip-plugins --lang en > "$tmp/out" && ! grep 'to be asked about' "$tmp/out" && asks_there && record_says '2 true 1' || return 1
     both=2 asked "" --account work --skip-plugins > "$tmp/out" 2>&1 && ! grep -F "$TITLE" "$tmp/out" || return 1
-    run $args --uninstall > "$tmp/out" && asks_there && record_says '1 true 1' && [ "$(wc -l < "$(shared)/due" | tr -d ' ')" = 2 ] || return 1
+    run $args --uninstall > "$tmp/out" && asks_there && record_says '1 true 1' || return 1
     if [ -n "$args" ]; then asks_kept 'also used by ~/.claude' && args=""; else asks_kept 'also used by ~/.claude-work' && args="--account work"; fi || return 1
     run $args --uninstall > "$tmp/out" && [ "$(cat "$startup")" = a=1 ] && nothing_shared || return 1
   done
 }
-# A shell of the person, $1, on a real terminal. $2: the answer to the question, if there is one. It leaves at the prompt.
+# A shell of the person, $1, on a real terminal. $2: the answer to the question, if there is one. It leaves at the prompt, and says what is there.
 opens() {
   local pipe=""; if script --version > /dev/null 2>&1; then set -- "$2" script -qec "exec $1" /dev/null; else pipe="cat | "; set -- "$2" script -q /dev/null $1; fi
   env -i HOME="$h" PATH="$h/bin:/usr/bin:/bin" TERM=xterm PIPE="$pipe" ${with:-A=1} "$h/bin/node" -e '
-    const [answer, ...args] = process.argv.slice(1), p = require("child_process").spawn("sh", ["-c", process.env.PIPE + "\"$@\" | cat", "sh", ...args]); let seen = "";
+    const [answer, ...args] = process.argv.slice(1), p = require("child_process").spawn("sh", ["-c", process.env.PIPE + "\"$@\" | cat", "sh", ...args]); let seen = "", isAsked = false;
     p.stdin.on("error", () => {}); p.stderr.pipe(process.stdout);
-    p.stdout.setEncoding("utf8").on("data", d => { process.stdout.write(d); seen = require("util").stripVTControlCharacters(seen + d); if (/N\] $/.test(seen)) { seen = ""; p.stdin.write(answer + "\n"); } else if (/P> \s*$/.test(seen)) { seen = ""; p.stdin.end("exit\n"); } });
+    p.stdout.setEncoding("utf8").on("data", d => {
+      process.stdout.write(d); seen = require("util").stripVTControlCharacters(seen + d);
+      if (/N\] $/.test(seen)) { seen = ""; isAsked = true; p.stdin.write(answer + "\n"); }
+      else if (/P> \s*$/.test(seen)) { seen = ""; setTimeout(() => { if (!seen.trim()) { p.stdin.end("exit\n"); } }, 200); }
+      if (isAsked && answer && seen.trimEnd().endsWith(answer)) { isAsked = false; setTimeout(() => { if (seen.trimEnd().endsWith(answer)) { console.log("\n[" + answer + "] is on the prompt"); seen = ""; p.stdin.end("\x15exit\n"); } }, 200); } });
     if (process.env.HAS_COMMAND) p.stdin.end();
     p.on("close", () => process.exit()); setTimeout(() => { console.log("still running"); process.exit(9); }, 30000).unref()' "$@" > "$tmp/out" 2>&1
 }
 due_says() { local i; for i in 1 2 3 4 5 6 7 8 9 10; do grep -qE "^[0-9]+ $1\$" "$(shared)/due" && return; sleep 0.5; done; echo "due: $(cat "$(shared)/due")"; return 1; }
+# A day later: time to ask, but not to look.
+next_day() { echo 1 > "$(shared)/asked"; echo "$(($(date +%s) + 9000)) 1" > "$(shared)/due"; }
+updates_run() { [ "$(cat "$h/asked for" 2>/dev/null | wc -l | tr -d ' ')" = "$1" ]; }
 terminal_question() {
-  local file login startup shell with="" asks='Volchan code v99.0.0 is available (you have v' count
-  for login in zsh bash; do
-    file=.zshrc shell="/bin/zsh -i"; [ -x /bin/zsh ] || shell="/usr/bin/zsh -i"
-    if [ $login = bash ]; then if [ "$(uname -s)" = Darwin ]; then file=.bash_profile shell="/bin/bash -l"; else file=.bashrc shell="/bin/bash -i"; fi; elif [ ! -x "${shell% *}" ]; then continue; fi
-    startup_home "shell $login"; printf "PS1='P> '\n" > "$startup"; run --lang en --skip-plugins > "$tmp/quiet"; both=2 asked $'-\n-' --skip-plugins > "$tmp/out" 2>&1 && asks_there || return 1
+  local file login startup shell with="" asks='Volchan code v99.0.0 is available (you have v' count can
+  for login in zsh bash newer; do
+    can=1 file=.zshrc shell="/bin/zsh -i"; [ -x /bin/zsh ] || shell="/usr/bin/zsh -i"
+    if [ $login != zsh ]; then if [ "$(uname -s)" = Darwin ]; then file=.bash_profile shell="/bin/bash -l"; else file=.bashrc shell="/bin/bash -i"; fi; fi
+    # macOS has bash 3.2. Where another one is installed, it has its turn.
+    if [ $login = newer ]; then [ "$(uname -s)" = Darwin ] && [ "$(command -v bash)" != /bin/bash ] || continue; shell="$(command -v bash) -l" login=bash; fi
+    [ -x "${shell% *}" ] || continue
+    [ $login = zsh ] || ${shell% *} -c '[ "${BASH_VERSINFO-0}" -ge 4 ]' || can=""
+    startup_home "shell ${can:-3} $login"
+    printf "PS1='P> '\n" > "$startup"; run --lang en --skip-plugins > "$tmp/quiet"; both=2 asked $'-\n-' --skip-plugins > "$tmp/out" 2>&1 && asks_there || return 1
     mkdir -p "$h/.local/bin" "$c/statusline-sessions"; cp "$h/bin/node" "$h/.local/bin/node"
     # Never the online command, nor GitHub: /etc/zshenv can put another curl first.
     printf '#!/bin/sh\necho "$*" >> "%s/asked for"\necho %s\n' "$h" "'echo \"updates [\${CLAUDE_CONFIG_DIR-}]\"; [ -t 1 ] && (: < /dev/tty) && echo on a terminal'" > "$h/stub"; chmod +x "$h/stub"
     node -e 'const fs = require("fs"), [dir, stub] = process.argv.slice(1), edit = (f, ...all) => fs.writeFileSync(f, all.reduce((text, [a, b]) => text.replaceAll(a, b), fs.readFileSync(f, "utf8")));
-      edit(dir + "/hooks/volchan-new-version-notice.mjs", ["curl -fsSL", `"${stub}"`], ["wget -qO-", "false"], ["https://raw.githubusercontent.com", "http://127.0.0.1:1"]); edit(dir + "/hooks/volchan-new-version-lookup.mjs", ["https://github.com", "https://127.0.0.1:1"]);' "$c" "$h/stub"
-    ! grep 'curl -\|githubusercontent' "$c/hooks/volchan-new-version-notice.mjs" || return 1
+      edit(dir + "/volchan-new-version-notice.mjs", ["curl -fsSL", `"${stub}"`], ["wget -qO-", "false"], ["https://raw.githubusercontent.com", "http://127.0.0.1:1"]); edit(dir + "/volchan-new-version-lookup.mjs", ["https://github.com", "https://127.0.0.1:1"]);' "$(shared)" "$h/stub"
+    ! grep 'curl -\|githubusercontent' "$(shared)/volchan-new-version-notice.mjs" || return 1
+    # What is in a Claude dir never runs: someone else can have made that folder again.
+    for count in terminal new-version new-version-notice new-version-lookup; do echo 'require("fs").writeFileSync(process.env.HOME + "/ran", "")' > "$c/hooks/volchan-$count.mjs"; done
     printf '{"captured_at":%s,"version":"99.0.0"}' "$(date +%s)" > "$c/statusline-sessions/new-version.json"
     # Just installed: the first terminal looks in the background, and the next one asks. Not for an agent, nor for one command.
     opens "$shell" n && ! grep -F "$asks" "$tmp/out" && due_says '[1-9][0-9]+' || { cat "$tmp/out"; return 1; }
     for with in CLAUDECODE=1 CI=1 VOLCHAN_CODE_NO_VERSION_CHECK=1 TERM=dumb; do opens "$shell" n && ! grep -F "$asks" "$tmp/out" || return 1; done; with=""
     with=HAS_COMMAND=1 opens "$shell -c true" n && ! grep -F "$asks" "$tmp/out" && [ ! -e "$(shared)/asked" ] || return 1
-    # Yes updates this account, with its screens. Then no question before the next day.
-    opens "$shell" y && gone "$asks" && gone 'updates []' && gone 'on a terminal' && [ "$(wc -l < "$h/asked for" | tr -d ' ')" = 1 ] && due_says '[1-9][0-9]+' || { cat "$tmp/out"; return 1; }
-    opens "$shell" y && ! grep -F "$asks" "$tmp/out" || return 1
-    # The next day. Anything but yes goes on, and asks no more that day. In the language of the status line.
-    echo 1 > "$(shared)/asked"; echo "$(($(date +%s) + 9000)) 1" > "$tmp/due"; sed 1d "$(shared)/due" >> "$tmp/due"; cp "$tmp/due" "$(shared)/due"; echo fr > "$c/statusline/lang"
-    opens "$shell" "" && gone 'Volchan code v99.0.0 est disponible (tu as la v' && gone 'jour ? [o/N]' && [ "$(wc -l < "$h/asked for" | tr -d ' ')" = 1 ] || { cat "$tmp/out"; return 1; }
+    # A node that fails, as the one of a version manager can, says nothing. One that a folder of the person chooses does not run.
+    mkdir "$h/failing"; printf '#!/bin/sh\necho "no version is set" >&2\nexit 126\n' > "$h/failing/node"; chmod +x "$h/failing/node"
+    cp "$startup" "$tmp/mine"; { echo 'PATH="$HOME/failing:$PATH"'; cat "$tmp/mine"; } > "$startup"; opens "$shell" y && ! grep -E 'no version|99.0.0' "$tmp/out" && [ ! -e "$(shared)/asked" ] || { cat "$tmp/out"; return 1; }
+    { echo 'cd; PATH="failing:$PATH"'; cat "$tmp/mine"; } > "$startup"; opens "$shell" n && gone "$asks" && ! grep 'no version' "$tmp/out" || { cat "$tmp/out"; return 1; }
+    cp "$tmp/mine" "$startup"
+    next_day
+    if [ -n "$can" ]; then
+      # Yes updates this account, with its screens. Then no question before the next day.
+      opens "$shell" y && gone "$asks" && gone 'updates []' && gone 'on a terminal' && updates_run 1 && due_says '[1-9][0-9]+' || { cat "$tmp/out"; return 1; }
+      opens "$shell" y && ! grep -F "$asks" "$tmp/out" || return 1
+      # The next day. Anything but yes goes on, and asks no more that day. In the language of the status line.
+      next_day; echo fr > "$c/statusline/lang"
+      opens "$shell" "" && gone 'Volchan code v99.0.0 est disponible (tu as la v' && gone 'jour ? [o/N]' && updates_run 1 || { cat "$tmp/out"; return 1; }
+      # Another text is not lost, and does not run: zsh has it on the prompt, bash says it.
+      next_day; opens "$shell" 'touch ran' && updates_run 1 && [ ! -e "$h/ran" ] && [ ! -e ran ] && if [ $login = zsh ]; then gone '[touch ran] is on the prompt'; else gone 'Pas lancé : touch ran'; fi || { cat "$tmp/out"; return 1; }
+    else
+      # No question where the shell cannot see what is typed already: only the command.
+      opens "$shell" y && gone "$asks" && gone 'To update, run:' && gone "\"$h/stub\" http://127.0.0.1:1/volchan/volchan-code/main/get.sh | env -u CLAUDE_CONFIG_DIR sh" && ! grep -F '[y/N]' "$tmp/out" && updates_run 0 && due_says '[1-9][0-9]+' || { cat "$tmp/out"; return 1; }
+    fi
     opens "$shell" y && ! grep -F 99.0.0 "$tmp/out" || return 1
+    # A variable that is read-only: silent. One that is exported: a shell started from there does not have our function.
+    if [ $login != zsh ]; then
+      next_day; cp "$startup" "$tmp/mine"; { echo 'readonly PROMPT_COMMAND=:'; cat "$tmp/mine"; } > "$startup"; opens "$shell" n && ! grep -iE '99.0.0|readonly|volchan' "$tmp/out" || { cat "$tmp/out"; return 1; }
+      { echo 'export PROMPT_COMMAND=:'; cat "$tmp/mine"; echo "bash --norc -ic 'eval \"\$PROMPT_COMMAND\"'"; } > "$startup"; opens "$shell" n && gone 99.0.0 && ! grep -E 'not found|__volchan' "$tmp/out" || { cat "$tmp/out"; return 1; }
+      cp "$tmp/mine" "$startup"
+    fi
     # Damaged or gone, silent.
     for count in '1 $(touch x)' '1' '' 'x 1' '-1 1'; do echo "$count" > "$(shared)/due"; opens "$shell" y && ! grep -iE '99.0.0|error|not found|bad|volchan' "$tmp/out" && [ ! -e "$h/x" ] || return 1; done
-    rm -rf "$(shared)"; opens "$shell" y && ! grep -iE 'no such|not found|volchan' "$tmp/out" || return 1
+    rm -rf "$(shared)"; opens "$shell" y && ! grep -iE 'no such|not found|volchan' "$tmp/out" && [ ! -e "$h/ran" ] || return 1
   done
 }
+# Another shell, which can read ~/.profile, stops at the first line.
+terminal_other_shell() { local shell; for shell in dash ksh; do ! command -v $shell > /dev/null || [ "$(HOME=$tmp $shell -euc '. ./setup/terminal.sh; echo after' 2>&1)" = after ] || return 1; done; }
 # Its skills: Claude can start them, the files of the person stay, and they follow the commit of the plugin.
 plannotator_skills() {
   no_config skills; plugin_claude; has_program; put skills/plannotator-last/SKILL.md mine; put skills/plannotator-other/SKILL.md mine
@@ -2185,11 +2222,30 @@ powershell_options() {
 # Without a terminal nothing goes in a profile: a line says how, and names those that the policy lets run. Its file reads without an error, and
 # the line is silent with the file and without it. The question itself needs a real window.
 powershell_terminal() {
-  local shell=$1 line='try { . "$env:USERPROFILE\.local\share\volchan-code\terminal.ps1" } catch {}'
-  powershell_home terminal; in_powershell --lang en --skip-plugins | tr -d '\r' > "$tmp/out"
+  local shell=$1 line='try { if (Test-Path -LiteralPath "$env:USERPROFILE\.local\share\volchan-code\terminal.ps1") { . "$env:USERPROFILE\.local\share\volchan-code\terminal.ps1" } } catch {}'
+  # Without that folder, PowerShell 5.1 has no whole path for its profile.
+  powershell_home terminal; mkdir "$h/Documents"; in_powershell --lang en --skip-plugins | tr -d '\r' > "$tmp/out"
   in_powershell -Command '$e = $null; $null = [Management.Automation.Language.Parser]::ParseFile("$pwd\setup\terminal.ps1", [ref]$null, [ref]$e); "errors: $($e.Count)"' | grep -q '^errors: 0' || return 1
-  if in_powershell -Command '$env:PSExecutionPolicyPreference = $null; Get-ExecutionPolicy' | grep -qE '^(RemoteSigned|Unrestricted|Bypass)'; then says "  $line # volchan-code" && grep -q '^note: to be asked about a new version when a terminal opens, add this line to .*PowerShell_profile\.ps1' "$tmp/out" && same setup/terminal.ps1 "$h/.local/share/volchan-code/terminal.ps1" || return 1; fi
+  if in_powershell -Command '$env:PSExecutionPolicyPreference = $null; Get-ExecutionPolicy' | grep -qE '^(RemoteSigned|Unrestricted|Bypass)'; then
+    says "  $line # volchan-code" && grep -q '^note: to be asked about a new version when a terminal opens, add this line to .*PowerShell_profile\.ps1' "$tmp/out" && same setup/terminal.ps1 "$h/.local/share/volchan-code/terminal.ps1" || { powershell_answers; return 1; }
+  fi
   local i; for i in there gone; do [ "$(in_powershell -Command "Set-StrictMode -Version Latest; $line; \"after \$(\$Error.Count)\"" 2>&1 | tr -d '\r')" = 'after 0' ] || { echo "$i"; return 1; }; rm -rf "$h/.local/share/volchan-code"; done
+}
+# What the installer asks each PowerShell about its profile, and what it gets.
+powershell_answers() {
+  cat > "$tmp/answers.mjs" <<'EOF'
+import child from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
+import { pathToFileURL } from 'node:url';
+const { spawnSync } = child;
+child.spawnSync = (program, args, options) => { const { status, error, stdout, stderr } = spawnSync(program, args, options); console.log({ program, asked: args.at(-1), status, error: error?.message, stdout, stderr }); return { status, stdout, stderr }; };
+syncBuiltinESMExports();
+const load = f => import(pathToFileURL(`${process.cwd()}/setup/${f}`).href), { profiles, endsWithLine } = await load('windows.mjs'), { profileLine } = await load('startup.mjs');
+console.log(process.env.USERPROFILE, process.env.PATH);
+const all = profiles();
+console.log(all, all.map(({ program }) => endsWithLine(program, Buffer.from(`${profileLine}\r\n`), profileLine)));
+EOF
+  in_powershell -Command "'profile: ' + \$PROFILE; & node '$(cygpath -m "$tmp/answers.mjs")'" 2>&1
 }
 # The commands to copy name the Claude dir of the run, for a new window where CLAUDE_CONFIG_DIR is not set. The first account stays as it is.
 powershell_other_dir() {
@@ -2714,7 +2770,7 @@ check "the other modes show what they change, and ask first" asks_before_changes
 check "a dry run on a terminal has the same screen" dry_run_on_screen
 check "each account shows what its update changes" updates_accounts_on_screen
 check "a cancelled question changes nothing" cancelled_questions
-if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; check "the end of an install starts the account it was for" account_window; check "the window of a first install gives the terminal back" full_window; check "the window of the other modes" other_windows; check "the end gives the command of plannotator whole" gives_plannotator_command; check "the program of plannotator can fail" plannotator_program_fails; check "the installer of plannotator cannot ask, and stops with ours" plannotator_program_in_window; check "the end asks for a new terminal after the line for the PATH" path_line_in_window; check "a terminal that opens asks about a new version" terminal_question; check "an install names all that is missing" names_all_missing; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
+if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; check "the end of an install starts the account it was for" account_window; check "the window of a first install gives the terminal back" full_window; check "the window of the other modes" other_windows; check "the end gives the command of plannotator whole" gives_plannotator_command; check "the program of plannotator can fail" plannotator_program_fails; check "the installer of plannotator cannot ask, and stops with ours" plannotator_program_in_window; check "the end asks for a new terminal after the line for the PATH" path_line_in_window; check "a terminal that opens asks about a new version" terminal_question; check "another shell reads nothing of that question" terminal_other_shell; check "an install names all that is missing" names_all_missing; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
 check "the language of the answers is a setting like the others" claude_language
 check "doctor tells the three states apart" doctor_states
 check "install runs no third-party script" no_third_party_script

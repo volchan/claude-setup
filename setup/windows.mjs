@@ -47,8 +47,9 @@ function askPowerShell(program, script, more = {}) {
   return spawnSync(program, ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', input: '', windowsHide: true, env: { ...env, ...more } }).stdout?.trim() ?? '';
 }
 // The profile of each PowerShell that is here, as that one names it: Documents can be anywhere. Not where the policy would refuse it: each window
-// would then show an error. A profile on the network counts as downloaded.
-export const profiles = () => ['powershell', 'pwsh'].map(name => whereIs(name)).filter(Boolean).flatMap(program => {
+// would then show an error. A profile on the network counts as downloaded. Windows has its own PowerShell, also when PATH does not name it.
+const ownPowerShell = () => [`${process.env.SystemRoot ?? 'C:\\Windows'}/System32/WindowsPowerShell/v1.0/powershell.exe`].find(isFile);
+export const profiles = () => [whereIs('powershell') ?? ownPowerShell(), whereIs('pwsh')].filter(Boolean).flatMap(program => {
   const file = Buffer.from(askPowerShell(program, "$far = $PROFILE -like '\\\\*' -or ([IO.DriveInfo]$PROFILE.Substring(0, 1)).DriveType -eq 'Network'; "
     + "if ([string](Get-ExecutionPolicy) -in $(if ($far) { 'Bypass' } else { 'RemoteSigned', 'Unrestricted', 'Bypass' })) { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($PROFILE)) }"), 'base64').toString();
   return path.isAbsolute(file) ? [{ program, file: file.replaceAll('\\', '/') }] : [];

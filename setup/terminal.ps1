@@ -10,8 +10,8 @@
     if ("$env:CLAUDECODE$env:AI_AGENT$env:AGENT$env:CODEX_CI$env:CURSOR_AGENT$env:GEMINI_CLI$env:OPENCODE$env:CLINE_ACTIVE$env:CI") { return }
     if ("$env:VOLCHAN_CODE_NO_VERSION_CHECK$env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" -or $__revive) { return }
 
-    $all = [IO.File]::ReadAllLines("$env:USERPROFILE\.local\share\volchan-code\due")
-    if ($all[0] -notmatch '\A(\d{1,12}) (\d{1,12})\z') { return }
+    $folder = "$env:USERPROFILE\.local\share\volchan-code"
+    if ([IO.File]::ReadAllText("$folder\due") -notmatch '\A(\d{1,12}) (\d{1,12})\s*\z') { return }
     $look = [long]$Matches[1]; $ask = [long]$Matches[2]; $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     $asks = $ask -gt 0 -and $now -ge $ask
     # More than a day ahead, the clock was wrong.
@@ -25,16 +25,37 @@
       elseif ($options[$i] -match '^[-/]+(c|f|e|noni)|^[^-/]') { return }
     }
 
-    $script = $all | Select-Object -Skip 1 | ForEach-Object { "$_/hooks/volchan-terminal.mjs" } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-    $node = @(Get-Command node.exe -CommandType Application -ErrorAction Ignore | ForEach-Object Source) + "$env:ProgramFiles\nodejs\node.exe" | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    if (-not $script -or -not $node) { return }
-    if (-not $asks) { Start-Process -FilePath $node -ArgumentList "`"$script`" look" -WindowStyle Hidden; return }
-
-    # Started from another shell or program of the same window. Something typed already is for the prompt.
-    $parent = Get-Process -Id (Get-CimInstance Win32_Process -Filter "ProcessId=$PID" -Property ParentProcessId).ParentProcessId -ErrorAction Ignore
-    if ($parent.Name -match '^(powershell|pwsh|cmd|bash|sh|zsh|nu|node|claude|python\d*)$' -or [Console]::KeyAvailable) { return }
+    # Not in the folder of the person, nor from an entry of PATH that depends on it: a file there can choose another node.
+    $node = @("$env:Path" -split ';' -match '^([a-z]:|\\)[\\/]') + "$env:ProgramFiles\nodejs" | ForEach-Object { "$_\node.exe" } | Where-Object { [IO.File]::Exists($_) } | Select-Object -First 1
+    $script = "$folder\volchan-terminal.mjs"
+    if (-not $node) { return }
     $before = $global:LASTEXITCODE
-    & $node $script ask "$PSHOME\$(if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } else { 'powershell.exe' })"
-    $global:LASTEXITCODE = $before
+    Push-Location "$env:SystemDrive\"
+    try {
+      if (-not $asks) { Start-Process -FilePath $node -ArgumentList "`"$script`" look" -WindowStyle Hidden; return }
+
+      # Started from another shell or program of the same window.
+      $parent = Get-Process -Id (Get-CimInstance Win32_Process -Filter "ProcessId=$PID" -Property ParentProcessId).ParentProcessId -ErrorAction Ignore
+      if ($parent.Name -match '^(powershell|pwsh|cmd|bash|sh|zsh|nu|node|claude|python\d*)$') { return }
+      $text = & $node $script ask 2>$null
+      if (-not $text) { return }
+      $says, $question, $notRun = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($text)) -split "`n"
+      # Something typed already is for the prompt.
+      if ([Console]::KeyAvailable) { Write-Host $says; return }
+      Write-Host "$says $question " -NoNewline
+      # Key by key: Ctrl-C is a no here, and would else end the profile of the person.
+      $answer = ''
+      while ($true) {
+        $sign = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown,AllowCtrlC').Character; $number = [int]$sign
+        if ($number -eq 13) { break }
+        if ($number -eq 3) { $answer = ''; break }
+        if ($number -eq 8 -and $answer) { $answer = $answer.Substring(0, $answer.Length - 1); Write-Host "`b `b" -NoNewline }
+        if ($number -ge 32 -and $number -ne 127) { $answer += $sign; Write-Host $sign -NoNewline }
+      }
+      Write-Host ''
+      $answer = $answer.Trim()
+      if ($answer -match '^(y|yes|o|oui)$') { & $node $script update "$PSHOME\$(if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } else { 'powershell.exe' })" }
+      elseif ($answer -and $answer -notmatch '^(n|no|non)$') { Write-Host "$notRun $answer" }
+    } finally { Pop-Location; $global:LASTEXITCODE = $before }
   } catch {}
 }

@@ -245,8 +245,11 @@ function noticeNow(wants) {
     return { record, files, asks: record.wants === undefined && files.length > 0 && !files.some(f => f.isThere) };
   } catch { return undefined; }
 }
-// The folder that the accounts share.
+// The folder that the accounts share. Only for this person, whatever the umask: a terminal runs what is in it.
 function writeShared(record, isNew) {
+  newFolders.push(...missingFolders([noticeFile]));
+  fs.mkdirSync(noticeFolder, { recursive: true, mode: 0o700 });
+  try { fs.chmodSync(noticeFolder, 0o700); } catch {}
   for (const [file, text] of filesOf(record, isNew)) { stage(target(file), text, 0o600, true); put(staged[staged.length - 1]); }
 }
 // Writes that folder, then the line in the files that the question named. answer: { wants, files }, when it was asked.

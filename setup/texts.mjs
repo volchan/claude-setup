@@ -208,6 +208,7 @@ export const TEXT = {
   noticeAsksFact: ['Volchan code v… is available. Update? [y/N]', 'Volchan code v… est disponible. Mettre à jour ? [o/N]'],
   noticeWhen: ['When', 'Quand'],
   noticeWhenFact: ['one is published, once a day at most, without a wait', "il y en a une, une fois par jour au plus, sans attente"],
+  noticeSendsFact: ['a terminal can send the daily request to GitHub', 'un terminal peut envoyer la requête du jour à GitHub'],
   noticeAdds: ['one line to {0}, to ask about them', 'une ligne à {0}, pour les proposer'],
   noticeAddsTo: ['one line to this file:|one line to each of these files:', 'une ligne à ce fichier :|une ligne à chacun de ces fichiers :'],
   noticeNo: ['not asked again, the status line shows them', "plus demandé, la barre d'état les montre"],
