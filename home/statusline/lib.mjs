@@ -42,7 +42,24 @@ export const bold = s => `\x1b[1m${s}\x1b[22m`;
 // Herdr tints (token + alpha) have no terminal equivalent: blend on the background instead.
 export const tint = (h, a = 0.2) => '#' + rgb(h).map((v, i) => Math.round(v * a + rgb(T.bg)[i] * (1 - a)).toString(16).padStart(2, '0')).join('');
 export const strip = s => s.replace(/\x1b\[[0-9;]*m|\x1b\]8;;[^\x1b]*\x1b\\/g, '');
-export const vlen = s => [...strip(s)].length; // shortcut: 1 code point = 1 cell; no emoji / CJK in our own parts
+
+// ── Cells a terminal gives to a text. ──
+// shortcut: a table of ranges, not the whole of East Asian Width. Not covered: ambiguous-width signs (counted 1), wide signs
+// of other blocks, and terminals that draw a joined emoji as its parts.
+const ONE_CELL = /^[\x20-\x7e\xa0-\u02ff\u2010-\u2027\u20a0-\u20bf\u2190-\u22ff\u2500-\u25fc\u2713\u2717]*$/; // all our own signs: no segmenting
+const EMOJI = /\p{Emoji_Presentation}|\p{Extended_Pictographic}\ufe0f|\ufe0f\u20e3/u; // one sign of 2 cells, joined parts included
+const NO_CELL = /[\p{Mn}\p{Me}\p{Cf}\u1160-\u11ff\ud7b0-\ud7ff]/u; // accents, joiners, the vowels and finals of a decomposed Hangul syllable
+const WIDE = /[\u1100-\u115f\u2329\u232a\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\ua4cf\ua960-\ua97f\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe19\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{16fe0}-\u{18cff}\u{1aff0}-\u{1b16f}\u{1f200}-\u{1f2ff}\u{20000}-\u{3fffd}]/u;
+let segmenter;
+const signs = s => (segmenter ??= new Intl.Segmenter()).segment(s);
+const count = s => { let n = 0; for (const c of s) n += NO_CELL.test(c) ? 0 : WIDE.test(c) ? 2 : 1; return n; };
+const cells = sign => EMOJI.test(sign) ? 2 : count(sign);
+// Segmenting costs some ms: only for emoji, whose parts share their cells.
+export const vlen = s => {
+  const t = strip(s);
+  if (ONE_CELL.test(t)) return t.length;
+  return EMOJI.test(t) ? Array.from(signs(t)).reduce((n, x) => n + cells(x.segment), 0) : count(t);
+};
 // The address as URL writes it, all in ASCII. Another scheme or a broken address: the text alone.
 export const link = (url, s) => {
   try { const { protocol, href } = new URL(url); if (['https:', 'file:'].includes(protocol)) return `\x1b]8;;${href}\x1b\\${s}\x1b]8;;\x1b\\`; } catch {}
@@ -60,17 +77,32 @@ function plain(v) {
 }
 export const pad = (s, n) => s + ' '.repeat(Math.max(0, n - vlen(s)));
 export const lpad = (s, n) => ' '.repeat(Math.max(0, n - vlen(s))) + s;
+// The first signs of a text that fit in n cells: a sign is never cut in the middle.
+function head(s, n) {
+  let out = '';
+  for (const { segment: g } of signs(s)) {
+    if ((n -= cells(g)) < 0) break;
+    out += g;
+  }
+  return out;
+}
 // A value that is not text is written as text: the transcript keeps what the model gave.
-export const cut = (s, n) => { const all = [...(s = String(s ?? ''))]; return all.length <= n ? s : all.slice(0, Math.max(1, n - 1)).join('') + '…'; };
+export const cut = (s, n) => vlen(s = String(s ?? '')) <= n ? s : head(s, Math.max(1, n - 1)) + '…';
 
 // Hard clip of an ANSI string to w visible cells (last resort, after fit()).
 export function clip(s, w) {
   if (vlen(s) <= w) return s;
-  let out = '', n = 0;
-  for (const tok of s.match(/\x1b\[[0-9;]*m|\x1b\]8;;[^\x1b]*\x1b\\|[\s\S]/gu)) {
-    if (tok[0] === '\x1b') out += tok;
-    else if (n < w - 1) { out += tok; n++; }
-  }
+  let out = '', left = w - 1, full = false;
+  // Escape codes are at the odd places: all of them stay.
+  s.split(/(\x1b\[[0-9;]*m|\x1b\]8;;[^\x1b]*\x1b\\)/).forEach((part, i) => {
+    if (i % 2) out += part;
+    else if (!full) {
+      const kept = head(part, Math.max(0, left));
+      out += kept;
+      left -= vlen(kept);
+      full = kept !== part;
+    }
+  });
   return out + '…';
 }
 // Drop the least important parts (highest prio number) until the row fits in w cells.
@@ -108,9 +140,9 @@ export const pct = p => bold(fg(heat(p), `${Math.round(p)}%`));
 
 // ── Labels: `lang` next to this file holds `en` or `fr` (the installer asks); English when absent. ──
 const LABELS = {
-  en: { locale: 'en', credit: 'credit', thinking: 'thinking', fast: 'fast', dirs: 'dirs', fullIn: 'full in', pace: ' at this pace', atReset: 'at reset', warm: 'warm, expires in ', available: 'available',
+  en: { locale: 'en', credit: 'credit', creditStopped: 'credits stopped', thinking: 'thinking', fast: 'fast', dirs: 'dirs', fullIn: 'full in', pace: ' at this pace', atReset: 'at reset', warm: 'warm, expires in ', available: 'available',
     cold: 'cold', reread: 'to re-read', rules: 'rules', bg: ' (bg)', tasks: 'tasks', day: 'd', week: '7d', personal: 'Personal', days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] },
-  fr: { locale: 'fr', credit: 'crédit', thinking: 'pensée', fast: 'rapide', dirs: 'dossiers', fullIn: 'plein dans', pace: ' à ce rythme', atReset: 'au reset', warm: 'chaud, expire dans ', available: 'dispo',
+  fr: { locale: 'fr', credit: 'crédit', creditStopped: 'crédits arrêtés', thinking: 'pensée', fast: 'rapide', dirs: 'dossiers', fullIn: 'plein dans', pace: ' à ce rythme', atReset: 'au reset', warm: 'chaud, expire dans ', available: 'dispo',
     cold: 'froid', reread: 'à relire', rules: 'règles', bg: ' (fond)', tasks: 'tâches', day: 'j', week: '7j', personal: 'Perso', days: ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'] },
 };
 const lang = (() => { try { return fs.readFileSync(new URL('./lang', import.meta.url), 'utf8').trim(); } catch { return 'en'; } })();
@@ -324,11 +356,12 @@ export const P = {
   proj: (q, mode = 'warn', long = false, label = '') => !q ? '' : q.eta != null ? fg(heat(Math.max(q.pct, 70)), `▲ ${label && label + ' '}${L.fullIn} ${fmtDur(q.eta)}${long ? L.pace : ''}`)
     : mode === 'all' && q.proj != null ? fg(T.dim, `≈${Math.round(q.proj)}% ${L.atReset}`) : '',
   // Red from 90 % of the monthly limit. No limit, or short: the amount spent alone.
+  // Stopped (spend_limit_reached, which creditOf also sets for a disabled_reason of a limit): the amount can still change, so ≈.
   credit: (d, short = false) => {
     if (!d.credit) return '';
     const { used_credits: used, monthly_limit: limit, spend_limit_reached } = d.credit;
     return fg(spend_limit_reached || (limit !== null && used >= limit * 0.9) ? T.err : T.orange,
-      `${L.credit} ${money(used, d.credit)}${limit === null || short ? '' : ` / ${money(limit, d.credit)}`}`);
+      `${spend_limit_reached ? `${L.creditStopped} ≈` : `${L.credit} `}${money(used, d.credit)}${limit === null || short ? '' : ` / ${money(limit, d.credit)}`}`);
   },
   cache: (d, long = false) => !d.cache ? '' : d.cache.warm
     ? `${fg(T.ok, '●')} ${fg(T.muted, `${long ? L.warm : ''}${fmtDur(d.cache.left)}`)} ${fg(T.dim, `${d.cache.hit}%`)}`
