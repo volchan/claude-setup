@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { withQuotaStamp, creditOf, quotasFromEvent, quotasFromUsage, sessionFile, contextLimit, strip, vlen, link, accountName } from './lib.mjs';
+import { withQuotaStamp, creditOf, quotasFromEvent, quotasFromUsage, sessionFile, contextLimit, strip, vlen, cut, clip, link, accountName } from './lib.mjs';
 
 assert.equal(contextLimit(355000, 87, null), 400000, 'derived from tokens and percentage, to 50k');
 assert.equal(contextLimit(335100, 84, null), 400000);
@@ -25,6 +25,14 @@ assert.equal(quotasFromEvent(undefined), null);
 
 assert.equal(link('https://a.b/c d\x1b\\#e', 'x'), '\x1b]8;;https://a.b/c%20d%1B/#e\x1b\\x\x1b]8;;\x1b\\', 'an address is encoded');
 for (const url of ['http://a.b/', 'mailto:x', 'c d', '', undefined]) assert.equal(link(url, 'x'), 'x', `no link: ${url}`);
+
+// Cells, not code points; a sign is never cut in the middle.
+for (const [text, cells] of [['plain name', 10], ['Café', 4], ['Cafe\u0301', 4], ['日本語', 6], ['한글', 4], ['한글'.normalize('NFD'), 4], ['ゲ'.normalize('NFD'), 2], ['ＡＢ', 4], ['🎉', 2],
+  ['👨\u200d👩\u200d👧', 2], ['🇫🇷', 2], ['👍🏽', 2], ['☝🏽', 2], ['❤\ufe0f', 2], ['❤', 1], ['1\ufe0f\u20e3', 2], ['a\u200bb', 2], ['का', 2], ['●○✓✗▲≈…─', 8], ['\x1b[31m漢\x1b[39m', 2]]) assert.equal(vlen(text), cells, JSON.stringify(text));
+for (const [text, n, expected] of [['abcdef', 4, 'abc…'], ['abcd', 4, 'abcd'], ['abcd', 1, '…'], ['日本語テ', 8, '日本語テ'], ['日本語テ', 6, '日本…'], ['日本', 2, '…'], ['ab👨\u200d👩\u200d👧cd', 5, 'ab👨\u200d👩\u200d👧…'],
+  ['ab👨\u200d👩\u200d👧cd', 4, 'ab…'], ['a🇫🇷🇫🇷', 4, 'a🇫🇷…'], ['Cafe\u0301 noir', 5, 'Cafe\u0301…']]) assert.equal(cut(text, n), expected, `${text} in ${n}`);
+assert.equal(clip('\x1b[31mab漢\x1b[39mcd', 4), '\x1b[31mab\x1b[39m…', 'nothing follows a sign that does not fit, but the colours end');
+assert.equal(clip('\x1b[31m漢字\x1b[39m', 3), '\x1b[31m漢\x1b[39m…');
 
 const now = 1000;
 const fresh = { session_id: 'a', rate_limits: { five_hour: { used_percentage: 40, resets_at: 2000 } } };
@@ -151,6 +159,11 @@ try {
   const read = call(30, 'r', 'Read'), created = call(30, 'k', 'TaskCreate', { subject: 'one' });
   const again = parse([read, created, reply(20, 'r'), reply(20, 'k'), blob(read, created)]);
   assert.deepEqual([again.tools.map(t => t.status), again.todos.length], [['completed'], 1], 'a call repeated after its result stays finished');
+
+  // Only \n ends a line: not U+2028 and U+2029, which JSON leaves as they are, nor a lone \r. Lines longer than a chunk, \r\n, no last \n.
+  const named = (id, description) => JSON.stringify(call(20, id, 'Agent', { description }));
+  fs.writeFileSync(file, [named('u', 'a\u2028b\u2029c'), named('r', 'd').replace(',', ',\r'), named('l', 'é'.repeat(2e5)), named('e', 'last')].join('\r\n'));
+  assert.deepEqual(parse().agents.map(a => a.description.slice(0, 5)), ['a\u2028b\u2029c', 'd', 'ééééé', 'last']);
 } finally {
   fs.rmSync(scratch, { recursive: true, force: true });
 }
@@ -266,8 +279,7 @@ try {
   const drawn = path.join(dir, 'drawn.jsonl');
   const shows = (value, text) => {
     for (const [count, input, entries] of places(value)) {
-      // Escaped, the same JSON: the readline of some versions of Node ends a line at this sign.
-      fs.writeFileSync(drawn, entries.replaceAll('\u2028', '\\u2028'));
+      fs.writeFileSync(drawn, entries);
       for (const from of ['new', 'cache']) {
         const out = render({ transcript_path: drawn, ...input }, 1000), rows = out.split('\n'), what = `${from}: ${JSON.stringify(out)}`;
         assert.equal(strip(out).split(text).length - 1, count, what);
@@ -284,6 +296,14 @@ try {
   for (const v of [5, {}, null, true]) {
     fs.writeFileSync(drawn, turn(use('1', 'x', { permissionMode: 'constructor' }), use('2', 'Agent', { description: v }), use('3', 'TodoWrite', { todos: [{ content: v, status: 'in_progress' }] })));
     assert.equal(render({ transcript_path: drawn, session_name: v }).split('\n').length, 7, JSON.stringify(v));
+  }
+
+  // Wide names: every row still fits, at each width.
+  const wide = '日本語のセッション名前テスト 👨\u200d👩\u200d👧🇫🇷👍🏽❤\ufe0f '.repeat(3);
+  fs.writeFileSync(drawn, turn(use('1', 'Read', { file_path: '/x/' + wide }), use('2', wide, {}), use('3', 'Agent', { subagent_type: wide, description: wide }), use('4', 'TodoWrite', { todos: [{ content: wide, status: 'in_progress' }] })));
+  for (const columns of [40, 80, 100, 160]) {
+    const out = render({ transcript_path: drawn, session_name: wide, cwd: path.join(dir, wide.slice(0, 40)), model: { display_name: wide }, version: '2.1.0' }, columns);
+    assert.ok(out.split('\n').every(l => vlen(l) === Math.max(40, columns - 4)), `${columns} columns:\n${strip(out)}`);
   }
 
   // A stand-in for claude where it is looked for first, so that the real one never runs. Windows only starts real programs:
@@ -523,6 +543,15 @@ try {
     assert.equal(text('en', { credit }), en);
     if (fr) assert.equal(text('fr', { credit }), amounts(fr));
   }
+  // Stopped by a limit: said, and the amount as approximate. Never for a limit that nothing says is reached.
+  for (const credit of [{ spend_limit_reached: true }, { is_enabled: false, disabled_reason: 'org_level_disabled_until' }, { is_enabled: false, disabled_reason: 'out_of_credits' }]) {
+    assert.deepEqual([text('en', { credit }), text('fr', { credit })], ['credits stopped ≈€42 / €120', amounts('crédits arrêtés ≈42 € / 120 €')], JSON.stringify(credit));
+    assert.deepEqual([text('en', { credit, columns: 40 }), text('fr', { credit, columns: 40 })], ['credits stopped ≈€42 / €120', amounts('crédits arrêtés ≈42 € / 120 €')], `40 columns: ${JSON.stringify(credit)}`);
+  }
+  for (const credit of [{ spend_limit_reached: undefined, disabled_reason: undefined }, { used_credits: 12000 }, { disabled_reason: 'member_level_disabled' }]) {
+    assert.doesNotMatch(text('en', { credit }), /stopped|≈/, JSON.stringify(credit));
+  }
+
   // Narrow: the warning of the other quota loses its last words, then the credits their limit.
   const soonFull = { ...full, seven_day: { used_percentage: 60, resets_at: soon(5 * 86400) } };
   for (const [columns, en, fr] of [[160, /^credit €42 \/ €120   ▲ 7d full in \S+ at this pace$/, /^crédit 42 € \/ 120 €   ▲ 7j plein dans \S+ à ce rythme$/],
@@ -569,4 +598,33 @@ try {
     }
   }
 } finally { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+
+// The newer version of this setup, from the lookup that hooks/volchan-new-version.mjs reads: the first thing to go on a narrow line.
+const setup = fs.mkdtempSync(path.join(os.tmpdir(), 'statusline-'));
+try {
+  const put = (f, data) => { fs.mkdirSync(path.dirname(path.join(setup, f)), { recursive: true }); fs.writeFileSync(path.join(setup, f), JSON.stringify(data)); };
+  put('volchan-code/manifest.json', { version: '0.9.0' });
+  // Old enough for a lookup, which a render never starts.
+  const saved = { captured_at: 1, version: '0.10.0' };
+  put('statusline-sessions/new-version.json', saved);
+  const foot = (columns, off = '') => {
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('e-cadre.mjs', import.meta.url))], { encoding: 'utf8', input: JSON.stringify({ cwd: setup, session_name: 'a session', version: '2.1.300' }),
+      env: { ...environment, CLAUDE_CONFIG_DIR: setup, HOME: setup, USERPROFILE: setup, COLUMNS: String(columns), VOLCHAN_CODE_NO_VERSION_CHECK: off, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '' } });
+    assert.equal(r.status, 0, r.stderr);
+    const rows = strip(r.stdout).split('\n');
+    assert.ok(rows.length === 7 && rows.every(l => vlen(l) === Math.max(40, columns - 4)), `${columns} columns:\n${r.stdout}`);
+    return rows[6];
+  };
+  for (const columns of [100, 160]) assert.match(foot(columns), /a session · v2\.1\.300 · Volchan code v0\.10\.0 (available|dispo) ─╯$/);
+  for (const columns of [40, 80, 100, 160]) {
+    const without = foot(columns, '1'), with_ = foot(columns);
+    assert.doesNotMatch(without, /0\.10\.0/, 'turned off');
+    // Whole or not at all, and it takes the place of nothing.
+    if (/0\.10\.0/.test(with_)) assert.ok(without.replace(/[─╯ ]+$/, '').split(' · ').every(p => with_.includes(p.replace(/^.*─ /, ''))), with_);
+    else assert.equal(with_, without);
+  }
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(setup, 'statusline-sessions/new-version.json'), 'utf8')), saved);
+  put('volchan-code/manifest.json', { version: '0.10.0' });
+  assert.doesNotMatch(foot(160), /0\.10\.0/, 'gone at once after an update');
+} finally { fs.rmSync(setup, { recursive: true, force: true }); }
 console.log('ok');

@@ -8,6 +8,13 @@ under Unreleased.
 
 ## [Unreleased]
 
+### Added
+
+- When a newer version is published, the status line shows it, and Claude Code says so when it starts, with the command that
+  updates your account. For this, a request goes to GitHub when Claude Code starts, at most once a day per account, in the background.
+  `VOLCHAN_CODE_NO_VERSION_CHECK=1` under `env` in `settings.json` turns it off, and so does
+  `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`. Nothing updates by itself.
+
 ### Changed
 
 - In a terminal, an update, `--take` and `--replace` over an install, `--restore` and `--uninstall` now have the window of the first
@@ -17,6 +24,13 @@ under Unreleased.
 - In a terminal, `--dry-run` has the same screen. Send its output to a file to have it as text: `./install.sh --dry-run > plan.txt`.
 - When only another account has this setup, the question about it comes first, without the opening, and the language of the
   installer is asked only if you install here too.
+
+### Fixed
+
+- Status line: Japanese, Chinese, Korean signs and emoji in a name (session, branch, folder, tool target, agent) no longer shift
+  the right border, and no sign is cut in the middle.
+- Status line: a U+2028 or U+2029 character in the transcript no longer hides the tools, agents and tasks of that line (Node 26).
+- Status line: usage credits stopped by a limit are said as `credits stopped`, and their amount, which can still change, has a `≈`.
 
 ## [0.9.0] - 2026-12-30
 

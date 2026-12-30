@@ -1,10 +1,9 @@
 import * as fs from 'fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import * as readline from 'readline';
 import { createHash } from 'node:crypto';
 import { getHudPluginDir } from './claude-config-dir.js';
-const TRANSCRIPT_CACHE_VERSION = 8;
+const TRANSCRIPT_CACHE_VERSION = 9;
 // Hard cap on the advisor model ID captured from the transcript. Real Claude
 // model IDs (e.g. "claude-haiku-4-5-20251001") fit comfortably under this; the
 // cap exists to prevent a malformed transcript from persisting an oversized
@@ -13,6 +12,21 @@ const ADVISOR_MODEL_MAX_LEN = 64;
 // volchan-code: a session closed under a background agent records no end. One that wrote nothing for this long is gone.
 const AGENT_SILENCE_MS = 2 * 60 * 60 * 1000;
 let createReadStreamImpl = fs.createReadStream;
+// volchan-code: only \n ends a line. readline of a recent Node also ends one at U+2028 and U+2029, which JSON leaves as they are.
+async function* linesOf(stream) {
+    let rest = '';
+    for await (const chunk of stream.setEncoding('utf8')) {
+        if (!chunk.includes('\n')) {
+            rest += chunk;
+            continue;
+        }
+        const lines = (rest + chunk).split('\n');
+        rest = lines.pop();
+        yield* lines;
+    }
+    if (rest)
+        yield rest;
+}
 function normalizeTokenCount(value) {
     if (typeof value !== 'number' || !Number.isFinite(value)) {
         return 0;
@@ -180,11 +194,7 @@ export async function parseTranscript(transcriptPath) {
     let parsedCleanly = false;
     try {
         const fileStream = createReadStreamImpl(canonicalTranscriptPath);
-        const rl = readline.createInterface({
-            input: fileStream,
-            crlfDelay: Infinity,
-        });
-        for await (const line of rl) {
+        for await (const line of linesOf(fileStream)) {
             if (!line.trim()) {
                 lastUsageKey = undefined;
                 continue;
