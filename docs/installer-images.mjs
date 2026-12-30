@@ -188,12 +188,14 @@ function animation(file, paint, title) {
   const opening = [shapes(before, every(before), new Set(before.signs.keys()))];
   for (let f = 1; f < END; f++) {
     const now = at(f, 0), body = change(before, now);
-    if (body) opening.push(`<g class="d" style="animation-delay:${seconds(f / RATE)}">${body}</g>`);
+    if (body) opening.push(`<g class="d" style="animation-duration:${seconds(f / RATE)}">${body}</g>`);
     before = now;
   }
   const style = [
     `.o{visibility:hidden;animation:o ${seconds(END / RATE)} step-end}@keyframes o{0%{visibility:visible}}`,
-    '.d{opacity:0;animation:d 1ms step-end forwards}@keyframes d{to{opacity:1}}',
+    // Hidden until its time, by an animation that ends then. Not shown by one that starts then and stays (delay, `forwards`): Chrome works out
+    // its end as (delay + duration) - delay, which can round to just under the duration, and `step-end` then never gets there.
+    '.d{animation:d step-end}@keyframes d{0%{opacity:0}}',
     `.l{opacity:0;animation:${seconds(LOOP * TICK)} step-end infinite}`,
     // A little longer than its time, so that the image under them never shows between two.
     ...lengths.map(n => `.n${n}{animation-name:n${n}}@keyframes n${n}{0%{opacity:1}${num((100 * n) / LOOP + 0.05)}%{opacity:0}}`),
