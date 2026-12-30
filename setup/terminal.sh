@@ -45,7 +45,7 @@ __volchan_code_now() {
   said=${text%%"$nl"*} text=${text#*"$nl"} question=${text%%"$nl"*} text=${text#*"$nl"}
   if __volchan_code_typed; then printf '%s\n' "$said"; return 0; fi
   printf '%s %s ' "$said" "$question"
-  answer=$(trap 'exit 130' INT; IFS=' ' builtin read -r answer; code=$?; printf %s "$answer"; exit $code) || printf '\n'
+  answer=$(trap '__volchan_code_run false' INT; IFS=' ' builtin read -r answer; code=$?; printf %s "$answer"; [ "$code" = 0 ]) || printf '\n'
   case "$answer" in
     [yY]|[yY][eE][sS]|[oO]|[oO][uU][iI]) __volchan_code_below; ( trap - INT; __volchan_code_node update ) || : ;;
     ''|[nN]|[nN][oO]|[nN][oO][nN]) ;;
@@ -57,7 +57,7 @@ __volchan_code_now() {
 }
 # Under the prompt, with the terminal as a command gets it. After the widget below, zsh draws the prompt again, and keeps the settings it finds
 # then for the commands: change none. It does both as soon as the window changes size, so each step goes there again.
-__volchan_code_below() { [ -z "${ZSH_VERSION-}" ] || zle -I || :; }
+__volchan_code_below() { [ -z "${ZSH_VERSION-}" ] || zle -I 2>/dev/null || :; }
 # The instant prompt of powerlevel10k holds the terminal until zsh has drawn the first prompt. So the question comes right after it, unless
 # something is typed.
 __volchan_code_wait() {
@@ -77,12 +77,12 @@ __volchan_code_wait() {
   exec {__volchan_code_fd}</dev/null && zle -N __volchan_code_widget && zle -F -w $__volchan_code_fd __volchan_code_widget
 }
 # Each program runs in a shell of its own, which it replaces, and in /: PATH can hold a folder that depends on the current one. The folder of
-# the person stays, and no hook of theirs runs.
+# the person stays, and no hook of theirs runs. So no `exit` in a subshell: zsh runs zshexit there, and its text would be read.
 __volchan_code_root() { if [ -n "${ZSH_VERSION-}" ]; then builtin cd -q /; else builtin cd /; fi; }
 __volchan_code_run() { __volchan_code_root && exec "$@"; }
 __volchan_code_node() {
   local node="" more="${PATH-}:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
-  __volchan_code_root && node=$(PATH=$more; if [ -n "${ZSH_VERSION-}" ]; then whence -p node; else type -P node; fi) || exit 0
+  __volchan_code_root && node=$(PATH=$more; if [ -n "${ZSH_VERSION-}" ]; then whence -p node; else type -P node; fi) || return 0
   case "$node" in /*) exec "$node" "$HOME/.local/share/volchan-code/volchan-terminal.mjs" "$@" ;; esac
 }
 # Whether something is typed already: that is for the prompt, not an answer. Without -icanon, a line that has no Enter yet does not count.

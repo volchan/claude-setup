@@ -2167,12 +2167,12 @@ terminal_question() {
     mkdir "$h/failing"; printf '#!/bin/sh\necho "no version is set" >&2\nexit 126\n' > "$h/failing/node"; chmod +x "$h/failing/node"
     cp "$startup" "$tmp/mine"; { echo 'PATH="$HOME/failing:$PATH"'; cat "$tmp/mine"; } > "$startup"; opens "$shell" y && ! grep -E 'no version|99.0.0' "$tmp/out" && [ ! -e "$(shared)/asked" ] || { cat "$tmp/out"; return 1; }
     for count in stty date; do printf '#!/bin/sh\necho %s >> "$HOME/planted"\nexec /bin/%s "$@"\n' $count $count > "$h/failing/$count"; chmod +x "$h/failing/$count"; done
-    { echo 'cd ~/failing; PATH=".:$PATH" CDPATH=.:/; cd() { echo moved; }; chpwd() { echo moved; }; alias cd="echo moved"; trap "echo \"in \${PWD##*/}\"; /bin/stty -a </dev/tty" EXIT'; cat "$tmp/mine"; } > "$startup"
+    { echo 'cd ~/failing; PATH=".:$PATH" CDPATH=.:/; cd() { echo moved; }; chpwd() { echo moved; }; alias cd="echo moved"; zshexit() { echo bye; }; trap "echo \"in \${PWD##*/}\"; /bin/stty -a </dev/tty" EXIT'; cat "$tmp/mine"; } > "$startup"
     opens "$shell" n && gone "$asks" && gone 'in failing' && ! grep -E 'no version|moved' "$tmp/out" && [ ! -e "$h/planted" ] || { cat "$tmp/out" "$h/planted"; return 1; }
     # The instant prompt of powerlevel10k: the terminal comes back with the first prompt.
     if [ $login = zsh ]; then
       cp "$startup" "$tmp/planted"; { echo '/bin/stty rows 24 columns 80; exec {in}<&0 {out}>&1 </dev/null >/dev/null; __p9k_instant_prompt_active=1; zle-line-init() { exec <&$in >&$out; }; zle -N zle-line-init'; cat "$tmp/planted"; } > "$startup"
-      # Then the terminal is as before for the commands. After the last line of the update, the cursor never goes up over it.
+      # What zshexit prints is no answer. Then the terminal is as before for the commands. After the update, the cursor never goes up over its text.
       for count in n y; do
         next_day; opens "$shell" $count && gone "$asks" && gone 'in failing' && gone 'susp = ^Z;' && ! grep moved "$tmp/out" && [ ! -e "$h/planted" ] || { cat "$tmp/out" "$h/planted"; return 1; }
       done
@@ -2183,6 +2183,8 @@ terminal_question() {
         next_day; { head -n 1 "$tmp/planted"; echo "$count"; cat "$tmp/mine"; } > "$startup"
         opens "$shell" n && gone 'P> ' && ! grep -E 'not found|not set' "$tmp/out" && { [ "$count" = 'setopt ignore_braces' ] || gone "$asks"; } || { cat "$tmp/out"; return 1; }
       done
+      # Without node, what zshexit prints is no question.
+      next_day; { echo 'whence() { return 1; }; zshexit() { echo bye; }'; cat "$tmp/mine"; } > "$startup"; opens "$shell" n && ! grep 'bye bye' "$tmp/out" || { cat "$tmp/out"; return 1; }
     fi
     # A DEBUG trap that prints, for the title of the window: the terminal does not wait.
     next_day; { echo '[ -z "${BASH_VERSION-}" ] || set -T; trap "printf \"\\033]0;x\\007\"" DEBUG'; cat "$tmp/mine"; } > "$startup"; opens "$shell" n || { cat "$tmp/out"; return 1; }
