@@ -295,7 +295,7 @@ export async function askChanges({ title, facts, foot, goes }) {
 export async function askUpdate(folder, folders) {
   const all = folders.join(', ');
   return (await ask(() => ({
-    title: t('elsewhere', folders.length), facts: [[t('isIn'), all], [t('notIn'), folder, t('untouched')]],
+    title: t('elsewhere', folders.length), facts: [[t('isIn'), all], [t('notIn'), folder]],
     options: [{ name: t('update'), text: t('updateText', all, folder) }, { name: t('installHere'), text: t('installHereText', folder) }],
   }))).place === 0;
 }

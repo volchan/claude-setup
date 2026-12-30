@@ -1683,6 +1683,14 @@ same_with_yes() {
   $new asked; both=2 asked - "$@" > "$tmp/out" 2>&1 && [ "$(grep -c '\[1\]' "$tmp/out")" = 1 ] && state asked && $new options && run "$@" > "$tmp/quiet" && state options && sed 's/options home/asked home/g' "$tmp/options" > "$tmp/expected" && same "$tmp/expected" "$tmp/asked" || { cat "$tmp/out"; return 1; }
 }
 installed_before() { older_install "$1"; run --skip-plugins --take model > "$tmp/quiet"; }
+# Only the record changes: its folder gets its new name, and another version is in it.
+older_record() {
+  no_config "$1"; run --lang en --skip-plugins > "$tmp/quiet"; node -e 'const fs = require("fs"), f = process.argv[1], m = JSON.parse(fs.readFileSync(f)); m.version = "0.1.0"; fs.writeFileSync(f, JSON.stringify(m))' "$c/volchan-code/manifest.json"; mv "$c/volchan-code" "$c/claude-setup"
+}
+# Only the command of an account is left.
+command_left() {
+  no_config "$1"; run --lang en --skip-plugins --account work > "$tmp/quiet"; cp "$h/.local/bin/claude-work" "$tmp/command"; run --account work --uninstall > "$tmp/quiet"; cp "$tmp/command" "$h/.local/bin/claude-work"
+}
 asks_before_changes() {
   local both=2 with option
   # Nothing is written before the yes, whatever the mode. The languages are not asked again.
@@ -1691,7 +1699,11 @@ asks_before_changes() {
   # A folder kept for one of its files is said in words, on the screen and in the details.
   echo mine >> "$c/statusline/e-cadre.mjs"; asked $'d\nq' > "$tmp/out" 2>&1; grep -q '^  Dans statusline/, un fichier est à toi ou modifié par toi' "$tmp/out" && grep -q 'note : les autres fichiers de statusline/' "$tmp/out" || { cat "$tmp/out"; return 1; }
   same_with_yes older_install --skip-plugins && same_with_yes older_install --skip-plugins --take commands/tutor.md && grep -qx '  Remplacé: commands/tutor.md' "$tmp/out" && same_with_yes older_install --skip-plugins --replace &&
-    same_with_yes installed_before --skip-plugins --restore && grep -q '^  Retour à: ' "$tmp/out" && same_with_yes older_install --skip-plugins --uninstall && grep -q '^  Gardé: commands/tutor.md, 1 commande' "$tmp/out" || return 1
+    same_with_yes installed_before --skip-plugins --restore && grep -q '^  Retour à: ' "$tmp/out" && same_with_yes older_install --skip-plugins --uninstall && grep -q '^  Gardé: commands/tutor.md, model, 1 commande' "$tmp/out" || return 1
+  with=--skip-plugins cancels older_record "" && with='--account work --uninstall' cancels command_left "" && asked - --account work --uninstall > "$tmp/out" 2>&1 && grep -q '^Removed: ~/.local/bin/claude-work$' "$tmp/out" && [ ! -e "$h/.local/bin/claude-work" ] || { cat "$tmp/out"; return 1; }
+  # The hooks that herdr's revive mod would add, but not once they are there.
+  no_config revive; mkdir -p "$h/.config/herdr-app/mods/revive"; run --lang en --skip-plugins > "$tmp/quiet"; touch "$h/.config/herdr-app/mods/revive/revive.mjs"; asked q --skip-plugins > "$tmp/out" 2>&1; [ $? = 130 ] && grep -qx "  Added: the hooks of herdr's revive mod" "$tmp/out" || { cat "$tmp/out"; return 1; }
+  edit_settings 's.hooks.Stop = [{ hooks: [{ type: "command", command: "node revive.mjs" }] }]'; asked "" --skip-plugins > "$tmp/out" 2>&1 && grep -q 'Up to date' "$tmp/out" || { cat "$tmp/out"; return 1; }
   # Nothing to change: it says so, asks nothing and ends well.
   no_config same; run --lang en --skip-plugins > "$tmp/quiet"; files > "$tmp/before"
   for with in "" --dry-run; do asked "" --skip-plugins $with > "$tmp/out" 2>&1 && unchanged before && grep -q 'Up to date\. Nothing was written' "$tmp/out" && ! grep -E '\): |\]' "$tmp/out" || { cat "$tmp/out"; return 1; }; done

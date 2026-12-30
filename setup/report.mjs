@@ -191,13 +191,13 @@ export function updated({ ready, result, changed, canUndo, notes, run, program }
 }
 
 // What an uninstall does. left: what only the person has, from whatIsHere(). kept: their files that would else go. plugins: how many go.
-// lineIn: the startup file that loses our line.
-export function uninstallRows({ actions, settings, plugins, lineIn, left, kept = [], backups }) {
+// lineIn: the startup file that loses our line. commands: what starts this account, and goes.
+export function uninstallRows({ actions, settings, plugins, commands = [], lineIn, left, kept = [], backups }) {
   const files = verb => unitsOf(actions, verb), gone = files('remove'), of = dir => gone.filter(f => f.startsWith(`${dir}/`)).length;
   const back = [...files('restore'), ...settings.back], n = { command_: of('commands'), skill_: of('skills'), hook_: of('hooks'), line_: of('statusline'), instructions_: of('rules'),
     setting_: settings.keys.filter(key => !key.startsWith('permissions.')).length, rule_: settings.rules, plugin_: plugins };
   return [
-    [t('removed'), Object.entries(n).filter(([, many]) => many).map(([key, many]) => t(key, many)).concat(lineIn ? t('lineIn', lineIn) : []).join(', ')], [t('putBack'), back.length && t('putBackFact', back.length, listed(back))],
+    [t('removed'), Object.entries(n).filter(([, many]) => many).map(([key, many]) => t(key, many)).concat(commands, lineIn ? t('lineIn', lineIn) : []).join(', ')], [t('putBack'), back.length && t('putBackFact', back.length, listed(back))],
     [t('kept'), [...kept, ...yours(left)].join(', ')], [t('backups'), t('backupsFact', backups)],
   ];
 }

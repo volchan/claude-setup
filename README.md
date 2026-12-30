@@ -292,8 +292,8 @@ one. `d` lists every name. Nothing is written before you choose to go on; quit o
 is nothing to change, the run says so and asks nothing.
 
 `--dry-run` has the same screen, with no way to go on. To keep it as text, with each file on a line, send it to a file:
-`./install.sh --dry-run > plan.txt`. These screens never show when the output goes to a file or a pipe, nor without a terminal: add
-`</dev/null` in a script.
+`./install.sh --dry-run > plan.txt`. These screens never show when the output goes to a file or a pipe, nor without a terminal. In
+a script, send the output of [the one command](#install) to a file. In a clone, `./install.sh </dev/null` does it too.
 
 ## Update
 
