@@ -2163,10 +2163,17 @@ terminal_question() {
     opens "$shell" n && ! grep -F "$asks" "$tmp/out" && due_says '[1-9][0-9]+' || { cat "$tmp/out"; return 1; }
     for with in CLAUDECODE=1 CI=1 VOLCHAN_CODE_NO_VERSION_CHECK=1 TERM=dumb; do opens "$shell" n && ! grep -F "$asks" "$tmp/out" || return 1; done; with=""
     with=HAS_COMMAND=1 opens "$shell -c true" n && ! grep -F "$asks" "$tmp/out" && [ ! -e "$(shared)/asked" ] || return 1
-    # A node that fails, as the one of a version manager can, says nothing. One that a folder of the person chooses does not run.
+    # A node that fails, as the one of a version manager can, says nothing. No program of the current folder runs, and that folder stays.
     mkdir "$h/failing"; printf '#!/bin/sh\necho "no version is set" >&2\nexit 126\n' > "$h/failing/node"; chmod +x "$h/failing/node"
     cp "$startup" "$tmp/mine"; { echo 'PATH="$HOME/failing:$PATH"'; cat "$tmp/mine"; } > "$startup"; opens "$shell" y && ! grep -E 'no version|99.0.0' "$tmp/out" && [ ! -e "$(shared)/asked" ] || { cat "$tmp/out"; return 1; }
-    { echo 'cd; PATH="failing:$PATH"'; cat "$tmp/mine"; } > "$startup"; opens "$shell" n && gone "$asks" && ! grep 'no version' "$tmp/out" || { cat "$tmp/out"; return 1; }
+    for count in stty date; do printf '#!/bin/sh\necho %s >> "$HOME/planted"\nexec /bin/%s "$@"\n' $count $count > "$h/failing/$count"; chmod +x "$h/failing/$count"; done
+    { echo 'cd ~/failing; PATH=".:$PATH" CDPATH=.:/; cd() { echo moved; }; chpwd() { echo moved; }; alias cd="echo moved"; trap "echo \"in \${PWD##*/}\"" EXIT'; cat "$tmp/mine"; } > "$startup"
+    opens "$shell" n && gone "$asks" && gone 'in failing' && ! grep -E 'no version|moved' "$tmp/out" && [ ! -e "$h/planted" ] || { cat "$tmp/out" "$h/planted"; return 1; }
+    # The instant prompt of powerlevel10k: the terminal comes back with the first prompt.
+    if [ $login = zsh ]; then
+      next_day; cp "$startup" "$tmp/planted"; { echo 'exec {in}<&0 {out}>&1 </dev/null >/dev/null; __p9k_instant_prompt_active=1; zle-line-init() { exec <&$in >&$out; }; zle -N zle-line-init'; cat "$tmp/planted"; } > "$startup"
+      opens "$shell" n && gone "$asks" && gone 'in failing' && ! grep moved "$tmp/out" && [ ! -e "$h/planted" ] || { cat "$tmp/out" "$h/planted"; return 1; }
+    fi
     cp "$tmp/mine" "$startup"
     next_day
     if [ -n "$can" ]; then
