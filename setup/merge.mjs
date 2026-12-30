@@ -253,6 +253,8 @@ const scriptOf = (dir, command) => expand(dir, command).replace(/^(ba)?sh /, '')
 const lineOf = h => [h.command, ...(Array.isArray(h.args) ? h.args.map(a => (/^[\w./:-]+$/.test(a) ? a : `"${a}"`)) : [])].join(' ');
 // The same to compare and to record: a hook with args is never equal to one without.
 const formOf = h => (h?.args === undefined ? h?.command : JSON.stringify([h.command, h.args]));
+// The program that a hook of herdr-open-url calls.
+const openerOf = (dir, h) => expand(dir, /("[^"]*"|'[^']*'|\S+) --hook$/.exec(lineOf(h))?.[1]);
 // Makes h run what `from` runs.
 function setForm(h, from) {
   for (const k of ['command', 'args']) if (from[k] === undefined) delete h[k]; else h[k] = structuredClone(from[k]);
@@ -427,15 +429,35 @@ export function plan(claudeDir, { ourScript, keeps, take, before, first, wrote: 
   if (cur.enabledPlugins?.['caveman@caveman']) drop(cavemanCopy);
   // Not the person's choice: with herdr, it comes back.
   if (!hasHerdr && drop(ourHooks(dir, true).find(({ script }) => script === GATE).is)) record.delete('hooks.herdr-design-gate');
-  // The rtk hook this setup added goes, or is again the one of the person that it replaced.
-  const rtkHooks = hooks => flat(hooks).filter(x => retired.rtk(dir).is(x.h)), theirRtk = rtkHooks(theirs?.hooks);
-  const oldRtk = theirs === undefined ? [] : rtkHooks(H).filter(x => !among(theirRtk, x));
-  for (const { h } of oldRtk) {
-    const replaced = theirRtk.find(x => !among(flat(H), x));
-    if (replaced) h.command = replaced.h.command;
-    else drop(x => x === h);
-  }
+  // Each such hook that this setup added goes, or is again the one of the person that it replaced. Says whether there was one.
+  const takeBack = (is, stays = () => false) => {
+    const those = hooks => flat(hooks).filter(x => is(x.h)), had = those(theirs?.hooks), added = theirs === undefined ? [] : those(H).filter(x => !among(had, x) && !stays(x.h));
+    for (const { h } of added) {
+      const replaced = had.find(x => !among(flat(H), x));
+      if (replaced) setForm(h, replaced.h);
+      else drop(x => x === h);
+    }
+    return added.length > 0;
+  };
+  const dropsRtk = takeBack(retired.rtk(dir).is);
   record.delete('hooks.rtk');
+  // Nor is a herdr-open-url that is gone: what this setup added for it goes, and comes back with it. One that is not on this PATH is still there.
+  const gone = [];
+  if (theirs !== undefined && !fs.existsSync(openUrl)) {
+    const { is } = ourHooks(dir, true).find(({ name }) => name === 'herdr-open-url'), works = h => fs.existsSync(openerOf(dir, h)), here = ours().map(([at]) => at.join('.'));
+    if (takeBack(is, works)) gone.push('hooks.herdr-open-url');
+    const browser = String(get(cur, ['env', 'PLANNOTATOR_BROWSER'])).replace(/\.vbs$/, ''), opens = /\/herdr-open-url[^/]*$/.test(browser) && fs.existsSync(browser);
+    // CLAUDE_CODE_ARTIFACT_AUTO_OPEN: earlier versions also set it without herdr-open-url, and there it stays. The record of the hook tells.
+    const staysOff = opens || !before.has('hooks.herdr-open-url') || flat(H).some(({ h }) => is(h) && works(h));
+    for (const [at] of ours(true)) {
+      const key = at.join('.'), mine = get(cur, at), had = get(theirs, at);
+      if (here.includes(key) || mine === had || (key === 'env.PLANNOTATOR_BROWSER' ? opens : staysOff)) continue;
+      set(out, at, had);
+      gone.push(key);
+    }
+    if (isEmpty(out.env) && !isEmpty(cur.env) && !isObject(theirs?.env)) set(out, ['env'], theirs?.env);
+    gone.forEach(key => record.delete(key));
+  }
   // The quota hook reads what the status line of this setup writes: it only comes with it.
   const measures = ourScript(LINE) && ourScript(QUOTA) && runsLine(dir, out.statusLine?.command);
   if (!measures && take.some(name => name.startsWith('hooks.quota-check'))) said.push('note: the quota hook only comes with the status line of this setup, which writes what it reads: take statusLine too');
@@ -462,7 +484,7 @@ export function plan(claudeDir, { ourScript, keeps, take, before, first, wrote: 
   }
 
   if (Object.keys(H).length || isObject(cur.hooks)) out.hooks = H;
-  if (oldRtk.length && isEmpty(H) && !theirs?.hooks) delete out.hooks;
+  if ((dropsRtk || gone.includes('hooks.herdr-open-url')) && isEmpty(H) && !theirs?.hooks) delete out.hooks;
 
   // A rule goes at the end of its list, unless the person has it in any list or deleted it.
   const newRules = { allow: [], ask: [], deny: [] };
@@ -499,6 +521,8 @@ export function plan(claudeDir, { ourScript, keeps, take, before, first, wrote: 
     updated,
     rules: newRules,
     removed: oldRules,
+    // The names of the settings that went with herdr-open-url.
+    gone,
     // The names of the values of the person that stay where this setup has its own, and how many settings and plugins it has nothing about.
     differ,
     // Those said to be kept: at the first install, and when they change.
@@ -514,7 +538,7 @@ export function plan(claudeDir, { ourScript, keeps, take, before, first, wrote: 
     // The top level keys that `write` changes.
     keys: Object.keys({ ...cur, ...out }).filter(k => !same(k)),
     enabled: plugin => !!cur.enabledPlugins?.[plugin],
-    dropsRtk: oldRtk.length > 0,
+    dropsRtk,
   };
 }
 

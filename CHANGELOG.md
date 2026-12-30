@@ -12,6 +12,8 @@ under Unreleased.
 
 - On Windows, a Ctrl-C while the one command ends no longer leaves its folder `volchan-code-<id>` in your temporary folder. Those
   already there are not removed: you can delete them.
+- Once herdr is gone, an update also removes the settings it had added for `herdr-open-url`: artifacts open by themselves again.
+- In a terminal, the last screen of an update names your other accounts with this setup, and the command that updates each.
 
 ## [0.10.0] - 2026-12-30
 
