@@ -414,6 +414,7 @@ for a large plan. Shared rules are in `.claude/TEAM.md`.
 
 `node docs/installer-images.mjs` draws the three pictures of the installer again, dark and light, from its code. Run it when
 its screens, or the number of plugins, skills or commands, change.
+`.claude/check.sh` fails when one of them, or a number in this page about what the setup holds, is out of date.
 
 ## Contributing and licence
 
