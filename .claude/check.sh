@@ -2431,7 +2431,10 @@ two_accounts() {
 # On a terminal, the end starts Claude Code with that account.
 account_window() {
   no_config window; c="$h/.claude-pro"; mkdir "$c"
-  account="$c" in_window && end_says '^exit 0$' "CLAUDE_CONFIG_DIR='.*/.claude-pro' claude" "CLAUDE_CONFIG_DIR='.*/.claude-pro' ./install.sh --uninstall"
+  account="$c" in_window && end_says '^exit 0$' "CLAUDE_CONFIG_DIR='.*/.claude-pro' claude" "CLAUDE_CONFIG_DIR='.*/.claude-pro' ./install.sh --uninstall" || return 1
+  # The other account is named once, in the notes of the last screen, and also without a window.
+  older_install others; run --account work --lang en --skip-plugins > "$tmp/quiet"; with='--here --skip-plugins' in_window && end_says '^exit 0$' "^  note : ce setup est aussi dans d'autres comptes, que cette commande ne change pas. Pour les$" '^         mettre à jour :$' '^    /.*/.claude-work: ./install.sh --account work$' '✓ Mis à jour' && [ "$(grep -c 'account work' "$tmp/out")" = 1 ] || { cat "$tmp/end"; return 1; }
+  rm "$c/statusline/statusline.sh"; both=2 asked - --here --skip-plugins > "$tmp/out" 2>&1 && [ "$(grep -c 'account work$' "$tmp/out")" = 1 ] && grep -q '^  note : ce setup est aussi' "$tmp/out" || { cat "$tmp/out"; return 1; }
 }
 # Runs the command of the account, as a shell does.
 account_command() { env -u CLAUDE_CONFIG_DIR HOME="$h" USERPROFILE="$(cygpath -w "$h" 2>/dev/null || echo "$h")" PATH="$h/bin:/usr/bin:/bin" "$h/.local/bin/claude-work" "$@"; }

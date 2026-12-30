@@ -408,10 +408,12 @@ function accountsWithSetup() {
   };
   return otherDirs().map(known).filter(a => a && hasSetup(a.dir));
 }
-// The lines that name them, but not in a run that startFor() began: it is one of several.
-function otherAccounts() {
-  const lines = started ? [] : accountsWithSetup().map(({ dir, update }) => `  ${dir}: ${update}`);
-  return lines.length ? ['note: this setup is also in other accounts, which this run does not change. To update them:', ...lines] : [];
+// The note that names them, but not in a run that startFor() began: it is one of several. Their commands are not for this account.
+function sayOthers() {
+  const lines = started ? [] : accountsWithSetup().map(({ dir, update }) => `\n  ${dir}: ${update}`);
+  if (!lines.length) return;
+  const note = `note: this setup is also in other accounts, which this run does not change. To update them:${lines.join('')}`;
+  if (onScreen) notes.push(stays(note)); else print(note);
 }
 
 // Gives the folder of the record and the backups its new name, in one step: a stop leaves it whole, under one name or the other. Of a
@@ -1459,7 +1461,7 @@ async function install(options) {
     }
     if (noticeNow() && !fs.existsSync(noticeFolder)) say(`add: ${noticeFolder}/`);
     if (fs.existsSync(revive) && !revivesGrok) say("herdr: the install of its revive mod's hooks");
-    if (updating) otherAccounts().forEach(l => print(l));
+    if (updating) sayOthers();
     return 0;
   }
 
@@ -1619,7 +1621,7 @@ async function install(options) {
   console.log(`version: ${ownVersion}`);
   if (!onScreen) for (const l of missing) console.log(l);
   if (missing.length && !onScreen) console.log('Everything else is installed. Run ./install.sh again to try these once more.');
-  if (updating) otherAccounts().forEach(l => print(l));
+  if (updating) sayOthers();
   console.log('done: restart running Claude Code sessions');
   if (account) {
     const command = `claude-${account}`;

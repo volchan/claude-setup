@@ -315,6 +315,7 @@ export const STAYS = [
   ['kept: {0}, the program of plannotator, also used by {1}', 'gardé : {0}, le programme de plannotator, utilisé aussi par {1}'],
   ['note: the program of plannotator is also used by {0}: it is kept as it is', 'note : le programme de plannotator est aussi utilisé par {0} : il est gardé tel quel'],
   ['note: files changed here are shared with {0} through a link, so that account changes too', 'note : des fichiers modifiés ici sont partagés avec {0} par un lien, donc ce compte change aussi'],
+  ['note: this setup is also in other accounts, which this run does not change. To update them:{0}', "note : ce setup est aussi dans d'autres comptes, que cette commande ne change pas. Pour les mettre à jour :{0}"],
   ['note: {0} stays deleted', 'note : {0} reste supprimé'],
   ['note: the other files of {0} are not updated either, they work together', 'note : les autres fichiers de {0} ne sont pas mis à jour non plus, ils vont ensemble'],
   ['note: Claude loads both {0} and {1}: delete the one you do not need', "note : Claude charge {0} et {1} : supprime celui dont tu n'as pas besoin"],
