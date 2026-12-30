@@ -141,7 +141,7 @@ export function theEnd({ ready, result, seconds, installed, folder, backup, comm
   const things = adds(ready).words('command_', 'skill_', 'hook_', 'line_', 'instructions_', 'setting_', 'rule_'), took = replacedBy(ready);
   if (installed) things.push(t('from', t('plugin_', installed), t('source_', Object.keys(sources).filter(name => !result.failed.has(name)).length)));
   if (program.isAdded) things.push(t('programAdded'));
-  const before = program.line ? t(signIn ? 'openTerminal' : 'closeAndOpen') : signIn ? '' : t('close');
+  const before = program.line ? t(signIn ? 'openTerminal' : 'closeAndOpen') : signIn ? '' : t('closeAll');
   const next = [
     ...(before ? [[before]] : []), [t(before ? 'thenInProject' : 'inProject'), command], ...(signIn ? [[t('signIn')]] : []), [t('askIt'), t('tutor')], ...(missing ? [[t('forMissing'), run('./install.sh')]] : []),
   ].map(([text, cmd], i) => `${bold(ink.pink(i + 1))}  ${cmd ? fill(text, 33) + bold(ink.cyan(cmd)) : text}`);
@@ -159,6 +159,14 @@ export function theEnd({ ready, result, seconds, installed, folder, backup, comm
   );
 }
 
+export const upToDate = run => say(`  ${ink.green('✓')} ${bold(t('upToDate'))} ${t('nothing')} ${about()}`, '', `  ${ink.quiet(t('newer'))} ${run('git pull && ./install.sh')}`, '');
+// A dry run. facts: the rows of its screen, which left with it. command: the same run, for real.
+export function previewed({ facts, notes, command }) {
+  if (!plain) rows(facts);
+  if (notes.length) say('', ...told(notes));
+  finished(t('dryRunDone'), `${t('nothing')} ${about()}`, later(t('toDoIt'), command));
+}
+
 // An update. changed: it did something. canUndo: something that a restore puts back.
 export function updated({ ready, result, changed, canUndo, notes, run, program }) {
   const { actions, settings, differ, wanted: { todo, updates, waiting } } = ready, missing = missingOf(result, waiting);
@@ -168,7 +176,7 @@ export function updated({ ready, result, changed, canUndo, notes, run, program }
   if (!changed && !missing && !result.failed.size) {
     if (notes.length) say(...told(notes), '');
     if (needs.length) { rows(needs); say(...commandOf(program), ''); }
-    return say(`  ${ink.green('✓')} ${bold(t('upToDate'))} ${t('nothing')} ${about()}`, '', `  ${ink.quiet(t('newer'))} ${run('git pull && ./install.sh')}`, '');
+    return upToDate(run);
   }
   rows([
     ...reasons(result, missing).map(text => [t('missing'), text]),
@@ -182,28 +190,35 @@ export function updated({ ready, result, changed, canUndo, notes, run, program }
   else finished(t('updateDone'), `${t('restart')} ${about()}`);
 }
 
-// left: what only the person has now, from whatIsHere(). plugins: how many went. lineIn: the startup file that lost our line.
-export function uninstalled({ actions, settings, plugins, lineIn, left, backups, notes, run, isDone }) {
+// What an uninstall does. left: what only the person has, from whatIsHere(). kept: their files that would else go. plugins: how many go.
+// lineIn: the startup file that loses our line. commands: what starts this account, and goes.
+export function uninstallRows({ actions, settings, plugins, commands = [], lineIn, left, kept = [], backups }) {
   const files = verb => unitsOf(actions, verb), gone = files('remove'), of = dir => gone.filter(f => f.startsWith(`${dir}/`)).length;
   const back = [...files('restore'), ...settings.back], n = { command_: of('commands'), skill_: of('skills'), hook_: of('hooks'), line_: of('statusline'), instructions_: of('rules'),
     setting_: settings.keys.filter(key => !key.startsWith('permissions.')).length, rule_: settings.rules, plugin_: plugins };
-  rows([
-    [t('removed'), Object.entries(n).filter(([, many]) => many).map(([key, many]) => t(key, many)).concat(lineIn ? t('lineIn', lineIn) : []).join(', ')], [t('putBack'), back.length && t('putBackFact', back.length, listed(back))],
-    [t('kept'), yours(left).join(', ')], [t('backups'), t('backupsFact', backups)],
-  ]);
+  return [
+    [t('removed'), Object.entries(n).filter(([, many]) => many).map(([key, many]) => t(key, many)).concat(commands, lineIn ? t('lineIn', lineIn) : []).join(', ')], [t('putBack'), back.length && t('putBackFact', back.length, listed(back))],
+    [t('kept'), [...kept, ...yours(left)].join(', ')], [t('backups'), t('backupsFact', backups)],
+  ];
+}
+export function uninstalled({ notes, run, isDone, ...plan }) {
+  rows(uninstallRows(plan));
   if (notes.length) say('', ...told(notes));
   if (isDone) finished(t('removeDone'), t('restart'), later(t('toHaveIt'), run('./install.sh')));
 }
 
-// from: the backup it went back to, id: { isFirst: before the first install, isLast, time: when it was made }.
-export function restored({ actions, settings, lineIn, from: { isFirst, isLast, time }, backup, notes, run }) {
+// What a restore does. from: the backup it goes back to: { isFirst: before the first install, isLast, time: when it was made }.
+export function restoreRows({ actions, settings, lineIn, from: { isFirst, isLast, time }, kept = [], backup }) {
   const files = verb => unitsOf(actions, verb), changed = settings.keys;
   const when = time && `${time.toLocaleDateString(['en-GB', 'fr-FR'][spoken()], { day: 'numeric', month: 'long' })} ${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}`;
-  rows([
+  return [
     [t('backTo'), isFirst ? t('beforeFirst') : isLast ? t('beforeLast', when) : when],
     [t('restored'), [...files('restore'), ...(changed.length ? [`${t('setting_', changed.length)}${t('colon')}${changed.join(', ')}`] : [])].join(', ')], [t('removed'), [...files('remove'), ...(lineIn ? [t('lineIn', lineIn)] : [])].join(', ')],
-    ['Plugins', t('pluginsNot')], [t('saved'), t('savedFact', backup)],
-  ]);
+    [t('kept'), kept.join(', ')], ['Plugins', t('pluginsNot')], [t('saved'), t('savedFact', backup)],
+  ];
+}
+export function restored({ notes, run, ...plan }) {
+  rows(restoreRows(plan));
   if (notes.length) say('', ...told(notes));
   finished(t('restoreDone'), t('restart'), later(t('toUndo'), run('./install.sh --restore')));
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs, restores or removes this Claude Code setup on macOS, Linux or Windows (Git Bash). It only asks
-# questions in a terminal, when the config does not have this setup yet.
+# questions in a terminal.
 # Exit codes: 0 done, 1 error, 2 the person must act (last line starts with "ACTION:"), 130 cancelled at a question.
 # Usage: ./install.sh [--uninstall | --restore [id]] [--dry-run] [--take names] [--replace] [--lang en|fr] [--claude-lang language] [--plain] [--skip-plugins] [--account name | --here] [--doctor] [--help]
 # Finds Node.js and claude, then setup/install.mjs does the work.

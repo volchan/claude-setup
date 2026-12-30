@@ -9,15 +9,15 @@ import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { accountCommands, BAND, countTheirs, fileName, fileNames, hash, hasState, isInstalled, manifestText, names, ourScript, ownFiles, planBack, planFiles, planSkills, readManifest, removeFolders, shippedFile, snapshots, stateOf, unitsOf } from './files.mjs';
-import { aboutAccount, ask, askMenu, askName, askPathLine, askProgram, askUpdate, Cancelled, choose, goThrough, languages, lineFact, planOf, reading, stopAsking, table } from './menu.mjs';
+import { aboutAccount, aboutChanges, ask, askChanges, askMenu, askName, askPathLine, askProgram, askUpdate, Cancelled, changesOf, choose, goThrough, languages, lineFact, planOf, reading, stopAsking, table, unnamed } from './menu.mjs';
 import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadRtk, has, herdr, home, ID, languageName, LANGUAGE_SIGNS, lineScript, marketplaceOf, nodeDir, OLD_ID, pinOf, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginSources,
   pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, rename, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups, whereIs } from './merge.mjs';
 import { isDownloaded, withDownload } from './download.mjs';
 import { callable, command as programCommand, download, isReviewed, isSkill, PLUGIN as PLANNOTATOR, programFile, programState, release, scriptName, skillFiles, skillNames, start as startProgram, startEnv } from './plannotator.mjs';
-import { follow, restored, stoppedAt, theEnd, title, uninstalled, updated } from './report.mjs';
+import { follow, previewed, restored, restoreRows, stoppedAt, theEnd, title, uninstalled, uninstallRows, updated, upToDate } from './report.mjs';
 import { pathLine, putsFolder, startupFile, withLine, withoutLine } from './startup.mjs';
 import { liveLog, REASON, withoutSecrets } from './live.mjs';
-import { askGround, closeStage, coloured, openStage, plain, showBelow, up, useTerminal } from './stage.mjs';
+import { closeStage, coloured, openStage, plain, showBelow, up, useTerminal } from './stage.mjs';
 import { speak, spoken, stays, t } from './texts.mjs';
 import { isOlder, version as ownVersion } from './version.mjs';
 import { inPowerShell, launchOf, runsShellHooks } from './windows.mjs';
@@ -29,6 +29,7 @@ for (let at; (at = options.findIndex(o => /^--account(=|$)/.test(o))) !== -1;) {
   const [option, name] = options.splice(at, options[at] === '--account' ? 2 : 1);
   account = name ?? option.slice('--account='.length);
 }
+const typed = [...options];
 const NAME = /^[a-z0-9][a-z0-9_-]*$/, claudeDir = account === undefined ? firstDir : `${home}/.claude-${account}`, envDir = process.env.CLAUDE_CONFIG_DIR;
 const absolute = dir => path.resolve(dir).replaceAll(path.sep, '/'), dirNow = absolute(claudeDir);
 // install.ps1 gives what starts it again, and how to get git when the person goes on without it.
@@ -69,7 +70,12 @@ let onScreen = false, notes = [];
 const { log } = console;
 function useScreen() {
   onScreen = true;
-  console.log = line => { if (!COVERED.test(line) && !(task === 'install' && KEPT.test(line))) notes.push(stays(forAccount(line))); };
+  console.log = line => {
+    if (COVERED.test(line) || (task === 'install' && KEPT.test(line))) return;
+    const note = stays(forAccount(line));
+    // What is shown before a run is said again while it works.
+    if (!notes.includes(note)) notes.push(note);
+  };
 }
 const takeNotes = () => notes.splice(0);
 // Back to plain lines: for an error, or when nothing else said them.
@@ -91,8 +97,9 @@ const { R_OK, W_OK, X_OK } = fs.constants;
 const MINUTE = 60_000;
 const usage = `Usage: ./install.sh [options]
 Installs this setup, or updates it. What is yours is kept. In a terminal, the first install asks what to do, unless
---take, --replace or --dry-run already says it. When only other accounts have this setup, it asks whether to update them
-instead. Without a terminal, it then writes nothing and gives the commands, exit code 2.
+--take or --replace already says it. An update, --restore and --uninstall show there what they would change, and
+ask first. When only other accounts have this setup, it asks whether to update them instead. Without a terminal, it then
+writes nothing and gives the commands, exit code 2.
   --dry-run        show what would change, write nothing
   --take <names>   take this setup's value for these settings, deleted ones included, after a backup:
                    model,theme or env.PLANNOTATOR_PORT or env or all. Also for the files you name:
@@ -239,8 +246,8 @@ const staged = [], newFolders = [];
 let stopped = '', unfinishedBackup = '', ownTemp = '', task = 'install', command = './install.sh';
 const UNCHANGED = 'your files are unchanged, so no backup is kept';
 // For a run that a signal stops. asks: while there are questions. progress: from follow(), once the files are there. isNew: an install
-// that asked. isAdding: the program of plannotator is on its way.
-let asks = false, progress, isNew = false, isAdding = false;
+// that asked. isAgreed: an update that the person said yes to. isAdding: the program of plannotator is on its way.
+let asks = false, progress, isNew = false, isAgreed = false, isAdding = false;
 // exact: the file gets these rights, whatever those of the file it replaces and the umask.
 function stage(dest, data, mode, exact) {
   const tmp = `${dest}.${ID}-tmp`, isNew = !fs.existsSync(dest);
@@ -704,11 +711,12 @@ async function removePlugins({ plugins, marketplaces }) {
 }
 
 // Uninstall, or restore when `restore` is a backup's name or "" for the newest one.
-async function goBack({ restore, dryRun, skipPlugins }) {
-  const uninstall = restore === undefined, say = sayer();
+// On a terminal it runs twice: a first time to show what it would do, and again, from what is there then, once the person agreed.
+async function goBack({ restore, dryRun: only, skipPlugins, agreed = !onScreen }) {
+  const uninstall = restore === undefined, say = sayer(), dryRun = only || !agreed;
   const past = history(), manifest = uninstall ? readManifest(manifestFile) : manifestNow(past, dryRun), id = newId(past);
   const { theirs, how } = readRecord(false, manifest);
-  if (onScreen) { speak(manifest.speaks); await askGround(); title(short(claudeDir), t(uninstall ? 'uninstallTitle' : 'restoreTitle')); }
+  if (onScreen) speak(manifest.speaks);
   const [goal, byUninstall] = marked();
   const commands = uninstall && account ? accountCommands(account).files : [], ourCommands = commands.filter(c => c.state === 'ours');
   const sayCommands = () => { for (const { file, state } of commands) say({ ours: `remove: ${file}`, changed: `kept: ${file}, which you changed` }[state]); };
@@ -744,7 +752,7 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   }
 
   const loose = looseOf(past.all, past.dated);
-  const { actions, lines } = planBack({ claudeDir, before: manifest.files, originals: ['original', ...loose].map(d => `${backups}/${d}`), to });
+  const { actions, lines, kept } = planBack({ claudeDir, before: manifest.files, originals: ['original', ...loose].map(d => `${backups}/${d}`), to });
   const start = startOf(past), older = startedOver(past), recorded = !older && madeOf(start) !== '';
   const planSettings = (plugins, marketplaces) => (uninstall
     ? removeSettings(claudeDir, theirs, manifest.settings, { ...how, plugins, marketplaces }, `${backups}/${start}/settings.json`, { recorded, older }) : restoreSettings(claudeDir, fromSettings));
@@ -757,18 +765,21 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   const removesPlugins = uninstall && !skipPlugins && hasPlugins, byHand = removesPlugins && !claude;
   if (uninstall || to.clean) line = planLine(manifest.plannotator.path, ourCommands.map(c => path.basename(c.file)), uninstall && skipPlugins && present.installed(PLANNOTATOR));
   const installed = manifest.files.size + manifest.settings.size > 0;
-  if (!actions.length && !settings.changed && !written.length && !removesPlugins && !line.file && !line.heir && !(uninstall ? installed || manifest.broken : own || (goal && (!byUninstall || goal === from)))) {
+  // The command alone still needs a yes.
+  if (!actions.length && !settings.changed && !written.length && !removesPlugins && !line.file && !line.heir && (agreed || !ourCommands.length) && !(uninstall ? installed || manifest.broken : own || (goal && (!byUninstall || goal === from)))) {
     sayCommands();
-    say(uninstall ? `nothing ${ourCommands.length ? 'else ' : ''}to remove: this setup is not installed in ${claudeDir}` : `nothing to restore: your files and settings are as they were before ${from}`);
+    if (onScreen) ourCommands.forEach(({ file }) => notes.push(`${t('removed')}${t('colon')}${short(file)}`));
+    say(uninstall ? (ourCommands.length ? `nothing else to remove: this setup is not installed in ${claudeDir}` : `nothing to remove: this setup is not installed in ${claudeDir}`) : `nothing to restore: your files and settings are as they were before ${from}`);
     if (uninstall && hasPlugins) say(`note: its plugins and marketplaces are still there: ${[...leaving.plugins, ...leaving.marketplaces].join(', ')}. Run ./install.sh --uninstall without --skip-plugins to remove them`);
     say(line.says);
     if (!dryRun) removeCommands();
+    if (!agreed) { await agree({ isNothing: true, what: uninstall ? 'uninstallTitle' : 'restoreTitle' }); return only ? 0 : goBack({ restore, skipPlugins, agreed: true }); }
     // The person removed the last plugins, or an uninstall stopped at its very end.
     if (uninstall && !dryRun && !hasPlugins && !leaving.needed.length && !line.stays) for (const f of [manifestFile, theirsFile]) fs.rmSync(f, { force: true });
     return 0;
   }
 
-  if (dryRun) console.log(`dry run: nothing is written. This is what the ${task} would do and say.`);
+  if (dryRun && agreed) console.log(`dry run: nothing is written. This is what the ${task} would do and say.`);
   const folder = moveState(dryRun);
   if (!uninstall) say(`restore: the state saved in ${folder}/backups/${from}`);
   const backup = `${backups}/${id}`;
@@ -817,6 +828,22 @@ async function goBack({ restore, dryRun, skipPlugins }) {
   const programHeir = uninstall && manifest.plannotator.added ? heirOf(sharers, 'added') : undefined;
   if (sharers.length) say(`kept: ${programFile}, the program of plannotator, also used by ${sharers.map(short).join(', ')}`);
   else if (keepsProgram && (uninstall || to.clean)) say(`kept: ${programFile}, the program of plannotator. To remove it, run: ${line.file ? '~/.local/bin/' : ''}plannotator uninstall`);
+  const time = !uninstall && (DATED.test(from) ? from : madeOf(from)), isFirst = !uninstall && !DATED.test(from);
+  // How many plugins stay. The same rows before and after.
+  const facts = (left = 0) => ({ actions, settings: before, lineIn: line.file && short(line.file), ...(uninstall ? { commands: ourCommands.map(c => short(c.file)), plugins: removesPlugins && !byHand ? leaving.plugins.length - left : 0, left: whatIsHere().yours, backups: short(`${folder}/backups`) }
+    : { backup: short(backup), from: { isFirst, isLast: from === past.dated[past.dated.length - 1], time: !isFirst && dateOf(time) } }) });
+  if (!agreed) {
+    // The backup has no name yet.
+    const stay = [...kept, ...(uninstall ? whatIsHere().settings_differ : [])], shown = { ...facts(), kept: stay, backup: short(`${folder}/backups`) }, files = verb => unitsOf(actions, verb), plugins = removesPlugins && !byHand ? [...leaving.plugins, ...leaving.marketplaces] : [];
+    const goes = await agree({
+      dryRun: only, goes: t(uninstall ? 'remove' : 'restoreIt'), title: t(uninstall ? 'uninstallOf' : 'restoreOf', short(claudeDir)), foot: [], facts: () => (uninstall ? uninstallRows : restoreRows)(shown),
+      rows: () => [
+        [t('removed'), [...files('remove'), ...(shown.commands ?? []), ...written.filter(f => !f.includes('/')), ...(written.some(f => f.includes('/')) ? ['statusline-sessions/'] : []), ...(uninstall ? before.keys.filter(key => !before.back.includes(key)) : []), ...plugins].join(', ')],
+        [t(uninstall ? 'putBack' : 'restored'), [...files('restore'), ...(uninstall ? before.back : before.keys)].join(', ')], [t('kept'), stay.join(', ')],
+      ],
+    });
+    return goes ? goBack({ restore: from, skipPlugins, agreed: true }) : 0;
+  }
   if (dryRun) return 0;
 
   stopped = UNCHANGED;
@@ -893,14 +920,10 @@ async function goBack({ restore, dryRun, skipPlugins }) {
     console.log('Everything else is removed. Run ./install.sh --uninstall again to try these once more.');
   }
   if (onScreen) {
-    const left = missing.length || byHand ? 1 : 0, lineIn = line.file && short(line.file);
-    if (uninstall) {
-      uninstalled({ actions, settings: before, lineIn, plugins: removesPlugins && !byHand ? leaving.plugins.length - missing.length : 0, left: whatIsHere().yours, backups: short(backups), notes: takeNotes(), run: whole, isDone: !left });
-    } else {
-      const time = DATED.test(from) ? from : madeOf(from), isFirst = !DATED.test(from);
-      restored({ actions, settings, lineIn, backup: short(backup), notes: takeNotes(), run: whole,
-        from: { isFirst, isLast: from === past.dated[past.dated.length - 1], time: !isFirst && dateOf(time) } });
-    }
+    closeStage();
+    const left = missing.length || byHand ? 1 : 0, end = { ...facts(missing.length), notes: takeNotes(), run: whole };
+    if (uninstall) uninstalled({ ...end, isDone: !left });
+    else restored(end);
     return left;
   }
   console.log('done: restart running Claude Code sessions');
@@ -948,7 +971,7 @@ async function main() {
   }
   if (onlyDoctor) { console.log(JSON.stringify({ version: ownVersion, ...doctor(claudeDir, claude), ...whatIsHere() }, null, 2)); return 0; }
   useTerminal({ both: terminal === '2', asLines });
-  if (terminal === '2' && !dryRun) useScreen();
+  if (terminal === '2') useScreen();
   // The record can be written before the other checks, and Claude Code writes in plugins/ when it adds or removes some.
   const inPlugins = skipPlugins || restore !== undefined ? [] : ['installed_plugins.json', 'known_marketplaces.json', 'cache', 'marketplaces'].map(f => `plugins/${f}`);
   for (const file of [...['settings.json', ...inPlugins].map(f => `${claudeDir}/${f}`), manifestFile, theirsFile, `${original}/settings.json`]) refuseShared(file);
@@ -978,7 +1001,7 @@ async function main() {
   if (terminal) {
     let code;
     try {
-      if (dryRun) { if (elsewhere.length && await askUpdate(short(claudeDir), elsewhere.map(a => short(a.dir)))) return await updateAll(elsewhere); }
+      if (dryRun && terminal !== '2') { if (elsewhere.length && await askUpdate(short(claudeDir), elsewhere.map(a => short(a.dir)))) return await updateAll(elsewhere); }
       else code = await questions(wanted, elsewhere);
     } finally { stopAsking(); }
     if (code !== undefined) return code;
@@ -1040,27 +1063,81 @@ function showDifference(name) {
 const told = process.env.VOLCHAN_CODE_SPEAKS;
 const COUNTS = { skills: new Set(fileNames().filter(f => f.startsWith('skills/'))).size, commands: fileNames().filter(f => f.startsWith('commands/')).length, plugins: allPlugins.length };
 
-// Asks what the options do not say, on a first install only, and adds the answers to `wanted`. elsewhere: the accounts that have
-// this setup, when this config does not. Gives an exit code when there is nothing left to do.
-async function questions(wanted, elsewhere) {
-  const options = { ...wanted }, prepared = () => prepare({ ...wanted, dryRun: true });
-  // What stops an install stops it before the first question. What is wrong in a config to leave alone does not matter to the others.
-  if (!elsewhere.length && (prepared(), whatIsHere().state === 'installed')) return;
+// The files of the skills of plannotator that a run changes, as far as the copy of their source that is here says. program: it comes with
+// this run.
+function skillActions({ record: { files, plannotator }, settings, skipPlugins, wanted: { todo } }, program) {
+  const all = !!plannotator.noSkills && (settings.enabled(PLANNOTATOR) || todo.includes(PLANNOTATOR)) && (program || programState(onPath) !== 'missing');
+  if (skipPlugins || !(all || [...files.keys()].some(isSkill))) return [];
+  try { return planSkills({ claudeDir, before: files, source: skillFiles(claudeDir).files, all }).actions; } catch {}
+  return all ? skillNames.map(name => ({ verb: 'add', f: `skills/${name}/SKILL.md` })).filter(({ f }) => !fs.existsSync(`${claudeDir}/${path.dirname(f)}`)) : [];
+}
+// herdr's revive mod adds its hooks itself, at each run.
+const lacksRevive = ({ revive, revivesGrok, settings }) => fs.existsSync(revive) && !revivesGrok && !(settings.exists && fs.readFileSync(`${claudeDir}/settings.json`, 'utf8').includes('revive.mjs'));
+// All the files that a run changes, for the person.
+const everyFile = (ready, program) => [...ready.actions, ...(lacksRevive(ready) ? [{ verb: 'add', f: t('reviveHooks') }] : []), ...(ready.hidesBand ? [{ verb: 'add', f: BAND.file }] : []), ...ready.newCommands.map(({ verb, file }) => ({ verb, f: short(file) })), ...skillActions(ready, program)];
+
+// What a run that is no first install would change, then the yes of the person, in the same window for all of them. Nothing is written before
+// it. After speak(). isNothing: nothing to change, so nothing to ask. what: for the title that takes the place of the window then. rows: of the
+// details. Gives false for a dry run, which goes no further.
+async function agree({ isNothing, what, rows, dryRun, goes, ...screen }) {
   asks = true;
-  speak(told);
-  await openStage(COUNTS, !!told);
+  await openStage(COUNTS, { still: true, again: !!told });
+  try {
+    if (isNothing) { closeStage(); title(short(claudeDir), t(what)); return true; }
+    for (let choice; (choice = await askChanges({ ...screen, goes: dryRun ? undefined : goes })) !== 'go';) {
+      if (choice === 'd') await reading(t('whatChanges'), table([...rows(), ...notes.map((note, i) => [i ? '' : t('notes'), note])]));
+      else if (dryRun) {
+        closeStage();
+        previewed({ facts: screen.facts(), notes: takeNotes(), command: whole(['./install.sh', ...typed.filter(o => o !== '--dry-run').map(o => (/^[\w./,=-]+$/.test(o) ? o : quoted(o)))].join(' ')) });
+        return false;
+      } else { takeNotes(); throw new Cancelled(); }
+    }
+    return true;
+  } finally { stopAsking(); asks = false; }
+}
+
+// An update, or any dry run of an install. known: the language of another account.
+async function review(wanted, ready, known) {
+  const { manifest, changing, updating, wanted: { sources, todo, updates, waiting } } = ready, folder = short(claudeDir), { dryRun } = wanted;
+  speak(told ?? manifest.speaks ?? known);
+  const actions = everyFile(ready);
+  const isMoving = moveState(true) !== state;
+  notesOf(ready).forEach(line => console.log(line));
+  // Another version is written in the record, even alone.
+  const isNothing = !changing && !isMoving && manifest.version === ownVersion && ![actions, todo, updates, Object.keys(sources), dryRun ? waiting : []].some(list => list.length);
+  isAgreed = await agree({
+    isNothing, dryRun, what: 'updateTitle', goes: t('update'), title: t(updating || manifest.version ? 'updateOf' : 'installIn', folder), facts: room => changesOf(ready, { actions, from: manifest.version, to: ownVersion }, room), rows: () => rowsOf(ready, { isUpdate: true }),
+    foot: [...[olderThan(manifest), manifest.broken].filter(Boolean).map(stays), ...aboutChanges(ready, has('git') ? t('orNewer', PINS_SINCE.join('.')) : 'git')],
+  }) && !isNothing;
+  if (dryRun && isNothing) upToDate(whole);
+  return dryRun ? 0 : undefined;
+}
+
+// Asks what the options do not say on a first install, and adds the answers to `wanted`. An update only asks for a yes. elsewhere: the
+// accounts that have this setup, when this config does not. Gives an exit code when there is nothing left to do.
+async function questions(wanted, elsewhere) {
+  const options = { ...wanted }, prepared = () => prepare({ ...wanted, dryRun: true }), folder = short(claudeDir);
+  let known;
+  // The setup is on this machine: no opening, and its language is known.
+  if (elsewhere.length) {
+    asks = true;
+    try { known = readManifest(`${stateOf(elsewhere[0].dir)}/manifest.json`).speaks; } catch {}
+    speak(known);
+    await openStage(COUNTS, { still: true });
+    if (await askUpdate(folder, elsewhere.map(a => short(a.dir)))) return updateAll(elsewhere);
+  }
+  // What stops an install stops it before the first question. What is wrong in a config to leave alone does not matter to the others.
+  let ready = prepared();
+  if (wanted.dryRun || whatIsHere().state === 'installed') return terminal === '2' ? review(wanted, ready, known) : undefined;
+  asks = true;
+  if (!elsewhere.length) speak(told);
+  await openStage(COUNTS, { again: !!told });
   // The options say it all.
   if (wanted.lang && wanted.claudeLang && (wanted.take.length || wanted.replace)) { isNew = true; return; }
   const asked = [!told && 'texts', !wanted.lang && !fs.existsSync(`${claudeDir}/statusline/lang`) && 'lang', !wanted.claudeLang && 'claude'].filter(Boolean);
-  const first = elsewhere.length && !told ? 1 : 0, folder = short(claudeDir);
-  if (elsewhere.length) {
-    await languages({ asked, end: first });
-    if (await askUpdate(folder, elsewhere.map(a => short(a.dir)))) return updateAll(elsewhere);
-  }
-  let ready = prepared();
   const theirs = ready.settings.theirLanguage;
   const answer = async at => {
-    const { lang, claudeLang } = await languages({ asked, theirs, first, at });
+    const { lang, claudeLang } = await languages({ asked, theirs, at });
     Object.assign(wanted, { speaks: ['en', 'fr'][spoken()], lang: options.lang ?? lang, claudeLang: options.claudeLang ?? claudeLang });
     ready = prepared();
   };
@@ -1077,7 +1154,7 @@ async function questions(wanted, elsewhere) {
   isNew = true;
   if (wanted.take.length || wanted.replace) return;
 
-  const canGoBack = asked.length > first, goBack = () => answer(asked.length - 1);
+  const canGoBack = asked.length > 0, goBack = () => answer(asked.length - 1);
   // Gives false when the person goes back to the question before.
   const program = async hasPast => {
     if (!hasQuestion) return true;
@@ -1100,7 +1177,7 @@ async function questions(wanted, elsewhere) {
     for (;;) {
       const now = screen(), { key } = await ask(() => now);
       if (!key) return;
-      if (key === 'd') await reading(t('whatInstall'), details(ready, wanted.program, wanted.pathFile));
+      if (key === 'd') await reading(t('whatInstall'), details(ready, wanted));
       else if (!hasQuestion) await goBack();
       else while (!await program(canGoBack)) await goBack();
     }
@@ -1118,15 +1195,19 @@ async function questions(wanted, elsewhere) {
     }
   }
 }
-// Every name of what an install or Merge does.
-function details({ actions, settings, newCommands, hidesBand, revive, revivesGrok, record, wanted: { todo, theirs } }, program, pathFile) {
-  const files = verb => unitsOf(actions, verb), sources = pluginSources(todo, theirs), comes = record.plannotator.noSkills && (program || programState(onPath) !== 'missing');
-  return table([
-    [t('files'), [...files('add'), ...(hidesBand ? [BAND.file] : []), ...newCommands.map(c => short(c.file)), ...[program && programFile, pathFile].filter(Boolean).map(short), ...(comes ? skillNames.map(name => `skills/${name}/`) : [])].join(', ')], [t('settings'), [...settings.added, ...(fs.existsSync(revive) && !revivesGrok ? ["hooks of herdr's revive mod"] : [])].join(', ')],
-    [t('updated'), [...files('update'), ...settings.updated].join(', ')], [t('removed'), [...files('remove'), ...settings.removed].join(', ')],
+// Every name of what an install, Merge or an update does. isUpdate: it also says what stays.
+const details = (ready, options = {}) => table(rowsOf(ready, options));
+function rowsOf(ready, { program, pathFile, isUpdate }) {
+  const { settings, differ, wanted: { todo, updates, theirs } } = ready, actions = everyFile(ready, program), files = verb => unitsOf(actions, verb, differ);
+  const sources = pluginSources([...todo, ...(isUpdate ? updates : [])], theirs);
+  const added = [[...files('add'), ...[program && programFile, pathFile].filter(Boolean).map(short)], settings.added];
+  return [
+    ...(isUpdate ? [[t('Added'), added.flat().join(', ')]] : [[t('files'), added[0].join(', ')], [t('settings'), added[1].join(', ')]]),
+    [t('updated'), [...files('update'), ...settings.updated, ...unnamed(settings), ...updates.map(name => name.replace(/@.*/, ''))].join(', ')], [t('replaced'), files('replace').join(', ')], [t('removed'), [...files('remove'), ...settings.removed].join(', ')],
+    ...(isUpdate ? [[t('kept'), [...[...differ.values()].flat(), ...settings.differ].join(', ')]] : []),
     [t('asksBefore'), settings.rules.ask.join(', ')], [t('refuses'), settings.rules.deny.length ? t('refusesFact') : ''],
-    ['Plugins', sources.flatMap(s => s.plugins).join(', ')], ['Sources', sources.map(({ from, commit, isTheirs }) => (commit && !isTheirs ? `${from}#${commit.slice(0, 7)}` : from)).join(', ')],
-  ]);
+    ['Plugins', pluginSources(todo, theirs).flatMap(s => s.plugins).join(', ')], ['Sources', sources.map(({ from, commit, isTheirs }) => (commit && !isTheirs ? `${from}#${commit.slice(0, 7)}` : from)).join(', ')],
+  ];
 }
 // taken: the answers so far. Without the script of this setup, its line in settings.json has nothing to run.
 const differences = (here, settings, taken) => [
@@ -1165,7 +1246,9 @@ function startFor({ name, dir, update }, more = []) {
 async function updateAll(accounts) {
   const saysWhich = !onScreen;
   let code = 0;
-  for (const one of accounts) {
+  for (const [i, one] of accounts.entries()) {
+    // The next one draws from the first row: the end of the one before goes up.
+    if (i && !saysWhich && !plain) print('\n'.repeat(process.stdout.rows - 1));
     if (saysWhich) console.log(`\nUpdating ${short(one.dir)}`);
     code = startFor(one) || code;
     if (code > 1) break;
@@ -1214,7 +1297,25 @@ function prepare({ lang, claudeLang, speaks, take, replace, skipPlugins, dryRun 
   // Only for someone who never had ponytail here: without the file, the others may have chosen to see the band.
   const hidesBand = wanted.todo.includes(BAND.plugin) && !manifest.plugins.has(BAND.plugin) && !was.needs(marketplaceOf(BAND.plugin), []) && !fs.lstatSync(`${claudeDir}/${BAND.file}`, { throwIfNoEntry: false });
   for (const f of [...actions.map(a => a.f), ...(hidesBand ? [BAND.file] : [])]) mustBeWritable(`${claudeDir}/${f}`);
-  return { lang, differ, commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownScript, keeps, take, settings, was, wanted, hidesBand, record };
+  const changing = first || actions.length > 0 || settings.changed || !!manifest.broken;
+  return { changing, skipPlugins, lang, differ, commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownScript, keeps, take, settings, was, wanted, hidesBand, record };
+}
+
+const olderThan = manifest => isOlder(ownVersion, manifest.version) && `warn: version ${manifest.version} was installed here, and ${ownVersion} is older. If you did not ask for it, see https://github.com/volchan/volchan-code/releases`;
+// What to know about this plan, for the output of a run and the details of an update.
+function notesOf({ manifest, lines, settings, actions, wanted }) {
+  const oldRtk = [settings.dropsRtk && 'hook', actions.some(a => a.verb === 'remove' && /\brtk\.md$/i.test(a.f)) && 'guide'].filter(Boolean);
+  const sharers = wanted.todo.includes(PLANNOTATOR) && programState(onPath) !== 'missing' ? programUsers() : [];
+  return [
+    olderThan(manifest), manifest.broken, ...lines,
+    oldRtk.length && `note: this setup no longer adds rtk, so the ${oldRtk.join(' and ')} it had added ${oldRtk.length > 1 ? 'are' : 'is'} removed. An rtk you set up yourself stays`,
+    ...wanted.said,
+    sharers.length && `note: the program of plannotator is also used by ${sharers.map(short).join(', ')}: it is kept as it is`,
+    ...sharing(actions, settings),
+    // install.sh also finds it elsewhere, which Claude Code does not.
+    process.platform === 'win32' && !has('node') && `note: node is not on your PATH, so the status line and the hooks do not run. Add this folder to it, then restart Claude Code: ${nodeDir}`,
+    wanted.todo.includes('caveman@caveman') && !runsShellHooks() && 'note: the hooks of the caveman plugin need Git Bash, which is not here, so it does not start by itself. Git for Windows brings it: https://git-scm.com',
+  ].filter(Boolean);
 }
 
 async function install(options) {
@@ -1224,30 +1325,17 @@ async function install(options) {
   else prepare({ ...options, dryRun: true });
   const folder = moveState(dryRun);
   const ready = prepare(options);
-  const { commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownScript, keeps, take, was, wanted, hidesBand, record } = ready;
+  const { commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, folders, ownScript, keeps, take, was, wanted, hidesBand, record, changing } = ready;
   let { settings } = ready, hasNewSkills = false;
-  if (onScreen && !isNew) { speak(told ?? manifest.speaks); await askGround(); title(short(claudeDir), t('updateTitle')); }
   const say = sayer();
   const saved = actions.filter(a => fs.existsSync(`${claudeDir}/${a.f}`));
-  const changing = first || actions.length > 0 || settings.changed || !!manifest.broken;
   const announceBackup = () => say(`backup: the files this install replaces are in ${dryRun ? `${folder}/backups${first ? '/original' : ''}` : backup}`);
   for (const { verb, f } of actions) if (dryRun || verb === 'remove') say(`${verb}: ${f}`);
   if (dryRun && hidesBand) say(`add: ${BAND.file}`);
   if (dryRun && record.plannotator.noSkills && !skipPlugins && programState(onPath) !== 'missing') for (const name of skillNames) if (!fs.existsSync(`${claudeDir}/skills/${name}`)) say(`add: skills/${name}/`);
   for (const { verb, file } of newCommands) say(`${verb}: ${file}`);
   for (const { state, file } of commands) if (state === 'changed') say(`kept: ${file}, which you changed. To take the one of this setup, delete it, then run ./install.sh again`);
-  if (isOlder(ownVersion, manifest.version)) say(`warn: version ${manifest.version} was installed here, and ${ownVersion} is older. If you did not ask for it, see https://github.com/volchan/volchan-code/releases`);
-  say(manifest.broken);
-  lines.forEach(say);
-  const oldRtk = [settings.dropsRtk && 'hook', actions.some(a => a.verb === 'remove' && /\brtk\.md$/i.test(a.f)) && 'guide'].filter(Boolean);
-  if (oldRtk.length) say(`note: this setup no longer adds rtk, so the ${oldRtk.join(' and ')} it had added ${oldRtk.length > 1 ? 'are' : 'is'} removed. An rtk you set up yourself stays`);
-  wanted.said.forEach(say);
-  const sharers = wanted.todo.includes(PLANNOTATOR) && programState(onPath) !== 'missing' ? programUsers() : [];
-  if (sharers.length) say(`note: the program of plannotator is also used by ${sharers.map(short).join(', ')}: it is kept as it is`);
-  sharing(actions, settings).forEach(say);
-  // install.sh also finds it elsewhere, which Claude Code does not.
-  if (process.platform === 'win32' && !has('node')) say(`note: node is not on your PATH, so the status line and the hooks do not run. Add this folder to it, then restart Claude Code: ${nodeDir}`);
-  if (wanted.todo.includes('caveman@caveman') && !runsShellHooks()) say('note: the hooks of the caveman plugin need Git Bash, which is not here, so it does not start by itself. Git for Windows brings it: https://git-scm.com');
+  notesOf(ready).forEach(say);
   const hadSettings = settings.exists, savesSettings = settings.changed && hadSettings;
   if (dryRun) {
     if (saved.length || savesSettings) announceBackup();
@@ -1320,7 +1408,7 @@ async function install(options) {
   for (const s of staged) if (s !== ahead && !moved.includes(s)) put(s);
   stopped = 'but your files and settings are in place, only plugins are missing: run ./install.sh again to finish';
 
-  if (onScreen) progress = follow(wanted, isNew, live);
+  if (onScreen) progress = follow(wanted, isNew || isAgreed, live);
   // Time to read what is done.
   if (up) await sleep(700);
   // Recorded one by one, so that Ctrl-C loses none. What was there before is not this setup's to remove one day.
@@ -1433,7 +1521,7 @@ async function install(options) {
     const all = { ready, result, notes: takeNotes(), run: whole }, changed = changing || cleans || hasNewSkills, isOn = name => settings.enabled(`${name}@${name}`);
     const isMissing = isOn('plannotator') && plannotator.state !== 'ready', program = { ...plannotator, isAdded: addsProgram && !plannotator.reason,
       command: isMissing && !plannotator.line && (plannotator.state === 'offPath' ? pathLine : programCommand) };
-    if (!isNew) updated({ ...all, program, changed: changed || progress.installed() > 0, canUndo: changed });
+    if (!isNew) updated({ ...all, program, changed: changed || isAgreed || progress.installed() > 0, canUndo: changed });
     else {
       const ours = ready.settings, keepsLanguage = ours.theirLanguage && !ours.updated.some(s => s.startsWith('language='));
       theEnd({ ...all, seconds: Math.round(progress.past()), installed: progress.installed(), folder: short(claudeDir), backup: short(backup), command: account ? `claude-${account}` : forShell(`${variable}claude`),
