@@ -2616,7 +2616,7 @@ documented_address() { local f; for f in README.md INSTALL.md CHANGELOG.md; do g
 release_repo() {
   umask 022
   mkdir -p "$tmp/repo/.claude" && cp -R install.sh setup home LICENSE THIRD_PARTY.md .gitattributes .gitignore "$tmp/repo" && cp .claude/release.sh "$tmp/repo/.claude" && chmod -R u=rwX,go=rX "$tmp/repo" || return 1
-  printf '%s\n' '[IO.File]::WriteAllText("$env:USERPROFILE\calls.ps1", (@($args) + $env:VOLCHAN_CODE_COMMAND + $env:VOLCHAN_CODE_VERSION + $env:VOLCHAN_CODE_POWERSHELL + "$env:VOLCHAN_CODE_STARTED$env:VOLCHAN_CODE_SPEAKS$env:VOLCHAN_CODE_WITHOUT_GIT" -join "|"))' 'if ($env:TYPED) { "read " + [Console]::In.ReadToEnd().Trim() }' '"said"' '[Console]::Error.WriteLine("on stderr")' 'exit 7' > "$tmp/repo/install.ps1"
+  printf '%s\n' '[IO.File]::WriteAllText("$env:USERPROFILE\calls.ps1", (@($args) + $env:VOLCHAN_CODE_COMMAND + $env:VOLCHAN_CODE_VERSION + $env:VOLCHAN_CODE_POWERSHELL + "$env:VOLCHAN_CODE_STARTED$env:VOLCHAN_CODE_SPEAKS$env:VOLCHAN_CODE_WITHOUT_GIT" -join "|"))' 'if ($env:TYPED) { "read " + [Console]::In.ReadToEnd().Trim() }' '"said"' '[Console]::Error.WriteLine("on stderr")' 'if ($env:CTRL_C) { . "$env:USERPROFILE\installer.ps1" }' 'exit 7' > "$tmp/repo/install.ps1"
   printf '%s\n' '# Changelog' '' '## [Unreleased]' '' '## [9.9.9] - 2027-01-02' '' '- One thing.' '' '## [9.9.8] - 2027-01-01' '' '- Another.' > "$tmp/repo/CHANGELOG.md"
   git -C "$tmp/repo" init -q && commit_all && git -C "$tmp/repo" update-ref refs/remotes/origin/main HEAD
 }
@@ -2736,6 +2736,16 @@ function Invoke-WebRequest([switch]$UseBasicParsing, $Uri, $OutFile, [switch]$Pa
   if (-not (Test-Path $file)) { throw ([Exception]::new('404') | Add-Member Response @{ StatusCode = 404 } -PassThru) }
   Copy-Item $file $OutFile; @{ BaseResponse = @{ ResponseUri = [uri]$env:ENDS } }
 }
+if ($env:CTRL_C -in 'runs', 'removes') {
+  $keys = Add-Type -PassThru -Name Keys -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool SetConsoleCtrlHandler(IntPtr handler, bool add); [DllImport("kernel32.dll")] public static extern bool GenerateConsoleCtrlEvent(uint key, uint group);'
+  # A program can be started deaf to Ctrl-C, and those it starts too.
+  $null = $keys::SetConsoleCtrlHandler([IntPtr]::Zero, $false)
+  $null = [powershell]::Create().AddScript({ param($keys)
+    while (-not [IO.File]::Exists("$env:USERPROFILE\first")) { [Threading.Thread]::Sleep(10) }
+    $first = [IO.File]::ReadAllText("$env:USERPROFILE\first")
+    while ($env:CTRL_C -eq 'removes' -and [IO.File]::Exists($first)) { [Threading.Thread]::Sleep(1) }
+    $keys::GenerateConsoleCtrlEvent(0, 0) }).AddArgument($keys).BeginInvoke()
+}
 if ($env:PARENT) { & icacls.exe $env:TEMP /inheritance:r /grant:r "*$([Security.Principal.WindowsIdentity]::GetCurrent().User):F" $env:PARENT > $null; "parent $LASTEXITCODE" }
 $text = [IO.File]::ReadAllText($env:SCRIPT)
 if ($env:CUT) { $text = $text.Substring(0, $text.Length - $env:CUT) }
@@ -2777,6 +2787,29 @@ other/out 0
 CASES
     echo >> "$RELEASES/download/v9.9.9/volchan-code-9.9.9.tar.gz"; get_ps1_fails 'its checksum is not the one of the release' || return 1
     echo '<html>' > "$RELEASES/latest/download/SHA256SUMS"; get_ps1_fails 'is not the one of a release' && rm -r "$RELEASES/latest" && get_ps1_fails 'error: no version is published yet' || return 1
+  done
+}
+# Ctrl-C while the installer runs, then while its folder is being removed. All that is in a console gets that key: this one has its own,
+# without a window.
+windows_ctrl_c() {
+  local shell="$tmp/apart" when; published || return 1
+  printf '%s\n' '#!/bin/sh' 'exec node -e '"'"'process.exitCode = require("child_process").spawnSync(process.env.APART, process.argv.slice(1), { stdio: ["ignore", "inherit", "inherit"], windowsHide: true, timeout: 90000 }).status ?? 1'"'"' -- "$@"' > "$shell"; chmod +x "$shell"
+  for APART in powershell pwsh; do
+    command -v $APART > /dev/null || continue
+    export APART; no_config "ctrl-c $APART"; mkdir -p "$h/tmp" "$h/theirs"; echo mine > "$h/theirs/file"
+    # The installer leaves there many files, one that is read-only, and a link to a folder of the person.
+    cat > "$h/installer.ps1" <<'PS1'
+$dir = (Get-Item "$env:TEMP\volchan-code-*").FullName; $null = New-Item -ItemType Directory "$dir\0"
+foreach ($i in 1000..5999) { [IO.File]::WriteAllText("$dir\0\$i", '') }
+[IO.File]::SetAttributes("$dir\0\1500", 'ReadOnly'); $null = New-Item -ItemType Junction "$dir\link" -Target "$env:USERPROFILE\theirs"
+[IO.File]::WriteAllText("$env:USERPROFILE\new", "$dir\0\1000"); [IO.File]::Move("$env:USERPROFILE\new", "$env:USERPROFILE\first")
+if ($env:CTRL_C -eq 'runs') { Start-Sleep 60 }
+PS1
+    for when in never runs removes; do
+      rm -f "$h/first"; CTRL_C=$when get_ps1
+      # Stopped, it does not come to its last lines.
+      [ -e "$h/first" ] && leaves_nothing && [ "$(cat "$h/theirs/file")" = mine ] && if [ $when = never ]; then says "exit 7"; else ! grep '^exit' "$tmp/out"; fi || { echo "$APART, Ctrl-C: $when"; cat "$tmp/out"; return 1; }
+    done
   done
 }
 release_files() {
@@ -2942,7 +2975,7 @@ check "one command installs, updates and removes" one_command
 check "from a clone to the one command" from_clone_to_command
 check "a bad download installs nothing" bad_downloads
 check "a cut download of the script runs nothing" cut_download
-if no_rights; then check "one command in PowerShell" windows_command; else check "the one command says what is missing, and takes wget" get_missing_tools; fi
+if no_rights; then check "one command in PowerShell" windows_command; check "Ctrl-C leaves nothing of the one command in PowerShell" windows_ctrl_c; else check "the one command says what is missing, and takes wget" get_missing_tools; fi
 [ -z "$has_script" ] || check "the one command asks on the terminal" get_on_terminal
 check "files of a release" release_files
 check "documented address" documented_address

@@ -98,7 +98,11 @@ if ($true) {
       if ($text -like 'ACTION: *') { $text; $code = 2 } else { [Console]::Error.WriteLine("error: $text") }
     } finally {
       $env:VOLCHAN_CODE_COMMAND = $env:VOLCHAN_CODE_VERSION = $env:VOLCHAN_CODE_POWERSHELL = $null
-      if ($tmp) { Remove-Item -Recurse -Force -LiteralPath $tmp -ErrorAction SilentlyContinue }
+      # In a runspace of its own: a Ctrl-C that comes now would stop this one, and leave the folder there.
+      if ($tmp) {
+        $cleaner = [powershell]::Create().AddScript('Remove-Item -Recurse -Force -LiteralPath $args[0] -ErrorAction SilentlyContinue').AddArgument($tmp)
+        $null = $cleaner.Invoke(); $cleaner.Dispose()
+      }
     }
     $global:LASTEXITCODE = $code
   } @args

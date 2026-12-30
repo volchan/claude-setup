@@ -8,6 +8,11 @@ under Unreleased.
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows, a Ctrl-C while the one command ends no longer leaves its folder `volchan-code-<id>` in your temporary folder. Those
+  already there are not removed: you can delete them.
+
 ## [0.10.0] - 2026-12-30
 
 ### Added
