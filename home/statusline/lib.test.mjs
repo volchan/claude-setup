@@ -29,7 +29,7 @@ for (const url of ['http://a.b/', 'mailto:x', 'c d', '', undefined]) assert.equa
 // Cells, not code points; a sign is never cut in the middle.
 for (const [text, cells] of [['plain name', 10], ['Café', 4], ['Cafe\u0301', 4], ['日本語', 6], ['한글', 4], ['한글'.normalize('NFD'), 4], ['ゲ'.normalize('NFD'), 2], ['ＡＢ', 4], ['🎉', 2],
   ['👨\u200d👩\u200d👧', 2], ['🇫🇷', 2], ['👍🏽', 2], ['☝🏽', 2], ['❤\ufe0f', 2], ['❤', 1], ['1\ufe0f\u20e3', 2], ['a\u200bb', 2], ['का', 2], ['●○✓✗▲≈…─', 8], ['\x1b[31m漢\x1b[39m', 2]]) assert.equal(vlen(text), cells, JSON.stringify(text));
-for (const [text, n, expected] of [['abcdef', 4, 'abc…'], ['abcd', 4, 'abcd'], ['abcd', 0, 'a…'], ['日本語テ', 8, '日本語テ'], ['日本語テ', 6, '日本…'], ['日本', 2, '…'], ['ab👨\u200d👩\u200d👧cd', 5, 'ab👨\u200d👩\u200d👧…'],
+for (const [text, n, expected] of [['abcdef', 4, 'abc…'], ['abcd', 4, 'abcd'], ['abcd', 1, '…'], ['日本語テ', 8, '日本語テ'], ['日本語テ', 6, '日本…'], ['日本', 2, '…'], ['ab👨\u200d👩\u200d👧cd', 5, 'ab👨\u200d👩\u200d👧…'],
   ['ab👨\u200d👩\u200d👧cd', 4, 'ab…'], ['a🇫🇷🇫🇷', 4, 'a🇫🇷…'], ['Cafe\u0301 noir', 5, 'Cafe\u0301…']]) assert.equal(cut(text, n), expected, `${text} in ${n}`);
 assert.equal(clip('\x1b[31mab漢\x1b[39mcd', 4), '\x1b[31mab\x1b[39m…', 'nothing follows a sign that does not fit, but the colours end');
 assert.equal(clip('\x1b[31m漢字\x1b[39m', 3), '\x1b[31m漢\x1b[39m…');

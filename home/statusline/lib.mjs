@@ -49,7 +49,7 @@ export const strip = s => s.replace(/\x1b\[[0-9;]*m|\x1b\]8;;[^\x1b]*\x1b\\/g, '
 const ONE_CELL = /^[\x20-\x7e\xa0-\u02ff\u2010-\u2027\u20a0-\u20bf\u2190-\u22ff\u2500-\u25fc\u2713\u2717]*$/; // all our own signs: no segmenting
 const EMOJI = /\p{Emoji_Presentation}|\p{Extended_Pictographic}\ufe0f|\ufe0f\u20e3/u; // one sign of 2 cells, joined parts included
 const NO_CELL = /[\p{Mn}\p{Me}\p{Cf}\u1160-\u11ff\ud7b0-\ud7ff]/u; // accents, joiners, the vowels and finals of a decomposed Hangul syllable
-const WIDE = /[\u1100-\u115f\u2329\u232a\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\ua4cf\ua960-\ua97f\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe19\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{16fe0}-\u{18cff}\u{1aff0}-\u{1b16f}\u{1f200}-\u{1f2ff}\u{20000}-\u{3fffd}]/u;
+const WIDE = /[\u1100-\u115f\u2329\u232a\u2e80-\u303e\u3041-\ua4cf\ua960-\ua97f\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{16fe0}-\u{1b2ff}\u{1f200}-\u{1f2ff}\u{20000}-\u{3fffd}]/u;
 let segmenter;
 const signs = s => (segmenter ??= new Intl.Segmenter()).segment(s);
 const count = s => { let n = 0; for (const c of s) n += NO_CELL.test(c) ? 0 : WIDE.test(c) ? 2 : 1; return n; };
@@ -79,6 +79,7 @@ export const pad = (s, n) => s + ' '.repeat(Math.max(0, n - vlen(s)));
 export const lpad = (s, n) => ' '.repeat(Math.max(0, n - vlen(s))) + s;
 // The first signs of a text that fit in n cells: a sign is never cut in the middle.
 function head(s, n) {
+  if (ONE_CELL.test(s)) return s.slice(0, Math.max(0, n));
   let out = '';
   for (const { segment: g } of signs(s)) {
     if ((n -= cells(g)) < 0) break;
@@ -87,7 +88,7 @@ function head(s, n) {
   return out;
 }
 // A value that is not text is written as text: the transcript keeps what the model gave.
-export const cut = (s, n) => vlen(s = String(s ?? '')) <= n ? s : head(s, Math.max(1, n - 1)) + '…';
+export const cut = (s, n) => vlen(s = String(s ?? '')) <= n ? s : head(s, n - 1) + '…';
 
 // Hard clip of an ANSI string to w visible cells (last resort, after fit()).
 export function clip(s, w) {
@@ -97,7 +98,7 @@ export function clip(s, w) {
   s.split(/(\x1b\[[0-9;]*m|\x1b\]8;;[^\x1b]*\x1b\\)/).forEach((part, i) => {
     if (i % 2) out += part;
     else if (!full) {
-      const kept = head(part, Math.max(0, left));
+      const kept = head(part, left);
       out += kept;
       left -= vlen(kept);
       full = kept !== part;
