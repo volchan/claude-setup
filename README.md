@@ -166,7 +166,7 @@ flagged message (a `-p` run stops there). What you already set is kept, and the 
 - **To refuse one**, change it or delete it in `settings.json`: updates leave it that way. The same goes for the hooks and
   the status line this setup adds. A setting the installer added and you leave alone is updated when its value changes here.
 - **To take some**, name them: `./install.sh --take model,theme` replaces your value, or brings back what you deleted.
-  `hooks.close-stdin` and `statusLine` are names too, a group such as `hooks` takes all that
+  `hooks.new-version` and `statusLine` are names too, a group such as `hooks` takes all that
   this setup sets in it, and `all` takes every setting. Add `--dry-run` to look first.
 
 If you delete the whole `settings.json`, the next install starts again with everything.
@@ -306,6 +306,7 @@ The installer adds these rules at the end of your own lists, and names those it 
 - **Claude is refused** the usual ways of reading `.env.production` and these places of your home, where keys and logins are kept:
   `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.netrc`, `~/.npmrc`, `~/.kube`, `~/.docker/config.json`, `~/.config/gh`, `~/.config/gcloud` and
   `~/.azure`. On Windows, also `~/_netrc`, and the `GitHub CLI` and `gcloud` folders of `~/AppData/Roaming`.
+  Its Edit and Write tools are refused there too.
 
 A rule you already have, in any list, stays where it is. **To remove one**, delete it from `permissions.ask` or `permissions.deny`
 in `settings.json`, or in `/permissions`: updates do not bring it back, nor do `--take` and `--replace`.
@@ -318,7 +319,8 @@ These rules stop the usual forms only: `bash -c 'git push -f'` passes, and a sea
 network, on macOS, Linux and WSL2, and they can still read most of your files. For a boundary, run Claude Code in a
 [container or virtual machine](https://code.claude.com/docs/en/sandbox-environments).
 With the sandbox on, `gh`, `npm`, `kubectl` and other programs that Claude runs in it cannot read the places above either: delete the
-rule of those you need.
+rule of those you need. For `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud` and `~/.azure`, that is not enough: the sandbox
+[hides them by itself](https://code.claude.com/docs/en/sandbox-reference#credentials-hidden-by-default).
 
 A hook that rewrites commands, such as the one of [rtk](https://github.com/rtk-ai/rtk), runs before the rules are checked, so rules
 on the original command, yours too, may no longer match. With rtk, list the commands to leave alone under `[hooks]` in its

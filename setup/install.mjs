@@ -103,7 +103,7 @@ ask first. When only other accounts have this setup, it asks whether to update t
 writes nothing and gives the commands, exit code 2.
   --dry-run        show what would change, write nothing
   --take <names>   take this setup's value for these settings, deleted ones included, after a backup:
-                   model,theme or hooks.close-stdin or hooks or all. Also for the files you name:
+                   model,theme or hooks.new-version or hooks or all. Also for the files you name:
                    rules/volchan-code.md or skills/create-orchestrator
   --replace        --take all, and the same for the files you also have, changed or deleted; your CLAUDE.md is kept
   --here           install in this config, even when another account has this setup and this one does not

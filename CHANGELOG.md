@@ -42,9 +42,9 @@ under Unreleased.
   installer is asked only if you install here too.
 - Claude is now refused the usual ways of reading more places where keys and logins are kept: `~/.netrc`, `~/.npmrc`, `~/.kube`,
   `~/.docker/config.json`, `~/.config/gh`, `~/.config/gcloud` and `~/.azure`; on Windows, also `~/_netrc`, and the `GitHub CLI` and
-  `gcloud` folders of `~/AppData/Roaming`. **An update adds these rules for you too.** `gh`, `npm` or `kubectl` work as before, except
-  in Claude Code's sandbox, if you turned it on. To remove a rule, delete it from `permissions.deny` in `settings.json`: updates do not
-  bring it back.
+  `gcloud` folders of `~/AppData/Roaming`. **An update adds these rules for you too.** Claude's Edit and Write tools are
+  refused there as well. `gh`, `npm` or `kubectl` work as before, except in Claude Code's sandbox, if you turned it on. To remove a rule,
+  delete it from `permissions.deny` in `settings.json`: updates do not bring it back.
 - The `herdr-showcase` skill is only installed on macOS with herdr. Without herdr, an update removes it, unless you changed it.
 - A new install no longer sets these, and your update leaves those you have:
   - `enableWorkflows` and `agentPushNotifEnabled`: Claude Code's own default applies.
@@ -57,11 +57,12 @@ under Unreleased.
 
 ### Removed
 
-- **Commands `/fix-code`, `/improve-comments` and `/tutor`.** An update removes your copies, unless you changed them: those stay, with a
-  `kept:` line. To keep one, copy it from `home/commands/` of
+- **Commands `/fix-code`, `/improve-comments` and `/tutor`.** An update removes your copies, unless you changed them or they are behind a
+  link: those stay, with a `kept:` line. To keep one, copy it from `home/commands/` of
   [0.9.0](https://github.com/volchan/volchan-code/tree/v0.9.0/home) to `commands/` in your Claude dir after the update.
 - **Plugins `codebase-cleanup`, `claude-hud` and `coderabbit`** are no longer installed: 31 plugins instead of 34. The status line does not
-  need `claude-hud`. **If you have them, they stay**, and each update says so. To remove them:
+  need `claude-hud`. **If you have them, they stay**, and each update says so. To remove them, with
+  `claude-work` in place of `claude` for the account `work`:
 
   ```sh
   claude plugin uninstall codebase-cleanup@claude-code-workflows
