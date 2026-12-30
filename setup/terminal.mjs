@@ -26,12 +26,11 @@ export function readRecord() {
   const list = (value, isOne) => (Array.isArray(value) ? value.filter(isOne) : []), isText = value => typeof value === 'string';
   return { accounts: list(all.accounts, isText), wants: typeof all.wants === 'boolean' ? all.wants : undefined, lines: list(all.lines, l => isText(l?.file)), folders: list(all.folders, isText), isThere: fs.existsSync(folder) };
 }
-export const recordText = ({ accounts, wants, lines, folders }) => `${JSON.stringify({ accounts, wants, lines, folders }, null, 2)}\n`;
 
 // The files of the folder that must change: [file, its next text]. isNew: another version is installed, or the accounts are not the same: what was
 // due is not any more, so the next terminal looks again.
-export function filesOf(record, isNew) {
-  const all = [...copies.map(file => [`${folder}/${path.basename(file)}`, fs.readFileSync(file)]), [recordFile, Buffer.from(recordText(record))],
+export function filesOf({ accounts, wants, lines, folders }, isNew) {
+  const all = [...copies.map(file => [`${folder}/${path.basename(file)}`, fs.readFileSync(file)]), [recordFile, Buffer.from(`${JSON.stringify({ accounts, wants, lines, folders }, null, 2)}\n`)],
     ...(isNew || !fs.existsSync(dueFile) ? [[dueFile, Buffer.from('0 0\n')]] : [])];
   return all.filter(([file, next]) => { try { return !fs.readFileSync(file).equals(next); } catch { return true; } });
 }

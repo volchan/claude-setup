@@ -1550,10 +1550,11 @@ async function install(options) {
   const shell = pathFile && plannotator.state === 'offPath' && startup();
   if (shell && shell.file === pathFile && !shell.isThere) {
     try {
-      const { data, next, size } = shell, made = !data;
+      // The other line can have made the file, or ended its last line, just before.
+      const { data, next, size } = shell, made = !data, other = readNotice().lines.find(l => l.file === pathFile);
       await saveLater();
       if (!made) await saveStartup(pathFile, () => backup, say);
-      record.plannotator.path = { file: pathFile, size, made: made || undefined };
+      record.plannotator.path = { file: pathFile, size: size ?? other?.size, made: made || other?.made };
       saveManifest();
       replaceStartup(pathFile, data, next);
       isAdded = true;

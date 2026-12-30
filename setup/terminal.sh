@@ -3,6 +3,8 @@
 # next lookup, and of the next question or 0. Only then node starts, at the first prompt. No answer comes from the network here.
 # Another shell can read ~/.profile: it stops here.
 [ -n "${ZSH_VERSION-}${BASH_VERSION-}" ] || return 0
+# Made here: zsh can be set to warn about one that a function makes.
+__volchan_code_mode=""
 __volchan_code() {
   local look="" ask="" now="" due="$HOME/.local/share/volchan-code/due"
   # Not for a shell that a program starts: one command, an editor, an agent, a script.
@@ -18,8 +20,7 @@ __volchan_code() {
   [ -n "$look" ] && [ -n "$ask" ] || return 0
   case "$look$ask$now" in *[!0-9]*) return 0 ;; esac
   if [ "$ask" != 0 ] && [ "$now" -ge "$ask" ]; then __volchan_code_mode=ask
-  # More than a day ahead, the clock was wrong.
-  elif [ "$now" -ge "$look" ] || [ "$((look - now))" -gt 90000 ]; then __volchan_code_mode=look
+  elif [ "$now" -ge "$look" ]; then __volchan_code_mode=look
   else return 0; fi
   # Just before the first prompt: earlier, Ctrl-C would end the startup file.
   if [ -n "${ZSH_VERSION-}" ]; then zmodload zsh/sched 2>/dev/null && sched +0 __volchan_code_now || return 0
@@ -29,13 +30,12 @@ __volchan_code() {
   fi
 }
 __volchan_code_now() {
-  local text="" said="" question="" answer="" nl=$'\n'
+  local text="" said="" question="" answer="" code="" nl=$'\n'
   if [ "$__volchan_code_mode" = ask ] && ! { [ -t 0 ] && [ -t 1 ]; }; then
     __volchan_code_wait; return 0
   fi
   unset -f __volchan_code_now
-  [ -z "${BASH_VERSION-}" ] || PROMPT_COMMAND=${PROMPT_COMMAND#"$__volchan_code_hook"}
-  [ -z "${__revive-}" ] || return 0
+  [ -z "${BASH_VERSION-}" ] || PROMPT_COMMAND=${PROMPT_COMMAND/"$__volchan_code_hook"/}
   if [ "$__volchan_code_mode" = look ]; then ( __volchan_code_node look & ) </dev/null >/dev/null 2>&1 || :; return 0; fi
   # bash 3.2 cannot see what is typed already: no question, only the command.
   if [ "${BASH_VERSINFO-9}" -lt 4 ]; then ( __volchan_code_node tell ) 2>/dev/null || :; return 0; fi
@@ -77,12 +77,13 @@ __volchan_code_node() {
   else builtin cd / && node=$(PATH=$more; type -P node); fi || exit 0
   case "$node" in /*) exec "$node" "$HOME/.local/share/volchan-code/volchan-terminal.mjs" "$@" ;; esac
 }
-# Whether something is typed already: that is for the prompt, not an answer. bash only sees a whole line.
+# Whether something is typed already: that is for the prompt, not an answer. Without -icanon, a line that has no Enter yet does not count.
 __volchan_code_typed() {
   local mode="" typed=1
-  if [ -n "${BASH_VERSION-}" ]; then builtin read -r -t 0; return; fi
-  zmodload zsh/zselect 2>/dev/null && mode=$(stty -g 2>/dev/null) && stty -icanon 2>/dev/null || return 1
-  zselect -t 0 -r 0 >/dev/null 2>&1 && typed=0
+  [ -n "${BASH_VERSION-}" ] || zmodload zsh/zselect 2>/dev/null || return 1
+  mode=$(stty -g 2>/dev/null) && stty -icanon 2>/dev/null || return 1
+  if [ -n "${BASH_VERSION-}" ]; then builtin read -r -t 0 && typed=0
+  else zselect -t 0 -r 0 >/dev/null 2>&1 && typed=0; fi
   stty "$mode" 2>/dev/null
   return "$typed"
 }

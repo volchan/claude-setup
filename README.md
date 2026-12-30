@@ -242,24 +242,32 @@ itself. Test versions are not announced.
 Volchan code v0.11.0 is available (you have v0.10.0). Update? [y/N]
 ```
 
-`y` runs the [one command](#install) for the accounts that are not up to date, with its summary before any change. Enter, `n` and Ctrl-C go
-on to your prompt. Another text is not lost and does not run: zsh puts it on your prompt, bash and PowerShell show it after `Not run:`. When you
-type before the question, it is not asked: you only see that the version is there. It needs one line in the startup file of your shell. In a terminal, the installer names the file and asks first, Enter for yes: at a
-first install, and once at an update if you already have the setup. The line goes in after a backup, and your answer is kept. Without a
-terminal it adds nothing and gives you the line.
+`y` runs the [one command](#install) for the accounts that are not up to date, and you still see its summary before any change. Enter, `n`
+and Ctrl-C go on to your prompt. Another text does not run and is not lost: zsh puts it on your prompt, bash and PowerShell show it. If you
+are typing already, it does not ask.
 
-- It works with zsh and bash on macOS, Linux and WSL, and with PowerShell 5.1 and 7 when you install from PowerShell, one profile each. Where
-  the execution policy refuses a profile, or the profile is signed, nothing is added. Git Bash has none.
-- bash older than 4, such as the one of macOS, cannot tell what you typed already: it shows the version and the command to run, without a question.
-- The line reads a small file in `~/.local/share/volchan-code/`, which your accounts share and which holds the scripts it runs. It does not wait
-  for the network, and says nothing in a script, in a shell inside another one, or once that folder is gone.
-- It says nothing either to the agents it recognises, by a variable that they set: `CLAUDECODE`, `AI_AGENT`, `AGENT`, `CODEX_CI`,
-  `CURSOR_AGENT`, `GEMINI_CLI`, `OPENCODE`, `CLINE_ACTIVE`, or `CI`. Another agent that opens a real terminal can get the question.
-- It only counts the accounts whose folder is yours. On Windows, those in your user folder.
-- To remove it, delete the line that ends with `# volchan-code` and names `terminal.sh` or `terminal.ps1`: updates do not bring it back. An
-  uninstall removes that line only, with the last account that has the setup, and keeps it when you changed it. To add it later, put it back:
-  `[ ! -f ~/.local/share/volchan-code/terminal.sh ] || . ~/.local/share/volchan-code/terminal.sh # volchan-code`, or in PowerShell
-  `try { if (Test-Path -LiteralPath "$env:USERPROFILE\.local\share\volchan-code\terminal.ps1") { . "$env:USERPROFILE\.local\share\volchan-code\terminal.ps1" } } catch {} # volchan-code`.
+This needs one line in the startup file of your shell. The installer names the file and asks first, Enter for yes, at a first install and
+once at an update. It makes a backup, and keeps your answer. Without a terminal, it adds nothing and gives you the line.
+
+- **Where it works**: zsh and bash on macOS, Linux and WSL, and PowerShell 5.1 and 7 when you install from PowerShell. Not in Git Bash, nor
+  where the PowerShell profile is signed or refused by the execution policy. bash before version 4, such as the one of macOS, shows the
+  version and the command to run, without a question.
+- **No delay**: a terminal reads a small file in `~/.local/share/volchan-code/`, and does not wait for the network. That folder holds what
+  the line runs, for all your accounts.
+- **When it stays silent**: in a script, in a shell inside another one, for a Claude folder that belongs to someone else or, on Windows, is
+  outside your user folder, and for the agents that set `CLAUDECODE`, `AI_AGENT`, `AGENT`, `CODEX_CI`, `CURSOR_AGENT`, `GEMINI_CLI`,
+  `OPENCODE`, `CLINE_ACTIVE` or `CI`. Another agent that opens a real terminal can get the question.
+- **To remove it**, delete the line that names `terminal.sh` or `terminal.ps1` and ends with `# volchan-code`. Updates do not bring it back.
+  The uninstall of your last account removes it too, unless you changed it.
+- **To add it later**, put it at the end of the startup file of zsh or bash, or of the file that `$PROFILE` names in PowerShell:
+
+```sh
+[ ! -f ~/.local/share/volchan-code/terminal.sh ] || . ~/.local/share/volchan-code/terminal.sh # volchan-code
+```
+
+```powershell
+try { if (Test-Path -LiteralPath "$env:USERPROFILE\.local\share\volchan-code\terminal.ps1") { . "$env:USERPROFILE\.local\share\volchan-code\terminal.ps1" } } catch {} # volchan-code
+```
 
 To know it, this setup sends a request to `https://github.com/volchan/volchan-code/releases/latest` when Claude Code starts, or when a
 terminal with that line opens, at most once a day per account, in the background. It carries nothing about you, your machine or your
@@ -275,7 +283,8 @@ setup: GitHub sees your IP address, as for any download. It does not go through 
 for both, also `0`.
 
 To remove the message and the request, delete the entry with `volchan-new-version-notice.mjs` under `hooks`: updates leave it that way.
-The status line then only knows what was found before. Terminals with the line above still look, until you delete that line. `./install.sh --take hooks.new-version` brings the hook back.
+The status line then only knows what was found before, or by a terminal with the line above. `./install.sh --take hooks.new-version` brings
+the hook back.
 
 ## Permissions
 

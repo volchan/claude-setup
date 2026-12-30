@@ -2036,6 +2036,8 @@ terminal_line_file() {
     startup_home "$first ${#text}"; [ -z "$text" ] || printf %s "$text" > "$startup"; [ -z "$text" ] || cp "$startup" "$tmp/mine"
     if [ $first = new ]; then asked $'-\n-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && [ "$(tail -n 2 "$startup")" = "$TERMINAL"$'\n'"$LINE" ]
     else asked $'-\n-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && line_there && rm -rf "$(shared)" && run > "$tmp/quiet" && both=2 asked $'-\n-' > "$tmp/out" 2>&1 && [ "$(tail -n 2 "$startup")" = "$LINE"$'\n'"$TERMINAL" ]; fi || { cat "$startup" "$tmp/out"; return 1; }
+    # The other line can stay longer, for the plugin.
+    run --uninstall --skip-plugins > "$tmp/out" && line_there || return 1
     run --uninstall > "$tmp/out" && { if [ -n "$text" ]; then same "$tmp/mine" "$startup"; else [ ! -e "$startup" ]; fi; } && [ ! -e "$(shared)" ] || { cat "$startup" "$tmp/out"; return 1; }
   done; done
   # No question where the line could not go in.
@@ -2060,16 +2062,17 @@ terminal_line_accounts() {
     run $args --uninstall > "$tmp/out" && [ "$(cat "$startup")" = a=1 ] && nothing_shared || return 1
   done
 }
-# A shell of the person, $1, on a real terminal. $2: the answer to the question, if there is one. It leaves at the prompt, and says what is there.
+# A shell of the person, $1, on a real terminal. $2: the answer to the question, if there is one. $early: typed before it, without Enter. It
+# leaves at the prompt, and says what is there.
 opens() {
   local pipe=""; if script --version > /dev/null 2>&1; then set -- "$2" script -qec "exec $1" /dev/null; else pipe="cat | "; set -- "$2" script -q /dev/null $1; fi
-  env -i HOME="$h" PATH="$h/bin:/usr/bin:/bin" TERM=xterm PIPE="$pipe" ${with:-A=1} "$h/bin/node" -e '
-    const [answer, ...args] = process.argv.slice(1), p = require("child_process").spawn("sh", ["-c", process.env.PIPE + "\"$@\" | cat", "sh", ...args]); let seen = "", isAsked = false;
-    p.stdin.on("error", () => {}); p.stderr.pipe(process.stdout);
+  env -i HOME="$h" PATH="$h/bin:/usr/bin:/bin" TERM=xterm PIPE="$pipe" EARLY="${early:-}" ${with:-A=1} "$h/bin/node" -e '
+    const [answer, ...args] = process.argv.slice(1), p = require("child_process").spawn("sh", ["-c", process.env.PIPE + "\"$@\" | cat", "sh", ...args]); let seen = "", isAsked = false; const { EARLY } = process.env;
+    p.stdin.on("error", () => {}); p.stdin.write(EARLY); p.stderr.pipe(process.stdout);
     p.stdout.setEncoding("utf8").on("data", d => {
       process.stdout.write(d); seen = require("util").stripVTControlCharacters(seen + d);
       if (/N\] $/.test(seen)) { seen = ""; isAsked = true; p.stdin.write(answer + "\n"); }
-      else if (/P> \s*$/.test(seen)) { seen = ""; setTimeout(() => { if (!seen.trim()) { p.stdin.end("exit\n"); } }, 200); }
+      else if (/P> \s*$/.test(seen) || (EARLY && seen.endsWith("P> " + EARLY))) { seen = ""; setTimeout(() => { if (!seen.trim()) { p.stdin.end("\x15exit\n"); } }, 200); }
       if (isAsked && answer && seen.trimEnd().endsWith(answer)) { isAsked = false; setTimeout(() => { if (seen.trimEnd().endsWith(answer)) { console.log("\n[" + answer + "] is on the prompt"); seen = ""; p.stdin.end("\x15exit\n"); } }, 200); } });
     if (process.env.HAS_COMMAND) p.stdin.end();
     p.on("close", () => process.exit()); setTimeout(() => { console.log("still running"); process.exit(9); }, 30000).unref()' "$@" > "$tmp/out" 2>&1
@@ -2112,6 +2115,8 @@ terminal_question() {
       # Yes updates this account, with its screens. Then no question before the next day.
       opens "$shell" y && gone "$asks" && gone 'updates []' && gone 'on a terminal' && updates_run 1 && due_says '[1-9][0-9]+' || { cat "$tmp/out"; return 1; }
       opens "$shell" y && ! grep -F "$asks" "$tmp/out" || return 1
+      # What is typed already is for the prompt, also without its Enter: no question, so no yes.
+      next_day; early=y opens "$shell" "" && gone 'Volchan code v99.0.0 is available' && ! grep -F '[y/N]' "$tmp/out" && updates_run 1 || { cat "$tmp/out"; return 1; }
       # The next day. Anything but yes goes on, and asks no more that day. In the language of the status line.
       next_day; echo fr > "$c/statusline/lang"
       opens "$shell" "" && gone 'Volchan code v99.0.0 est disponible (tu as la v' && gone 'jour ? [o/N]' && updates_run 1 || { cat "$tmp/out"; return 1; }
@@ -2122,10 +2127,11 @@ terminal_question() {
       opens "$shell" y && gone "$asks" && gone 'To update, run:' && gone "\"$h/stub\" http://127.0.0.1:1/volchan/volchan-code/main/get.sh | env -u CLAUDE_CONFIG_DIR sh" && ! grep -F '[y/N]' "$tmp/out" && updates_run 0 && due_says '[1-9][0-9]+' || { cat "$tmp/out"; return 1; }
     fi
     opens "$shell" y && ! grep -F 99.0.0 "$tmp/out" || return 1
-    # A variable that is read-only: silent. One that is exported: a shell started from there does not have our function.
+    # A variable that is read-only: silent. One that is exported: a shell started from there does not have our function. One that
+    # gets something before our part: that part goes all the same.
     if [ $login != zsh ]; then
       next_day; cp "$startup" "$tmp/mine"; { echo 'readonly PROMPT_COMMAND=:'; cat "$tmp/mine"; } > "$startup"; opens "$shell" n && ! grep -iE '99.0.0|readonly|volchan' "$tmp/out" || { cat "$tmp/out"; return 1; }
-      { echo 'export PROMPT_COMMAND=:'; cat "$tmp/mine"; echo "bash --norc -ic 'eval \"\$PROMPT_COMMAND\"'"; } > "$startup"; opens "$shell" n && gone 99.0.0 && ! grep -E 'not found|__volchan' "$tmp/out" || { cat "$tmp/out"; return 1; }
+      { echo 'export PROMPT_COMMAND=:'; cat "$tmp/mine"; echo 'PROMPT_COMMAND="true;$PROMPT_COMMAND"; trap "declare -p PROMPT_COMMAND" EXIT'; echo "bash --norc -ic 'eval \"\$PROMPT_COMMAND\"'"; } > "$startup"; opens "$shell" n && gone 99.0.0 && ! grep -E 'not found|__volchan' "$tmp/out" || { cat "$tmp/out"; return 1; }
       cp "$tmp/mine" "$startup"
     fi
     # Damaged or gone, silent.

@@ -8,14 +8,13 @@
     if ($Host.Name -ne 'ConsoleHost' -or $ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { return }
     if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected -or $env:TERM -eq 'dumb') { return }
     if ("$env:CLAUDECODE$env:AI_AGENT$env:AGENT$env:CODEX_CI$env:CURSOR_AGENT$env:GEMINI_CLI$env:OPENCODE$env:CLINE_ACTIVE$env:CI") { return }
-    if ("$env:VOLCHAN_CODE_NO_VERSION_CHECK$env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" -or $__revive) { return }
+    if ("$env:VOLCHAN_CODE_NO_VERSION_CHECK$env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC") { return }
 
     $folder = "$env:USERPROFILE\.local\share\volchan-code"
     if ([IO.File]::ReadAllText("$folder\due") -notmatch '\A(\d{1,12}) (\d{1,12})\s*\z') { return }
     $look = [long]$Matches[1]; $ask = [long]$Matches[2]; $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     $asks = $ask -gt 0 -and $now -ge $ask
-    # More than a day ahead, the clock was wrong.
-    if (-not $asks -and $now -lt $look -and $look - $now -le 90000) { return }
+    if (-not $asks -and $now -lt $look) { return }
 
     # A window that stays open after its command is one of the person. An option can be cut: -c, -noe. Some take a value.
     $options = @([Environment]::GetCommandLineArgs() | Select-Object -Skip 1)
