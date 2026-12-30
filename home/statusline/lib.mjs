@@ -108,9 +108,9 @@ export const pct = p => bold(fg(heat(p), `${Math.round(p)}%`));
 
 // ── Labels: `lang` next to this file holds `en` or `fr` (the installer asks); English when absent. ──
 const LABELS = {
-  en: { locale: 'en', credit: 'credit', thinking: 'thinking', fast: 'fast', dirs: 'dirs', fullIn: 'full in', pace: ' at this pace', atReset: 'at reset', warm: 'warm, expires in ',
+  en: { locale: 'en', credit: 'credit', thinking: 'thinking', fast: 'fast', dirs: 'dirs', fullIn: 'full in', pace: ' at this pace', atReset: 'at reset', warm: 'warm, expires in ', available: 'available',
     cold: 'cold', reread: 'to re-read', rules: 'rules', bg: ' (bg)', tasks: 'tasks', day: 'd', week: '7d', personal: 'Personal', days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] },
-  fr: { locale: 'fr', credit: 'crédit', thinking: 'pensée', fast: 'rapide', dirs: 'dossiers', fullIn: 'plein dans', pace: ' à ce rythme', atReset: 'au reset', warm: 'chaud, expire dans ',
+  fr: { locale: 'fr', credit: 'crédit', thinking: 'pensée', fast: 'rapide', dirs: 'dossiers', fullIn: 'plein dans', pace: ' à ce rythme', atReset: 'au reset', warm: 'chaud, expire dans ', available: 'dispo',
     cold: 'froid', reread: 'à relire', rules: 'règles', bg: ' (fond)', tasks: 'tâches', day: 'j', week: '7j', personal: 'Perso', days: ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'] },
 };
 const lang = (() => { try { return fs.readFileSync(new URL('./lang', import.meta.url), 'utf8').trim(); } catch { return 'en'; } })();
@@ -200,6 +200,9 @@ function readBranch(cwd) {
 // works whatever hud version is installed (0.15+ bundles them into one file with another API).
 const hudModule = name => import(new URL('./hud/' + name, import.meta.url).href);
 const EMPTY_ACTIVITY = { tools: [], agents: [], todos: [] };
+// The newer version of this setup to mention, or ''. Only read: the hook looks it up. By the path of the command, as for the refresh. hooks/ may lack it.
+const newerSetup = () => import(pathToFileURL(path.join(path.dirname(process.argv[1]), '..', 'hooks', 'volchan-new-version.mjs')).href)
+  .then(m => m.newerVersion(CLAUDE_DIR)?.latest ?? '').catch(() => '');
 
 // Burn rate: linear projection of a quota window from "used % so far" vs "time elapsed in the window".
 export function quota(q, windowSec, now) {
@@ -254,9 +257,10 @@ const folderUrl = dir => { try { return pathToFileURL(dir).href; } catch { retur
 export async function collect(input, { now = Date.now() / 1000, w = width() } = {}) {
   const cw = input.context_window || {}, cu = cw.current_usage || {}, cost = input.cost || {}, pc = input.prompt_cache || {};
   const cwd = input.workspace?.current_dir || input.cwd || process.cwd();
-  const [tr, cfg] = await Promise.all([
+  const [tr, cfg, newer] = await Promise.all([
     hudModule('transcript.js').then(m => m.parseTranscript(input.transcript_path)).catch(() => EMPTY_ACTIVITY),
     hudModule('config-reader.js').then(m => m.countConfigs(cwd)).catch(() => null),
+    newerSetup(),
   ]);
   const used = (cu.input_tokens || 0) + (cu.cache_creation_input_tokens || 0) + (cu.cache_read_input_tokens || 0);
   const cacheLeft = (pc.expires_at || 0) - now;
@@ -274,7 +278,7 @@ export async function collect(input, { now = Date.now() / 1000, w = width() } = 
     style: input.output_style?.name && input.output_style.name !== 'default' ? input.output_style.name : '',
     mode: input.permission_mode || readMode(input.transcript_path),
     vim: input.vim?.mode || '', agentName: input.agent?.name || '',
-    version: input.version || '',
+    version: input.version || '', newer,
     cwd, dirName: path.basename(cwd), dirUrl: folderUrl(cwd), repo: input.workspace?.repo || null, added: input.workspace?.added_dirs?.length || 0,
     worktree: input.workspace?.git_worktree || '',
     session: input.session_name || tr.sessionName || '',
@@ -332,6 +336,7 @@ export const P = {
   counts: d => !d.cfg ? '' : fg(T.dim, [d.cfg.claudeMdCount && `${d.cfg.claudeMdCount} CLAUDE.md`, d.cfg.rulesCount && `${d.cfg.rulesCount} ${L.rules}`,
     d.cfg.mcpCount && `${d.cfg.mcpCount} MCP`, d.cfg.hooksCount && `${d.cfg.hooksCount} hooks`].filter(Boolean).join(' · ')),
   version: d => d.version ? fg(T.dim, `v${d.version}`) : '',
+  newer: d => d.newer ? fg(T.warn, `setup v${d.newer} ${L.available}`) : '',
   // Static state marks (herdr: no spinner): ● running (amber), ✓ done (green), ✗ error (red).
   tools: (d, max = 4) => {
     const short = n => /^mcp__.+__.+$/.test(n) ? n.split('__').pop() : n;

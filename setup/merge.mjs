@@ -218,7 +218,7 @@ export function doctor(claudeDir, claude) {
 }
 
 // Versions before the Node one wrote OLD_GATE, which needs sh.
-const GATE = 'hooks/herdr-design-gate.mjs', OLD_GATE = 'hooks/herdr-design-gate.sh', QUOTA = 'hooks/quota-check.mjs', STDIN = 'hooks/close-stdin.mjs';
+const GATE = 'hooks/herdr-design-gate.mjs', OLD_GATE = 'hooks/herdr-design-gate.sh', QUOTA = 'hooks/quota-check.mjs', STDIN = 'hooks/close-stdin.mjs', NEWER = 'hooks/volchan-new-version-notice.mjs';
 // The status line runs DRAWS. LINE finds node first, with bash, which not every Windows has.
 const LINE = 'statusline/statusline.sh', DRAWS = 'statusline/e-cadre.mjs';
 export const lineScript = win ? DRAWS : LINE;
@@ -283,6 +283,8 @@ const ourHooks = (dir, all) => [
   // Not on Windows: there, PowerShell would lose the variables that the hooks of the person keep for its commands.
   (all || !win) && { name: 'close-stdin', script: STDIN, event: 'SessionStart', hook: { ...withNode(`${dir}/${STDIN}`, [], ' || exit 0'), timeout: 5 },
     ran: h => { const [script, word] = nodeRun(h); return word ? [] : [[script, STDIN]]; } },
+  { name: 'new-version', script: NEWER, event: 'SessionStart', matcher: 'startup', hook: { ...withNode(`${dir}/${NEWER}`, [], ' || exit 0'), timeout: 5 },
+    ran: h => { const [script, word] = nodeRun(h); return word ? [] : [[script, NEWER]]; } },
 ].filter(Boolean).map(o => ({ is: h => o.ran(h).some(([command, script]) => runs(dir, command, script)), ...o }));
 
 // Takes hooks out of the lists of settings.json. Gives the events it changed, or nothing.
@@ -429,7 +431,7 @@ export function plan(claudeDir, { ourScript, keeps, take, before, first, wrote: 
   // The quota hook reads what the status line of this setup writes: it only comes with it.
   const measures = ourScript(LINE) && ourScript(QUOTA) && runsLine(dir, out.statusLine?.command);
   if (!measures && take.some(name => name.startsWith('hooks.quota-check'))) said.push('note: the quota hook only comes with the status line of this setup, which writes what it reads: take statusLine too');
-  for (const { name, script, ran, event, matcher, hook, is } of ourHooks(dir).filter(({ script }) => (script === QUOTA ? measures : script !== STDIN || ourScript(STDIN)))) {
+  for (const { name, script, ran, event, matcher, hook, is } of ourHooks(dir).filter(({ script }) => (script === QUOTA ? measures : ![STDIN, NEWER].includes(script) || ourScript(script)))) {
     const seen = new Set();
     // Older installs could leave several that only differ in how the command is written: the first one stays.
     drop((h, m, ev) => {
@@ -472,6 +474,7 @@ export function plan(claudeDir, { ourScript, keeps, take, before, first, wrote: 
     .map(([list, verb]) => `${verb} ${newRules[list].join(', ')}`);
   if (named.length) said.push(`note: permission rules added: ${named.join('; ')}. To remove one, delete it in settings.json: it stays that way`);
   if (added.length) said.push(`note: settings of this setup added where you had none: ${added.join(', ')}. To refuse one, change it or delete it in settings.json: it stays that way`);
+  if (added.includes('hooks.new-version')) said.push('note: hooks.new-version asks GitHub at most once a day for a newer version of this setup. VOLCHAN_CODE_NO_VERSION_CHECK=1 under env in settings.json turns it off');
   if (updated.length) said.push(`note: settings updated to the value of this setup: ${updated.join(', ')}`);
   if (kept.length) said.push(`kept: your own ${kept.join(', ')}. To take the value of this setup, run ./install.sh --take ${kept.join(',')}`);
 

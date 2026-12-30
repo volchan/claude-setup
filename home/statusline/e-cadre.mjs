@@ -28,7 +28,7 @@ export function render(d) {
     body(fit(in_, [[P.tools(d, w < 100 ? 2 : 4), 0]])),
     body(fit(in_, [[P.agents(d, w < 100 ? 16 : 30), 0], [P.todos(d, w < 100 ? 14 : 28), 0]], SEP)),
     body(fit(in_, [[P.dur(d), 0], [P.api(d), 4], [P.lines(d), 1], [d.cache ? j(fg(T.dim, 'cache'), P.cache(d)) : '', 2], [P.counts(d), 3]], fg(T.dim, ' · '))),
-    edge('╰', '╯', [[P.badges(d, w < 100), 0]], [[P.session(d, 28), 0], [P.version(d), 5]]),
+    edge('╰', '╯', [[P.badges(d, w < 100), 0]], [[P.session(d, 28), 0], [P.version(d), 5], [P.newer(d), 6]]),
   ];
 }
 run(import.meta, render);
