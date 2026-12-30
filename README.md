@@ -1,10 +1,3 @@
-# Volchan code
-
-A Claude Code setup for macOS, Linux and Windows: global instructions, commands, skills, hooks, a framed
-status line, settings and the list of plugins. Plugins are not shipped here: the installer adds their marketplaces
-and installs them from their own sources. The repo holds no personal data: every machine-specific path is resolved
-at install time.
-
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/installer-intro-light.svg">
@@ -12,7 +5,14 @@ at install time.
 </picture>
 </p>
 
-*The picture of the installer in a terminal. It builds up in a few seconds on a first install, and any key skips that. Here it
+# Volchan code
+
+A Claude Code setup for macOS, Linux and Windows: global instructions, commands, skills, hooks, a framed
+status line, settings and the list of plugins. Plugins are not shipped here: the installer adds their marketplaces
+and installs them from their own sources. The repo holds no personal data: every machine-specific path is resolved
+at install time.
+
+*Above, the picture of the installer in a terminal. It builds up in a few seconds on a first install, and any key skips that. Here it
 builds up once, then only the laptop moves. Outside macOS, there is one [skill](#contents) fewer.*
 
 <picture>
