@@ -265,7 +265,7 @@ function inWords(room, files, more, counts = []) {
   return [...files.filter(f => !kindOf(f)), ...[...kinds.map(([what, all]) => t(what, all.length)), ...counted].map(one => one.replaceAll(' ', '\u00a0'))].join(', ');
 }
 // The top level keys of settings.json that change with nothing to name, such as a hook that was there twice.
-export const unnamed = ({ changed, added, updated, removed, rules, keys: all }) => (changed && ![added, updated, removed, ...Object.values(rules)].some(list => list.length) ? all : []);
+export const unnamed = ({ changed, added, updated, gone, removed, rules, keys: all }) => (changed && ![added, updated, gone, removed, ...Object.values(rules)].some(list => list.length) ? all : []);
 // What an install or an update changes, as rows for askChanges() and for the end of a dry run. ready: from prepare(). actions: all the
 // files that change. from, to: the versions.
 export function changesOf({ updating, settings, differ, wanted: { todo, updates, moves } }, { actions, from, to }, room = ROOM) {
@@ -274,7 +274,7 @@ export function changesOf({ updating, settings, differ, wanted: { todo, updates,
     [t('version'), !updating && !from ? t('versionFirst', to) : !from ? t('versionOld', to) : from === to ? t('versionSame', to) : t('versionNew', from, to)],
     [t('Added'), inWords(room, files('add'), [['setting_', settings.added], ['plugin_', bare(todo)]], [['rule_', Object.values(settings.rules).flat().length]])],
     [t('updated'), inWords(room, files('update'), [['setting_', [...settings.updated, ...unnamed(settings)]], ['plugin_', bare(updates)]], [['source_', updates.length ? 0 : moves.length]])],
-    [t('replaced'), inWords(room, files('replace'), [])], [t('removed'), inWords(room, files('remove'), [], [['rule_', settings.removed.length]])],
+    [t('replaced'), inWords(room, files('replace'), [])], [t('removed'), inWords(room, files('remove'), [['setting_', settings.gone]], [['rule_', settings.removed.length]])],
     [t('kept'), [...differ.keys(), ...settings.differ].join(', ')],
   ];
 }

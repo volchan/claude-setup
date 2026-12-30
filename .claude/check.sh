@@ -902,6 +902,30 @@ hook_follows_herdr() {
   mkdir -p "$h/.config/herdr-app"; run --skip-plugins && settings 'assert.equal(others("PreToolUse").length, 1); delete s.hooks; fs.writeFileSync(dir + "/settings.json", JSON.stringify(s))' && run --skip-plugins || return 1
   rm -r "${h:?}/.config"; run --skip-plugins; mkdir -p "$h/.config/herdr-app"; run --skip-plugins && settings 'assert(!s.hooks)'
 }
+# So do the settings that only its herdr-open-url needs. $1: a home with it, $2: the settings.json of the person.
+with_open_url() { new_home "$1" claude git; mkdir -p "$h/.config/herdr-app/bin"; touch "$h/.config/herdr-app/bin/herdr-open-url"; chmod +x "$h/.config/herdr-app/bin/herdr-open-url"; printf '%s' "$2" > "$c/settings.json"; }
+open_url_follows_herdr() {
+  local left='note: herdr-open-url is no longer here, so the settings this setup had added for it are removed:' went='hooks.herdr-open-url, env.CLAUDE_CODE_ARTIFACT_AUTO_OPEN, env.PLANNOTATOR_BROWSER' own='{"env":{"MINE":"1"},"hooks":{"PostToolUse":[{"matcher":"Artifact","hooks":[{"type":"command","command":"mine"}]}]}}'
+  with_open_url opens "$own"; tree start; run --lang en --skip-plugins && cp "$c/settings.json" "$tmp/with.json" && rm -r "${h:?}/.config" && files > "$tmp/before" && run --skip-plugins --dry-run > "$tmp/out" && unchanged before && says "$left $went. They come back with it" || return 1
+  undoes && settings 'assert.deepEqual([s.env, s.hooks.PostToolUse], [{ MINE: "1" }, [{ matcher: "Artifact", hooks: [{ type: "command", command: "mine" }] }]])' || return 1
+  files > "$tmp/first"; run --skip-plugins > "$tmp/out" && unchanged first && ! grep herdr "$tmp/out" && cp -R "$h" "$tmp/without herdr" && run --uninstall && same_tree start || return 1
+  rm -rf "$h"; cp -R "$tmp/without herdr" "$h"; mkdir -p "$h/.config/herdr-app/bin"; touch "$h/.config/herdr-app/bin/herdr-open-url"
+  run --skip-plugins && WITH="$tmp/with.json" settings 'const was = JSON.parse(fs.readFileSync(process.env.WITH, "utf8")); assert.deepEqual([s.env, s.hooks.PostToolUse], [was.env, was.hooks.PostToolUse])' || return 1
+  # On the screen, in the two languages.
+  rm -r "${h:?}/.config"; manifest 'm.speaks = "fr"'; both=2 asked - --skip-plugins > "$tmp/out" 2>&1 && grep -qE "^  Retiré: .*(3 réglages|hooks.herdr-open-url)" "$tmp/out" && grep -q "note : herdr-open-url n'est plus là" "$tmp/out" || { cat "$tmp/out"; return 1; }
+  # Nothing of theirs: the group goes too.
+  with_open_url alone '{}'; run --lang en --skip-plugins && rm -r "${h:?}/.config" && run --skip-plugins > "$tmp/out" && says "$left $went. They come back with it" && settings 'assert(!("env" in s) && !("PostToolUse" in s.hooks))' || return 1
+  # What they changed stays, and a value that ours replaced is theirs again.
+  with_open_url changed '{}'; run --lang en --skip-plugins && edit_settings 's.env = { CLAUDE_CODE_ARTIFACT_AUTO_OPEN: "1", PLANNOTATOR_BROWSER: "firefox" }; Object.assign(s.hooks.PostToolUse[0].hooks[0], { command: "~/mine/herdr-open-url --hook", args: undefined })' && rm "$h/.config/herdr-app/bin/herdr-open-url" && stays_after_updates || return 1
+  with_open_url taken '{"env":{"PLANNOTATOR_BROWSER":"firefox"}}'; run --lang en --skip-plugins --take env && settings 'assert.notEqual(s.env.PLANNOTATOR_BROWSER, "firefox")' && rm -r "${h:?}/.config" && run --skip-plugins && settings 'assert.deepEqual(s.env, { PLANNOTATOR_BROWSER: "firefox" })' || return 1
+  # Elsewhere on the PATH, they follow it. Where this run does not look, they stay.
+  with_open_url moved '{}'; run --lang en --skip-plugins && mkdir "$h/other" && mv "$h/.config/herdr-app/bin/herdr-open-url" "$h/other/" && rm -r "${h:?}/.config" && run_with_path "$h/other:$h/bin:/usr/bin:/bin" --skip-plugins > "$tmp/out" && ! grep 'no longer here' "$tmp/out" || return 1
+  settings 'assert.equal(s.env.CLAUDE_CODE_ARTIFACT_AUTO_OPEN, "0"); assert(s.env.PLANNOTATOR_BROWSER.includes("/other/herdr-open-url") && line(s.hooks.PostToolUse[0].hooks[0]).includes("/other/herdr-open-url"))' && stays_after_updates || return 1
+  # Also without the hook, which they deleted.
+  edit_settings 'delete s.hooks.PostToolUse' && stays_after_updates || return 1
+  # A null of theirs stays one.
+  with_open_url null '{"hooks":null}'; run --lang en --skip-plugins && rm -r "${h:?}/.config" && run --skip-plugins && settings 'assert(!("env" in s)); assert.strictEqual(s.hooks, null)'
+}
 # Nothing of rtk is in the Claude dir, but for the backups.
 has_no_rtk() { ! grep -i rtk "$c/settings.json" "$c/volchan-code/manifest.json" && [ -z "$(cd "$c" && find . -iname '*rtk*' ! -path './volchan-code/backups/*')" ]; }
 adds_no_rtk() {
@@ -2411,7 +2435,12 @@ two_accounts() {
 # On a terminal, the end starts Claude Code with that account.
 account_window() {
   no_config window; c="$h/.claude-pro"; mkdir "$c"
-  account="$c" in_window && end_says '^exit 0$' "CLAUDE_CONFIG_DIR='.*/.claude-pro' claude" "CLAUDE_CONFIG_DIR='.*/.claude-pro' ./install.sh --uninstall"
+  account="$c" in_window && end_says '^exit 0$' "CLAUDE_CONFIG_DIR='.*/.claude-pro' claude" "CLAUDE_CONFIG_DIR='.*/.claude-pro' ./install.sh --uninstall" || return 1
+  # The other account is named once, in the notes of the last screen, and also without a window.
+  older_install others; run --account work --lang en --skip-plugins > "$tmp/quiet"; with='--here --skip-plugins' in_window && end_says '^exit 0$' "^  note : ce setup est aussi dans d'autres comptes, que cette commande ne change pas. Pour les$" '^         mettre à jour :$' '^    /.*/.claude-work: ./install.sh --account work$' '✓ Mis à jour' && [ "$(grep -c 'account work' "$tmp/out")" = 1 ] || { cat "$tmp/end"; return 1; }
+  rm "$c/statusline/statusline.sh"; both=2 asked - --here --skip-plugins > "$tmp/out" 2>&1 && [ "$(grep -c 'account work$' "$tmp/out")" = 1 ] && grep -q '^  note : ce setup est aussi' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  # get.sh leaves no ./install.sh to run.
+  VOLCHAN_CODE_COMMAND='curl x | sh' both=2 asked - --here --skip-plugins > "$tmp/out" 2>&1 && grep -q '^    /.*/.claude-work: curl x | sh -s -- --account work$' "$tmp/out" || { cat "$tmp/out"; return 1; }
 }
 # Runs the command of the account, as a shell does.
 account_command() { env -u CLAUDE_CONFIG_DIR HOME="$h" USERPROFILE="$(cygpath -w "$h" 2>/dev/null || echo "$h")" PATH="$h/bin:/usr/bin:/bin" "$h/.local/bin/claude-work" "$@"; }
@@ -2920,6 +2949,7 @@ check "update and uninstall of what 0.9.0 brought" retires_from_0_9_0
 check "what 0.9.0 brought, behind a link" retires_behind_links
 check "both values of the plannotator port" retires_both_ports
 check "what only herdr needs" only_with_herdr
+check "the settings of herdr-open-url follow it" open_url_follows_herdr
 check "restore goes back and forth" restores
 check "the band of ponytail starts hidden" hides_band
 check "the band of ponytail stays for who had it" leaves_band
