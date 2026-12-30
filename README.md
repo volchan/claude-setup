@@ -181,7 +181,12 @@ waits for that too. `claude-plugins-official` cannot have a commit: it follows A
 - **Your choices win.** A plugin you turn off or uninstall is not installed again: `claude plugin install <name>` brings one back. A
   marketplace that you added yourself, or set to another source or commit, stays as it is, with a `kept:` line, and this setup
   adds no plugin from it.
-- **caveman and ponytail** add their writing and coding rules to each session.
+- **caveman and ponytail** add their writing and coding rules to each session. `stop caveman` or `stop ponytail`, sent alone, turns
+  one off for the session, `normal mode` both. To have them off at each start, add this to `settings.json`; `/caveman full` or `/ponytail`
+  then turns one on:
+  `{ "env": { "CAVEMAN_DEFAULT_MODE": "off", "PONYTAIL_DEFAULT_MODE": "off" } }`
+- **i-have-adhd** shapes answers for a reader with ADHD: next action first, numbered steps. It starts when you type `/i-have-adhd`,
+  and `stop adhd mode` stops it.
 - **ponytail** records each session on your machine, in `~/.config/ponytail/band/`: its title or the first 60 characters of your first
   prompt, the project, the cost and the tokens. Nothing is sent unless you set a webhook. Its `ledger` option turns this off.
   An uninstall leaves the folder. Its band above the prompt starts hidden: `/ponytail band` shows it.
@@ -308,9 +313,12 @@ in `settings.json`, or in `/permissions`: updates do not bring it back, nor do `
 An ask rule wins over an allow rule, so a run that cannot ask, such as `claude -p`, is refused these commands.
 
 These rules stop the usual forms only: `bash -c 'git push -f'` passes, and a search over a whole folder still prints the
-`.env.production` in it. They are not a security boundary. For one, use Claude Code's
-[sandbox](https://code.claude.com/docs/en/sandboxing). With it on, programs that Claude runs in it, such as `gh`, `npm` or `kubectl`,
-cannot read these places either: delete the rule of those you need.
+`.env.production` in it. They are not a security boundary, and Claude Code's
+[sandbox](https://code.claude.com/docs/en/sandboxing) is not one either: it limits what shell commands can write and reach on the
+network, on macOS, Linux and WSL2, and they can still read most of your files. For a boundary, run Claude Code in a
+[container or virtual machine](https://code.claude.com/docs/en/sandbox-environments).
+With the sandbox on, `gh`, `npm`, `kubectl` and other programs that Claude runs in it cannot read the places above either: delete the
+rule of those you need.
 
 A hook that rewrites commands, such as the one of [rtk](https://github.com/rtk-ai/rtk), runs before the rules are checked, so rules
 on the original command, yours too, may no longer match. With rtk, list the commands to leave alone under `[hooks]` in its

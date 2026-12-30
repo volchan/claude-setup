@@ -38,13 +38,16 @@ try {
   // Each window, under, on and above each level.
   for (const [key, label] of [['five', '5-hour quota'], ['week', 'Weekly quota']]) {
     fresh({ [key]: 84.9 }); assert.equal(prompt(), '', 'under');
-    write({ [key]: 85 }); assert.match(prompt(), new RegExp(`^${label}: 85% used, resets \\w{3},? \\d+ \\w+,? \\d\\d:\\d\\d\\. The user .*confirm\\.$`), 'on');
+    write({ [key]: 85 }); assert.match(prompt(), new RegExp(`^${label}: 85% used, resets \\w{3},? \\d+ \\w+,? \\d\\d:\\d\\d\\. The user .*confirm\\. For the current values, run \`node "[^"]+"\`\\.$`), 'on');
     write({ [key]: 94.9 }); assert.equal(prompt(), '', 'said once');
     write({ [key]: 95 }); assert.match(prompt(), new RegExp(`^${label}: 95% used`), 'on the second level');
     write({ [key]: 100 }); assert.equal(prompt(), '', 'said twice at most');
     fresh({ [key]: 97 }); assert.match(prompt(), /97%/); assert.equal(prompt(), '', 'straight to the second level: once');
   }
   fresh({ five: 90, week: 96 }); assert.match(prompt(), /5-hour quota: 90%.*Weekly quota: 96%/, 'both at once');
+  // The command it gives runs as it is.
+  fresh({ five: 90 }); const [, script] = /run `node "([^"]+)"`/.exec(prompt());
+  assert.equal(script, path.join(dir, 'statusline', 'refresh-usage.mjs')); assert.ok(fs.existsSync(script));
 
   // Several agents launched at once: one hook speaks.
   fresh({ fable: 90 });
