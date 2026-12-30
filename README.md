@@ -189,7 +189,8 @@ waits for that too. `claude-plugins-official` cannot have a commit: it follows A
   and `stop adhd mode` stops it.
 - **ponytail** records each session on your machine, in `~/.config/ponytail/band/`: its title or the first 60 characters of your first
   prompt, the project, the cost and the tokens. Nothing is sent unless you set a webhook. Its `ledger` option turns this off.
-  An uninstall leaves the folder. Its band above the prompt starts hidden: `/ponytail band` shows it.
+  An uninstall leaves the folder, and small files of caveman and ponytail in your Claude dir (`.caveman-*`, `.ponytail-active`,
+  `ponytail-modes/`). Its band above the prompt starts hidden: `/ponytail band` shows it.
 - **plannotator** needs its own CLI. On a terminal, a first install offers it: Enter runs plannotator's official installer, at the
   release that goes with the plugin, and checks the program against the hash in [`setup/settings.json`](setup/settings.json). It is 70 to
   110 MB to download, 200 to 225 MB on disk. In any other case, a `note:` gives the command. If the CLI came later, `./install.sh` adds
@@ -313,8 +314,8 @@ in `settings.json`, or in `/permissions`: updates do not bring it back, nor do `
 
 An ask rule wins over an allow rule, so a run that cannot ask, such as `claude -p`, is refused these commands.
 
-These rules stop the usual forms only: `bash -c 'git push -f'` passes, and a search over a whole folder still prints the
-`.env.production` in it. They are not a security boundary, and Claude Code's
+These rules stop the usual forms only: `bash -c 'git push -f'` passes, `less`, `more` and `dd` still read these files, and a search over a
+whole folder still prints the `.env.production` in it. They are not a security boundary, and Claude Code's
 [sandbox](https://code.claude.com/docs/en/sandboxing) is not one either: it limits what shell commands can write and reach on the
 network, on macOS, Linux and WSL2, and they can still read most of your files. For a boundary, run Claude Code in a
 [container or virtual machine](https://code.claude.com/docs/en/sandbox-environments).
