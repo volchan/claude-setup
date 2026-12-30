@@ -5,10 +5,12 @@ status line, settings and the list of plugins. Plugins are not shipped here: the
 and installs them from their own sources. The repo holds no personal data: every machine-specific path is resolved
 at install time.
 
+<p align="center">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/installer-intro-light.svg">
   <img src="docs/installer-intro.svg" alt="Animated pixel art of the installer: in a room at night, a screen lists what this setup brings (a status line, 4 skills, 3 commands, hooks, rules and 34 plugins), then lights up the name Volchan code, a Claude Code setup, while code is written on a laptop">
 </picture>
+</p>
 
 *The picture of the installer in a terminal. It builds up in a few seconds on a first install, and any key skips that. Here it
 builds up once, then only the laptop moves. Outside macOS, there is one [skill](#contents) fewer.*
