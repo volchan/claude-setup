@@ -27,7 +27,7 @@ Do not skip this. Forming opinions before understanding the system produces bad 
 3. Run `git log --oneline -200` and `git log --stat --since="6 months ago"` to see what's actually changing and where churn concentrates.
 4. Identify entry points, hot paths, and cold corners.
 5. List the top 20 largest files by line count, and the 20 files most frequently modified in the last 6 months. The intersection is where debt usually hides.
-6. Use `TodoWrite` to publish a plan so the user can see progress through the phases.
+6. Use the task tools (`TaskCreate`, `TaskUpdate`) to publish a plan so the user can see progress through the phases.
 
 Write a 1–2 paragraph mental model of the architecture before proceeding. If your model contradicts the README, flag it — that itself is a finding.
 

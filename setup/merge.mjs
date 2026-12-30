@@ -81,18 +81,22 @@ export const plannotatorInstaller = `https://raw.githubusercontent.com/${setup.m
 // The CLI of plannotator and its installer add this one.
 const COMPANION = 'plannotator-run@plannotator';
 // What earlier versions added, and this one no longer does: without a record, an uninstall can only list it.
-// Settings are [path in settings.json, value], without a value for any.
+// Settings are [path in settings.json, value], without a value for any. A path is there once for each value it had.
 const retired = {
   settings: [
     [['skipWorkflowUsageWarning'], true],
+    [['enableWorkflows'], true],
+    [['agentPushNotifEnabled'], false],
     [['env', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW'], '400000'],
     [['env', 'CLAUDE_AUTOCOMPACT_PCT_OVERRIDE'], '90'],
     [['env', 'PLANNOTATOR_PORT'], '19432'],
+    [['env', 'PLANNOTATOR_PORT'], '0'],
     [['pluginConfigs', 'ponytail@ponytail']],
     [['modelSettings', 'claude-opus-5-5', 'effortLevel'], 'high'],
   ],
-  plugins: ['understand-anything@understand-anything', 'conductor@claude-code-workflows', 'tdd-workflows@claude-code-workflows'],
-  marketplaces: ['understand-anything'],
+  plugins: ['understand-anything@understand-anything', 'conductor@claude-code-workflows', 'tdd-workflows@claude-code-workflows', 'codebase-cleanup@claude-code-workflows', 'claude-hud@claude-hud',
+    'coderabbit@claude-plugins-official'],
+  marketplaces: ['understand-anything', 'claude-hud'],
   // The hook of rtk, which versions with a record added too: an update takes it out.
   rtk: dir => ({ name: 'rtk', hook: { command: 'rtk hook claude' }, is: h => /^([^;&|]*\/)?rtk(\.exe)? hook claude$/.test(expand(dir, h.command)) }),
 };
@@ -242,6 +246,7 @@ const expand = (dir, command) => slash(String(command ?? '')).replace(/"([^"]*)"
   .replace(/\$\{?HOME\}?|~(?=\/)/g, () => home);
 // Between double quotes, as in the commands below, a shell expands these characters of a path or ends the quotes there.
 export const breaksQuotes = p => /[$`"]/.test(p);
+const opensArtifacts = fs.existsSync(openUrl) && !breaksQuotes(openUrl);
 const scriptOf = (dir, command) => expand(dir, command).replace(/^(ba)?sh /, '');
 // What a hook runs, as one shell line. With args, Claude Code starts the program without a shell.
 const lineOf = h => [h.command, ...(Array.isArray(h.args) ? h.args.map(a => (/^[\w./:-]+$/.test(a) ? a : `"${a}"`)) : [])].join(' ');
@@ -256,9 +261,11 @@ const nodeRun = h => /^(?:PATH="[^"]*" )?node (.+?)(?: (prompt|agent))?(?: \|\| 
 
 // What this setup sets on this machine: [path in settings.json, value].
 const leaves = (o, at = []) => Object.entries(o).flatMap(([k, v]) => (isObject(v) ? leaves(v, [...at, k]) : [[[...at, k], v]]));
-const { permissions, ...values } = setup.settings;
-// all: also what only other machines get.
-const ours = all => leaves({ ...values, env: { ...values.env, ...(all || fs.existsSync(openUrl) ? { PLANNOTATOR_BROWSER: win ? openUrl + '.vbs' : openUrl } : {}) } });
+const { permissions: rules, ...values } = setup.settings;
+// On Windows, some credentials have another place.
+const permissions = { ...rules, deny: [...rules.deny, ...(win ? setup.windows.deny : [])] };
+// all: also what only other machines get. Artifacts open in herdr by its hook, so not by themselves.
+const ours = all => leaves({ ...values, env: { ...values.env, ...(all || opensArtifacts ? { CLAUDE_CODE_ARTIFACT_AUTO_OPEN: '0' } : {}), ...(all || fs.existsSync(openUrl) ? { PLANNOTATOR_BROWSER: win ? openUrl + '.vbs' : openUrl } : {}) } });
 // A hook that runs this script with node. On Windows without a shell: Claude Code takes PowerShell there when Git Bash is missing, and
 // no line does the same in both. Elsewhere PATH can be minimal (macOS): the folders are those of the status line, in its order. An
 // empty one must not add the current folder.
@@ -271,7 +278,7 @@ const ourHooks = (dir, all) => [
   // Its exit code 2 blocks: without node or the script, it is another one, and the agent starts.
   (all || hasHerdr) && { name: 'herdr-design-gate', script: GATE, event: 'PreToolUse', matcher: 'Agent', hook: withNode(`${dir}/${GATE}`),
     ran: h => [[lineOf(h), OLD_GATE], [nodeRun(h)[0], GATE]] },
-  (all || (fs.existsSync(openUrl) && !breaksQuotes(openUrl))) && { name: 'herdr-open-url', event: 'PostToolUse', matcher: 'Artifact|mcp__.*artifacts.*__(publish_version|publish_files|edit_version|create_from_type)',
+  (all || opensArtifacts) && { name: 'herdr-open-url', event: 'PostToolUse', matcher: 'Artifact|mcp__.*artifacts.*__(publish_version|publish_files|edit_version|create_from_type)',
     hook: { type: 'command', ...(win ? { command: 'node', args: [openUrl, '--hook'] } : { command: `"${openUrl}" --hook` }), timeout: 5 },
     // Ours goes first: its folder can hold a & or a ;.
     is: h => /^([^;&|]*[/ ])?herdr-open-url --hook$/.test(expand(dir, lineOf(h)).replace(openUrl, 'herdr-open-url')) },
@@ -315,7 +322,7 @@ export function languageName(text) {
 export const settingKeys = () => [...ours().map(([at]) => at.join('.')), 'statusLine', ...ourHooks('').map(h => `hooks.${h.name}`)];
 // The value this setup gives, when it is short and simple: never a path or a command.
 const short = v => (/^[\w.-]{1,20}$/.test(v) ? v : undefined);
-export const simpleValue = key => short(leaves(values).find(([at]) => at.join('.') === key)?.[1]);
+export const simpleValue = key => short(ours().find(([at]) => at.join('.') === key)?.[1]);
 export const covers = (name, key) => name === 'all' || key === name || key.startsWith(`${name}.`);
 
 // What the person set wins, except for the keys in `take`. Nothing is written before `backup` and `write`.
@@ -349,8 +356,8 @@ export function plan(claudeDir, { ourScript, keeps, take, before, first, wrote: 
   };
 
   // What an earlier version wrote is the person's once they changed it, also when they set it back.
-  for (const [at] of retired.settings) {
-    const key = at.join('.'), last = before.get(key);
+  for (const [key, at] of everSet()) {
+    const last = before.get(key);
     if (last && get(cur, at) !== last.wrote) record.set(key, {});
   }
 
@@ -360,10 +367,10 @@ export function plan(claudeDir, { ourScript, keeps, take, before, first, wrote: 
   if ('CLAUDE_CODE_AUTO_COMPACT_WINDOW' in (cur.env ?? {})) hidden.set('autoCompactWindow');
   // This one is the person's choice of model, and the setting would hide it.
   if ('ANTHROPIC_DEFAULT_MODEL' in { ...process.env, ...cur.env }) hidden.set('model');
-  // Older Claude Code versions saved these two choices in .claude.json, where any value in settings.json hides them.
+  // Older Claude Code versions saved this choice in .claude.json, where any value in settings.json hides it.
   let saved = {};
   try { saved = JSON.parse(fs.readFileSync(path.join(process.env.CLAUDE_CONFIG_DIR ? claudeDir : home, '.claude.json'), 'utf8')); } catch {}
-  for (const k of ['theme', 'agentPushNotifEnabled']) if (saved?.[k] != null) hidden.set(k, saved[k]);
+  if (saved?.theme != null) hidden.set('theme', saved.theme);
 
   for (const [at, value] of ours()) {
     const key = at.join('.');
@@ -481,7 +488,7 @@ export function plan(claudeDir, { ourScript, keeps, take, before, first, wrote: 
   const settings = change(source, JSON.stringify(out) === JSON.stringify(cur) ? source.raw : json(out), reading);
   if (settings.changed) said.push(`settings merged into ${slash(source.file)}`);
 
-  const same = k => JSON.stringify(cur[k]) === JSON.stringify(out[k]), roots = [...ours().map(([at]) => at[0]), 'statusLine', ...(cur.language === last ? ['language'] : []), ...differ.map(key => key.split('.')[0])];
+  const same = k => JSON.stringify(cur[k]) === JSON.stringify(out[k]), roots = [...ours().map(([at]) => at[0]), ...everSet().filter(([key]) => record.get(key)?.wrote !== undefined).map(([, at]) => at[0]), 'statusLine', ...(cur.language === last ? ['language'] : []), ...differ.map(key => key.split('.')[0])];
   const theirPlugins = Object.keys(cur.enabledPlugins ?? {}).filter(p => !plugins.includes(p)).length;
   return {
     ...settings,
@@ -755,6 +762,9 @@ export function planPlugins(was, manifest, older, takesPins) {
     if (on === undefined && last?.added) gone.push(p);
     if (on !== undefined || last) record.set(p, on === undefined ? {} : last ?? {});
   }
+  // Uninstalled, one that this setup no longer brings can only come back from the person.
+  const old = retired.plugins.filter(p => before.get(p)?.added), stay = old.filter(installed);
+  for (const p of old) if (enabled(p) === undefined && !installed(p)) record.delete(p);
   const stands = Object.fromEntries(Object.keys(marketplaces).filter(pinOf).map(name => [name, standing(name, source, manifest, older)])), at = p => stands[marketplaceOf(p)];
   for (const [name, stand] of Object.entries(stands)) if (stand === 'pinned' && (older || manifest.marketplaces.includes(name))) pins.set(name, pinOf(name));
   // From a marketplace of the person, only what they turned on themselves.
@@ -780,6 +790,7 @@ export function planPlugins(was, manifest, older, takesPins) {
   return {
     record, pins, todo, sources, moves, updates, waiting, theirs,
     said: [
+      stay.length && `note: this setup no longer brings these plugins, and leaves those you have: ${stay.join(', ')}. To remove one, run claude plugin uninstall <name>`,
       gone.length && `note: not installed again, since you uninstalled them: ${gone.join(', ')}. To get one back, run ${first.join('')}claude plugin install <name>`,
       theirs.length && `kept: your own marketplaces, not at a commit this setup reviewed: ${theirs.join(', ')}${held.length
         ? `. So these plugins of this setup are not installed: ${held.join(', ')}. To install one, run claude plugin install <name>` : ''}`,

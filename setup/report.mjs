@@ -144,7 +144,7 @@ export function theEnd({ ready, result, seconds, installed, folder, backup, comm
   things.push(...lines);
   const before = program.line ? t(signIn ? 'openTerminal' : 'closeAndOpen') : signIn ? '' : t('closeAll');
   const next = [
-    ...(before ? [[before]] : []), [t(before ? 'thenInProject' : 'inProject'), command], ...(signIn ? [[t('signIn')]] : []), [t('askIt'), t('tutor')], ...(missing ? [[t('forMissing'), run('./install.sh')]] : []),
+    ...(before ? [[before]] : []), [t(before ? 'thenInProject' : 'inProject'), command], ...(signIn ? [[t('signIn')]] : []), [t('askIt'), t('firstQuestion')], ...(missing ? [[t('forMissing'), run('./install.sh')]] : []),
   ].map(([text, cmd], i) => `${bold(ink.pink(i + 1))}  ${cmd ? fill(text, 33) + bold(ink.cyan(cmd)) : text}`);
   const facts = [
     ...reasons(result, missing).map(text => [t('missing'), text, 'amber']), [t('Added'), things.join(', ')], took.length && [t('replaced'), t('yoursIn', took.join(', '), backup)], kept.length && [t('kept'), kept.join(', ')],

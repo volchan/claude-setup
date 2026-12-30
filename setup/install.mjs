@@ -103,8 +103,8 @@ ask first. When only other accounts have this setup, it asks whether to update t
 writes nothing and gives the commands, exit code 2.
   --dry-run        show what would change, write nothing
   --take <names>   take this setup's value for these settings, deleted ones included, after a backup:
-                   model,theme or env.PLANNOTATOR_PORT or env or all. Also for the files you name:
-                   commands/tutor.md or skills/create-orchestrator
+                   model,theme or hooks.close-stdin or hooks or all. Also for the files you name:
+                   rules/volchan-code.md or skills/create-orchestrator
   --replace        --take all, and the same for the files you also have, changed or deleted; your CLAUDE.md is kept
   --here           install in this config, even when another account has this setup and this one does not
   --lang en|fr     language of the status line
@@ -1043,7 +1043,7 @@ async function main() {
       const names = ((option === '--take' ? options.shift() : option.slice('--take='.length))?.split(',') ?? ['']).map(name => fileName(name) ?? name);
       const keys = settingKeys(), files = fileNames(), unknown = names.filter(name => !files.includes(name) && !keys.some(key => covers(name, key)));
       if (unknown.length) {
-        console.error(`--take does not know "${unknown.join(', ')}". It takes all, or some of: ${keys.join(', ')}. A name such as env takes all that starts with it. It also takes these files, which all leaves alone: ${files.join(', ')}`);
+        console.error(`--take does not know "${unknown.join(', ')}". It takes all, or some of: ${keys.join(', ')}. A name such as hooks takes all that starts with it. It also takes these files, which all leaves alone: ${files.join(', ')}`);
         return 1;
       }
       take.push(...names);
@@ -1514,6 +1514,8 @@ async function install(options) {
     throw e;
   }
   for (const f of removed) fs.rmSync(`${claudeDir}/${f}`, { force: true });
+  const gone = [...manifest.files.keys()].filter(f => !record.files.has(f));
+  removeFolders(claudeDir, folders.filter(d => gone.some(f => f.startsWith(`${d}/`)))).forEach(say);
   // The manifest is the last one.
   for (const s of staged) if (s !== ahead && !moved.includes(s)) put(s);
   stopped = 'but your files and settings are in place, only plugins are missing: run ./install.sh again to finish';
