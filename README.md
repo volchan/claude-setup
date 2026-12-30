@@ -1,3 +1,10 @@
+<!-- GitHub shows the picture of its own theme: its style hides the other `#gh-…-mode-only` link. <picture> follows the system instead,
+until a script of GitHub runs, and it may not. -->
+<p align="center">
+<a href="docs/installer-intro.svg#gh-dark-mode-only"><img src="docs/installer-intro.svg" alt="Animated pixel art of the installer: in a room at night, a screen lists what this setup brings (a status line, 4 skills, 3 commands, hooks, rules and 34 plugins), then lights up the name Volchan code, a Claude Code setup, while code is written on a laptop"></a>
+<a href="docs/installer-intro-light.svg#gh-light-mode-only"><img src="docs/installer-intro-light.svg" alt="Animated pixel art of the installer: in a room at night, a screen lists what this setup brings (a status line, 4 skills, 3 commands, hooks, rules and 34 plugins), then lights up the name Volchan code, a Claude Code setup, while code is written on a laptop"></a>
+</p>
+
 # Volchan code
 
 A Claude Code setup for macOS, Linux and Windows: global instructions, commands, skills, hooks, a framed
@@ -5,12 +12,11 @@ status line, settings and the list of plugins. Plugins are not shipped here: the
 and installs them from their own sources. The repo holds no personal data: every machine-specific path is resolved
 at install time.
 
-![Pixel art of the installer: a room at night, a laptop, and a screen that reads Volchan code, a Claude Code setup, and lists what it brings: a status line, 4 skills, 3 commands, hooks, rules and 34 plugins](docs/installer-intro.svg)
+*Above, the picture of the installer in a terminal. It builds up in a few seconds on a first install, and any key skips that. Here it
+builds up once, then only the laptop moves. Outside macOS, there is one [skill](#contents) fewer.*
 
-*The picture of the installer in a terminal. It builds up in a few seconds on a first install, and any key skips that. Outside
-macOS, there is one [skill](#contents) fewer.*
-
-![A Claude Code session with this setup, sample data](docs/claude-code.svg)
+<a href="docs/claude-code.svg#gh-dark-mode-only"><img src="docs/claude-code.svg" alt="A Claude Code session with this setup, sample data"></a>
+<a href="docs/claude-code-light.svg#gh-light-mode-only"><img src="docs/claude-code-light.svg" alt="A Claude Code session with this setup, sample data"></a>
 
 *A Claude Code session with this setup (sample data). The framed status line under the prompt shows the account, model, permission mode and effort; the repo and branch; context and quota gauges colored by value with a burn-rate warning, one more gauge for a model with its own weekly quota, and the paid usage credits while a quota is full, said `credits stopped` with an approximate `≈` amount once a limit stopped them (both not on this image); running and finished tools, background agents still running; duration, API share, lines changed and prompt cache; mode badges and session name.*
 
@@ -124,7 +130,8 @@ by itself in a window under 80 columns or 24 rows. `NO_COLOR` removes the pictur
 
 At the end of a first install, a short summary says what was added, how to undo it and what to do next.
 
-![The installer at work, sample data: all 7 sources are downloaded and 16 of 34 plugins are installed. A list marks what is done, running and waiting, and a log shows each claude command with what it prints](docs/installer-progress.svg)
+<a href="docs/installer-progress.svg#gh-dark-mode-only"><img src="docs/installer-progress.svg" alt="The installer at work, sample data: all 7 sources are downloaded and 16 of 34 plugins are installed. A list marks what is done, running and waiting, and a log shows each claude command with what it prints"></a>
+<a href="docs/installer-progress-light.svg#gh-light-mode-only"><img src="docs/installer-progress-light.svg" alt="The installer at work, sample data: all 7 sources are downloaded and 16 of 34 plugins are installed. A list marks what is done, running and waiting, and a log shows each claude command with what it prints"></a>
 
 *The plugins step of a first install (sample data).*
 
@@ -354,6 +361,11 @@ is nothing to change, the run says so and asks nothing.
 `./install.sh --dry-run > plan.txt`. These screens never show when the output goes to a file or a pipe, nor without a terminal. In
 a script, send the output of [the one command](#install) to a file. In a clone, `./install.sh </dev/null` does it too.
 
+<a href="docs/installer-update.svg#gh-dark-mode-only"><img src="docs/installer-update.svg" alt="The installer before an update, sample data: the installed and the new version, what is added, updated and removed, what is kept, and the choice to update or to quit"></a>
+<a href="docs/installer-update-light.svg#gh-light-mode-only"><img src="docs/installer-update-light.svg" alt="The installer before an update, sample data: the installed and the new version, what is added, updated and removed, what is kept, and the choice to update or to quit"></a>
+
+*The screen before an update (sample data).*
+
 ## Update
 
 Run [the one command](#install) again, with `--account work` for [a second account](#a-second-account). In a clone, `git pull` first. Add
@@ -400,8 +412,8 @@ for a large plan. Shared rules are in `.claude/TEAM.md`.
 
 `.claude/check.sh` runs every check. It installs only in a temporary HOME.
 
-`node docs/installer-images.mjs` draws the two pictures of the installer again, from its code. Run it when its screens, or the
-number of plugins, skills or commands, change.
+`node docs/installer-images.mjs` draws the three pictures of the installer again, dark and light, from its code. Run it when
+its screens, or the number of plugins, skills or commands, change.
 
 ## Contributing and licence
 
