@@ -3,7 +3,7 @@ version: "3"
 tasks:
   default:
     desc: This list
-    cmd: task --list
+    cmd: '"{{.TASK_EXE}}" --list'
     silent: true
   checks:
     desc: Every check, in a temporary HOME
@@ -14,15 +14,16 @@ tasks:
   preview:
     desc: What an install of this clone would change on your machine. Writes nothing
     cmd: bash ./install.sh --dry-run {{.CLI_ARGS}}
+    interactive: true
   install:
     desc: "Install this clone on your machine, or update it: task install -- --lang fr"
     cmd: bash ./install.sh {{.CLI_ARGS}}
     interactive: true
   doctor:
     desc: What is installed on your machine. Writes nothing
-    cmd: bash ./install.sh --doctor
+    cmd: bash ./install.sh --doctor {{.CLI_ARGS}}
   release:
-    desc: Make the files of the version of CHANGELOG.md in a temporary folder. Publishes nothing
+    desc: Make the files of the version of CHANGELOG.md in a temporary folder. Needs a commit of main, with no local change and nothing under [Unreleased]. Publishes nothing
     cmd: to=$(mktemp -d) && bash .claude/release.sh "v$(node --input-type=module -e 'process.stdout.write((await import("./setup/version.mjs")).version)')" "$to" && echo "$to"
   tag:
     desc: "Maintainer: put the tag of the version of CHANGELOG.md on main, which publishes it. Asks first"
