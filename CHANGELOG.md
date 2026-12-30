@@ -29,6 +29,13 @@ under Unreleased.
 - When only another account has this setup, the question about it comes first, without the opening, and the language of the
   installer is asked only if you install here too.
 
+### Fixed
+
+- Status line: Japanese, Chinese, Korean signs and emoji in a name (session, branch, folder, tool target, agent) no longer shift
+  the right border, and no sign is cut in the middle.
+- Status line: a U+2028 or U+2029 character in the transcript no longer hides the tools, agents and tasks of that line (Node 26).
+- Status line: usage credits stopped by a limit are said as `credits stopped`, and their amount, which can still change, has a `≈`.
+
 ## [0.9.0] - 2026-12-30
 
 The first release that is not a test version. Where an entry says `./install.sh`, [the one command](https://github.com/volchan/volchan-code#install) does the same, with
