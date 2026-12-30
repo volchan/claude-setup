@@ -45,7 +45,8 @@ under Unreleased.
   `gcloud` folders of `~/AppData/Roaming`. **An update adds these rules for you too.** Claude's Edit and Write tools are
   refused there as well. `gh`, `npm` or `kubectl` work as before, except in Claude Code's sandbox, if you turned it on. To remove a rule,
   delete it from `permissions.deny` in `settings.json`: updates do not bring it back.
-- The `herdr-showcase` skill is only installed on macOS with herdr. Without herdr, an update removes it, unless you changed it.
+- The `herdr-showcase` skill is only installed on macOS with herdr. Without herdr, an update removes it, unless you changed it or it is
+  behind a link.
 - A new install no longer sets these, and your update leaves those you have:
   - `enableWorkflows` and `agentPushNotifEnabled`: Claude Code's own default applies.
   - `env.PLANNOTATOR_PORT`: plannotator chooses its port, a free one, or 19432 over SSH.
