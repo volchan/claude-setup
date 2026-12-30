@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import https from 'node:https';
 import { pathToFileURL } from 'node:url';
 import { PLAIN, save } from './volchan-new-version.mjs';
+import { refresh } from './volchan-terminal.mjs';
 
 const REPO = 'https://github.com/volchan/volchan-code', TAG = `${REPO}/releases/tag/v`;
 
@@ -23,6 +24,9 @@ try {
   if (pathToFileURL(fs.realpathSync(process.argv[1])).href === import.meta.url) {
     const version = await lookUp();
     // Uninstalled meanwhile: nothing is left behind.
-    if (version && fs.existsSync(process.argv[1])) save(process.argv[2], { captured_at: Math.floor(Date.now() / 1000), version });
+    if (version && fs.existsSync(process.argv[1])) {
+      save(process.argv[2], { captured_at: Math.floor(Date.now() / 1000), version });
+      refresh();
+    }
   }
 } catch {}

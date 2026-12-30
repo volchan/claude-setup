@@ -19,6 +19,13 @@ export function updateCommand(dir, { win = process.platform === 'win32', home = 
   return `$env:CLAUDE_CONFIG_DIR=${other ? `'${dir.replace(/['\u2018-\u201b]/g, '$&$&')}'` : '$null'}; irm ${GET}.ps1 | iex`;
 }
 
+// The one of these texts in the language of the status line.
+export function textFor(dir, texts) {
+  let lang = '';
+  try { lang = fs.readFileSync(path.join(dir, 'statusline', 'lang'), 'utf8').trim(); } catch {}
+  return Object.hasOwn(texts, lang) ? texts[lang] : texts.en;
+}
+
 const inPowerShell = process.platform === 'win32';
 const TEXTS = {
   en: (v, command) => `Volchan code ${v.latest} is available (installed: ${v.installed}). To update, run this in ${inPowerShell ? 'PowerShell' : 'a terminal'}:\n${command}`,
@@ -35,9 +42,7 @@ try {
     if (isRead) lookUpInBackground(dir);
     const found = isRead && newerVersion(dir);
     if (found) {
-      let lang = '';
-      try { lang = fs.readFileSync(path.join(dir, 'statusline', 'lang'), 'utf8').trim(); } catch {}
-      process.stdout.write(JSON.stringify({ systemMessage: (Object.hasOwn(TEXTS, lang) ? TEXTS[lang] : TEXTS.en)(found, updateCommand(dir)) }));
+      process.stdout.write(JSON.stringify({ systemMessage: textFor(dir, TEXTS)(found, updateCommand(dir)) }));
     }
   }
 } catch {}

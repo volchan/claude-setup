@@ -5,21 +5,38 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const DAY = 86400;
+export const DAY = 86400;
 // In the folder of the snapshots of the status line, and with captured_at: uninstall removes it, and what a killed run left.
 export const savedFile = dir => path.join(dir, 'statusline-sessions', 'new-version.json');
-const readJson = f => {
+export const readJson = f => {
   // Reading a device or a pipe would not end.
   try { const stat = fs.statSync(f); return stat.isFile() && stat.size < 1e6 ? JSON.parse(fs.readFileSync(f, 'utf8')) : null; } catch { return null; }
 };
-export function save(dir, data) {
-  const file = savedFile(dir), tmp = `${file}.${process.pid}.tmp`;
-  try { fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 }); fs.renameSync(tmp, file); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
+export function replace(file, text) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  try { fs.writeFileSync(tmp, text, { mode: 0o600 }); fs.renameSync(tmp, file); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
+}
+export const save = (dir, data) => replace(savedFile(dir), JSON.stringify(data));
+
+// Of all the processes that see that something is due, only one takes it. take(): writes `file`, after which due() says no.
+export function claim(file, due, take) {
+  const lock = `${file}.tmp`;
+  if (!due()) return false;
+  try { fs.closeSync(fs.openSync(lock, 'wx', 0o600)); } catch {
+    // Left by a killed process.
+    if (Math.abs(Date.now() - fs.statSync(lock).mtimeMs) > 60000) fs.unlinkSync(lock);
+    return false;
+  }
+  try {
+    if (!due()) return false;
+    take();
+    return true;
+  } finally { fs.unlinkSync(lock); }
 }
 
 // The version in the record of the installer: x.y.z, maybe with a test suffix or "+unreleased" (a clone). The record keeps the
 // old name of this setup while a copy of it is in that folder.
-function installedVersion(dir) {
+export function installedVersion(dir) {
   const record = ['volchan-code', 'claude-setup'].map(name => readJson(path.join(dir, name, 'manifest.json'))).find(Boolean);
   return /^(\d+)\.(\d+)\.(\d+)(-[\w.-]+)?(\+unreleased)?$/.exec(record?.version);
 }
@@ -31,24 +48,16 @@ function comesAfter(latest, installed) {
 }
 
 // Turned off for this setup, or for all of Claude Code: any value counts, as there.
-const isOff = () => !!(process.env.VOLCHAN_CODE_NO_VERSION_CHECK || process.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC);
+export const isOff = (env = process.env) => !!(env.VOLCHAN_CODE_NO_VERSION_CHECK || env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC);
 
-// One start a day, all sessions together, whether the lookup works or not. Only for the hook: without it, nothing asks GitHub.
+// One start a day, all sessions together, whether the lookup works or not. Only for the hook and the terminals: without them, nothing asks GitHub.
 export function lookUpInBackground(dir, now = Math.floor(Date.now() / 1000)) {
   if (isOff() || !installedVersion(dir)) return;
-  const file = savedFile(dir), lock = `${file}.tmp`, due = () => !(Math.abs(now - readJson(file)?.captured_at) < DAY);
+  const file = savedFile(dir), due = () => !(Math.abs(now - readJson(file)?.captured_at) < DAY);
   if (!due()) return;
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-    try { fs.closeSync(fs.openSync(lock, 'wx', 0o600)); } catch {
-      // Left by a killed process.
-      if (Math.abs(Date.now() - fs.statSync(lock).mtimeMs) > 60000) fs.unlinkSync(lock);
-      return;
-    }
-    try {
-      if (!due()) return;
-      save(dir, { captured_at: now, version: readJson(file)?.version });
-    } finally { fs.unlinkSync(lock); }
+    if (!claim(file, due, () => save(dir, { captured_at: now, version: readJson(file)?.version }))) return;
     const script = fileURLToPath(new URL('volchan-new-version-lookup.mjs', import.meta.url));
     spawn(process.execPath, [script, dir], { detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref();
   } catch {}
