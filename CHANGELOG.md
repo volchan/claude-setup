@@ -8,6 +8,8 @@ under Unreleased.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-30
+
 ### Added
 
 - When a newer version is published, the status line shows it, and Claude Code says so when it starts, with the command that
