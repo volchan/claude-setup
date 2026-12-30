@@ -1,11 +1,30 @@
-// Draws the two pictures of the installer in README.md, from the code of the installer: node docs/installer-images.mjs
-// Sample data only: the clock and what `claude` prints are made up. Nothing is installed and no program is started.
+// Draws the three pictures of the installer in README.md, dark and light, from the code of the installer: node docs/installer-images.mjs
+// Sample data only: the clock and what `claude` prints are made up. Nothing is installed, and the only program started is this one, again.
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+
+// The colours of docs/claude-code.svg and docs/claude-code-light.svg, also for the 16 of a terminal.
+const TONES = {
+  dark: {
+    suffix: '', ground: '#0d1117', text: '#e7e9ef',
+    ansi: { 31: '#ff7675', 32: '#00b894', 33: '#fdcb6e', 34: '#74b9ff', 35: '#a29bfe', 36: '#81ecec', 37: '#a9aebb', 90: '#868c9b' },
+  },
+  light: {
+    suffix: '-light', ground: '#ffffff', text: '#1c1530',
+    ansi: { 31: '#cf222e', 32: '#116329', 33: '#7d4e00', 34: '#0550ae', 35: '#6639ba', 36: '#1b7c83', 37: '#57606a', 90: '#656d76' },
+  },
+};
+// The installer keeps the colours of one terminal for as long as it runs: one process for each tone.
+if (!process.argv[2]) {
+  for (const tone of Object.keys(TONES)) execFileSync(process.execPath, [fileURLToPath(import.meta.url), tone], { stdio: 'inherit' });
+  process.exit(0);
+}
+const { suffix, ground: GROUND, text: TEXT, ansi: ANSI } = TONES[process.argv[2]];
 // The same pictures on any machine: those of macOS, without what this one adds, such as herdr.
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'volchan-images-'));
 Object.assign(process.env, { HOME: home, USERPROFILE: home, TERM: 'xterm-256color' });
@@ -13,7 +32,7 @@ for (const name of ['CI', 'NO_COLOR', 'CLAUDE_CONFIG_DIR']) delete process.env[n
 Object.defineProperty(process, 'platform', { value: 'darwin' });
 process.on('exit', () => fs.rmSync(home, { recursive: true, force: true }));
 
-const { END, look, ROWS, W } = await import('../setup/intro.mjs');
+const { END, look, LOOP, ROWS, W } = await import('../setup/intro.mjs');
 const { fileNames } = await import('../setup/files.mjs');
 const { marketplaceOf, plugins } = await import('../setup/merge.mjs');
 const { marketplaces } = JSON.parse(fs.readFileSync(path.join(here, '../setup/settings.json'), 'utf8'));
@@ -21,9 +40,6 @@ const { marketplaces } = JSON.parse(fs.readFileSync(path.join(here, '../setup/se
 const count = kind => fileNames().filter(name => name.startsWith(`${kind}/`)).length;
 const counts = { skills: count('skills'), commands: count('commands'), plugins: plugins.length };
 
-// The colours of docs/claude-code.svg, also for the 16 of a terminal.
-const GROUND = '#161b29', TEXT = '#e7e9ef';
-const ANSI = { 31: '#ff7675', 32: '#00b894', 33: '#fdcb6e', 34: '#74b9ff', 35: '#a29bfe', 36: '#81ecec', 37: '#a9aebb', 90: '#868c9b' };
 const CW = 8.4, CH = 18, PAD = 16;
 const hex = values => `#${values.map(v => Number(v).toString(16).padStart(2, '0')).join('')}`;
 
@@ -51,7 +67,7 @@ function cellsOf(row) {
 }
 
 // What fonts draw with gaps from one row to the next is drawn here. [x, y, w, h] in parts of a cell.
-const BLOCKS = { '▀': [0, 0, 1, 0.5], '▄': [0, 0.5, 1, 0.5], '█': [0, 0.1, 1, 0.8], '▁': [0, 0.78, 1, 0.12] };
+const BLOCKS = { '█': [0, 0.1, 1, 0.8], '▁': [0, 0.78, 1, 0.12] };
 const [MX, MY] = [CW / 2, CH / 2], R = 4;
 const LINES = {
   '─': `M0 ${MY}H${CW}`, '━': `M0 ${MY}H${CW}`, '│': `M${MX} 0V${CH}`,
@@ -75,28 +91,125 @@ function runs(cells, key) {
 }
 const rect = (x, y, w, h, fill) => `<rect x="${num(x)}" y="${num(y)}" width="${num(w)}" height="${num(h)}" fill="${fill}" shape-rendering="crispEdges"/>`;
 
-function svg(file, rows, columns, title) {
-  const width = num(columns * CW + 2 * PAD), height = rows.length * CH + 2 * PAD;
-  const body = rows.flatMap((row, r) => {
-    const cells = cellsOf(row), y = PAD + r * CH, x = at => PAD + at * CW;
-    return [
-      ...runs(cells, c => c.bg).map(({ key, at, cells: all }) => rect(x(at), y, all.length * CW, CH, key)),
-      ...runs(cells, c => BLOCKS[c.char] && `${c.char}${c.fg}`).map(({ at, cells: [{ char, fg }, ...more] }) => {
+// A screen as colours of half cells, two rows of them for each row, and what is written over them: a sign for each cell that has one.
+function picture(rows, columns) {
+  const pixels = Array(2 * rows.length * columns).fill(GROUND), signs = Array(rows.length * columns).fill();
+  rows.forEach((row, r) => cellsOf(row).forEach(({ char, fg, bg, bold }, c) => {
+    const back = bg ?? GROUND;
+    pixels[2 * r * columns + c] = char === '▀' ? fg : back;
+    pixels[(2 * r + 1) * columns + c] = char === '▄' ? fg : back;
+    if (!'▀▄ '.includes(char)) signs[r * columns + c] = { char, fg, bold };
+  }));
+  return { columns, pixels, signs };
+}
+
+// The elements that draw the half cells in `painted`, and the signs on them or in `written`. Half cells next to each other with one
+// colour become one rectangle, also over half cells that already have it: the fewer, the smaller the file.
+function shapes({ columns, pixels, signs }, painted, written = new Set()) {
+  const cellOf = at => Math.floor(at / columns / 2) * columns + (at % columns);
+  const signed = new Set(written);
+  painted.forEach(at => signed.add(cellOf(at)));
+  const open = new Map(), paths = new Map();
+  for (let y = 0; y < pixels.length / columns; y++) for (let x = 0; x < columns; x++) {
+    const start = y * columns + x, colour = pixels[start];
+    if (!painted.has(start)) continue;
+    let end = x + 1;
+    for (let next = end; next < columns; next++) {
+      const at = y * columns + next;
+      if (pixels[at] !== colour || (signs[cellOf(at)] && !signed.has(cellOf(at)))) break;
+      if (painted.has(at)) end = next + 1;
+    }
+    const key = `${x} ${end - x} ${colour}`, above = open.get(key);
+    if (above?.y + above?.h === y) above.h++;
+    else {
+      const one = { x, y, w: end - x, h: 1 };
+      open.set(key, one);
+      paths.set(colour, [...(paths.get(colour) ?? []), one]);
+    }
+    x = end - 1;
+  }
+  const back = [...paths].map(([colour, all]) => `<path fill="${colour}" d="${all.map(({ x, y, w, h }) => `M${x} ${y}h${w}v${h}h-${w}z`).join('')}"/>`);
+  const out = back.length ? [`<g transform="translate(${PAD} ${PAD}) scale(${CW} ${MY})" shape-rendering="crispEdges">${back.join('')}</g>`] : [];
+  for (let r = 0; r < signs.length / columns; r++) {
+    const cells = signs.slice(r * columns, (r + 1) * columns).map((sign, c) => (signed.has(r * columns + c) ? sign : undefined));
+    const y = PAD + r * CH, x = at => PAD + at * CW;
+    out.push(
+      ...runs(cells, c => c && BLOCKS[c.char] && `${c.char}${c.fg}`).map(({ at, cells: [{ char, fg }, ...more] }) => {
         const [left, top, w, h] = BLOCKS[char];
         return rect(x(at + left), y + top * CH, (more.length + w) * CW, h * CH, fg);
       }),
-      ...cells.flatMap(({ char, fg }, at) => (LINES[char] ? [`<path transform="translate(${num(x(at))} ${y})" d="${LINES[char]}" fill="none" stroke="${fg}" stroke-width="${char === '━' ? 2.5 : 1.2}"/>`] : [])),
+      ...cells.flatMap((c, at) => (c && LINES[c.char] ? [`<path transform="translate(${num(x(at))} ${y})" d="${LINES[c.char]}" fill="none" stroke="${c.fg}" stroke-width="${c.char === '━' ? 2.5 : 1.2}"/>`] : [])),
       // A sign that is not ASCII stands alone: another font for it must not move the rest.
-      ...runs(cells, c => !BLOCKS[c.char] && !LINES[c.char] && c.char !== ' ' && (/[ -~]/.test(c.char) ? `${c.fg}${c.bold}` : `${c.char}${c.fg}`)).map(({ at, cells: all }) =>
+      ...runs(cells, c => c && !BLOCKS[c.char] && !LINES[c.char] && (/[ -~]/.test(c.char) ? `${c.fg}${c.bold}` : `${c.char}${c.fg}`)).map(({ at, cells: all }) =>
         `<text x="${num(x(at))}" y="${y + 13}" fill="${all[0].fg}"${all[0].bold ? ' font-weight="700"' : ''} textLength="${num(all.length * CW)}" lengthAdjust="spacingAndGlyphs">${escape(all.map(c => c.char).join(''))}</text>`),
-    ];
-  });
-  fs.writeFileSync(path.join(here, file), `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="'JetBrains Mono','Cascadia Mono',Menlo,Consolas,monospace" font-size="14"><title>${title}</title><rect width="100%" height="100%" rx="10" fill="${GROUND}"/>${body.join('')}</svg>\n`);
+    );
+  }
+  return out.join('');
 }
 
-// The last image of the opening picture, with the agent at work on the laptop.
+const every = ({ pixels }) => new Set(pixels.keys());
+// A whole screen. The ground is already there.
+const whole = screen => shapes(screen, new Set([...every(screen)].filter(at => screen.pixels[at] !== GROUND)), new Set(screen.signs.keys()));
+const signKey = sign => (sign ? `${sign.char}${sign.fg}${sign.bold}` : '');
+// What makes `screen` out of `before`.
+function change(before, screen) {
+  const { columns } = screen, written = new Set();
+  const painted = new Set([...every(screen)].filter(at => screen.pixels[at] !== before.pixels[at]));
+  for (let cell = 0; cell < screen.signs.length; cell++) {
+    if (signKey(screen.signs[cell]) === signKey(before.signs[cell])) continue;
+    written.add(cell);
+    // The old sign goes under its colours.
+    const top = cell + Math.floor(cell / columns) * columns;
+    painted.add(top).add(top + columns);
+  }
+  return shapes(screen, painted, written);
+}
+
+function svg(file, columns, rows, title, body) {
+  const width = num(columns * CW + 2 * PAD), height = rows * CH + 2 * PAD;
+  fs.writeFileSync(path.join(here, `${file}${suffix}.svg`), `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="'JetBrains Mono','Cascadia Mono',Menlo,Consolas,monospace" font-size="14"><title>${title}</title><rect width="100%" height="100%" rx="10" fill="${GROUND}"/>${body}</svg>\n`);
+}
+const still = (file, rows, columns, title) => svg(file, columns, rows.length, title, whole(picture(rows, columns)));
+
+// The opening picture: its opening once, then the loop of the laptop without end. In CSS, which an <img> runs. Under it all, and alone
+// without animations or for a person who wants none: its last image, with the agent at work.
+const RATE = 30, TICK = 0.1, REST = 40;
+function animation(file, paint, title) {
+  const at = (f, k) => picture(paint(f, k), W), seconds = n => `${num(n)}s`;
+  const rest = at(END, REST);
+  // The loop: the half cells that move, all of them in each of its images. Images that are alike become one.
+  const steps = Array.from({ length: LOOP }, (_, k) => at(END, k));
+  if (steps.some(s => s.signs.some((sign, i) => signKey(sign) !== signKey(rest.signs[i])))) throw new Error('a sign moves in the loop');
+  const moving = new Set([...every(rest)].filter(i => steps.some(s => s.pixels[i] !== rest.pixels[i])));
+  const loop = runs(steps.map(s => shapes(s, moving)), body => body);
+  const lengths = [...new Set(loop.map(({ cells }) => cells.length))].sort((a, b) => a - b);
+  // The opening: each image is what differs from the one before, and stays.
+  let before = at(0, 0);
+  const opening = [shapes(before, every(before), new Set(before.signs.keys()))];
+  for (let f = 1; f < END; f++) {
+    const now = at(f, 0), body = change(before, now);
+    if (body) opening.push(`<g class="d" style="animation-duration:${seconds(f / RATE)}">${body}</g>`);
+    before = now;
+  }
+  const style = [
+    `.o{visibility:hidden;animation:o ${seconds(END / RATE)} step-end}@keyframes o{0%{visibility:visible}}`,
+    // Hidden until its time, by an animation that ends then. Not shown by one that starts then and stays (delay, `forwards`): Chrome works out
+    // its end as (delay + duration) - delay, which can round to just under the duration, and `step-end` then never gets there.
+    '.d{animation:d step-end}@keyframes d{0%{opacity:0}}',
+    `.l{opacity:0;animation:${seconds(LOOP * TICK)} step-end infinite}`,
+    // A little longer than its time, so that the image under them never shows between two.
+    ...lengths.map(n => `.n${n}{animation-name:n${n}}@keyframes n${n}{0%{opacity:1}${num((100 * n) / LOOP + 0.05)}%{opacity:0}}`),
+    '@media (prefers-reduced-motion:reduce){.o,.d,.l{animation:none}}',
+  ].join('');
+  svg(file, W, ROWS, title, [
+    `<style>${style}</style>`, whole(rest),
+    ...loop.map(({ key, at: k, cells }) => `<g class="l n${cells.length}" opacity="0" style="animation-delay:${seconds(END / RATE + k * TICK)}">${key}</g>`),
+    `<g class="o" visibility="hidden">${opening.join('')}</g>`,
+  ].join(''));
+}
+
 const rgb = [1, 3, 5].map(i => parseInt(GROUND.slice(i, i + 2), 16));
-svg('installer-intro.svg', look({ ground: rgb, few: false, counts })(END, 40), W, 'The opening picture of the installer');
+animation('installer-intro', look({ ground: rgb, few: false, counts }), 'The opening picture of the installer');
 
 // The install, part of the way through the plugins: the window of the installer, on a terminal that is only here.
 const COLUMNS = 120, LINES_HIGH = 30, screen = [];
@@ -116,8 +229,9 @@ const { follow } = await import('../setup/report.mjs');
 const { liveLog } = await import('../setup/live.mjs');
 stage.useTerminal({ both: true });
 // Whatever the language of this machine.
-(await import('../setup/texts.mjs')).speak('en');
-// The answers of a terminal with a dark background.
+const { speak, t } = await import('../setup/texts.mjs');
+speak('en');
+// The answer of a terminal with this background: from it, the installer chooses its colours.
 const asked = stage.askGround();
 process.stdin.emit('data', `\x1b]11;rgb:${rgb.map(v => v.toString(16).padStart(2, '0')).join('/')}\x07\x1b[?62c`);
 await asked;
@@ -143,6 +257,25 @@ for (const [i, name] of plugins.slice(0, AT + 1).entries()) {
 }
 clock += 2000;
 tick();
-svg('installer-progress.svg', Array.from({ length: LINES_HIGH }, (_, r) => screen[r] ?? ''), COLUMNS, 'The installer while it installs the plugins');
-process.stderr.write(`docs/installer-intro.svg, docs/installer-progress.svg: ${counts.plugins} plugins, ${counts.skills} skills, ${counts.commands} commands\n`);
+const shot = () => Array.from({ length: process.stdout.rows }, (_, r) => screen[r] ?? '');
+still('installer-progress', shot(), COLUMNS, 'The installer while it installs the plugins');
+
+// What an update shows before it writes, in a low window: without the opening picture.
+stage.closeStage();
+screen.length = 0;
+Object.assign(process.stdout, { columns: 100, rows: 24 });
+await stage.openStage(counts, { again: true, still: true });
+const { aboutChanges, askChanges, changesOf } = await import('../setup/menu.mjs');
+// A made-up update: what a run finds in a config that the version before installed, where the person changed two things.
+const ready = {
+  updating: true, differ: new Map([['commands/fix-code.md', 'yours']]),
+  settings: { added: [], updated: ['statusLine'], removed: ['a', 'b'], rules: {}, differ: ['theme'], keys: [], changed: true },
+  wanted: { todo: plugins.slice(-1), updates: plugins.slice(0, 1), moves: [], waiting: [] },
+};
+const actions = [['add', 'skills/tech-debt-audit/SKILL.md'], ['add', 'hooks/close-stdin.mjs'], ['update', 'rules/volchan-code.md'], ['update', 'commands/tutor.md']].map(([verb, f]) => ({ verb, f }));
+askChanges({ title: t('updateOf', '~/.claude'), facts: room => changesOf(ready, { actions, from: '0.8.0', to: '0.9.0' }, room), foot: aboutChanges(ready), goes: t('update') });
+const rows = shot();
+while (!rows.at(-1).replace(/\x1b\[[\d;?]*[A-Za-z]/g, '').trim()) rows.pop();
+still('installer-update', rows, 100, 'The installer before an update');
+process.stderr.write(`docs/installer-{intro,progress,update}${suffix}.svg: ${counts.plugins} plugins, ${counts.skills} skills, ${counts.commands} commands\n`);
 process.exit(0);
