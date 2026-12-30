@@ -1312,7 +1312,7 @@ function rowsOf(ready, { program, pathFile, notice, isUpdate }) {
   const added = [[...files('add'), ...[program && programFile, pathFile, notice && !fs.existsSync(noticeFolder) && `${noticeFolder}/`].filter(Boolean).map(short)], settings.added];
   return [
     ...(isUpdate ? [[t('Added'), added.flat().join(', ')]] : [[t('files'), added[0].join(', ')], [t('settings'), added[1].join(', ')]]),
-    [t('updated'), [...files('update'), ...settings.updated, ...unnamed(settings), ...updates.map(name => name.replace(/@.*/, ''))].join(', ')], [t('replaced'), files('replace').join(', ')], [t('removed'), [...files('remove'), ...settings.removed].join(', ')],
+    [t('updated'), [...files('update'), ...settings.updated, ...unnamed(settings), ...updates.map(name => name.replace(/@.*/, ''))].join(', ')], [t('replaced'), files('replace').join(', ')], [t('removed'), [...files('remove'), ...settings.gone, ...settings.removed].join(', ')],
     ...(isUpdate ? [[t('kept'), [...[...differ.values()].flat(), ...settings.differ].join(', ')]] : []),
     [t('asksBefore'), settings.rules.ask.join(', ')], [t('refuses'), settings.rules.deny.length ? t('refusesFact') : ''],
     ['Plugins', pluginSources(todo, theirs).flatMap(s => s.plugins).join(', ')], ['Sources', sources.map(({ from, commit, isTheirs }) => (commit && !isTheirs ? `${from}#${commit.slice(0, 7)}` : from)).join(', ')],
@@ -1418,6 +1418,7 @@ function notesOf({ manifest, lines, settings, actions, wanted }) {
   return [
     olderThan(manifest), manifest.broken, ...lines,
     oldRtk.length && `note: this setup no longer adds rtk, so the ${oldRtk.join(' and ')} it had added ${oldRtk.length > 1 ? 'are' : 'is'} removed. An rtk you set up yourself stays`,
+    settings.gone.length && `note: herdr-open-url is no longer here, so the settings this setup had added for it are removed: ${settings.gone.join(', ')}. They come back with it`,
     ...wanted.said,
     sharers.length && `note: the program of plannotator is also used by ${sharers.map(short).join(', ')}: it is kept as it is`,
     ...sharing(actions, settings),

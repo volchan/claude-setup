@@ -8,6 +8,10 @@ under Unreleased.
 
 ## [Unreleased]
 
+### Fixed
+
+- Without herdr any more, an update also removes the settings it had added for `herdr-open-url`: artifacts open by themselves again.
+
 ## [0.10.0] - 2026-12-30
 
 ### Added

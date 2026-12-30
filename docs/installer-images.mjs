@@ -275,7 +275,7 @@ const { aboutChanges, askChanges, changesOf } = await import('../setup/menu.mjs'
 // A made-up update: what a run finds in a config that the version before installed, where the person changed two things.
 const ready = {
   updating: true, differ: new Map([['skills/github-steering/SKILL.md', 'yours']]),
-  settings: { added: [], updated: ['statusLine'], removed: ['a', 'b'], rules: {}, differ: ['theme'], keys: [], changed: true },
+  settings: { added: [], updated: ['statusLine'], gone: [], removed: ['a', 'b'], rules: {}, differ: ['theme'], keys: [], changed: true },
   wanted: { todo: plugins.slice(-1), updates: plugins.slice(0, 1), moves: [], waiting: [] },
 };
 const actions = [['add', 'skills/tech-debt-audit/SKILL.md'], ['add', 'hooks/close-stdin.mjs'], ['update', 'rules/volchan-code.md'], ['update', 'hooks/quota-check.mjs']].map(([verb, f]) => ({ verb, f }));
