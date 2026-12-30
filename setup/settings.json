@@ -3,9 +3,7 @@
     "model": "opus",
     "effortLevel": "medium",
     "autoCompactWindow": 400000,
-    "enableWorkflows": true,
     "switchModelsOnFlag": false,
-    "agentPushNotifEnabled": false,
     "tui": "fullscreen",
     "theme": "auto",
     "permissions": {
@@ -26,13 +24,23 @@
         "Read(~/.ssh/**)",
         "Read(~/.aws/**)",
         "Read(~/.gnupg/**)",
+        "Read(~/.netrc)",
+        "Read(~/.npmrc)",
+        "Read(~/.kube/**)",
+        "Read(~/.docker/config.json)",
+        "Read(~/.config/gh/**)",
+        "Read(~/.config/gcloud/**)",
+        "Read(~/.azure/**)",
         "Read(.env.production)"
       ]
-    },
-    "env": {
-      "CLAUDE_CODE_ARTIFACT_AUTO_OPEN": "0",
-      "PLANNOTATOR_PORT": "0"
     }
+  },
+  "windows": {
+    "deny": [
+      "Read(~/_netrc)",
+      "Read(~/AppData/Roaming/GitHub CLI/**)",
+      "Read(~/AppData/Roaming/gcloud/**)"
+    ]
   },
   "retired": {
     "allow": [
@@ -52,7 +60,6 @@
     "claude-plugins-official": "anthropics/claude-plugins-official",
     "caveman": "JuliusBrussee/caveman#95227c7c981aa64e97c2398cb3d704e2612fe4b7",
     "ponytail": "DietrichGebert/ponytail#4b36f09c2754e7663f93afe1ee8b79b684e59356",
-    "claude-hud": "jarrodwatts/claude-hud#34bd955b6d42937ab6f34e3bee7c6b3deeade1a7",
     "plannotator": "backnotprop/plannotator#61f5115e48cda780642cbfe973d9e814e3246bdd",
     "claude-code-workflows": "wshobson/agents#6bd882757248cbe78282d8625b61fec169bf3045",
     "i-have-adhd": "ayghri/i-have-adhd#658a9d0ff51e087300d864d8fa3569426337f997"
@@ -70,10 +77,8 @@
   "plugins": [
     "caveman@caveman",
     "ponytail@ponytail",
-    "claude-hud@claude-hud",
     "plannotator@plannotator",
     "i-have-adhd@i-have-adhd",
-    "coderabbit@claude-plugins-official",
     "frontend-design@claude-plugins-official",
     "ruby-lsp@claude-plugins-official",
     "rust-analyzer-lsp@claude-plugins-official",
@@ -85,7 +90,6 @@
     "backend-development@claude-code-workflows",
     "code-documentation@claude-code-workflows",
     "code-refactoring@claude-code-workflows",
-    "codebase-cleanup@claude-code-workflows",
     "database-design@claude-code-workflows",
     "database-migrations@claude-code-workflows",
     "debugging-toolkit@claude-code-workflows",

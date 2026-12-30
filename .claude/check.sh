@@ -75,10 +75,11 @@ case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) stdin='' ;; *) stdin=', hooks.close-
 # The hook of the new version message, which comes after it.
 newer=', hooks.new-version'
 # Checks on settings.json, as `s`, and the Claude dir, as `dir`. others(event): its hooks without the quota and stdin ones, which have
-# their own checks. line(hook): what it runs. gate, quota(when), bar: that of ours for herdr, for the quotas, and the status line.
+# their own checks. line(hook): what it runs. gate, quota(when), bar: that of ours for herdr, for the quotas, and the status line. denied: the deny rules that this
+# system gets.
 settings() { node -e 'const assert = require("assert"), fs = require("fs"), dir = process.argv[1], s = JSON.parse(fs.readFileSync(dir + "/settings.json", "utf8")),
   others = ev => (s.hooks?.[ev] ?? []).filter(m => !m.hooks.some(h => /\/hooks\/(quota-check|close-stdin|volchan-new-version-notice)\.mjs/.test(line(h)))),
-  win = process.platform === "win32", line = h => [h.command, ...(h.args ?? [])].join(" "), withNode = script => win ? `node ${dir}/${script}` : `PATH="\${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/${script}"`,
+  win = process.platform === "win32", shipped = () => JSON.parse(fs.readFileSync("setup/settings.json", "utf8")), denied = () => [...shipped().settings.permissions.deny, ...(win ? shipped().windows.deny : [])], line = h => [h.command, ...(h.args ?? [])].join(" "), withNode = script => win ? `node ${dir}/${script}` : `PATH="\${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/${script}"`,
   gate = withNode("hooks/herdr-design-gate.mjs"), quota = when => `${withNode("hooks/quota-check.mjs")} ${when}${win ? "" : " || exit 0"}`, bar = win ? `node "${dir}/statusline/e-cadre.mjs"` : `bash "${dir}/statusline/statusline.sh"`; eval(process.argv[2])' "$(cygpath -m "$c" 2>/dev/null || echo "$c")" "$1"; }
 # diff and cmp are missing on some minimal systems.
 same() { [ "$(cksum < "$1")" = "$(cksum < "$2")" ] || { echo "$1 and $2 differ"; return 1; }; }
@@ -95,10 +96,11 @@ scratch_install() {
 shipped_settings() { node -e '
   const assert = require("assert"), s = JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8"));
   assert.deepEqual(s.settings, { model: "opus", effortLevel: "medium",
-    autoCompactWindow: 400000, enableWorkflows: true, switchModelsOnFlag: false, agentPushNotifEnabled: false, tui: "fullscreen", theme: "auto",
+    autoCompactWindow: 400000, switchModelsOnFlag: false, tui: "fullscreen", theme: "auto",
     permissions: {
       ask: ["git push* --force*", "git push* -f*", "git push* -uf*", "git push* +*", "git -* push* --force*", "git -* push* -f*", "git reset* --hard*", "git -* reset* --hard*", "git clean *", "git -* clean -*", "sudo *"].map(r => `Bash(${r})`),
-      deny: ["Read(~/.ssh/**)", "Read(~/.aws/**)", "Read(~/.gnupg/**)", "Read(.env.production)"] }, env: { CLAUDE_CODE_ARTIFACT_AUTO_OPEN: "0", PLANNOTATOR_PORT: "0" } });
+      deny: ["~/.ssh/**", "~/.aws/**", "~/.gnupg/**", "~/.netrc", "~/.npmrc", "~/.kube/**", "~/.docker/config.json", "~/.config/gh/**", "~/.config/gcloud/**", "~/.azure/**", ".env.production"].map(r => `Read(${r})`) } });
+  assert.deepEqual(s.windows, { deny: ["~/_netrc", "~/AppData/Roaming/GitHub CLI/**", "~/AppData/Roaming/gcloud/**"].map(r => `Read(${r})`) });
   assert(!/understand-anything|pluginOptions|skipWorkflowUsageWarning/i.test(JSON.stringify(s)));
   assert.deepEqual(s.plugins.filter(p => !s.marketplaces[p.split("@")[1]]), [], "plugins without their marketplace")'; }
 # A new install gets every setting of this setup and says which, once.
@@ -106,8 +108,8 @@ adds_defaults() {
   new_home defaults claude git
   run --lang en --skip-plugins > "$tmp/out" && settings '
     const ours = JSON.parse(fs.readFileSync("setup/settings.json", "utf8")).settings;
-    const { hooks, statusLine, ...got } = s; assert.deepEqual(got, ours)' || return 1
-  [ "$(grep -c '^note: settings of this setup added' "$tmp/out")" = 1 ] && grep -qF 'model=opus, effortLevel=medium, autoCompactWindow=400000, enableWorkflows=true, switchModelsOnFlag=false, agentPushNotifEnabled=false, tui=fullscreen, theme=auto, env.CLAUDE_CODE_ARTIFACT_AUTO_OPEN=0, env.PLANNOTATOR_PORT=0, statusLine, hooks.quota-check.prompt, hooks.quota-check.agent'"$stdin$newer"'. To refuse one, change it or delete it in' "$tmp/out" || return 1
+    const { hooks, statusLine, ...got } = s; ours.permissions.deny = denied(); assert.deepEqual(got, ours)' || return 1
+  [ "$(grep -c '^note: settings of this setup added' "$tmp/out")" = 1 ] && grep -qF 'model=opus, effortLevel=medium, autoCompactWindow=400000, switchModelsOnFlag=false, tui=fullscreen, theme=auto, statusLine, hooks.quota-check.prompt, hooks.quota-check.agent'"$stdin$newer"'. To refuse one, change it or delete it in' "$tmp/out" || return 1
   run --skip-plugins > "$tmp/out" && ! grep -i setting "$tmp/out"
 }
 # This setup no longer sets an effort per model. What an earlier version wrote stays until an uninstall, and a value of theirs stays.
@@ -148,15 +150,15 @@ keeps_default_model() {
   new_home model claude git; echo '{"env":{"ANTHROPIC_DEFAULT_MODEL":"sonnet"}}' > "$c/settings.json"
   run --lang en --skip-plugins && settings 'assert(!("model" in s) && s.theme === "auto")'
 }
-# Choices an older Claude Code saved in .claude.json, which a value in settings.json would hide.
+# The theme an older Claude Code saved in .claude.json, which a value in settings.json would hide.
 keeps_older_choices() {
-  new_home older claude git; echo '{"theme":"dark-daltonized","agentPushNotifEnabled":true}' > "$h/.claude.json"
-  run --lang en --skip-plugins && settings 'assert(!("theme" in s) && !("agentPushNotifEnabled" in s) && s.model === "opus")' || return 1
+  new_home older claude git; echo '{"theme":"dark-daltonized"}' > "$h/.claude.json"
+  run --lang en --skip-plugins && settings 'assert(!("theme" in s) && s.model === "opus")' || return 1
   # A second account has its own file, and a broken one is ignored without a word.
   mkdir "$h/work"; echo '{"theme": secret-value' > "$h/work/.claude.json"
   c="$h/work"; account="$c" run --here --lang en --skip-plugins > "$tmp/out" 2>&1 && ! grep secret-value "$tmp/out" && settings 'assert.equal(s.theme, "auto")' || return 1
   echo '{"theme":"light"}' > "$c/.claude.json"; rm "$c/settings.json"
-  account="$c" run --skip-plugins && settings 'assert(!("theme" in s) && s.agentPushNotifEnabled === false)' && [ "$(cat "$c/.claude.json")" = '{"theme":"light"}' ]
+  account="$c" run --skip-plugins && settings 'assert(!("theme" in s))' && [ "$(cat "$c/.claude.json")" = '{"theme":"light"}' ]
 }
 # What the person set stays, also a permission rule that an older version of this setup added elsewhere.
 keeps_choices() {
@@ -248,12 +250,12 @@ CASES
   return 0
 }
 saves_replaced_files() {
-  new_home backup claude git; mkdir "$c/commands"
-  echo mine > "$c/commands/fix-code.md"; echo mine > "$c/commands/tutor.md"; echo '{"model":"x"}' > "$c/settings.json"
+  new_home backup claude git; mkdir -p "$c/rules" "$c/skills/tech-debt-audit"
+  echo mine > "$c/skills/tech-debt-audit/SKILL.md"; echo mine > "$c/rules/volchan-code.md"; echo '{"model":"x"}' > "$c/settings.json"
   run --lang en --skip-plugins --replace > "$tmp/out" || return 1
   local b; b=$(sed -n 's/^backup: .* are in //p' "$tmp/out")
-  [ "$(cat "$b/commands/fix-code.md" "$b/commands/tutor.md")" = "$(printf 'mine\nmine')" ] && grep -q '"x"}' "$b/settings.json" &&
-    [ "$(find "$b" -type f ! -path '*/volchan-code/theirs.json' | wc -l | tr -d ' ')" = 3 ] && same home/commands/tutor.md "$c/commands/tutor.md" || return 1
+  [ "$(cat "$b/skills/tech-debt-audit/SKILL.md" "$b/rules/volchan-code.md")" = "$(printf 'mine\nmine')" ] && grep -q '"x"}' "$b/settings.json" &&
+    [ "$(find "$b" -type f ! -path '*/volchan-code/theirs.json' | wc -l | tr -d ' ')" = 3 ] && same home/rules/volchan-code.md "$c/rules/volchan-code.md" || return 1
   run > "$tmp/out" && ! grep '^backup:' "$tmp/out" && [ "$(backups)" = 1 ]
 }
 # $1: code that runs first in the installer's node, to fake a fault.
@@ -290,7 +292,7 @@ stops_on_ctrl_c() {
     [ ! -e "$c/rules/volchan-code.md" ] && [ -z "$(find "$h" -name '*volchan-code-tmp')" ] || return 1
   # During the plugins: those already installed are in the record.
   new_home interruptplugins claude git; plugin_claude 'case "$*" in *install*ponytail*) kill -INT "$PPID"; sleep 1; exit 1 ;; esac'
-  run --lang en > "$tmp/out" 2>&1; [ $? = 130 ] && grep -q '^error: .*your files and settings are in place.*run ./install.sh again to finish$' "$tmp/out" && manifest 'require("assert").deepEqual([m.plugins, m.marketplaces.length], [{ "caveman@caveman": { added: true } }, 7])' || return 1
+  run --lang en > "$tmp/out" 2>&1; [ $? = 130 ] && grep -q '^error: .*your files and settings are in place.*run ./install.sh again to finish$' "$tmp/out" && manifest 'require("assert").deepEqual([m.plugins, m.marketplaces.length], [{ "caveman@caveman": { added: true } }, 6])' || return 1
   # While a marketplace, then a plugin, goes to its commit: what was there stays, and the next run finishes.
   local at; for at in 'marketplace add backnotprop' 'install ponytail'; do
     unpinned_install "interrupt $at"; plugin_claude "case \"\$*\" in *\"$at\"*) kill -INT \"\$PPID\"; sleep 1; exit 1 ;; esac"
@@ -519,23 +521,23 @@ refuses_windows_claude() {
 rights() { node -p '(require("fs").statSync(process.argv[1]).mode & 0o777).toString(8)' "$1"; }
 links_and_rights() {
   local d
-  new_home links claude git; d="$h/dotfiles"; mkdir -p "$d/skills/tech-debt-audit" "$c/commands"
+  new_home links claude git; d="$h/dotfiles"; mkdir -p "$d/skills/tech-debt-audit" "$c/rules"
   echo '{"env":{"T":"x"}}' > "$d/settings.json"; echo mine > "$d/tutor.md"; echo mine > "$d/skills/tech-debt-audit/SKILL.md"
   chmod 600 "$d/settings.json" "$d/tutor.md"
-  ln -s "$d/settings.json" "$c/settings.json"; ln -s ../../dotfiles/tutor.md "$c/commands/tutor.md"; ln -s "$d/skills" "$c/skills"
+  ln -s "$d/settings.json" "$c/settings.json"; ln -s ../../dotfiles/tutor.md "$c/rules/volchan-code.md"; ln -s "$d/skills" "$c/skills"
   # A link to a file of theirs is theirs.
   run --lang en --skip-plugins && [ "$(cat "$d/tutor.md" "$d/skills/tech-debt-audit/SKILL.md")" = "$(printf 'mine\nmine')" ] || return 1
   echo '{"env":{"T":"x"}}' > "$d/settings.json"
   run --skip-plugins --replace || return 1
-  [ -L "$c/settings.json" ] && [ -L "$c/commands/tutor.md" ] && [ -L "$c/skills" ] && grep -q statusLine "$d/settings.json" && same home/commands/tutor.md "$d/tutor.md" &&
+  [ -L "$c/settings.json" ] && [ -L "$c/rules/volchan-code.md" ] && [ -L "$c/skills" ] && grep -q statusLine "$d/settings.json" && same home/rules/volchan-code.md "$d/tutor.md" &&
     same home/skills/tech-debt-audit/SKILL.md "$d/skills/tech-debt-audit/SKILL.md" && [ "$(rights "$d/settings.json") $(rights "$d/tutor.md")" = "600 600" ] &&
     [ "$(grep -rl mine "$c/volchan-code/backups/original" | wc -l | tr -d ' ') $(grep -rl mine "$c/volchan-code/backups/2"* | wc -l | tr -d ' ')" = "2 2" ] || return 1
   new_home new claude git; run --lang en --skip-plugins && [ "$(rights "$c/settings.json")" = 600 ] || return 1
   new_home dangling claude git; echo mine > "$c/CLAUDE.md"; ln -s "$h/gone" "$c/skills"; refuses "$c/skills must be a folder" || return 1
-  new_home danglingfile claude git; mkdir "$c/commands"; ln -s "$h/gone" "$c/commands/tutor.md"; refuses "$c/commands/tutor.md is a link to a missing file" || return 1
+  new_home danglingfile claude git; mkdir "$c/rules"; ln -s "$h/gone" "$c/rules/volchan-code.md"; refuses "$c/rules/volchan-code.md is a link to a missing file" || return 1
   new_home danglingdir claude git; rmdir "$c"; ln -s "$h/gone" "$c"; refuses "$c must be a folder" || return 1
   new_home danglingset claude git; ln -s "$h/gone" "$c/settings.json"; refuses "settings.json: it cannot be read" || return 1
-  [ "$(id -u)" = 0 ] || { new_home readonly claude git; mkdir "$c/commands"; echo mine > "$c/commands/tutor.md"; chmod 400 "$c/commands/tutor.md"; refuses "$c/commands/tutor.md must be a file" --replace || return 1
+  [ "$(id -u)" = 0 ] || { new_home readonly claude git; mkdir "$c/rules"; echo mine > "$c/rules/volchan-code.md"; chmod 400 "$c/rules/volchan-code.md"; refuses "$c/rules/volchan-code.md must be a file" --replace || return 1
     new_home readonlyset claude git; echo '{}' > "$c/settings.json"; chmod 400 "$c/settings.json"; refuses "settings.json: it is read-only"; }
 }
 # The list holds what was shipped before the manifest existed, up to b9fef33, and the rules until 1840dd2 renamed them: later versions are
@@ -610,46 +612,47 @@ keeps_their_script() {
 }
 keeps_their_files() {
   new_home theirs claude git rtk
-  put CLAUDE.md '@RTK.md'; put RTK.md mine; put commands/tutor.md mine; put commands/own.md mine; put skills/create-orchestrator/SKILL.md mine; put rules/own.md mine
+  put CLAUDE.md '@RTK.md'; put RTK.md mine; put rules/volchan-code.md mine; put commands/own.md mine; put skills/create-orchestrator/SKILL.md mine; put rules/own.md mine
   (cd "$c" && find . -type f -exec cksum {} +) > "$tmp/theirs"
   local i; for i in 1 2; do
-    run --lang en --skip-plugins > "$tmp/out" && says "kept: commands/tutor.md, yours or changed by you" && says "kept: skills/create-orchestrator/SKILL.md, yours or changed by you" || return 1
+    run --lang en --skip-plugins > "$tmp/out" && says "kept: rules/volchan-code.md, yours or changed by you" && says "kept: skills/create-orchestrator/SKILL.md, yours or changed by you" || return 1
     (cd "$c" && while read -r sum size f; do [ "$(cksum < "$f")" = "$sum $size" ] || exit 1; done) < "$tmp/theirs" || return 1
     # Nothing of ours in their skill.
-    [ "$(find "$c/skills/create-orchestrator" -type f | wc -l | tr -d ' ')" = 1 ] && [ -e "$c/rules/volchan-code.md" ] || return 1
+    [ "$(find "$c/skills/create-orchestrator" -type f | wc -l | tr -d ' ')" = 1 ] && [ -e "$c/skills/tech-debt-audit/SKILL.md" ] || return 1
   done
   # Replaced later, their file stays in the original backup, and their CLAUDE.md is still theirs.
-  run --skip-plugins --replace && same home/commands/tutor.md "$c/commands/tutor.md" && [ "$(cat "$c/volchan-code/backups/original/commands/tutor.md" "$c/CLAUDE.md")" = "$(printf 'mine\n@RTK.md')" ]
+  run --skip-plugins --replace && same home/rules/volchan-code.md "$c/rules/volchan-code.md" && [ "$(cat "$c/volchan-code/backups/original/rules/volchan-code.md" "$c/CLAUDE.md")" = "$(printf 'mine\n@RTK.md')" ]
 }
 # Changed, deleted and no longer shipped files, then --replace, then the backup copied back by hand.
 tracks_files() {
   new_home tracks claude git; run --lang en --skip-plugins || return 1
-  echo mine >> "$c/commands/tutor.md"; rm -r "$c/commands/fix-code.md" "$c/skills/tech-debt-audit"
+  echo mine >> "$c/rules/volchan-code.md"; rm -r "$c/skills/tech-debt-audit"
   put commands/gone.md ours; put commands/edited.md mine; put commands/old.md theirs
-  manifest 'm.files["commands/gone.md"] = hash("ours\n"); m.files["commands/edited.md"] = hash("ours\n")' && cp "$c/commands/tutor.md" "$tmp/mine.md"
-  run --skip-plugins > "$tmp/out" && says "kept: commands/tutor.md, which you changed" && says "kept: commands/edited.md, which you changed" && says "remove: commands/gone.md" &&
-    says "note: commands/fix-code.md stays deleted" && says "note: skills/tech-debt-audit/ stays deleted" || return 1
-  same "$tmp/mine.md" "$c/commands/tutor.md" && [ "$(cat "$c/commands/edited.md" "$c/commands/old.md" "$c/volchan-code/backups/2"*/commands/gone.md)" = "$(printf 'mine\ntheirs\nours')" ] &&
-    [ ! -e "$c/commands/gone.md" ] && [ ! -e "$c/commands/fix-code.md" ] && [ ! -e "$c/skills/tech-debt-audit/SKILL.md" ] || return 1
+  manifest 'm.files["commands/gone.md"] = hash("ours\n"); m.files["commands/edited.md"] = hash("ours\n")' && cp "$c/rules/volchan-code.md" "$tmp/mine.md"
+  run --skip-plugins > "$tmp/out" && says "kept: rules/volchan-code.md, which you changed" && says "kept: commands/edited.md, which you changed" && says "remove: commands/gone.md" &&
+    says "note: skills/tech-debt-audit/ stays deleted" || return 1
+  same "$tmp/mine.md" "$c/rules/volchan-code.md" && [ "$(cat "$c/commands/edited.md" "$c/commands/old.md" "$c/volchan-code/backups/2"*/commands/gone.md)" = "$(printf 'mine\ntheirs\nours')" ] &&
+    [ ! -e "$c/commands/gone.md" ] && [ ! -e "$c/skills/tech-debt-audit/SKILL.md" ] || return 1
   files > "$tmp/first"; run --skip-plugins && unchanged first && tree tracked || return 1
-  run --skip-plugins --replace > "$tmp/out" && same home/commands/tutor.md "$c/commands/tutor.md" && [ -e "$c/commands/fix-code.md" ] && [ "$(cat "$c/commands/edited.md")" = mine ] && run --restore && same_tree tracked
+  run --skip-plugins --replace > "$tmp/out" && same home/rules/volchan-code.md "$c/rules/volchan-code.md" && [ -e "$c/skills/tech-debt-audit/SKILL.md" ] && [ "$(cat "$c/commands/edited.md")" = mine ] && run --restore && same_tree tracked || return 1
+  rm "$c/rules/volchan-code.md"; run --skip-plugins > "$tmp/out" && says "note: rules/volchan-code.md stays deleted" && [ ! -e "$c/rules/volchan-code.md" ]
 }
 # A path of the manifest never leads out of the Claude dir, nor to a file this setup has no place for.
 stays_in_claude_dir() {
   new_home paths claude git; run --lang en --skip-plugins || return 1
-  echo ours > "$h/out.md"; echo ours > "$c/notes.md"; mkdir -p "$h/linked" "$c/dir"; echo ours > "$h/linked/x.md"
+  echo ours > "$h/out.md"; echo ours > "$c/notes.md"; mkdir -p "$h/linked" "$c/dir" "$c/commands"; echo ours > "$h/linked/x.md"
   # Git Bash copies instead of linking.
   ln -s "$h/linked" "$c/links"; [ -L "$c/links" ] || rm -r "$c/links"
   manifest 'for (const f of ["notes.md", "../out.md", "commands/../notes.md", "commands\\\\tutor.md", "dir/../../out.md", "/etc/hosts", dir + "/../out.md", "links/x.md", "constructor", "__proto__", "."]) Object.defineProperty(m.files, f, { value: hash("ours\n"), enumerable: true })' &&
-    run --skip-plugins > "$tmp/out" && ! grep -E '^(remove|kept)' "$tmp/out" && [ "$(cat "$h/out.md" "$h/linked/x.md" "$c/notes.md")" = "$(printf 'ours\nours\nours')" ] && ! grep -q 'out.md' "$c/volchan-code/manifest.json"
+    run --skip-plugins > "$tmp/out" && ! grep -E '^(remove|kept)' "$tmp/out" && [ "$(cat "$h/out.md" "$h/linked/x.md" "$c/notes.md")" = "$(printf 'ours\nours\nours')" ] && ! grep -qE '(out|notes)\.md' "$c/volchan-code/manifest.json"
 }
 survives_bad_manifest() {
   new_home manifest claude git; run --lang en --skip-plugins || return 1
-  echo mine >> "$c/commands/tutor.md"; cp "$c/commands/tutor.md" "$tmp/mine.md"
+  echo mine >> "$c/rules/volchan-code.md"; cp "$c/rules/volchan-code.md" "$tmp/mine.md"
   local text; for text in 'not json' '' '[]' '{"format":1,"files":null}' '{"files":{}}'; do
     printf '%s' "$text" > "$c/volchan-code/manifest.json"
-    run --skip-plugins > "$tmp/out" && grep -q '^note: .*manifest.json is damaged' "$tmp/out" && ! grep '^remove' "$tmp/out" && same "$tmp/mine.md" "$c/commands/tutor.md" || return 1
-    manifest 'if (m.format !== 3 || !m.files["commands/fix-code.md"] || m.files["commands/tutor.md"]) process.exit(1)' || return 1
+    run --skip-plugins > "$tmp/out" && grep -q '^note: .*manifest.json is damaged' "$tmp/out" && ! grep '^remove' "$tmp/out" && same "$tmp/mine.md" "$c/rules/volchan-code.md" || return 1
+    manifest 'if (m.format !== 3 || !m.files["skills/tech-debt-audit/SKILL.md"] || m.files["rules/volchan-code.md"]) process.exit(1)' || return 1
   done
   grep -rqx 'not json' "$c/volchan-code/backups" || return 1
   echo '{"format":4}' > "$c/volchan-code/manifest.json"; refuses "newer version of this setup"
@@ -659,21 +662,21 @@ dry_run() {
   new_home dry claude git; rmdir "$c"
   files > "$tmp/before"; run --dry-run > "$tmp/out" && unchanged before && says "add: rules/volchan-code.md" && says "add: statusline/lang" && grep -q '^settings: model, ' "$tmp/out" &&
     grep -q '^plugins: .*caveman@caveman' "$tmp/out" && [ ! -e "$h/calls" ] || return 1
-  old_install 23fd41e && echo mine >> "$c/commands/tutor.md" || return 1
+  old_install 23fd41e && echo mine >> "$c/skills/tech-debt-audit/SKILL.md" || return 1
   local option; for option in "" --replace; do
     files > "$tmp/before"; run --dry-run --skip-plugins $option > "$tmp/out" && unchanged before && says "update: statusline/lib.mjs" && says "remove: CLAUDE.md" && grep -q '^backup: ' "$tmp/out" || return 1
-    if [ -z "$option" ]; then says "kept: commands/tutor.md, yours or changed by you"; else says "replace: commands/tutor.md"; fi || return 1
+    if [ -z "$option" ]; then says "kept: skills/tech-debt-audit/SKILL.md, yours or changed by you"; else says "replace: skills/tech-debt-audit/SKILL.md"; fi || return 1
   done
 }
 # The original backup and the folders this installer did not make stay, whatever the number of installs.
 limits_backups() {
-  new_home limits claude git; put commands/tutor.md mine; echo '{"model":"x"}' > "$c/settings.json"
+  new_home limits claude git; put rules/volchan-code.md mine; echo '{"model":"x"}' > "$c/settings.json"
   run --lang en --skip-plugins --replace || return 1
   local b="$c/volchan-code/backups" i lang
   mkdir -p "$b/20200101-000000-1/commands" "$b/20200101-000000-2/volchan-code" "$b/mine" "$b/20200101"; touch "$b/20200101-000000-2/volchan-code/manifest.json" "$c/settings.json.bak-claude-setup-1"
   for i in 1 2 3 4 5 6; do lang=en; [ $((i % 2)) = 0 ] || lang=fr; run --lang $lang --skip-plugins || return 1; done
   [ "$(ls -d "$b"/*/volchan-code/manifest.json | wc -l | tr -d ' ')" = 5 ] && [ ! -e "$b/20200101-000000-2" ] && [ -d "$b/20200101-000000-1" ] && [ -d "$b/mine" ] && [ -d "$b/20200101" ] &&
-    [ -e "$c/settings.json.bak-claude-setup-1" ] && [ "$(cat "$b/original/commands/tutor.md")" = mine ] && grep -q '"x"' "$b/original/settings.json" && [ "$(find "$b" -name unfinished)" = "" ]
+    [ -e "$c/settings.json.bak-claude-setup-1" ] && [ "$(cat "$b/original/rules/volchan-code.md")" = mine ] && grep -q '"x"' "$b/original/settings.json" && [ "$(find "$b" -name unfinished)" = "" ]
 }
 notes_rules_twice() {
   new_home rules claude git; { echo mine; cat home/rules/volchan-code.md; } > "$c/CLAUDE.md"; cp "$c/CLAUDE.md" "$tmp/mine.md"
@@ -682,10 +685,10 @@ notes_rules_twice() {
 }
 # A disk that fails between two files: the next install finishes, and the backup of the first one is still there.
 finishes_next_time() {
-  new_home finish claude git; put commands/tutor.md mine
+  new_home finish claude git; put rules/volchan-code.md mine
   run_with_fault "const fs = require('fs'), rename = fs.renameSync; let n = 0; fs.renameSync = (...a) => { if (++n > 6) throw Object.assign(new Error('EIO'), { code: 'EIO' }); rename(...a); }" --lang en --skip-plugins --replace > "$tmp/out" 2>&1
   [ $? = 1 ] && grep -q '^error: .*run ./install.sh again to finish' "$tmp/out" && [ ! -e "$c/volchan-code/manifest.json" ] && [ -z "$(find "$h" -name '*volchan-code-tmp')" ] || return 1
-  run --skip-plugins --replace && same home/commands/tutor.md "$c/commands/tutor.md" && same home/statusline/lib.mjs "$c/statusline/lib.mjs" && [ "$(cat "$c/volchan-code/backups/original/commands/tutor.md")" = mine ]
+  run --skip-plugins --replace && same home/rules/volchan-code.md "$c/rules/volchan-code.md" && same home/statusline/lib.mjs "$c/statusline/lib.mjs" && [ "$(cat "$c/volchan-code/backups/original/rules/volchan-code.md")" = mine ]
 }
 # A copy of this repo that ships other settings: $1 changes them, as "s".
 next_version() {
@@ -704,8 +707,8 @@ stays_after_updates() {
 keeps_deleted_settings() {
   new_home deleted claude git; mkdir -p "$h/.config/herdr-app/bin"; touch "$h/.config/herdr-app/bin/herdr-open-url"
   run --lang en --skip-plugins && cp "$c/settings.json" "$tmp/all.json" || return 1
-  edit_settings 'delete s.model; delete s.theme; delete s.env.PLANNOTATOR_PORT; delete s.effortLevel; delete s.statusLine; delete s.hooks' && stays_after_updates || return 1
-  run --skip-plugins --take theme,env --take=hooks.herdr-design-gate > "$tmp/out" && settings 'assert(s.theme === "auto" && s.env.PLANNOTATOR_PORT === "0" && !("model" in s) && !("statusLine" in s)); assert.deepEqual(s.hooks, { PreToolUse: [{ matcher: "Agent", hooks: [{ type: "command", ...(win ? { command: "node", args: [`${dir}/hooks/herdr-design-gate.mjs`] } : { command: gate }) }] }] })' || return 1
+  edit_settings 'delete s.model; delete s.theme; delete s.env.CLAUDE_CODE_ARTIFACT_AUTO_OPEN; delete s.effortLevel; delete s.statusLine; delete s.hooks' && stays_after_updates || return 1
+  run --skip-plugins --take theme,env --take=hooks.herdr-design-gate > "$tmp/out" && settings 'assert(s.theme === "auto" && s.env.CLAUDE_CODE_ARTIFACT_AUTO_OPEN === "0" && !("model" in s) && !("statusLine" in s)); assert.deepEqual(s.hooks, { PreToolUse: [{ matcher: "Agent", hooks: [{ type: "command", ...(win ? { command: "node", args: [`${dir}/hooks/herdr-design-gate.mjs`] } : { command: gate }) }] }] })' || return 1
   run --skip-plugins --replace && ALL="$tmp/all.json" node -e 'const load = f => JSON.parse(require("fs").readFileSync(f, "utf8")); require("assert").deepEqual(load(process.argv[1]), load(process.env.ALL))' "$c/settings.json" || return 1
   # Whole groups, and a file that is gone altogether: that one starts again.
   edit_settings 'delete s.env; delete s.modelSettings; s.hooks = {}; delete s.permissions' && stays_after_updates || return 1
@@ -715,34 +718,36 @@ keeps_deleted_settings() {
 updates_settings() {
   new_home shipped claude git; echo '{"tui":"fullscreen","permissions":{"deny":["Bash(no *)"],"ask":["Bash(ask *)"]}}' > "$c/settings.json"
   run --lang en --skip-plugins && edit_settings 's.theme = "secret-value"; delete s.effortLevel' || return 1
-  edit_settings 's.permissions = { deny: ["Bash(no *)"], ask: ["Bash(ask *)"] }'; next_version 's.settings.model = "opus-6"; s.settings.theme = "dark"; s.settings.tui = "default"; s.settings.effortLevel = "low"; s.settings.env.PLANNOTATOR_PORT = "1"; s.settings.env.NEW = "x"; s.settings.permissions.allow = ["Bash(no *)", "Bash(ask *)", "Bash(yes *)"]'
-  run_next --skip-plugins > "$tmp/out" && says "note: settings updated to the value of this setup: model=opus-6, env.PLANNOTATOR_PORT=1" && grep -q '^note: settings of this setup added where you had none: env.NEW=x\. ' "$tmp/out" &&
+  edit_settings 's.permissions = { deny: ["Bash(no *)"], ask: ["Bash(ask *)"] }'; next_version 's.settings.model = "opus-6"; s.settings.theme = "dark"; s.settings.tui = "default"; s.settings.effortLevel = "low"; s.settings.autoCompactWindow = 5; s.settings.env = { NEW: "x" }; s.settings.permissions.allow = ["Bash(no *)", "Bash(ask *)", "Bash(yes *)"]'
+  run_next --skip-plugins > "$tmp/out" && says "note: settings updated to the value of this setup: model=opus-6, autoCompactWindow=5" && grep -q '^note: settings of this setup added where you had none: env.NEW=x\. ' "$tmp/out" &&
     says "kept: your own theme. To take the value of this setup, run ./install.sh --take theme" || { cat "$tmp/out"; return 1; }
-  settings 'assert(s.model === "opus-6" && s.theme === "secret-value" && s.tui === "fullscreen" && !("effortLevel" in s) && s.env.PLANNOTATOR_PORT === "1" && s.env.NEW === "x"); assert.deepEqual(s.permissions, { deny: ["Bash(no *)"], ask: ["Bash(ask *)"], allow: ["Bash(yes *)"] })' || return 1
+  settings 'assert(s.model === "opus-6" && s.theme === "secret-value" && s.tui === "fullscreen" && !("effortLevel" in s) && s.autoCompactWindow === 5 && s.env.NEW === "x"); assert.deepEqual(s.permissions, { deny: ["Bash(no *)"], ask: ["Bash(ask *)"], allow: ["Bash(yes *)"] })' || return 1
   ! grep secret-value "$tmp/out" "$c/volchan-code/manifest.json" || return 1
   manifest 'const { deepEqual } = require("assert"), { model, theme, tui, effortLevel } = m.settings; deepEqual({ model, theme, tui, effortLevel }, { model: { wrote: "opus-6" }, theme: {}, tui: {}, effortLevel: {} })' || return 1
   # Changed once, then set back by hand: theirs.
-  edit_settings 's.model = "opus"' && run --skip-plugins && edit_settings 's.model = "opus-6"' && run --skip-plugins && settings 'assert.equal(s.model, "opus-6")'
+  edit_settings 's.model = "opus"' && run --skip-plugins && edit_settings 's.model = "opus-6"' && run --skip-plugins && settings 'assert.equal(s.model, "opus-6")' || return 1
+  # A value in a group is updated too.
+  next_version 's.settings.env = { NEW: "y" }'; run_next --skip-plugins && settings 'assert.equal(s.env.NEW, "y")'
 }
 takes_settings() {
   new_home take claude git; local t option
   t='{"zeta":null,"model":"","effortLevel":null,"theme":0,"tui":false,"enableWorkflows":false,"env":{"MINE":"","PLANNOTATOR_PORT":"5"},"modelSettings":null,"statusLine":{"type":"command","command":"mine","padding":0},"permissions":{"defaultMode":"plan","deny":["a"],"ask":["b"]},"hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"}]}]}}'
   printf '%s' "$t" > "$c/settings.json"; cp "$c/settings.json" "$tmp/mine.json"; files > "$tmp/before"
   for option in modle constructor __proto__ hooks.rtk env.MINE env. '' model,,theme --dry-run; do
-    run --skip-plugins --take "$option" > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged before && grep -q '^--take does not know ".*model, effortLevel, .*env.PLANNOTATOR_PORT, statusLine, hooks.quota-check.prompt, hooks.quota-check.agent'"$stdin$newer"'\.' "$tmp/out" || { echo "$option"; cat "$tmp/out"; return 1; }
+    run --skip-plugins --take "$option" > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged before && grep -q '^--take does not know ".*model, effortLevel, .*theme, statusLine, hooks.quota-check.prompt, hooks.quota-check.agent'"$stdin$newer"'\.' "$tmp/out" || { echo "$option"; cat "$tmp/out"; return 1; }
   done
   run --take > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged before || return 1
   run --lang en --skip-plugins > "$tmp/out" && settings 'const before = JSON.parse(fs.readFileSync(process.argv[1] + "/../../mine.json", "utf8"));
-    const { env, autoCompactWindow, switchModelsOnFlag, agentPushNotifEnabled, ...rest } = s, { env: theirs, ...wanted } = before, { ask, deny } = JSON.parse(fs.readFileSync("setup/settings.json", "utf8")).settings.permissions;
+    const { env, autoCompactWindow, switchModelsOnFlag, ...rest } = s, { env: theirs, ...wanted } = before, { ask } = JSON.parse(fs.readFileSync("setup/settings.json", "utf8")).settings.permissions;
     if (!others("SessionStart").length && s.hooks.SessionStart) wanted.hooks.SessionStart = s.hooks.SessionStart;
-    wanted.permissions.deny.push(...deny); wanted.permissions.ask.push(...ask); assert.deepEqual(rest, wanted); assert.equal(JSON.stringify(rest), JSON.stringify(wanted)); assert.deepEqual(env, { ...theirs, CLAUDE_CODE_ARTIFACT_AUTO_OPEN: "0" })' || return 1
+    wanted.permissions.deny.push(...denied()); wanted.permissions.ask.push(...ask); assert.deepEqual(rest, wanted); assert.equal(JSON.stringify(rest), JSON.stringify(wanted)); assert.deepEqual(env, theirs)' || return 1
   cp "$c/settings.json" "$tmp/mine.json"; files > "$tmp/first"
   run --skip-plugins --take model --dry-run > "$tmp/out" && unchanged first && says "settings: model" && says "note: settings updated to the value of this setup: model=opus" || return 1
   run --skip-plugins --take model > "$tmp/out" && settings 'const before = JSON.parse(fs.readFileSync(process.argv[1] + "/../../mine.json", "utf8")); assert.equal(JSON.stringify(s), JSON.stringify({ ...before, model: "opus" }))' &&
     same "$tmp/mine.json" "$c/volchan-code/backups/2"*/settings.json || return 1
   cp "$c/settings.json" "$tmp/mine.json"
-  run --skip-plugins --take all > "$tmp/out" && settings 'const ours = JSON.parse(fs.readFileSync("setup/settings.json", "utf8")).settings; for (const k of ["model", "effortLevel", "theme", "tui", "enableWorkflows"]) assert.deepEqual(s[k], ours[k], k);
-    assert.equal(s.zeta, null); assert.deepEqual(s.env, { MINE: "", ...ours.env }); assert.deepEqual(s.permissions, { defaultMode: "plan", deny: ["a", ...ours.permissions.deny], ask: ["b", ...ours.permissions.ask] }); assert.deepEqual(s.statusLine, { type: "command", command: bar, padding: 0 }); assert.equal(s.hooks.Stop.length, 1)' || return 1
+  run --skip-plugins --take all > "$tmp/out" && settings 'const ours = JSON.parse(fs.readFileSync("setup/settings.json", "utf8")).settings; for (const k of ["model", "effortLevel", "theme", "tui"]) assert.deepEqual(s[k], ours[k], k);
+    assert.equal(s.zeta, null); assert.deepEqual([s.env, s.enableWorkflows], [{ MINE: "", PLANNOTATOR_PORT: "5" }, false]); assert.deepEqual(s.permissions, { defaultMode: "plan", deny: ["a", ...denied()], ask: ["b", ...ours.permissions.ask] }); assert.deepEqual(s.statusLine, { type: "command", command: bar, padding: 0 }); assert.equal(s.hooks.Stop.length, 1)' || return 1
   local b; b=$(sed -n 's/^backup: .* are in //p' "$tmp/out"); cp "$b/settings.json" "$c/settings.json"; same "$tmp/mine.json" "$c/settings.json"
 }
 # One hook for each job, however it is written, also when the Claude dir was moved or copied. One that only looks like it stays.
@@ -1001,7 +1006,7 @@ updates_older_settings() {
     case $v in 1dd6ac1|b9fef33) echo mine >> "$c/CLAUDE.md" ;; *) rm -f "$c/CLAUDE.md" ;; esac
     run --skip-plugins > "$tmp/out" && grep -q '^note: settings of this setup added where you had none: .*theme=auto' "$tmp/out" && says "kept: your own model. To take the value of this setup, run ./install.sh --take model" && ! grep secret-value "$tmp/out" "$c/volchan-code/manifest.json" || { cat "$tmp/out"; return 1; }
     settings 'assert(s.model === "secret-value" && s.env.MINE === "x" && s.effortLevel === "medium"); assert(!JSON.stringify(s.hooks).includes("rtk"))' && manifest 'const { deepEqual } = require("assert"); deepEqual([m.settings.model, m.settings.effortLevel, m.settings.statusLine, m.settings["hooks.rtk"], m.settings.theme], [{}, {}, process.platform === "win32" ? { wrote: `node "${dir}/statusline/e-cadre.mjs"` } : {}, undefined, { wrote: "auto" }])' || return 1
-    if [ $v = ea3b65e ]; then same "$tmp/mine.json" "$c/volchan-code/backups/2"*/settings.json && OLD="$tmp/old-manifest.json" manifest 'for (const f in JSON.parse(fs.readFileSync(process.env.OLD, "utf8")).files) { if (/rtk|\.test\./.test(f)) continue; const now = f.replace("claude-setup", "volchan-code"); require("assert").equal(m.files[now], hash(fs.readFileSync(dir + "/" + now)), f); }'; else same "$tmp/mine.json" "$c/volchan-code/backups/original/settings.json"; fi || return 1
+    if [ $v = ea3b65e ]; then same "$tmp/mine.json" "$c/volchan-code/backups/2"*/settings.json && OLD="$tmp/old-manifest.json" manifest 'for (const f in JSON.parse(fs.readFileSync(process.env.OLD, "utf8")).files) { if (/rtk|\.test\.|^commands\/|herdr-showcase/.test(f)) continue; const now = f.replace("claude-setup", "volchan-code"); require("assert").equal(m.files[now], hash(fs.readFileSync(dir + "/" + now)), f); }'; else same "$tmp/mine.json" "$c/volchan-code/backups/original/settings.json"; fi || return 1
     # The rules of the older versions go once. ea3b65e had removed them: there, and later on, they are the person's.
     if [ $v = ea3b65e ]; then ! grep '^removed the permission' "$tmp/out"; else grep -q "^removed the permission rules .*$rule" "$tmp/out" && settings 'assert.deepEqual(s.permissions.allow, ["Bash(mine *)"])'; fi || return 1
     edit_settings "delete s.theme; delete s.effortLevel; delete s.statusLine; delete s.hooks; s.permissions = { allow: ['$rule'] }" && stays_after_updates || return 1
@@ -1016,7 +1021,7 @@ pin_of() { local s; s=$(source_of "$1"); echo "${s#*#}"; }
 # node, which takes its home from USERPROFILE: some checks call this with HOME only.
 plugin_claude() {
   cat > "$h/claude.js" <<JS
-const fs = require("fs"), dir = process.env.CLAUDE_CONFIG_DIR || require("os").homedir() + "/.claude", sources = $(node -p 'JSON.stringify(JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8")).marketplaces)');
+const fs = require("fs"), dir = process.env.CLAUDE_CONFIG_DIR || require("os").homedir() + "/.claude", sources = $(node -p 'JSON.stringify({ "claude-hud": "jarrodwatts/claude-hud", ...JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8")).marketplaces })');
 const [, verb, name, source] = process.argv.slice(2), marketplace = name?.split("@")[1], load = (f, v) => { try { return JSON.parse(fs.readFileSync(dir + f, "utf8")); } catch { return v; } }, save = (f, v) => fs.writeFileSync(dir + f, JSON.stringify(v));
 fs.mkdirSync(dir + "/plugins", { recursive: true });
 const s = load("/settings.json", {}), i = load("/plugins/installed_plugins.json", { version: 2, plugins: {} }), k = load("/plugins/known_marketplaces.json", {});
@@ -1045,32 +1050,32 @@ JS
 USERPROFILE=$(cygpath -m "$HOME" 2>/dev/null || echo "$HOME") node "$(cygpath -m "$HOME/claude.js" 2>/dev/null || echo "$HOME/claude.js")" "$@"'
 }
 keeps_plugin_choices() {
-  new_home choice claude git; plugin_claude 'case "$*" in *coderabbit@*) echo "fatal: broken"; exit 1 ;; esac'
+  new_home choice claude git; plugin_claude 'case "$*" in *frontend-design@*) echo "fatal: broken"; exit 1 ;; esac'
   # On, off, in a marketplace of theirs, and on but not on this machine.
   echo '{"enabledPlugins":{"caveman@caveman":true,"ponytail@ponytail":false,"claude-hud@claude-hud":false,"x@y":true,"ruby-lsp@claude-plugins-official":true}}' > "$c/settings.json"
   put plugins/installed_plugins.json '{"version":2,"plugins":{"caveman@caveman":[{"scope":"user"}],"i-have-adhd@i-have-adhd":[{"scope":"project"}]}}'; put plugins/known_marketplaces.json '{"plannotator":{}}'
   run --lang en --dry-run > "$tmp/out" && says "marketplaces: claude-plugins-official, plannotator, claude-code-workflows, i-have-adhd" && ! grep -E '^plugins: .*(caveman|ponytail|claude-hud@)' "$tmp/out" || return 1
   local planned; planned=$(sed -n 's/^plugins: //p' "$tmp/out")
-  run > "$tmp/out"; [ $? = 1 ] && [ "$(sed -n 's/^claude plugin install \(.*\) --scope user$/\1/p' "$h/calls" | awk '!seen[$0]++' | paste -sd, - | sed 's/,/, /g')" = "$planned" ] && [ "$(calls 'marketplace add') $(calls 'install coderabbit')" = "4 2" ] || return 1
+  run > "$tmp/out"; [ $? = 1 ] && [ "$(sed -n 's/^claude plugin install \(.*\) --scope user$/\1/p' "$h/calls" | awk '!seen[$0]++' | paste -sd, - | sed 's/,/, /g')" = "$planned" ] && [ "$(calls 'marketplace add') $(calls 'install frontend-design')" = "4 2" ] || return 1
   settings 'const { deepEqual } = assert, p = s.enabledPlugins; deepEqual([p["ponytail@ponytail"], p["claude-hud@claude-hud"], p["caveman@caveman"], p["x@y"], p["plannotator@plannotator"]], [false, false, true, true, true])' || return 1
   # The record holds what was not there before, and only that.
-  manifest 'const { deepEqual } = require("assert"), p = m.plugins; deepEqual([p["caveman@caveman"], p["ponytail@ponytail"], p["plannotator@plannotator"], p["i-have-adhd@i-have-adhd"], p["coderabbit@claude-plugins-official"], p["x@y"], p["ruby-lsp@claude-plugins-official"]], [{}, {}, { added: true }, { added: true }, undefined, undefined, {}]);
+  manifest 'const { deepEqual } = require("assert"), p = m.plugins; deepEqual([p["caveman@caveman"], p["ponytail@ponytail"], p["plannotator@plannotator"], p["i-have-adhd@i-have-adhd"], p["frontend-design@claude-plugins-official"], p["x@y"], p["ruby-lsp@claude-plugins-official"]], [{}, {}, { added: true }, { added: true }, undefined, undefined, {}]);
     deepEqual(m.marketplaces, ["claude-plugins-official", "claude-code-workflows", "i-have-adhd"])' || return 1
   # The one that failed is tried again, alone. The one uninstalled is not, and the note says it once.
   rm "$h/calls"; plugin_claude; (export HOME="$h"; PATH="$h/bin:$PATH"; claude plugin uninstall plannotator@plannotator); rm "$h/calls"
   run > "$tmp/out" && says "note: not installed again, since you uninstalled them: plannotator@plannotator. To get one back, run claude plugin install <name>" &&
     [ "$(cat "$h/calls")" = "claude plugin marketplace add anthropics/claude-plugins-official
-claude plugin install coderabbit@claude-plugins-official --scope user" ] || { cat "$tmp/out" "$h/calls"; return 1; }
+claude plugin install frontend-design@claude-plugins-official --scope user" ] || { cat "$tmp/out" "$h/calls"; return 1; }
   rm "$h/calls"; files > "$tmp/first"; run --replace > "$tmp/out" && unchanged first && ! grep 'uninstalled' "$tmp/out" && [ ! -e "$h/calls" ] || return 1
   # The marketplace goes with its plugins, and the note names it.
   (export HOME="$h"; PATH="$h/bin:$PATH"; claude plugin marketplace remove i-have-adhd); rm "$h/calls"
   run > "$tmp/out" && says "note: not installed again, since you uninstalled them: i-have-adhd@i-have-adhd. To get one back, run claude plugin marketplace add $(source_of i-have-adhd), then claude plugin install <name>" && [ ! -e "$h/calls" ] &&
     manifest 'require("assert").deepEqual(m.marketplaces, ["claude-plugins-official", "claude-code-workflows"])' || return 1
   # Turned off later: still what this setup installed.
-  edit_settings 's.enabledPlugins["coderabbit@claude-plugins-official"] = false'; files > "$tmp/first"; run && unchanged first && [ ! -e "$h/calls" ] && manifest 'require("assert").deepEqual(m.plugins["coderabbit@claude-plugins-official"], { added: true })' || return 1
+  edit_settings 's.enabledPlugins["frontend-design@claude-plugins-official"] = false'; files > "$tmp/first"; run && unchanged first && [ ! -e "$h/calls" ] && manifest 'require("assert").deepEqual(m.plugins["frontend-design@claude-plugins-official"], { added: true })' || return 1
   # Without settings.json all starts again, and what was already on this machine is still not this setup's.
-  rm "$c/settings.json"; run > "$tmp/out" && ! grep 'uninstalled' "$tmp/out" && manifest 'const p = m.plugins; require("assert").deepEqual([p["caveman@caveman"], p["coderabbit@claude-plugins-official"], p["plannotator@plannotator"]], [{}, { added: true }, { added: true }])' || return 1
-  rm "$c/settings.json" "$h/calls"; run --skip-plugins && run > "$tmp/out" && ! grep 'uninstalled' "$tmp/out" && [ "$(calls install)" = 34 ] || { grep -c . "$h/calls"; calls install; tail -40 "$h/calls"; return 1; }
+  rm "$c/settings.json"; run > "$tmp/out" && ! grep 'uninstalled' "$tmp/out" && manifest 'const p = m.plugins; require("assert").deepEqual([p["caveman@caveman"], p["frontend-design@claude-plugins-official"], p["plannotator@plannotator"]], [{}, { added: true }, { added: true }])' || return 1
+  rm "$c/settings.json" "$h/calls"; run --skip-plugins && run > "$tmp/out" && ! grep 'uninstalled' "$tmp/out" && [ "$(calls install)" = 31 ] || { grep -c . "$h/calls"; calls install; tail -40 "$h/calls"; return 1; }
 }
 # An install of the last version without pins, with an option of a plugin, one turned off and one of the marketplace that is theirs.
 unpinned_install() {
@@ -1089,11 +1094,11 @@ shipped_pins() { node -e 'const assert = require("assert"), s = JSON.parse(requi
   for (const [m, from] of Object.entries(s.marketplaces)) assert.equal(/^[\w.-]+\/[\w.-]+#[0-9a-f]{40}$/.test(from), m !== "claude-plugins-official", from);
   const [[release, hashes], ...more] = Object.entries(s.plannotatorCli), all = Object.values(hashes);
   assert(/^v\d+\.\d+\.\d+$/.test(release) && !more.length); assert.equal(Object.keys(hashes).join(), ["darwin", "linux"].flatMap(os => ["arm64", "x64"].map(cpu => `${os}-${cpu}`)).concat("win32-arm64.exe", "win32-x64.exe").join());
-  assert(new Set(all).size === 6 && all.every(hash => /^[0-9a-f]{64}$/.test(hash))); assert.equal(s.plugins.length, 34)'; }
+  assert(new Set(all).size === 6 && all.every(hash => /^[0-9a-f]{64}$/.test(hash))); assert.equal(s.plugins.length, 31)'; }
 updates_to_pins() {
   unpinned_install pins || return 1
   run --dry-run > "$tmp/out" && grep -q '^plugins to bring to the commits this setup reviewed: caveman@caveman, ponytail@ponytail, ' "$tmp/out" && [ ! -e "$h/calls" ] && plugins_as "$tmp/now" && same "$tmp/unpinned" "$tmp/now" || return 1
-  run > "$tmp/out" && says "plugins: now at the commits this setup reviewed: caveman, ponytail, claude-hud, plannotator, claude-code-workflows, i-have-adhd (30 updated)" && grep -qx 'plugin typescript-lsp@claude-plugins-official' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  run > "$tmp/out" && says "plugins: now at the commits this setup reviewed: caveman, ponytail, plannotator, claude-code-workflows, i-have-adhd (29 updated)" && grep -qx 'plugin typescript-lsp@claude-plugins-official' "$tmp/out" || { cat "$tmp/out"; return 1; }
   # What the person chose stays, and so does a plugin this setup no longer has.
   plugin_state "$all_pinned"' assert.deepEqual([s.pluginConfigs, ...["ponytail@ponytail", "claude-hud@claude-hud", "conductor@claude-code-workflows"].map(p => s.enabledPlugins[p])], [{ "ponytail@ponytail": { options: { ledger: false } } }, false, false, true])' || return 1
   rm "$h"/calls*; files > "$tmp/first"; run > "$tmp/out" && unchanged first && [ -z "$(ls "$h"/calls* 2>/dev/null)" ] && ! grep '^plugin' "$tmp/out" || return 1
@@ -1121,9 +1126,9 @@ claude plugin install ponytail@ponytail --scope user" ] || return 1
 asks_for_newer_claude() {
   new_home oldclaude claude git; plugin_claude; echo "2.1.323 (Claude Code)" > "$h/version"
   run --lang en --dry-run > "$tmp/out" && grep -q '^plugins that need Claude Code 2.1.324 or newer: caveman@caveman, ' "$tmp/out" && [ ! -e "$h/calls" ] || return 1
-  run --lang en > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: update Claude Code, "*"2.1.323, "*"2.1.324 "*" caveman@caveman, "*"Everything else is installed" ]] && [ "$(calls 'marketplace add') $(calls install)" = "1 6" ] && same home/rules/volchan-code.md "$c/rules/volchan-code.md" || { cat "$tmp/out"; return 1; }
+  run --lang en > "$tmp/out"; [ $? = 2 ] && [[ $(tail -n 1 "$tmp/out") == "ACTION: update Claude Code, "*"2.1.323, "*"2.1.324 "*" caveman@caveman, "*"Everything else is installed" ]] && [ "$(calls 'marketplace add') $(calls install)" = "1 5" ] && same home/rules/volchan-code.md "$c/rules/volchan-code.md" || { cat "$tmp/out"; return 1; }
   asked fr > "$tmp/out" 2>&1; rm "$h"/calls*; files > "$tmp/first"; run > "$tmp/out"; [ $? = 2 ] && unchanged first && [ ! -e "$h/calls" ] || return 1
-  echo "2.2.0 (Claude Code)" > "$h/version"; run > "$tmp/out" && plugin_state "${all_pinned/, \"conductor@claude-code-workflows\"/}" && [ "$(calls install)" = 28 ] || return 1
+  echo "2.2.0 (Claude Code)" > "$h/version"; run > "$tmp/out" && plugin_state "${all_pinned/, \"conductor@claude-code-workflows\"/}" && [ "$(calls install)" = 26 ] || return 1
   # An older install is left as it is too, and an update says so.
   unpinned_install oldupdate; echo "2.0.99 (Claude Code)" > "$h/version"
   run > "$tmp/out"; [ $? = 2 ] && [ "$(calls 'marketplace add')" = 1 ] && plugin_state 'assert.deepEqual([ref("caveman"), at("caveman@caveman"), at("typescript-lsp@claude-plugins-official")], [undefined, "head", "head"])'
@@ -1132,17 +1137,17 @@ asks_for_newer_claude() {
 # themselves is installed from it.
 keeps_their_marketplaces() {
   new_home theirs claude git; plugin_claude
-  put plugins/known_marketplaces.json '{"caveman":{"source":{"source":"github","repo":"JuliusBrussee/caveman"}},"ponytail":{"source":{"source":"github","repo":"me/ponytail"}},"claude-hud":{"source":{"source":"github","repo":"jarrodwatts/claude-hud","ref":"v1"}}}'
+  put plugins/known_marketplaces.json '{"caveman":{"source":{"source":"github","repo":"JuliusBrussee/caveman"}},"ponytail":{"source":{"source":"github","repo":"me/ponytail"}},"plannotator":{"source":{"source":"github","repo":"backnotprop/plannotator","ref":"v1"}}}'
   put plugins/installed_plugins.json '{"version":2,"plugins":{"caveman@caveman":[{"scope":"user","gitCommitSha":"theirs"}]}}'
   put settings.json '{"enabledPlugins":{"caveman@caveman":true,"i-have-adhd@i-have-adhd":true},"extraKnownMarketplaces":{"i-have-adhd":{"source":{"source":"github","repo":"ayghri/i-have-adhd"}}}}'
-  run --lang en > "$tmp/out" && says "kept: your own marketplaces, not at a commit this setup reviewed: caveman, ponytail, claude-hud, i-have-adhd. So these plugins of this setup are not installed: ponytail@ponytail, claude-hud@claude-hud. To install one, run claude plugin install <name>" || { cat "$tmp/out"; return 1; }
-  plugin_state 'assert.deepEqual([at("caveman@caveman"), at("ponytail@ponytail"), at("claude-hud@claude-hud"), at("i-have-adhd@i-have-adhd"), at("plannotator@plannotator"), k.ponytail.source.repo, k.caveman.source.ref, k["i-have-adhd"].source.ref], ["theirs", undefined, undefined, "head", pins.plannotator, "me/ponytail", undefined, undefined])' &&
-    manifest 'require("assert").deepEqual(m.marketplaces.sort(), ["claude-code-workflows", "claude-plugins-official", "plannotator"])' || return 1
+  run --lang en > "$tmp/out" && says "kept: your own marketplaces, not at a commit this setup reviewed: caveman, ponytail, plannotator, i-have-adhd. So these plugins of this setup are not installed: ponytail@ponytail, plannotator@plannotator. To install one, run claude plugin install <name>" || { cat "$tmp/out"; return 1; }
+  plugin_state 'assert.deepEqual([at("caveman@caveman"), at("ponytail@ponytail"), at("i-have-adhd@i-have-adhd"), at("plannotator@plannotator"), at("unit-testing@claude-code-workflows"), k.ponytail.source.repo, k.caveman.source.ref, k["i-have-adhd"].source.ref], ["theirs", undefined, "head", undefined, pins["claude-code-workflows"], "me/ponytail", undefined, undefined])' &&
+    manifest 'require("assert").deepEqual(m.marketplaces.sort(), ["claude-code-workflows", "claude-plugins-official"])' || return 1
   rm "$h/calls"; files > "$tmp/first"; run > "$tmp/out" && unchanged first && [ ! -e "$h/calls" ] || return 1
   # What settings.json names goes to a command only when it is a repository.
   new_home option claude git; plugin_claude
   put settings.json '{"enabledPlugins":{"ponytail@ponytail":true},"extraKnownMarketplaces":{"ponytail":{"source":{"source":"github","repo":"--sparse x/y"}}}}'
-  run --lang en > "$tmp/out"; [ "$(calls 'marketplace add')" = 6 ] && ! grep -q sparse "$h/calls"
+  run --lang en > "$tmp/out"; [ "$(calls 'marketplace add')" = 5 ] && ! grep -q sparse "$h/calls"
 }
 # The Claude dir with its rights, links and empty folders, but not the record of this setup. $1: the file to write it in.
 tree() { node -e 'const fs = require("fs"), walk = (d, at) => fs.readdirSync(d).sort().forEach(n => { const p = d + "/" + n, s = fs.lstatSync(p); if (["volchan-code", "claude-setup"].includes(at + n)) return;
@@ -1160,17 +1165,17 @@ before_theirs() { past fbdcf1f "$@"; }
 full_home() {
   new_home "$1" claude git rtk; mkdir -p "$h/.config/herdr-app/bin" "$c/skills"; touch "$h/.config/herdr-app/bin/herdr-open-url"
   printf '\xef\xbb\xbf{\r\n\t"zeta" : [1,  2], "theme":"dark","env":null, "modelSettings":{"claude-opus-5-5":{}},"permissions":{},"statusLine":{"type":"command","command":"~/.claude/statusline/statusline.sh","padding":2},\r\n"hooks":{"Stop":[],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"/opt/rtk hook claude"},{"type":"command","command":"mine"}]},{"matcher":"Agent","hooks":[{"type":"command","command":"sh ~/.claude/hooks/herdr-design-gate.sh"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"node ~/.claude/hooks/caveman-activate.js"}]}]},"enabledPlugins":{"caveman@caveman":true}}\r\n' > "$c/settings.json"
-  put CLAUDE.md mine; put RTK.md mine; put commands/tutor.md mine; put commands/own.md mine; put hooks/herdr-design-gate.sh mine; put statusline/statusline.sh mine; put statusline/lib.mjs mine; put skills/tech-debt-audit/own.md mine; put statusline-input.json mine
-  chmod 600 "$c/commands/tutor.md"; chmod 775 "$c/statusline/statusline.sh"; chmod 640 "$c/settings.json"; tree start
+  put CLAUDE.md mine; put RTK.md mine; put skills/tech-debt-audit/SKILL.md mine; put commands/own.md mine; put rules/own.md mine; put hooks/herdr-design-gate.sh mine; put statusline/statusline.sh mine; put statusline/lib.mjs mine; put skills/tech-debt-audit/own.md mine; put statusline-input.json mine
+  chmod 600 "$c/skills/tech-debt-audit/SKILL.md"; chmod 775 "$c/statusline/statusline.sh"; chmod 640 "$c/settings.json"; tree start
 }
 uninstall_gives_back() {
   full_home back; run --lang en --skip-plugins && run --skip-plugins --take all && run --lang fr --skip-plugins --replace && as_announced --uninstall && same_tree start && ! grep 'earlier version' "$tmp/out" || return 1
-  says "restore: commands/tutor.md" && [[ $(tail -n 1 "$tmp/out") == "backups: "*"/volchan-code/backups. You can delete that folder."* ]] && [ ! -e "$c/volchan-code/manifest.json" ] && [ ! -e "$c/volchan-code/theirs.json" ] || return 1
+  says "restore: skills/tech-debt-audit/SKILL.md" && [[ $(tail -n 1 "$tmp/out") == "backups: "*"/volchan-code/backups. You can delete that folder."* ]] && [ ! -e "$c/volchan-code/manifest.json" ] && [ ! -e "$c/volchan-code/theirs.json" ] || return 1
   # theirs.json may hold tokens: one that an error left behind goes.
   files > "$tmp/first"; echo '{}' > "$c/volchan-code/theirs.json"; run --uninstall > "$tmp/out" && unchanged first && [[ $(cat "$tmp/out") == "nothing to remove: "* ]] || return 1
   # What the person does before the next install is theirs, and this one starts again. A private file comes back private.
-  put commands/fix-code.md mine; put commands/tutor.md newer; tree start
-  run --skip-plugins --replace && grep -q newer "$c/volchan-code/backups/original/commands/tutor.md" && rm "$c/commands/tutor.md" && run --skip-plugins --replace && run --uninstall && same_tree start || return 1
+  put rules/volchan-code.md mine; put skills/tech-debt-audit/SKILL.md newer; tree start
+  run --skip-plugins --replace && grep -q newer "$c/volchan-code/backups/original/skills/tech-debt-audit/SKILL.md" && rm "$c/skills/tech-debt-audit/SKILL.md" && run --skip-plugins --replace && run --uninstall && same_tree start || return 1
   # The version before theirs.json, then its update. Its `original` could lose the right of the group to write.
   full_home main; chmod 755 "$c/statusline/statusline.sh"; tree start; before_theirs --lang en --skip-plugins && before_theirs --skip-plugins --take env,theme && before_theirs --skip-plugins --replace && run --skip-plugins && run --uninstall || return 1
   same_but_caveman || return 1
@@ -1222,11 +1227,11 @@ ask_rules() { node -e '
   deepEqual(["git push", "git push origin main", "git push -u origin my-feature", "git push --follow-tags", "git -C x push origin my-fix", "git reset HEAD x", "git status", "git commit -m clean", "git -C . commit -m '\''chore: clean up'\''", "git -C . checkout clean ok", "git -C x status", "sudoku", "ls"].filter(asks), [])'; }
 # Theirs come first and stay where they are.
 adds_rules() {
-  new_home rules claude git
+  new_home rules claude git; local denied; denied=$(echo '{}' > "$c/settings.json"; settings 'console.log(denied().map(r => r.slice(5, -1)).join(", "))')
   echo '{"theme":"dark","permissions":{"defaultMode":"plan","deny":["Read(.env)","Bash(sudo *)"],"allow":["Bash(git clean *)","Bash(b *)"],"ask":["Bash(npm publish *)","Bash(git reset* --hard*)","Bash(a *)"]}}' > "$c/settings.json"; tree start
   run --lang en --skip-plugins --dry-run > "$tmp/out" && grep '^note: permission rules' "$tmp/out" > "$tmp/line" && same_tree start && run --lang en --skip-plugins > "$tmp/out" && says "$(cat "$tmp/line")" &&
-    says "note: permission rules added: ask before git push* --force*, git push* -f*, git push* -uf*, git push* +*, git -* push* --force*, git -* push* -f*, git -* reset* --hard*, git -* clean -*; refuse the usual ways of reading ~/.ssh/**, ~/.aws/**, ~/.gnupg/**, .env.production. To remove one, delete it in settings.json: it stays that way" || return 1
-  settings 'assert.deepEqual(s.permissions, { defaultMode: "plan", deny: ["Read(.env)", "Bash(sudo *)", "Read(~/.ssh/**)", "Read(~/.aws/**)", "Read(~/.gnupg/**)", "Read(.env.production)"], allow: ["Bash(git clean *)", "Bash(b *)"],
+    says "note: permission rules added: ask before git push* --force*, git push* -f*, git push* -uf*, git push* +*, git -* push* --force*, git -* push* -f*, git -* reset* --hard*, git -* clean -*; refuse the usual ways of reading $denied. To remove one, delete it in settings.json: it stays that way" || return 1
+  settings 'assert.deepEqual(s.permissions, { defaultMode: "plan", deny: ["Read(.env)", "Bash(sudo *)", ...denied()], allow: ["Bash(git clean *)", "Bash(b *)"],
     ask: ["npm publish *", "git reset* --hard*", "a *", "git push* --force*", "git push* -f*", "git push* -uf*", "git push* +*", "git -* push* --force*", "git -* push* -f*", "git -* reset* --hard*", "git -* clean -*"].map(r => `Bash(${r})`) })' || return 1
   files > "$tmp/first"; run --skip-plugins && unchanged first && cp -R "$h" "$tmp/rules kept" && as_announced --uninstall && grep -q '^settings: removed.* permissions.ask, permissions.deny$' "$tmp/out" && same_tree start || return 1
   run --restore && settings 'assert.equal(s.permissions.ask.length, 11)' && run --restore && same_tree start || return 1
@@ -1235,7 +1240,7 @@ adds_rules() {
   edit_settings 'const p = s.permissions; p.ask = p.ask.filter(r => r !== "Bash(git push* -f*)" && r !== "Bash(git push* --force*)"); p.allow.push("Bash(git push* --force*)"); p.deny = p.deny.filter(r => !r.includes("aws"))' && stays_after_updates && run --skip-plugins --replace && settings 'assert(!JSON.stringify(s.permissions).includes("aws"))' && run --uninstall --skip-plugins &&
     settings 'assert.deepEqual(s.permissions, { defaultMode: "plan", deny: ["Read(.env)", "Bash(sudo *)"], allow: ["Bash(git clean *)", "Bash(b *)", "Bash(git push* --force*)"], ask: ["Bash(npm publish *)", "Bash(git reset* --hard*)", "Bash(a *)"] })' || return 1
   # Without the record, an uninstall can only list them.
-  rm -rf "$h"; cp -R "$tmp/rules kept" "$h"; rm -r "$c/volchan-code"; run --uninstall > "$tmp/out" && grep -qF 'may have added: ' "$tmp/out" && grep -qF ', permissions.ask Bash(git push* --force*), ' "$tmp/out" && grep -qF ', permissions.deny Read(.env.production). ' "$tmp/out" && ! grep -F 'Read(.env),' "$tmp/out" || return 1
+  rm -rf "$h"; cp -R "$tmp/rules kept" "$h"; rm -r "$c/volchan-code"; run --uninstall > "$tmp/out" && grep -qF 'may have added: ' "$tmp/out" && grep -qF ', permissions.ask Bash(git push* --force*), ' "$tmp/out" && grep -qF ', permissions.deny Read(~/.azure/**), ' "$tmp/out" && ! grep -F 'Read(.env),' "$tmp/out" || return 1
   # A run that stops before its record: what it added is known all the same.
   new_home rulesstop claude git; echo '{"permissions":{"ask":["Bash(a *)"]}}' > "$c/settings.json"; tree start
   run_with_fault "const fs = require('fs'), rename = fs.renameSync; fs.renameSync = (...a) => { if (/manifest.json$/.test(a[1])) throw Object.assign(new Error('EIO'), { code: 'EIO' }); rename(...a); }" --lang en --skip-plugins > "$tmp/out" 2>&1; [ $? = 1 ] && settings 'assert.equal(s.permissions.ask.length, 12)' && run --skip-plugins && run --uninstall && same_tree start || return 1
@@ -1248,7 +1253,7 @@ adds_rules() {
 updates_to_rules() {
   local v; for v in 1326d5b 39afcfc; do
     new_home "torules $v" claude git; echo '{"permissions":{"allow":["Bash(x *)"],"ask":["Bash(y *)"]}}' > "$c/settings.json"; tree start
-    past $v --lang en --skip-plugins && settings 'assert.deepEqual(s.permissions.ask, ["Bash(y *)"])' && run --skip-plugins > "$tmp/out" && grep -q '^note: permission rules added: .*sudo \*; refuse the usual ways of reading ' "$tmp/out" && settings 'assert.deepEqual([s.permissions.allow, s.permissions.ask.length, s.permissions.deny.length], [["Bash(x *)"], 12, 4])' &&
+    past $v --lang en --skip-plugins && settings 'assert.deepEqual(s.permissions.ask, ["Bash(y *)"])' && run --skip-plugins > "$tmp/out" && grep -q '^note: permission rules added: .*sudo \*; refuse the usual ways of reading ' "$tmp/out" && settings 'assert.deepEqual([s.permissions.allow, s.permissions.ask.length, s.permissions.deny], [["Bash(x *)"], 12, denied()])' &&
       files > "$tmp/first" && run --skip-plugins > "$tmp/out" && unchanged first && ! grep 'permission rules' "$tmp/out" && grep -q '"state": "installed"' <<<"$(run --doctor)" && run --uninstall && same_tree start || { echo "$v"; return 1; }
   done
 }
@@ -1256,14 +1261,14 @@ updates_to_rules() {
 uninstall_keeps_changes() {
   new_home since claude git; mkdir -p "$h/.config/herdr-app"; put plugins/installed_plugins.json '{"plugins":{"x@y":[{"scope":"user"}],"caveman@caveman":[{"scope":"user"}]}}'; put plugins/known_marketplaces.json '{"y":{}}'
   run --lang en --skip-plugins || return 1
-  echo mine >> "$c/commands/tutor.md"; put commands/own.md mine; put skills/tech-debt-audit/own.md mine; put notes.md mine; echo mine > "$h/out.md"
-  edit_settings 's.theme = "dark"; delete s.model; s.zeta = 1; s.env.MINE = "x"; s.hooks.Stop = [{ hooks: [{ type: "command", command: "mine" }] }]; s.hooks.PreToolUse[0].hooks.push({ type: "command", command: "mine" }); s.enabledPlugins = { "x@y": true }'
+  echo mine >> "$c/rules/volchan-code.md"; put commands/own.md mine; put skills/tech-debt-audit/own.md mine; put notes.md mine; echo mine > "$h/out.md"
+  edit_settings 's.theme = "dark"; delete s.model; s.zeta = 1; (s.env ??= {}).MINE = "x"; s.hooks.Stop = [{ hooks: [{ type: "command", command: "mine" }] }]; s.hooks.PreToolUse[0].hooks.push({ type: "command", command: "mine" }); s.enabledPlugins = { "x@y": true }'
   put statusline-input.json '{"captured_at":1}'; put statusline-sessions/a.json '{"captured_at":1}'; put statusline-sessions/b.json '{"mine":1}'; put statusline-sessions/a.json.12.tmp ''; put statusline-sessions/refresh.lock ''; mkdir -p "$c/plugins/claude-hud" "$c/statusline-sessions/own.json.1.tmp"
   manifest 'for (const f of ["commands/own.md", "notes.md", "../out.md", "commands/../notes.md"]) m.files[f] = hash("mine\n"); m.settings.zeta = { wrote: 1 }; m.settings["env.MINE"] = { wrote: "x" }; m.settings["hooks.Stop"] = { wrote: "mine" }; m.plugins = { "x@y": { added: true } }; m.marketplaces = ["y"];
     const t = dir + "/volchan-code/theirs.json", o = JSON.parse(fs.readFileSync(t, "utf8")); o.settings = { hooks: {} }; o.hooks = JSON.parse(fs.readFileSync(dir + "/settings.json", "utf8")).hooks; o.wrote.zeta = 1; o.folders.push("..", "plugins/claude-hud", "commands/own"); fs.writeFileSync(t, JSON.stringify(o))'
-  as_announced --uninstall && says "kept: commands/tutor.md, which you changed" && says "kept: commands/own.md, which this version of the setup does not know" && says "remove: 3 status line snapshots in statusline-sessions/" && grep -q '^kept: plugins/claude-hud/' "$tmp/out" && ! grep 'earlier version' "$tmp/out" || return 1
+  as_announced --uninstall && says "kept: rules/volchan-code.md, which you changed" && says "kept: commands/own.md, which this version of the setup does not know" && says "remove: 3 status line snapshots in statusline-sessions/" && grep -q '^kept: plugins/claude-hud/' "$tmp/out" && ! grep 'earlier version' "$tmp/out" || return 1
   settings 'const hook = { type: "command", command: "mine" }; assert.deepEqual(s, { theme: "dark", zeta: 1, env: { MINE: "x" }, hooks: { PreToolUse: [{ matcher: "Agent", hooks: [hook] }], Stop: [{ hooks: [hook] }] }, enabledPlugins: { "x@y": true } })' &&
-    [ "$(cd "$c" && find . -type f ! -path './volchan-code/*' | sort | paste -sd' ' -)" = "./commands/own.md ./commands/tutor.md ./notes.md ./plugins/installed_plugins.json ./plugins/known_marketplaces.json ./settings.json ./skills/tech-debt-audit/own.md ./statusline-sessions/b.json" ] && [ -d "$c/plugins/claude-hud" ] && [ -e "$h/out.md" ] && [ ! -e "$h/calls" ] || return 1
+    [ "$(cd "$c" && find . -type f ! -path './volchan-code/*' | sort | paste -sd' ' -)" = "./commands/own.md ./notes.md ./plugins/installed_plugins.json ./plugins/known_marketplaces.json ./rules/volchan-code.md ./settings.json ./skills/tech-debt-audit/own.md ./statusline-sessions/b.json" ] && [ -d "$c/plugins/claude-hud" ] && [ -e "$h/out.md" ] && [ ! -e "$h/calls" ] || return 1
   # A refresh that ends while the files go.
   new_home refreshing claude git; run --lang en --skip-plugins &&
     run_with_fault "const fs = require('fs'), rm = fs.rmSync; fs.rmSync = (p, o) => { if (/refresh-usage.mjs$/.test(p)) { const dir = p.replace('statusline/refresh-usage.mjs', 'statusline-sessions'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(dir + '/quotas.json', '{\"captured_at\":1}'); } rm(p, o); }" --uninstall > "$tmp/out" && [ ! -e "$c/statusline-sessions" ]
@@ -1284,7 +1289,7 @@ uninstalls_older_installs() {
   local copy; copy=$(cd "$c" && ls -d settings.json.bak-claude-setup-*); cp "$c/settings.json" "$c/settings.json.bak-claude-setup-20000101-000000"; echo '{"statusLine":{"command":"later"}}' > "$c/settings.json.bak-claude-setup-29991231-000000"
   edit_settings 's.pluginConfigs = { "ponytail@ponytail": { options: {} } }'; put skills/plannotator-last/SKILL.md x; put skills/diagram/SKILL.md mine; mkdir -p "$h/.local/bin"; touch "$h/.local/bin/plannotator"
   put plugins/installed_plugins.json '{"plugins":{"understand-anything@understand-anything":[{"scope":"user"}],"plannotator-run@plannotator":[{"scope":"user"}]}}'; put plugins/known_marketplaces.json '{"understand-anything":{},"mine":{}}'
-  as_announced --uninstall && grep -q "^note: your own status line, .* is in $copy\. " "$tmp/out" && grep -q '^kept: settings .* added: model, .*skipWorkflowUsageWarning, env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, pluginConfigs.ponytail@ponytail, modelSettings.claude-opus-5-5.effortLevel\. ' "$tmp/out" &&
+  as_announced --uninstall && grep -q "^note: your own status line, .* is in $copy\. " "$tmp/out" && grep -q '^kept: settings .* added: model, .*skipWorkflowUsageWarning, .*env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, env.PLANNOTATOR_PORT, pluginConfigs.ponytail@ponytail, modelSettings.claude-opus-5-5.effortLevel\. ' "$tmp/out" &&
     grep -q '^kept: plugins .* added: understand-anything@understand-anything\. ' "$tmp/out" && grep -q '^kept: marketplaces .* added: understand-anything\. ' "$tmp/out" && grep -q '^kept: what plannotator.* run: skills/plannotator-last, plannotator-run@plannotator, ~/.local/bin/plannotator$' "$tmp/out" || { cat "$tmp/out"; return 1; }
   # Their own status line kept by a version whose record has no settings. What they had before it is not listed.
   new_home kept claude git rtk; echo '{"theme":"auto","statusLine":{"type":"command","command":"mine"},"enabledPlugins":{"ponytail@ponytail":true}}' > "$c/settings.json"
@@ -1312,6 +1317,55 @@ claude plugin marketplace remove ponytail" ] && settings 'assert.deepEqual(s, { 
   mv "$h/claude" "$h/bin/claude"; run --uninstall --skip-plugins > "$tmp/out" && grep -q '^nothing to remove' "$tmp/out" && grep -q '^note: its plugins and marketplaces are still there' "$tmp/out" && [ ! -e "$h/calls" ] || return 1
   run --lang en --skip-plugins && [ -d "$c/volchan-code/backups/original" ] && run --uninstall && [ "$(calls uninstall)" = 3 ] && settings 'assert.deepEqual(s, { enabledPlugins: { "own@caveman": true, "claude-hud@claude-hud": true } })'
 }
+# What 0.9.0 brought and this version does not: its own unchanged files go, the rest stays until an uninstall.
+v0_9_0=a5df0dae6c3ebcbc00d15258034daf07bb88c890 retired_plugins='codebase-cleanup@claude-code-workflows, claude-hud@claude-hud, coderabbit@claude-plugins-official'
+retires_from_0_9_0() {
+  local note="note: this setup no longer brings these plugins, and leaves those you have: $retired_plugins. To remove one, run claude plugin uninstall <name>" f
+  new_home audited claude git; plugin_claude; echo '{"theme":"dark","permissions":{"deny":["Read(mine)"]}}' > "$c/settings.json"; put commands/own.md mine; tree start
+  past $v0_9_0 --lang en > "$tmp/out" && [ -e "$c/commands/tutor.md" ] && settings 'assert.deepEqual([s.enableWorkflows, s.agentPushNotifEnabled, s.env.PLANNOTATOR_PORT, s.permissions.deny.length], [true, false, "0", 5])' && cp -R "$h" "$tmp/from 0.9.0" || { cat "$tmp/out"; return 1; }
+  # Nothing changed by hand.
+  rm "$h/calls"; state before; run > "$tmp/out" && says "$note" && grep -q '^note: permission rules added: refuse .*~/\.netrc' "$tmp/out" && ! grep '^kept' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  for f in fix-code improve-comments tutor; do says "remove: commands/$f.md" && [ ! -e "$c/commands/$f.md" ] || return 1; done
+  [ ! -e "$c/skills/herdr-showcase" ] && ! grep TodoWrite "$c/skills/tech-debt-audit/SKILL.md" && ! grep uninstall "$h/calls" || return 1
+  settings 'assert.deepEqual([s.enableWorkflows, s.agentPushNotifEnabled, s.env, [...s.permissions.deny].sort()], [true, false, { CLAUDE_CODE_ARTIFACT_AUTO_OPEN: "0", PLANNOTATOR_PORT: "0" }, ["Read(mine)", ...denied()].sort()]); for (const p of ["codebase-cleanup@claude-code-workflows", "claude-hud@claude-hud", "coderabbit@claude-plugins-official"]) assert(s.enabledPlugins[p], p)' || return 1
+  run > "$tmp/out" && says "$note" && ! grep -E '^(remove|kept)' "$tmp/out" && run --restore && same_state before && run --restore || return 1
+  # A command they put back is theirs, even with our text.
+  cp "$tmp/$v0_9_0/home"/commands/tutor.md "$c/commands/tutor.md" && run > "$tmp/out" && [ -e "$c/commands/tutor.md" ] && ! grep '^remove' "$tmp/out" || return 1
+  run --uninstall > "$tmp/out" && grep -q '^plugins: remove .*codebase-cleanup@.*claude-hud@.*coderabbit@' "$tmp/out" && grep -q '^marketplaces: remove .*claude-hud' "$tmp/out" && [ "$(grep '^kept' "$tmp/out")" = 'kept: commands/tutor.md, yours or changed by you' ] || { cat "$tmp/out"; return 1; }
+  settings 'assert.deepEqual([s.enabledPlugins ?? {}, s.extraKnownMarketplaces ?? {}], [{}, {}]); delete s.enabledPlugins; delete s.extraKnownMarketplaces; assert.deepEqual(s, { theme: "dark", permissions: { deny: ["Read(mine)"] } })' && [ "$(cat "$c/commands/own.md")" = mine ] && [ -e "$c/commands/tutor.md" ] && [ ! -e "$c/skills" ] || return 1
+  # A command, two settings and two plugins that are theirs: one plugin turned off, one uninstalled, and later on installed by them.
+  rm -rf "$h"; cp -R "$tmp/from 0.9.0" "$h"; echo mine >> "$c/commands/tutor.md"; cp "$c/commands/tutor.md" "$tmp/mine.md"
+  edit_settings 's.enableWorkflows = false; s.env.PLANNOTATOR_PORT = "5000"; s.enabledPlugins["claude-hud@claude-hud"] = false'; (export HOME="$h"; PATH="$h/bin:$PATH"; claude plugin uninstall coderabbit@claude-plugins-official)
+  run > "$tmp/out" && says "kept: commands/tutor.md, which you changed" && says "${note/, coderabbit@claude-plugins-official/}" && (export HOME="$h"; PATH="$h/bin:$PATH"; claude plugin install coderabbit@claude-plugins-official) && run > "$tmp/out" && same "$tmp/mine.md" "$c/commands/tutor.md" || { cat "$tmp/out"; return 1; }
+  as_announced --uninstall > /dev/null; same "$tmp/mine.md" "$c/commands/tutor.md" && settings 'assert.deepEqual([s.enableWorkflows, s.agentPushNotifEnabled, s.env, s.enabledPlugins], [false, undefined, { PLANNOTATOR_PORT: "5000" }, { "coderabbit@claude-plugins-official": true }])' || { cat "$tmp/out"; return 1; }
+}
+# Nothing is removed through a link to their dotfiles: the update says so, and an uninstall still gives back the file that ours replaced.
+retires_behind_links() {
+  new_home retiredlink claude git; mkdir -p "$h/dotfiles"; echo mine > "$h/dotfiles/tutor.md"; ln -s "$h/dotfiles" "$c/commands"; [ -L "$c/commands" ] || return 0
+  past $v0_9_0 --lang en --skip-plugins --replace && [ -e "$h/dotfiles/fix-code.md" ] || return 1
+  local f i; for i in 1 2; do run --skip-plugins > "$tmp/out" || return 1
+    for f in fix-code tutor; do says "kept: commands/$f.md, reached through a link: remove it yourself if you do not need it" && [ -e "$h/dotfiles/$f.md" ] || { cat "$tmp/out"; return 1; }; done; done
+  run --uninstall && [ -L "$c/commands" ] && [ "$(cat "$h/dotfiles/tutor.md")" = mine ]
+}
+# Two versions wrote two values: each goes when it is still the one written, with a record and, listed only, without one.
+retires_both_ports() {
+  local port; new_home ports claude git; run --lang en --skip-plugins && cp -R "$h" "$tmp/no port" || return 1
+  for port in 19432 0; do
+    rm -rf "$h"; cp -R "$tmp/no port" "$h"; edit_settings "s.env = { PLANNOTATOR_PORT: '$port' }"; manifest "m.settings['env.PLANNOTATOR_PORT'] = { wrote: '$port' }"
+    run --skip-plugins && settings "assert.equal(s.env.PLANNOTATOR_PORT, '$port')" && run --uninstall > "$tmp/out" && ! grep PLANNOTATOR_PORT "$c/settings.json" 2>/dev/null || { echo "$port"; cat "$tmp/out"; return 1; }
+    old_install b9fef33 && edit_settings "s.env.PLANNOTATOR_PORT = '$port'" && run --uninstall > "$tmp/out" && [ "$(grep -o 'env\.PLANNOTATOR_PORT' "$tmp/out" | wc -l | tr -d ' ')" = 1 ] || { echo "$port, no record"; cat "$tmp/out"; return 1; }
+    new_home ports claude git
+  done
+  rm -rf "$h"; cp -R "$tmp/no port" "$h"; edit_settings 's.env = { PLANNOTATOR_PORT: "19432" }'; manifest 'm.settings["env.PLANNOTATOR_PORT"] = { wrote: "0" }'
+  run --skip-plugins && run --uninstall && settings 'assert.equal(s.env.PLANNOTATOR_PORT, "19432")'
+}
+# What only makes sense with herdr: its skill where the app is, and artifacts that do not open by themselves where its command opens them.
+only_with_herdr() {
+  local skill=skills/herdr-showcase/SKILL.md; new_home herdr claude git
+  run --lang en --skip-plugins && [ ! -e "$c/$skill" ] && settings 'assert(!("env" in s))' && run --doctor > "$tmp/out" && ! grep ARTIFACT "$tmp/out" || return 1
+  mkdir -p "$h/.config/herdr-app/bin"; run --skip-plugins && { [ "$(uname)" != Darwin ] && [ ! -e "$c/$skill" ] || same "home/$skill" "$c/$skill"; } && settings 'assert(!("env" in s))' || return 1
+  touch "$h/.config/herdr-app/bin/herdr-open-url"; run --skip-plugins && settings 'assert.equal(s.env.CLAUDE_CODE_ARTIFACT_AUTO_OPEN, "0")'
+}
 # plannotator adds a second plugin by itself: it goes with ours, not with the one of the person.
 uninstalls_companion() {
   new_home companion claude git; plugin_claude; run --lang en > "$tmp/out" && (export HOME="$h"; PATH="$h/bin:$PATH"; claude plugin install plannotator-run@plannotator) && cp -R "$h" "$tmp/with companion" || return 1
@@ -1329,8 +1383,8 @@ restores() {
   # The oldest state comes last.
   run --restore nope > "$tmp/out" 2>&1; [ $? = 1 ] && [ "$(sed -n 's/^  //p' "$tmp/out")" = "$(cd "$c/volchan-code/backups" && ls -d 2* | sort -r; echo original)" ] || return 1
   # The person's changes: an added file stays, a changed one goes back and is in the new backup.
-  echo changed > "$c/commands/tutor.md"; echo changed > "$c/commands/own.md"; run --restore > "$tmp/out" && says "replaced: commands/tutor.md, which you changed since. Your version is in the backup made now" && [ "$(cat "$c/commands/tutor.md" "$c/commands/own.md")" = "$(printf 'mine\nchanged')" ] &&
-    [ "$(cat "$(sed -n 's/^backup: the state before this restore is in \(.*\)\. .*/\1/p' "$tmp/out")/commands/tutor.md")" = changed ] || return 1
+  echo changed > "$c/skills/tech-debt-audit/SKILL.md"; echo changed > "$c/commands/own.md"; run --restore > "$tmp/out" && says "replaced: skills/tech-debt-audit/SKILL.md, which you changed since. Your version is in the backup made now" && [ "$(cat "$c/skills/tech-debt-audit/SKILL.md" "$c/commands/own.md")" = "$(printf 'mine\nchanged')" ] &&
+    [ "$(cat "$(sed -n 's/^backup: the state before this restore is in \(.*\)\. .*/\1/p' "$tmp/out")/skills/tech-debt-audit/SKILL.md")" = changed ] || return 1
   echo mine > "$c/commands/own.md"; run --skip-plugins --replace && undoes --uninstall && run --restore && undoes --restore original && same_state start || return 1
   # Stopped at its very end, it has nothing left to do.
   echo original > "$c/volchan-code/backups/restoring"; run --restore && same_state start && [ ! -e "$c/volchan-code/backups/restoring" ] || return 1
@@ -1345,11 +1399,11 @@ restores() {
 # A backup from before an uninstall brings back the `original` of its own install, also when the files are the same already or
 # the end of the restore runs twice.
 restores_another_install() {
-  local id; full_home across; run --lang en --skip-plugins --replace && run --lang fr --skip-plugins && run --uninstall && put commands/tutor.md newer && run --lang en --skip-plugins --replace || return 1
-  id=$(cd "$c/volchan-code/backups" && ls -d 2* | head -n 1); run --restore "$id" && grep -q mine "$c/volchan-code/backups/original/commands/tutor.md" && run --restore "$id" > "$tmp/out" && grep -q '^nothing to restore' "$tmp/out" && echo "$id" > "$c/volchan-code/backups/restoring" && run --restore && run --uninstall && same_tree start || return 1
+  local id; full_home across; run --lang en --skip-plugins --replace && run --lang fr --skip-plugins && run --uninstall && put skills/tech-debt-audit/SKILL.md newer && run --lang en --skip-plugins --replace || return 1
+  id=$(cd "$c/volchan-code/backups" && ls -d 2* | head -n 1); run --restore "$id" && grep -q mine "$c/volchan-code/backups/original/skills/tech-debt-audit/SKILL.md" && run --restore "$id" > "$tmp/out" && grep -q '^nothing to restore' "$tmp/out" && echo "$id" > "$c/volchan-code/backups/restoring" && run --restore && run --uninstall && same_tree start || return 1
   # An uninstall that left plugins, gone back to, is still one: the next install saves what is there then.
   full_home left; put plugins/installed_plugins.json '{"plugins":{"ponytail@ponytail":[{"scope":"user"}]}}'; run --lang en --skip-plugins --replace && manifest 'm.plugins["ponytail@ponytail"] = { added: true }' && run --uninstall --skip-plugins && run --restore && run --restore || return 1
-  put commands/tutor.md newer; tree start; run --lang en --skip-plugins --replace && run --uninstall --skip-plugins && same_tree start
+  put skills/tech-debt-audit/SKILL.md newer; tree start; run --lang en --skip-plugins --replace && run --uninstall --skip-plugins && same_tree start
 }
 # Backups of the version before theirs.json, which only hold what their run changed.
 restores_older_backups() {
@@ -1366,11 +1420,11 @@ restores_older_backups() {
 refuses_rename="{ const fs = require('fs'), rename = fs.renameSync; fs.renameSync = (...a) => { if (/backups.original[-0-9]*$/.test(a[0])) throw Object.assign(new Error('EXDEV'), { code: 'EXDEV' }); return rename(...a); }; }"
 stops_at() { run_with_fault "$refuses_rename const fs = require('fs'); for (const f of ['renameSync', 'rmSync', 'copyFileSync', 'writeFileSync']) { const real = fs[f]; fs[f] = (...a) => { if (new RegExp('$2').test([f, ...a.filter(x => typeof x === 'string')].join(' '))) throw Object.assign(new Error('EIO'), { code: 'EIO' }); return real(...a); }; }" "$1" > "$tmp/out" 2>&1; [ $? = 1 ] || { echo "$1 $2: no error"; return 1; }; }
 finishes_after_errors() {
-  local at id n step edit="$c/commands/fix-code.md"; tree before; cp -Rp "$h" "$tmp/base$1"; run "$1" && tree want || return 1
-  for at in 'copyFileSync .*commands.tutor.md' 'renameSync .*settings.json' 'rmSync .*e-cadre.mjs$' '(renameSync|rmSync) .*volchan-code.manifest.json$' moves; do
+  local at id n step edit="$c/rules/volchan-code.md"; tree before; cp -Rp "$h" "$tmp/base$1"; run "$1" && tree want || return 1
+  for at in 'copyFileSync .*tech-debt-audit.SKILL.md' 'renameSync .*settings.json' 'rmSync .*e-cadre.mjs$' '(renameSync|rmSync) .*volchan-code.manifest.json$' moves; do
     rm -rf "$h"; cp -Rp "$tmp/base$1" "$h"
     if [ "$at" != moves ]; then stops_at "$1" "$at" || return 1; else
-      for step in 'copyFileSync .*backups.original.*tutor.md .*unfinished' 'renameSync .*unfinished .*backups.original' 'writeFileSync .*volchan-code-moved' 'rmSync .*backups.original[-0-9]*$'; do stops_at "$1" "$step" || return 1; done
+      for step in 'copyFileSync .*backups.original.*tech-debt-audit.SKILL.md .*unfinished' 'renameSync .*unfinished .*backups.original' 'writeFileSync .*volchan-code-moved' 'rmSync .*backups.original[-0-9]*$'; do stops_at "$1" "$step" || return 1; done
     fi
     if [[ $at == copy* ]]; then grep -q '^error: .*your files are unchanged' "$tmp/out" && same_tree before; else grep -q "^error: .*run ./install.sh $1 again to finish" "$tmp/out"; fi || { echo "$1 $at"; cat "$tmp/out"; return 1; }
     [ -e "$c/statusline/e-cadre.mjs" ] || ! grep -qE 'bash.*statusline/statusline.sh|node.*statusline/e-cadre.mjs' "$c/settings.json" || { echo "$1 $at: settings.json runs a script that is gone"; return 1; }
@@ -1396,7 +1450,7 @@ goes_back_after_errors() {
     run --lang en --skip-plugins --replace && stops_at --uninstall "$at" && run --skip-plugins --replace && run --uninstall && same_tree start || { echo "install after --uninstall $at"; return 1; }
     # Gone back to, that state is one without this setup: the install after it adds the files.
     for o in "--skip-plugins --replace" --restore; do
-      run --lang en --skip-plugins --replace && stops_at --uninstall "$at" && run $o && run --restore && same_tree start && run --skip-plugins && [ -e "$c/commands/fix-code.md" ] && run --uninstall && same_tree start || { echo "$o, then --restore, after --uninstall $at"; return 1; }
+      run --lang en --skip-plugins --replace && stops_at --uninstall "$at" && run $o && run --restore && same_tree start && run --skip-plugins && [ -e "$c/rules/volchan-code.md" ] && run --uninstall && same_tree start || { echo "$o, then --restore, after --uninstall $at"; return 1; }
     done
   done
   new_home replugged claude git; plugin_claude; echo '{"theme":"dark"}' > "$c/settings.json"; run --lang en && stops_at --uninstall 'rmSync .*volchan-code.manifest.json$' && cp -Rp "$h" "$tmp/stopped" && run > "$tmp/out" && says "plugin ponytail@ponytail" || return 1
@@ -1525,10 +1579,10 @@ refuses_mixed_options() {
 }
 # Links stay, nothing is removed through them, and another account keeps its own install.
 uninstalls_with_links() {
-  new_home unlink claude git; mkdir -p "$h/dotfiles/commands" "$h/work"; echo '{"model":"x"}' > "$h/dotfiles/settings.json"; echo mine > "$h/dotfiles/tutor.md"
-  ln -s "$h/dotfiles/settings.json" "$c/settings.json"; ln -s "$h/dotfiles/commands" "$c/commands"; ln -s "$h/dotfiles/tutor.md" "$c/commands/tutor.md"; tree start
+  new_home unlink claude git; mkdir -p "$h/dotfiles/skills" "$c/rules" "$h/work"; echo '{"model":"x"}' > "$h/dotfiles/settings.json"; echo mine > "$h/dotfiles/tutor.md"
+  ln -s "$h/dotfiles/settings.json" "$c/settings.json"; ln -s "$h/dotfiles/skills" "$c/skills"; ln -s "$h/dotfiles/tutor.md" "$c/rules/volchan-code.md"; tree start
   account="$h/work" run --lang en --skip-plugins && (cd "$h/work" && find . -type f -exec cksum {} + | sort) > "$tmp/work" && run --lang en --skip-plugins --replace && as_announced --uninstall || return 1
-  grep -q '^kept: commands/fix-code.md, reached through a link' "$tmp/out" && [ "$(cat "$h/dotfiles/settings.json" "$h/dotfiles/tutor.md")" = "$(printf '{"model":"x"}\nmine')" ] && rm "$h/dotfiles/commands/fix-code.md" "$h/dotfiles/commands/improve-comments.md" && same_tree start || return 1
+  grep -q '^kept: skills/tech-debt-audit/SKILL.md, reached through a link' "$tmp/out" && [ "$(cat "$h/dotfiles/settings.json" "$h/dotfiles/tutor.md")" = "$(printf '{"model":"x"}\nmine')" ] && rm -r "$h/dotfiles/skills/"* && same_tree start || return 1
   (cd "$h/work" && find . -type f -exec cksum {} + | sort) > "$tmp/after"; same "$tmp/work" "$tmp/after" || return 1
   # Neither read nor written through a link, and a folder of theirs stays.
   local note="$c/volchan-code/backups/restoring"; echo original > "$h/out.md"; ln -sf "$h/out.md" "$note"; run --restore > "$tmp/out" && grep -q '^restore: the state saved in .*/backups/2[0-9-]*$' "$tmp/out" && [ "$(cat "$h/out.md")" = original ] && [ ! -e "$note" ] || return 1
@@ -1564,7 +1618,7 @@ on_terminal() {
 # An own config with four differences: two files, model and theme. On Windows, node does not find this git.
 own_config() {
   new_home "$1" claude; printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v git)" > "$h/bin/git"; chmod +x "$h/bin/git"
-  put CLAUDE.md mine; put commands/own.md mine; put commands/tutor.md mine; put skills/own/SKILL.md mine; put skills/create-orchestrator/SKILL.md mine
+  put CLAUDE.md mine; put commands/own.md mine; put rules/volchan-code.md mine; put skills/own/SKILL.md mine; put skills/create-orchestrator/SKILL.md mine
   put settings.json '{"model":"my-model","theme":"my-theme","apiKeyHelper":"secret-value"}'
 }
 # $1: a home, $2: answers, then the options that do the same.
@@ -1578,30 +1632,30 @@ same_as_options() {
 no_config() { new_home "$1" claude git; }
 # The three languages come first. An answer that is not one is asked again, and the first language is that of the questions.
 menu_like_options() {
-  local count=16; [ -n "$stdin" ] || count=15
+  local count=12; [ -n "$stdin" ] || count=11
   same_as_options no_config $'francais\nfr\n-\n-\n-' --lang fr --claude-lang fr && [ "$(grep -c '^Language of this installation (1 of 3)$' "$tmp/out")" = 1 ] && grep -q "^  $count réglages: Claude te répond en français, Opus, plein écran, …$" "$tmp/out" && grep -q "Barre d'état: .* en français$" "$tmp/out" || { cat "$tmp/out"; return 1; }
   same_as_options own_config $'-\n-\n-\n-' --claude-lang english && same_as_options own_config $'-\nfr\nGerman\n9\nd\n1' --lang fr --claude-lang German && grep -q '^  1) Merge: add what is missing, keep everything of yours$' "$tmp/out" && same_as_options own_config $'-\nEN\n3\nitalian\n3' --replace --claude-lang italian || return 1
   # One file and one setting taken, one of each kept, then an update.
-  same_as_options own_config $'-\n-\n-\n2\nx\nd\nt\nk\nd\nt\n-' --take commands/tutor.md,model --claude-lang en && { grep -q '^  - mine$' "$tmp/out" || no_rights; } && grep -qx "3 of 4   the setting model" "$tmp/out" && grep -qE '^  yours +my-model$' "$tmp/out" && grep -qE '^  ours +opus$' "$tmp/out" || { cat "$tmp/out"; return 1; }
-  run --skip-plugins && same_state options && same home/commands/tutor.md "$c/commands/tutor.md" && [ "$(cat "$c/skills/create-orchestrator/SKILL.md")" = mine ] && settings 'assert.deepEqual([s.model, s.theme], ["opus", "my-theme"])' || return 1
+  same_as_options own_config $'-\n-\n-\n2\nx\nd\nt\nk\nd\nt\n-' --take rules/volchan-code.md,model --claude-lang en && { grep -q '^  - mine$' "$tmp/out" || no_rights; } && grep -qx "3 of 4   the setting model" "$tmp/out" && grep -qE '^  yours +my-model$' "$tmp/out" && grep -qE '^  ours +opus$' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  run --skip-plugins && same_state options && same home/rules/volchan-code.md "$c/rules/volchan-code.md" && [ "$(cat "$c/skills/create-orchestrator/SKILL.md")" = mine ] && settings 'assert.deepEqual([s.model, s.theme], ["opus", "my-theme"])' || return 1
   # A folder is taken whole, by its name or by one of its files.
-  local name; for name in skills/create-orchestrator skills/create-orchestrator/SKILL.md; do own_config "folder ${#name}"; run --skip-plugins --take $name && same home/skills/create-orchestrator/SKILL.md "$c/skills/create-orchestrator/SKILL.md" && [ -d "$c/skills/create-orchestrator/references" ] && [ "$(cat "$c/commands/tutor.md")" = mine ] || return 1; done
+  local name; for name in skills/create-orchestrator skills/create-orchestrator/SKILL.md; do own_config "folder ${#name}"; run --skip-plugins --take $name && same home/skills/create-orchestrator/SKILL.md "$c/skills/create-orchestrator/SKILL.md" && [ -d "$c/skills/create-orchestrator/references" ] && [ "$(cat "$c/rules/volchan-code.md")" = mine ] || return 1; done
 }
 # With the output in a file, the questions and their details still show. In 80 columns.
 details_on_screen() {
   own_config screen; printf '\n\n\nd\n' | at_home node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" --skip-plugins > "$tmp/out" 2> "$tmp/screen"
-  [ ! -s "$tmp/out" ] && ! grep -E 'secret-value|install\.sh|backup:|dry run' "$tmp/screen" && grep -qx '  In both: commands/tutor.md, skills/create-orchestrator/, model, theme (4 differences)' "$tmp/screen" && grep -qx '  Only yours: CLAUDE.md, 1 command, 1 skill, 1 setting (stays as it is)' "$tmp/screen" &&
-    grep -q '^  Files .*commands/fix-code.md' "$tmp/screen" && grep -q autoCompactWindow=400000 "$tmp/screen" &&
-    node -e 'const long = require("fs").readFileSync(0, "utf8").split("\n").filter(l => l.length > 90); if (long.length) { console.log(long); process.exit(1); }' < "$tmp/screen" || { cat "$tmp/screen"; return 1; }
+  [ ! -s "$tmp/out" ] && ! grep -E 'secret-value|install\.sh|backup:|dry run' "$tmp/screen" && grep -qx '  In both: rules/volchan-code.md, skills/create-orchestrator/, model, theme (4 differences)' "$tmp/screen" && grep -qx '  Only yours: CLAUDE.md, 1 command, 1 skill, 1 setting (stays as it is)' "$tmp/screen" &&
+    grep -q '^  Files .*hooks/quota-check.mjs' "$tmp/screen" && grep -q autoCompactWindow=400000 "$tmp/screen" &&
+    node -e 'const long = require("fs").readFileSync(0, "utf8").split("\n").filter(l => l.length > 91); if (long.length) { console.log(long); process.exit(1); }' < "$tmp/screen" || { cat "$tmp/screen"; return 1; }
   # Their own status line: its command is never shown.
   put settings.json '{"statusLine":{"type":"command","command":"secret-value"}}'; asked $'-\n-\n-\n2\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1; grep -qx "3 of 3   the setting statusLine" "$tmp/out" && grep -qE '^  yours +…$' "$tmp/out" && grep -qE '^  ours +statusline/(statusline.sh|e-cadre.mjs)$' "$tmp/out" && ! grep secret-value "$tmp/out" || { cat "$tmp/out"; return 1; }
 }
 # How many plugins, from how many sources, before anything is installed. Their names and commits on demand, next to a config. Enter accepts.
 plugins_on_screen() {
   new_home new claude git; plugin_claude; files > "$tmp/before"
-  asked $'-\n-\n-\n-\nn' > "$tmp/out" 2>&1; [ $? = 130 ] && unchanged before && [ ! -e "$h/calls" ] && [ ! -e "$h/calls.curl" ] && grep -qx '  34 plugins: from 7 sources, made by others. 0.5 GB, 2 to 5 minutes' "$tmp/out" && [ "$(grep -o 'Press Enter to install' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] || { cat "$tmp/out"; return 1; }
-  asked $'-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && [ "$(calls install)" = 34 ] && grep -q "^note: the plannotator plugin needs its CLI.* https://raw.githubusercontent.com/backnotprop/plannotator/$(pin_of plannotator)/scripts/install\." "$tmp/out" || { cat "$tmp/out"; return 1; }
-  own_config own; asked $'-\n-\n-\nd' > "$tmp/out" 2>&1; grep -q '^  Plugins .*coderabbit' "$tmp/out" && grep -qF "ayghri/i-have-adhd#$(pin_of i-have-adhd | cut -c1-7)" <(tr '\n' ' ' < "$tmp/out") && grep -qF 'web-scripting' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  asked $'-\n-\n-\n-\nn' > "$tmp/out" 2>&1; [ $? = 130 ] && unchanged before && [ ! -e "$h/calls" ] && [ ! -e "$h/calls.curl" ] && grep -qx '  31 plugins: from 6 sources, made by others. 0.5 GB, 2 to 5 minutes' "$tmp/out" && [ "$(grep -o 'Press Enter to install' "$tmp/out" | wc -l | tr -d ' ')" = 2 ] || { cat "$tmp/out"; return 1; }
+  asked $'-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && [ "$(calls install)" = 31 ] && grep -q "^note: the plannotator plugin needs its CLI.* https://raw.githubusercontent.com/backnotprop/plannotator/$(pin_of plannotator)/scripts/install\." "$tmp/out" || { cat "$tmp/out"; return 1; }
+  own_config own; asked $'-\n-\n-\nd' > "$tmp/out" 2>&1; grep -q '^  Plugins .*frontend-design' "$tmp/out" && grep -qF "ayghri/i-have-adhd#$(pin_of i-have-adhd | cut -c1-7)" <(tr '\n' ' ' < "$tmp/out") && grep -qF 'web-scripting' "$tmp/out" || { cat "$tmp/out"; return 1; }
   # From a marketplace of the person, no commit is promised.
   put settings.json '{"enabledPlugins":{"ponytail@ponytail":true},"extraKnownMarketplaces":{"ponytail":{"source":{"source":"github","repo":"DietrichGebert/ponytail"}}}}'
   asked $'-\n-\n-\nd' > "$tmp/out" 2>&1; ! grep -F "ponytail#" "$tmp/out" && [ "$(grep -cF 'i-have-adhd#' "$tmp/out")" = 1 ] || { cat "$tmp/out"; return 1; }
@@ -1612,8 +1666,8 @@ menu_second_account() {
   asked $'-\nfr\n-\n4\n../x\nother\nWork' --skip-plugins > "$tmp/out" 2>&1 && same_others && [ "$(grep -o 'Name for this account' "$tmp/out" | wc -l | tr -d ' ')" = 3 ] || { cat "$tmp/out"; return 1; }
   c="$h/.claude-work"; state asked; own_config options; run --skip-plugins --account work --lang fr --claude-lang en && c="$h/.claude-work" && state options && sed 's/options home/asked home/g' "$tmp/options" > "$tmp/expected" && same "$tmp/expected" "$tmp/asked" || return 1
   c="$h/.claude"; asked $'2\n-\n-\n-\n4\nwork' --skip-plugins > "$tmp/out" 2>&1; [ $? = 130 ] && grep -q '/.claude-work is already used' "$tmp/out" || return 1
-  c="$h/.claude-pro"; put .claude.json '{}'; put commands/tutor.md mine
-  asked $'-\n-\n-\n2\nt' --skip-plugins --account pro > "$tmp/out" 2>&1 && ! grep Separate "$tmp/out" && same home/commands/tutor.md "$c/commands/tutor.md" || { cat "$tmp/out"; return 1; }
+  c="$h/.claude-pro"; put .claude.json '{}'; put rules/volchan-code.md mine
+  asked $'-\n-\n-\n2\nt' --skip-plugins --account pro > "$tmp/out" 2>&1 && ! grep Separate "$tmp/out" && same home/rules/volchan-code.md "$c/rules/volchan-code.md" || { cat "$tmp/out"; return 1; }
 }
 # The setup is in the account "work" only. Each file of its status line that goes comes back with an update.
 only_work() { own_config "$1"; asked $'-\n-\n-\n4\nwork' --skip-plugins > "$tmp/out" 2>&1 && says "  update   git pull && ./install.sh --account work" && others others && outdated work; }
@@ -1628,19 +1682,19 @@ update_after_separate() {
   asked - --skip-plugins --dry-run > "$tmp/out" 2>&1 && unchanged before && says "add: statusline/statusline.sh" || return 1
   asked - --skip-plugins > "$tmp/out" 2>&1 && same_others && updated work && says "Updating ~/.claude-work" && [ "$(grep -c Choice "$tmp/out")" = 1 ] || { cat "$tmp/out"; return 1; }
   # Asked for, it installs here: from the question, which leads to the menu, or with the option. Then it is an update again.
-  outdated work; asked 2 --dry-run --lang en --skip-plugins > "$tmp/out" 2>&1 && same_others && says "add: rules/volchan-code.md" && ! updated work || { cat "$tmp/out"; return 1; }
-  asked $'2\n-\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1 && grep -q '1) Merge' "$tmp/out" && [ -e "$c/rules/volchan-code.md" ] && ! updated work || { cat "$tmp/out"; return 1; }
+  outdated work; asked 2 --dry-run --lang en --skip-plugins > "$tmp/out" 2>&1 && same_others && says "add: hooks/quota-check.mjs" && ! updated work || { cat "$tmp/out"; return 1; }
+  asked $'2\n-\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1 && grep -q '1) Merge' "$tmp/out" && [ -e "$c/hooks/quota-check.mjs" ] && ! updated work || { cat "$tmp/out"; return 1; }
   run --skip-plugins > "$tmp/out" && grep -q 'account work$' "$tmp/out" && ! updated work || return 1
   # What is wrong in the config left alone does not matter to the others.
   only_work wrong && echo '{"a": 1,}' > "$c/settings.json" && refuses "run ./install.sh --account work --lang en --skip-plugins. To"
 }
 install_beside_another() {
-  local o; for o in --here "--take model" --replace; do only_work "beside ${#o}" && run --skip-plugins $o > "$tmp/out" && [ -e "$c/rules/volchan-code.md" ] && ! updated work || { cat "$tmp/out"; return 1; }; done
+  local o; for o in --here "--take model" --replace; do only_work "beside ${#o}" && run --skip-plugins $o > "$tmp/out" && [ -e "$c/hooks/quota-check.mjs" ] && ! updated work || { cat "$tmp/out"; return 1; }; done
   # One that stopped before its first file is finished by the command it gives.
   only_work stopped; run_with_fault "const fs = require('fs'), rename = fs.renameSync; let n = 0; fs.renameSync = (...a) => { if (++n > 2) throw Object.assign(new Error('EIO'), { code: 'EIO' }); rename(...a); }" --here --lang en --skip-plugins > "$tmp/out" 2>&1
-  grep -q 'run ./install.sh again to finish$' "$tmp/out" && [ ! -e "$c/rules" ] && run --skip-plugins > "$tmp/out" && [ -e "$c/rules/volchan-code.md" ] && ! updated work || { cat "$tmp/out"; return 1; }
+  grep -q 'run ./install.sh again to finish$' "$tmp/out" && [ ! -e "$c/hooks" ] && run --skip-plugins > "$tmp/out" && [ -e "$c/hooks/quota-check.mjs" ] && ! updated work || { cat "$tmp/out"; return 1; }
   # On a terminal the option leads to the menu, where Separate still works.
-  only_work menu && asked $'-\n-\n-\n4\nthird' --here --skip-plugins > "$tmp/out" 2>&1 && ! grep -q '1) Update' "$tmp/out" && updated third && [ ! -e "$c/rules" ] || { cat "$tmp/out"; return 1; }
+  only_work menu && asked $'-\n-\n-\n4\nthird' --here --skip-plugins > "$tmp/out" 2>&1 && ! grep -q '1) Update' "$tmp/out" && updated third && [ ! -e "$c/hooks" ] || { cat "$tmp/out"; return 1; }
   # Several: all of them, also after a plugin that failed, but not after one that needs the person.
   c="$h/.claude" outdated third; refuses "run ./install.sh --account third --lang en --skip-plugins, then ./install.sh --account work --lang en --skip-plugins. To" || return 1
   printf '#!/bin/sh\nexit 1\n' > "$h/bin/claude"; asked - > "$tmp/out" 2>&1; [ $? = 1 ] && updated third && updated work && ! grep 'in other accounts' "$tmp/out" || { cat "$tmp/out"; return 1; }
@@ -1689,7 +1743,7 @@ cancelled_questions() {
 }
 # An install that lacks a file, with one of theirs, a file and a setting that they changed, and French as the language of the installer.
 older_install() {
-  no_config "$1"; put commands/own.md mine; both=1 asked $'fr\n-\n-\n-' --skip-plugins > "$tmp/quiet" 2>&1 && rm "$c/statusline/statusline.sh" && echo mine >> "$c/commands/tutor.md" && edit_settings 's.model = "my-model"' && rm -f "$h"/calls* || cat "$tmp/quiet"
+  no_config "$1"; put commands/own.md mine; both=1 asked $'fr\n-\n-\n-' --skip-plugins > "$tmp/quiet" 2>&1 && rm "$c/statusline/statusline.sh" && echo mine >> "$c/rules/volchan-code.md" && edit_settings 's.model = "my-model"' && rm -f "$h"/calls* || cat "$tmp/quiet"
 }
 # $1: a home, $2: options, which do the same with a yes on a terminal as without one.
 same_with_yes() {
@@ -1709,11 +1763,11 @@ asks_before_changes() {
   local both=2 with option
   # Nothing is written before the yes, whatever the mode. The languages are not asked again.
   cancels older_install "" d && with=--uninstall cancels older_install "" d && with='--take model' cancels older_install "" && with=--restore cancels installed_before "" d || return 1
-  older_install shows; asked 2 --skip-plugins > "$tmp/out" 2>&1; [ $? = 130 ] && grep -q '^Mise à jour de ~/.claude (rien' "$tmp/out" && grep -qx '  Ajouté: statusline/' "$tmp/out" && grep -qx '  Gardé: commands/tutor.md, model' "$tmp/out" && grep -q '^  Version: ' "$tmp/out" && ! grep -E 'Langue|my-model' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  older_install shows; asked 2 --skip-plugins > "$tmp/out" 2>&1; [ $? = 130 ] && grep -q '^Mise à jour de ~/.claude (rien' "$tmp/out" && grep -qx '  Ajouté: statusline/' "$tmp/out" && grep -qx '  Gardé: rules/volchan-code.md, model' "$tmp/out" && grep -q '^  Version: ' "$tmp/out" && ! grep -E 'Langue|my-model' "$tmp/out" || { cat "$tmp/out"; return 1; }
   # A folder kept for one of its files is said in words, on the screen and in the details.
   echo mine >> "$c/statusline/e-cadre.mjs"; asked $'d\nq' > "$tmp/out" 2>&1; grep -q '^  Dans statusline/, un fichier est à toi ou modifié par toi' "$tmp/out" && grep -q 'note : les autres fichiers de statusline/' "$tmp/out" || { cat "$tmp/out"; return 1; }
-  same_with_yes older_install --skip-plugins && same_with_yes older_install --skip-plugins --take commands/tutor.md && grep -qx '  Remplacé: commands/tutor.md' "$tmp/out" && same_with_yes older_install --skip-plugins --replace &&
-    same_with_yes installed_before --skip-plugins --restore && grep -q '^  Retour à: ' "$tmp/out" && same_with_yes older_install --skip-plugins --uninstall && grep -q '^  Gardé: commands/tutor.md, model, 1 commande' "$tmp/out" || return 1
+  same_with_yes older_install --skip-plugins && same_with_yes older_install --skip-plugins --take rules/volchan-code.md && grep -qx '  Remplacé: rules/volchan-code.md' "$tmp/out" && same_with_yes older_install --skip-plugins --replace &&
+    same_with_yes installed_before --skip-plugins --restore && grep -q '^  Retour à: ' "$tmp/out" && same_with_yes older_install --skip-plugins --uninstall && grep -q '^  Gardé: rules/volchan-code.md, model, 1 commande' "$tmp/out" || return 1
   with=--skip-plugins cancels older_record "" && with='--account work --uninstall' cancels command_left "" && asked - --account work --uninstall > "$tmp/out" 2>&1 && grep -q '^Removed: ~/.local/bin/claude-work$' "$tmp/out" && [ ! -e "$h/.local/bin/claude-work" ] || { cat "$tmp/out"; return 1; }
   # The hooks that herdr's revive mod would add, but not once they are there.
   no_config revive; mkdir -p "$h/.config/herdr-app/mods/revive"; run --lang en --skip-plugins > "$tmp/quiet"; touch "$h/.config/herdr-app/mods/revive/revive.mjs"; asked q --skip-plugins > "$tmp/out" 2>&1; [ $? = 130 ] && grep -qx "  Added: the hooks of herdr's revive mod" "$tmp/out" || { cat "$tmp/out"; return 1; }
@@ -1740,13 +1794,13 @@ dry_run_on_screen() {
 updates_accounts_on_screen() {
   only_work both && asked $'-\n-\n-\n4\nthird' --here --skip-plugins > "$tmp/out" 2>&1 && outdated third && others others || { cat "$tmp/out"; return 1; }
   both=2 asked $'-\n-\nq' --skip-plugins > "$tmp/out" 2>&1; [ $? = 130 ] && updated third && ! updated work && grep -q '^Update of ~/.claude-work ' "$tmp/out" || { cat "$tmp/out"; return 1; }
-  both=2 asked $'-\n-' --skip-plugins > "$tmp/out" 2>&1 && updated work && [ ! -e "$c/rules" ] || { cat "$tmp/out"; return 1; }
+  both=2 asked $'-\n-' --skip-plugins > "$tmp/out" 2>&1 && updated work && [ ! -e "$c/hooks" ] || { cat "$tmp/out"; return 1; }
 }
 real_terminal() {
   no_config asked; on_terminal $'fr\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1 && grep -q '^exit 0' "$tmp/out" && state asked && no_config options && run --skip-plugins --lang fr --claude-lang fr && state options && sed 's/options home/asked home/g' "$tmp/options" > "$tmp/expected" && same "$tmp/expected" "$tmp/asked" || { cat "$tmp/out"; return 1; }
   # The summary of an uninstall names what stays of this setup, in the language of the person.
-  no_config speaks; on_terminal $'fr\n-\n-\n-' --skip-plugins > /dev/null 2>&1; echo mine >> "$c/commands/tutor.md"
-  on_terminal - --uninstall --skip-plugins > "$tmp/out" 2>&1; grep -q 'gardé.*: commands/tutor.md, que tu as modifié' "$tmp/out" && [ -e "$c/commands/tutor.md" ] || { cat "$tmp/out"; return 1; }
+  no_config speaks; on_terminal $'fr\n-\n-\n-' --skip-plugins > /dev/null 2>&1; echo mine >> "$c/rules/volchan-code.md"
+  on_terminal - --uninstall --skip-plugins > "$tmp/out" 2>&1; grep -q 'gardé.*: rules/volchan-code.md, que tu as modifié' "$tmp/out" && [ -e "$c/rules/volchan-code.md" ] || { cat "$tmp/out"; return 1; }
 }
 # The window, in a terminal of a size that holds it. Enter, again and again. $1: the text that gets a ^C. $with: options. Leaves
 # $tmp/out, and $tmp/end: what stays on the screen, without colours. The terminal must get back its cursor, its keys and its settings.
@@ -1765,21 +1819,21 @@ in_window() {
 }
 end_says() { local i; for i; do grep -q -- "$i" "$tmp/end" || { echo "no $i"; cat "$tmp/end"; return 1; }; done; }
 full_window() {
-  no_config window; in_window && end_says '^exit 0$' '✓ Volchan code is installed in ~/.claude' 'Added  .*3 commands' 'Claude: English. Status line: English' && ! grep -E '^(plugin |settings merged|ACTION)' "$tmp/end" && settings 'assert.equal(s.language, "english")' || return 1
+  no_config window; in_window && end_says '^exit 0$' '✓ Volchan code is installed in ~/.claude' 'Added  .*3 skills' 'Claude: English. Status line: English' && ! grep -E '^(plugin |settings merged|ACTION)' "$tmp/end" && settings 'assert.equal(s.language, "english")' || return 1
   # A plugin that fails is named with its reason, and so is the way to finish.
   # The commands show while they run, with what they print: slowly, with codes, a secret, a line written over and a very long one.
   no_config failed; printf '%s\n' '#!/bin/sh' 'case "$*" in *install*unit-testing*) sleep 0.3; printf "\033[31m✘ no such plugin, colours: ${FORCE_COLOR:-no}\033[0m\n" >&2; exit 1 ;; *add*caveman*) ;; *) exit ;; esac' \
     'printf "Adding…"; sleep 0.3; printf "from https://me:secret@host \033[31mred\033[2J\033[0m\n10%%\r"; sleep 0.3; printf "90%%\r"; sleep 0.3; printf "%0999d\n" 7; echo "careful" >&2; sleep 0.3' > "$h/bin/claude"
   in_window && end_says '^exit 1$' '! Volchan code is installed in ~/.claude, without 1 plugin' 'Missing     unit-testing: no such plugin, colours: 1$' 'for what is missing' || return 1
   node -e 'const all = require("util").stripVTControlCharacters(require("fs").readFileSync(0, "utf8")), assert = require("assert");
-    for (const text of ["● claude plugin marketplace add JuliusBrussee/caveman", "Adding…  ", "from https://host red  ", "10%  ", "90%  ", "0000…", "careful  ", "● claude plugin install unit-testing@claude-code-workflows", "× no such plugin", "33 / 34 plugins installed"]) assert(all.includes(text), text);
+    for (const text of ["● claude plugin marketplace add JuliusBrussee/caveman", "Adding…  ", "from https://host red  ", "10%  ", "90%  ", "0000…", "careful  ", "● claude plugin install unit-testing@claude-code-workflows", "× no such plugin", "30 / 31 plugins installed"]) assert(all.includes(text), text);
     assert(!all.includes("secret"));' < "$tmp/out" || return 1
   # Ctrl-C at a question, during the plugins, where all that `claude` started stops too, and once all is there.
   no_config early; files > "$tmp/before"; in_window 'Claude answers you in' && end_says '^exit 130$' 'Cancelled. Nothing was written.' && unchanged before || return 1
   no_config late; printf '#!/bin/sh\ncase "$*" in *marketplace*) ;; *install*) sleep 30 & echo "$$ $!" >> "$HOME/calls.pid"; echo started; wait ;; esac\n' > "$h/bin/claude"
-  in_window started && end_says '^exit 130$' 'Stopped. 0 of 34 plugins are in' && [ -e "$c/rules/volchan-code.md" ] && [ -s "$h/calls.pid" ] || return 1
+  in_window started && end_says '^exit 130$' 'Stopped. 0 of 31 plugins are in' && [ -e "$c/rules/volchan-code.md" ] && [ -s "$h/calls.pid" ] || return 1
   local p; for p in $(cat "$h/calls.pid"); do ! kill -0 "$p" 2>/dev/null || { echo "claude goes on alone"; return 1; }; done
-  no_config last; in_window 'Everything is in.' && end_says '^exit 130$' 'Stopped. 34 of 34 plugins are in' && ! grep 'Nothing was written' "$tmp/end"
+  no_config last; in_window 'Everything is in.' && end_says '^exit 130$' 'Stopped. 31 of 31 plugins are in' && ! grep 'Nothing was written' "$tmp/end"
 }
 # The other modes have the same window, without the opening: what they are about to do is there at once.
 other_windows() {
@@ -1790,7 +1844,7 @@ other_windows() {
     node -e 'const all = require("fs").readFileSync(0, "utf8"), before = all.slice(all.indexOf("\x1b[?25l"), all.indexOf("Quitter")).split("\x1b[?2026h").length; if (before > 3) { console.log(before + " images before the question"); process.exit(1); }' < "$tmp/out" || return 1
     with="$with --skip-plugins" in_window && end_says '^exit 0$' '✓ ' && ! grep -E '^(settings merged|remove: |restore: )' "$tmp/end" || return 1
   done
-  older_install 'window dry'; files > "$tmp/before"; with=--dry-run in_window && end_says '^exit 0$' "Essai.*Rien n.a été écrit" 'Gardé  .*commands/tutor.md' && unchanged before || return 1
+  older_install 'window dry'; files > "$tmp/before"; with=--dry-run in_window && end_says '^exit 0$' "Essai.*Rien n.a été écrit" 'Gardé  .*rules/volchan-code.md' && unchanged before || return 1
   # A plugin that comes with an update shows its progress there.
   with=""; no_config 'window plugins'; plugin_claude; run --lang en > "$tmp/quiet"; edit_settings 'delete s.enabledPlugins["ponytail@ponytail"]' && node -e 'const fs = require("fs"), f = process.argv[1], m = JSON.parse(fs.readFileSync(f)); delete m.plugins["ponytail@ponytail"]; fs.writeFileSync(f, JSON.stringify(m))' "$c/volchan-code/manifest.json"
   in_window && end_says '^exit 0$' 'Added .*ponytail' '✓ Updated' && grep -q '1 / 1' "$tmp/out" && with=--uninstall in_window && end_says '^exit 0$' '✓ Volchan code is removed' && grep -q 'plugins removed' "$tmp/out"
@@ -1858,7 +1912,7 @@ plannotator_program_in_window() {
   # So does the next run, which does not ask for the program again.
   run > "$tmp/out" && ! grep 'needs its CLI' "$tmp/out" && says 'note: the plannotator plugin does not find its CLI, since ~/.local/bin is not on your PATH. Add this line to the startup file of your shell, such as ~/.zshrc or ~/.bashrc:' || { cat "$tmp/out"; return 1; }
   no_config stopped; plugin_claude; echo 'echo $$ > "$HOME/calls.pid"; echo downloading; sleep 30' > "$h/plannotator"
-  in_window '  downloading' && end_says '^exit 130$' 'Stopped. 34 of 34 plugins are in' 'does not work without its program' && [ -s "$h/calls.pid" ] && ! kill -0 "$(cat "$h/calls.pid")" 2>/dev/null && no_leftovers && no_skills || return 1
+  in_window '  downloading' && end_says '^exit 130$' 'Stopped. 31 of 31 plugins are in' 'does not work without its program' && [ -s "$h/calls.pid" ] && ! kill -0 "$(cat "$h/calls.pid")" 2>/dev/null && no_leftovers && no_skills || return 1
   # The next run finishes: with the program there, the skills come.
   has_program; run > "$tmp/out" && has_skills || { cat "$tmp/out"; return 1; }
 }
@@ -2288,9 +2342,9 @@ doctor() { run --doctor > "$tmp/doctor" && ! grep -E 'secret-value|my-(model|the
 doctor_states() {
   no_config new; files > "$tmp/before"; doctor 'assert.deepEqual([d.state, d.files_differ, d.settings_differ, d.yours, d.other_accounts, d.statusline], ["new", [], [], {}, [], false])' && unchanged before || return 1
   own_config own; mkdir "$h/.claude-pro"; echo '{}' > "$h/.claude-pro/.claude.json"; files > "$tmp/before"
-  local differ='assert.deepEqual([d.files_differ, d.settings_differ, d.yours], [["commands/tutor.md", "skills/create-orchestrator/"], ["model", "theme"], { "CLAUDE.md": 1, commands: 1, skills: 1, settings: 1 }]);'
+  local differ='assert.deepEqual([d.files_differ, d.settings_differ, d.yours], [["rules/volchan-code.md", "skills/create-orchestrator/"], ["model", "theme"], { "CLAUDE.md": 1, commands: 1, skills: 1, settings: 1 }]);'
   doctor "$differ"'assert.equal(d.state, "own_config"); assert.deepEqual(d.other_accounts.map(a => [a.claude_dir.split("/").pop(), a.installed]), [[".claude-pro", false]])' && unchanged before || return 1
-  run --lang en --skip-plugins > "$tmp/out" && says "kept: commands/tutor.md, yours or changed by you" && says "kept: skills/create-orchestrator/SKILL.md, yours or changed by you" && grep -q '^kept: your own model, theme\. ' "$tmp/out" && doctor "$differ"'assert.equal(d.state, "installed")' || return 1
+  run --lang en --skip-plugins > "$tmp/out" && says "kept: rules/volchan-code.md, yours or changed by you" && says "kept: skills/create-orchestrator/SKILL.md, yours or changed by you" && grep -q '^kept: your own model, theme\. ' "$tmp/out" && doctor "$differ"'assert.equal(d.state, "installed")' || return 1
   # rtk's own installer once wrote the RTK.md that this setup shipped: alone, it is not an install.
   own_config rtk; git show b9fef33:home/RTK.md > "$c/RTK.md" && doctor 'assert.equal(d.state, "own_config")' || return 1
   # A choice kept in .claude.json differs too: --replace would hide it.
@@ -2330,8 +2384,8 @@ two_accounts() {
   printf '#!/bin/sh\nprintf "%%s\\n" "$CLAUDE_CONFIG_DIR" "$@"\n' > "$h/install.sh"; chmod +x "$h/install.sh"
   [ "$(cd "$h" && sh -c "$(sed -n 's/^backup: .*\(CLAUDE_CONFIG_DIR=.* --restore\) goes back to it$/\1/p' "$tmp/out")")" = "$(printf '%s\n' "$(home_as_node)${c#"$h"}" --restore)" ] || { cat "$tmp/out"; return 1; }
   # A file that a link shares: both accounts change, and the run says so. Git Bash copies instead of linking.
-  run --here --lang en --skip-plugins > "$tmp/out"; mkdir "$h/.claude-link"; echo '{}' > "$h/.claude-link/.claude.json"; ln -s ../.claude/commands "$h/.claude-link/commands"; [ -L "$h/.claude-link/commands" ] || return 0
-  rm "$first/commands/tutor.md"; run --skip-plugins --take commands/tutor.md > "$tmp/out" && says "note: files changed here are shared with ~/.claude-link through a link, so that account changes too"
+  run --here --lang en --skip-plugins > "$tmp/out"; mkdir "$h/.claude-link"; echo '{}' > "$h/.claude-link/.claude.json"; ln -s ../.claude/rules "$h/.claude-link/rules"; [ -L "$h/.claude-link/rules" ] || return 0
+  rm "$first/rules/volchan-code.md"; run --skip-plugins --take rules/volchan-code.md > "$tmp/out" && says "note: files changed here are shared with ~/.claude-link through a link, so that account changes too"
 }
 # On a terminal, the end starts Claude Code with that account.
 account_window() {
@@ -2344,7 +2398,7 @@ second_account() {
   new_home "it's é" claude git; plugin_claude; echo '{"oauthAccount":"secret-value"}' > "$h/.claude.json"
   local pro="$h/.claude-pro" work="$h/.claude-work" o; put commands/own.md mine; run --lang en || return 1
   # Made by hand, with a status line of the first account.
-  c="$pro"; put .claude.json '{"oauthAccount":"secret-value"}'; put commands/tutor.md mine; put projects/a.jsonl mine; put settings.json '{"model":"secret-value","statusLine":{"type":"command","command":"bash ~/.claude/statusline/statusline.sh"}}'
+  c="$pro"; put .claude.json '{"oauthAccount":"secret-value"}'; put rules/volchan-code.md mine; put projects/a.jsonl mine; put settings.json '{"model":"secret-value","statusLine":{"type":"command","command":"bash ~/.claude/statusline/statusline.sh"}}'
   # These stop before any write.
   files > "$tmp/before"; for o in "" --dry-run Work -x _x a.b a/b ../x é 'a b' '$x' "a
 b"; do run --lang en --account "$o" > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged before && grep -q '^--account needs a name' "$tmp/out" || { echo "name: $o"; cat "$tmp/out"; return 1; }; done
@@ -2364,11 +2418,11 @@ b"; do run --lang en --account "$o" > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged b
   mv "$h/bin/claude" "$h/claude"; mv "$h/.local/bin/claude" "$h/bin/claude"; account_command < /dev/null > "$tmp/ran"; [ $? = 7 ] || return 1
   rm "$h/bin/claude"; [ -x /usr/bin/claude ] || { account_command 2> "$tmp/ran"; [ $? = 127 ] && grep -q 'Claude Code was not found. Install it' "$tmp/ran"; } || return 1; mv "$h/claude" "$h/bin/claude"
   # The other options are about this account too.
-  edit_settings 's.model = "mine"'; put commands/tutor.md mine; run --account work --skip-plugins --take model && settings 'assert.equal(s.model, "opus")' && run --account work --skip-plugins --replace && same home/commands/tutor.md "$c/commands/tutor.md" &&
-    run --account work --restore && [ "$(cat "$c/commands/tutor.md")" = mine ] && run --account work --doctor > "$tmp/out" && grep -q '"claude_dir": ".*/.claude-work"' "$tmp/out" && rm "$c/commands/tutor.md" && same_others || return 1
+  edit_settings 's.model = "mine"'; put rules/volchan-code.md mine; run --account work --skip-plugins --take model && settings 'assert.equal(s.model, "opus")' && run --account work --skip-plugins --replace && same home/rules/volchan-code.md "$c/rules/volchan-code.md" &&
+    run --account work --restore && [ "$(cat "$c/rules/volchan-code.md")" = mine ] && run --account work --doctor > "$tmp/out" && grep -q '"claude_dir": ".*/.claude-work"' "$tmp/out" && rm "$c/rules/volchan-code.md" && same_others || return 1
   # An account made by hand keeps what is theirs, its login included. The first account then names both.
-  c="$pro"; cp -R "$pro" "$tmp/pro"; run --account pro --lang en > "$tmp/out" && says "kept: commands/tutor.md, yours or changed by you" && says "  login    as before" && ! grep secret-value "$tmp/out" && settings 'assert(s.model === "secret-value" && s.statusLine.command.includes(dir))' &&
-    same "$tmp/pro/commands/tutor.md" "$c/commands/tutor.md" && same "$tmp/pro/.claude.json" "$c/.claude.json" && same "$tmp/pro/projects/a.jsonl" "$c/projects/a.jsonl" || { cat "$tmp/out"; return 1; }
+  c="$pro"; cp -R "$pro" "$tmp/pro"; run --account pro --lang en > "$tmp/out" && says "kept: rules/volchan-code.md, yours or changed by you" && says "  login    as before" && ! grep secret-value "$tmp/out" && settings 'assert(s.model === "secret-value" && s.statusLine.command.includes(dir))' &&
+    same "$tmp/pro/rules/volchan-code.md" "$c/rules/volchan-code.md" && same "$tmp/pro/.claude.json" "$c/.claude.json" && same "$tmp/pro/projects/a.jsonl" "$c/projects/a.jsonl" || { cat "$tmp/out"; return 1; }
   run > "$tmp/out" && [ "$(sed -n 's/^  .*: \.\/install\.sh //p' "$tmp/out")" = "$(printf -- '--account pro\n--account work')" ] || { cat "$tmp/out"; return 1; }
   # Its uninstall leaves the folder, the history and the login, and the other accounts.
   others others; c="$work"; put .claude.json mine; put projects/a.jsonl mine; as_announced --account work --uninstall && says "remove: $(cygpath -m "$h" 2>/dev/null || echo "$h")/.local/bin/claude-work" && same_others || return 1
@@ -2400,7 +2454,7 @@ refuses_other_owners() {
 # An account made by hand can share files with another one through links: nothing is written there.
 refuses_shared_files() {
   new_home shared claude git; plugin_claude; run --lang en || return 1; local pro="$h/.claude-pro" f o; mkdir -p "$pro" "$h/dotfiles"; echo '{}' > "$pro/.claude.json"
-  for f in settings.json statusline commands; do ln -s "../.claude/$f" "$pro/$f"; [ $f != commands ] || rm "$c/commands/tutor.md"
+  for f in settings.json statusline rules; do ln -s "../.claude/$f" "$pro/$f"; [ $f != rules ] || rm "$c/rules/volchan-code.md"
     refuses "is shared with $c through a link" --account pro && refuses "is shared with $c" --account pro --dry-run || return 1; rm "$pro/$f"; done
   ln -s ../.claude/plugins "$pro/plugins"; files > "$tmp/first"; run --account pro > "$tmp/out"; [ $? = 2 ] && unchanged first && grep -q '^ACTION: .*/plugins/installed_plugins.json is shared with' "$tmp/out" || return 1; rm "$pro/plugins"
   # One folder of plugins is enough, and so is the record.
@@ -2415,7 +2469,7 @@ refuses_shared_files() {
   # Then their own dotfiles are not the other account's, but its settings.json is.
   echo '{}' > "$h/dotfiles/pro.json"; ln -s "$h/dotfiles/pro.json" "$pro/settings.json"; account="$h" run --account pro --dry-run > "$tmp/out" || { cat "$tmp/out"; return 1; }; rm "$pro/settings.json"
   echo '{}' > "$h/settings.json"; ln -s ../settings.json "$pro/settings.json"; account="$h" refuses "/settings.json is shared with $h through" --account pro || return 1; rm "$pro/settings.json" "$h/settings.json"
-  mkdir -p "$h/commands/shared"; ln -s ../commands/shared "$pro/commands"; account="$h" refuses "/commands/fix-code.md is shared with $h through" --account pro || return 1; rm -r "$pro/commands" "$h/commands"
+  mkdir -p "$h/rules/shared"; ln -s ../rules/shared "$pro/rules"; account="$h" refuses "/rules/volchan-code.md is shared with $h through" --account pro || return 1; rm -r "$pro/rules" "$h/rules"
   # A link to a file that is not there yet, in either account. One that goes round is nobody's.
   mv "$c/plugins" "$h/plugins kept"; mkdir "$c/plugins" "$pro/plugins"; f=plugins/installed_plugins.json
   for o in "../../.claude/$f $pro" "../../.claude-pro/$f $c"; do ln -s "${o%% *}" "${o#* }/$f"; files > "$tmp/first"
@@ -2427,8 +2481,8 @@ refuses_shared_files() {
   # Their own dotfiles are fine, and so are shared plugins that stay as they are.
   echo '{"model":"mine"}' > "$h/dotfiles/pro.json"; ln -s "$h/dotfiles/pro.json" "$pro/settings.json"; ln -s ../.claude/plugins "$pro/plugins"; cp "$h/dotfiles/settings.json" "$tmp/first.json"
   run --account pro --skip-plugins && [ -L "$pro/settings.json" ] && grep -q '"model": "mine"' "$h/dotfiles/pro.json" && same "$tmp/first.json" "$c/settings.json" && run --account pro --uninstall --skip-plugins && same "$tmp/first.json" "$c/settings.json" || return 1
-  # Shared commands that need no change are left whole.
-  f="$c/commands/fix-code.md.claude-setup-tmp"; run --account pro --lang en --skip-plugins && rm -r "$pro/commands" && ln -s ../.claude/commands "$pro/commands" && touch "$f" && run --account pro --skip-plugins && [ -e "$f" ]
+  # Shared rules that need no change are left whole.
+  f="$c/rules/volchan-code.md.claude-setup-tmp"; run --account pro --lang en --skip-plugins && rm -r "$pro/rules" && ln -s ../.claude/rules "$pro/rules" && touch "$f" && run --account pro --skip-plugins && [ -e "$f" ]
 }
 # A claude.exe on PATH, without the script that npm installs: the installer finds it and runs it, and so does the command of an account.
 finds_claude_exe() {
@@ -2841,6 +2895,10 @@ check "uninstall keeps what the person changed" uninstall_keeps_changes
 check "uninstall removes an older install" uninstalls_older_installs
 check "uninstall removes the plugins it added" uninstalls_plugins
 check "uninstall removes the plugin that plannotator adds" uninstalls_companion
+check "update and uninstall of what 0.9.0 brought" retires_from_0_9_0
+check "what 0.9.0 brought, behind a link" retires_behind_links
+check "both values of the plannotator port" retires_both_ports
+check "what only herdr needs" only_with_herdr
 check "restore goes back and forth" restores
 check "the band of ponytail starts hidden" hides_band
 check "the band of ponytail stays for who had it" leaves_band

@@ -1,6 +1,7 @@
 // The picture of a first install stays what was approved: a checksum of all its images, for each kind of background.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { stripVTControlCharacters } from 'node:util';
 import { END, look, LOOP } from './intro.mjs';
 
 const counts = { skills: 3, commands: 3, plugins: 34 };
@@ -17,3 +18,10 @@ for (const [name, [terminal, sum]] of Object.entries(APPROVED)) {
   for (let k = 0; k < LOOP; k++) all.update(paint(END, k).join('\n'));
   assert.equal(all.digest('hex').slice(0, 16), sum, name);
 }
+
+// A part of which there are 0 has no row, and the others end as they did: on the last row, with their bars full.
+const rows = own => look({ ground: [30, 30, 46], counts: { ...counts, ...own } })(END, 0).map(stripVTControlCharacters), before = rows({}), now = rows({ commands: 0 });
+assert.deepEqual(now.filter(row => /commands|\b0\b/.test(row)), []);
+const parts = all => all.flatMap(row => /(status line|[a-z]+)( \d+)? +━{8}/.exec(row)?.[0] ?? []);
+assert.deepEqual(parts(now), parts(before).filter(row => !row.startsWith('commands')));
+assert.equal(now.findLastIndex(row => row.includes('plugins')), before.findLastIndex(row => row.includes('plugins')));

@@ -48,18 +48,19 @@ function play(wanted, steps, removes) {
 }
 const says = (text, ...all) => all.forEach(one => assert(one instanceof RegExp ? one.test(text) : text.includes(one), `no ${one}\n${text}`));
 const both = name => [['begin', name], ['end', name]];
+const count = Object.keys(sources).length, allSources = `${count} / ${count}`;
 const lost = 'claude-code-workflows', isLost = name => name.endsWith(`@${lost}`), few = 'error-debugging@claude-code-workflows';
 
 for (const [lang, size, words] of [['en', 130, ['Sources downloaded', 'Plugins installed', 'Trying again']], ['fr', 80, ['sources téléchargées', 'plugins installés', 'Nouvel essai']]]) {
   speak(lang); columns(size);
   // All goes well. Before the first command, the files are what is done.
   const all = play({ sources, todo: plugins, updates: [] }, [...Object.keys(sources), ...plugins].flatMap(both));
-  says(all[0], ...words.slice(0, 2)); says(all.at(-1), '7 / 7', `${plugins.length} / ${plugins.length}`);
+  says(all[0], ...words.slice(0, 2)); says(all.at(-1), allSources, `${plugins.length} / ${plugins.length}`);
   // A source that fails takes its plugins with it, at once, until it is tried again. One of them fails twice.
   const names = Object.keys(sources).flatMap(name => (name === lost ? [['begin', name], ['fail', name]] : both(name)));
   const failed = play({ sources, todo: plugins, updates: [] }, [...names, ...plugins.filter(name => !isLost(name)).flatMap(both), ['again', lost], ['end', lost], ...plugins.filter(isLost).flatMap(name => (name === few ? [['again', name], ['fail', name]] : [['again', name], ['end', name]]))]);
   const without = plugins.filter(isLost).length, at = Object.keys(sources).indexOf(lost) * 2 + 2;
-  says(failed[at], new RegExp(`× ${without} (plugins (missing|manquants) )?`), '×'.repeat(12)); says(failed.at(-1), '7 / 7', `${plugins.length - 1} / ${plugins.length}`); says(failed[names.length + plugins.length * 2 - without * 2 + 1], words[2]);
+  says(failed[at], new RegExp(`× ${without} (plugins (missing|manquants) )?`), '×'.repeat(12)); says(failed.at(-1), allSources, `${plugins.length - 1} / ${plugins.length}`); says(failed[names.length + plugins.length * 2 - without * 2 + 1], words[2]);
   // An update without a new source has no bar for them.
   const update = play({ sources: {}, todo: [], updates: [few] }, [['begin', few]])[1];
   says(update, '0 / 1'); assert(!update.includes(words[0]));

@@ -4,7 +4,7 @@ Every agent reads this file first, then follows it. The orchestrator puts its pa
 
 ## Context
 
-- A portable Claude Code setup (instructions, commands, skills, hooks, status line, settings, plugin list) that
+- A portable Claude Code setup (instructions, skills, hooks, status line, settings, plugin list) that
   strangers install on macOS, Linux and Windows (PowerShell or Git Bash).
 - Source of truth: `volchan/volchan-code`, public, branch `main`. Users update with the last release, or with
   `git pull && ./install.sh`, so **every commit on `main` must install cleanly**. `get.sh` and `get.ps1` run from `main`.
@@ -31,7 +31,7 @@ Paths do not overlap, but for `.claude/release.sh`: it goes with the workflows, 
 | `orchestrator` | `.claude/`, `.gitignore` |
 | `installer-engineer` | `install.sh`, `install.ps1`, `get.sh`, `get.ps1`, `setup/*.mjs`, `setup/known-files.json`, `INSTALL.md` |
 | `statusline-engineer` | `home/statusline/` |
-| `config-curator` | `setup/settings.json`, `home/rules/`, `home/commands/`, `home/skills/`, `home/hooks/` |
+| `config-curator` | `setup/settings.json`, `home/rules/`, `home/skills/`, `home/hooks/` |
 | `release-engineer` | `.github/`, `.gitattributes`, `LICENSE`, `THIRD_PARTY.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` |
 | `docs-writer` | `README.md`, `docs/` |
 | `qa-tester` | - |

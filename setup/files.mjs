@@ -25,7 +25,7 @@ export const unit = f => /^(statusline|skills\/[^/]+)\//.exec(f)?.[0] ?? renamed
 // differ: from planFiles. A folder that is kept is not named for the one file that changes in it, the language of the status line.
 export const unitsOf = (actions, verb, differ) => [...new Set(actions.filter(a => a.verb === verb).map(a => (differ?.has(unit(a.f)) ? a.f : unit(a.f))))];
 // Nothing else is ever removed, whatever the manifest says.
-const places = /^((CLAUDE|RTK)\.md$|(commands|hooks|rules|skills|statusline)\/)/;
+const places = /^(?!.*\.\.)((CLAUDE|RTK)\.md$|(commands|hooks|rules|skills|statusline)\/)/;
 
 // A CRLF copy is the same file.
 export const hash = data => crypto.createHash('sha256').update(data.toString('latin1').replace(/\r\n/g, '\n'), 'latin1').digest('hex');
@@ -114,8 +114,8 @@ export function manifestText({ version, files, settings, plugins, marketplaces, 
   return JSON.stringify({ format: FORMAT, version, files: sorted(files), settings: sorted(settings), plugins: sorted(plugins), marketplaces, pins: sorted(pins), speaks, plannotator: Object.keys(plannotator).length ? plannotator : undefined }, null, 2) + '\n';
 }
 
-// herdr-showcase drives the macOS window capture: other systems do not get it. merge.mjs says why Windows has no close-stdin.
-const forHere = f => (f.startsWith('skills/herdr-showcase/') ? process.platform === 'darwin' : f === 'hooks/herdr-design-gate.mjs' ? hasHerdr : f === 'hooks/close-stdin.mjs' ? !win : true);
+// herdr-showcase drives herdr and the macOS window capture. merge.mjs says why Windows has no close-stdin.
+const forHere = f => (f.startsWith('skills/herdr-showcase/') ? hasHerdr && process.platform === 'darwin' : f === 'hooks/herdr-design-gate.mjs' ? hasHerdr : f === 'hooks/close-stdin.mjs' ? !win : true);
 // The names --take knows here for the files: a file, or a folder whose files work together, with its last slash.
 export const fileNames = () => [...new Set(toInstall.filter(forHere).map(unit))];
 export const fileName = name => fileNames().find(u => u === unit(name) || u === `${name}/`);
@@ -189,7 +189,7 @@ export function planFiles({ claudeDir, lang, replace, take = [], before, made })
 
   const shipped = toInstall.filter(forHere);
   const retired = [...new Set([...before.keys(), ...known.keys(), ...renamed.keys()])].filter(f =>
-    places.test(f) && !shipped.includes(f) && f !== LANG && !isSkill(f) && !(f === 'RTK.md' && keepsRtk) && (inside(f) || f.startsWith('rules/')) && read(f));
+    places.test(f) && !shipped.includes(f) && f !== LANG && !isSkill(f) && !(f === 'RTK.md' && keepsRtk) && (inside(f) || before.has(f) || f.startsWith('rules/')) && read(f));
 
   // Changed under its old name, a file stands for the new one: Claude Code would load both.
   const stands = new Map(shipped.filter(f => !exists(f)).map(f => [f, oldName(f)]).filter(([, old]) => old && read(old) && !wasOurs(before, old, read(old))));

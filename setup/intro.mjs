@@ -50,7 +50,7 @@ function shade(ramp, t, y) {
   return ramp[Math.min(ramp.length - 1, step + (at - step > (y & 1 ? 0.67 : 0.33) ? 1 : 0))];
 }
 
-// Frame f at step k of the loop, as the ink of each pixel and texts of [row, column, text, ink].
+// Frame f at step k of the loop, as the ink of each pixel and texts of [row, column, text, ink]. A part of which there are 0 has no row.
 function room(f, k, counts) {
   const px = Array(W * H), texts = [];
   const put = (x, y, ink) => { if (x >= 0 && x < W && y >= 0 && y < H) px[y * W + x] = ink; };
@@ -60,8 +60,10 @@ function room(f, k, counts) {
     for (let s = 0; s <= steps; s++) put(Math.round(x0 + ((x1 - x0) * s) / steps), Math.round(y0 + ((y1 - y0) * s) / steps), ink);
   };
 
-  const listed = n => 6 + n * 12;
-  const there = PARTS.map((_, n) => clamp((f - listed(n)) / 14, 0, 1)), sum = there.reduce((a, b) => a + b);
+  // Whatever their number, the last one comes at the same time, on the last row of the name, and the light is as strong.
+  const parts = PARTS.filter(([part]) => counts[part] !== 0), first = SY / 2 + 5 + PARTS.length - parts.length;
+  const listed = n => 6 + Math.round((n * 60) / (parts.length - 1));
+  const there = parts.map((_, n) => clamp((f - listed(n)) / 14, 0, 1)), sum = (there.reduce((a, b) => a + b) * PARTS.length) / parts.length;
   const name = clamp((f - FILL) / 14, 0, 1);
   // The light of the name: 0 off, 1 half, 2 on, 3 the flash as it is struck.
   const on = f < LIT ? 0 : [3, 3, 0, 0, 1, 1, 1][f - LIT] ?? 2;
@@ -92,9 +94,9 @@ function room(f, k, counts) {
   // The screen.
   rect(SX - 2, SY - 2, 56, 27, on > 1 ? 'orchid' : lit('violet', 'purple'));
   rect(SX - 1, SY - 1, 54, 25, on === 3 ? 'wine' : 'void');
-  PARTS.forEach(([part, bar, label], n) => {
+  parts.forEach(([part, bar, label], n) => {
     if (f < listed(n)) return;
-    const row = SY / 2 + 5 + n, full = Math.round(there[n] * 8);
+    const row = first + n, full = Math.round(there[n] * 8);
     texts.push([row, SX + 30, counts[part] ? `${part} ${counts[part]}` : part, label]);
     texts.push([row, SX + 42, '━'.repeat(full), bar], [row, SX + 42 + full, '━'.repeat(8 - full), 'violet']);
   });

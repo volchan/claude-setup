@@ -274,18 +274,18 @@ await stage.openStage(counts, { again: true, still: true });
 const { aboutChanges, askChanges, changesOf } = await import('../setup/menu.mjs');
 // A made-up update: what a run finds in a config that the version before installed, where the person changed two things.
 const ready = {
-  updating: true, differ: new Map([['commands/fix-code.md', 'yours']]),
+  updating: true, differ: new Map([['skills/github-steering/SKILL.md', 'yours']]),
   settings: { added: [], updated: ['statusLine'], removed: ['a', 'b'], rules: {}, differ: ['theme'], keys: [], changed: true },
   wanted: { todo: plugins.slice(-1), updates: plugins.slice(0, 1), moves: [], waiting: [] },
 };
-const actions = [['add', 'skills/tech-debt-audit/SKILL.md'], ['add', 'hooks/close-stdin.mjs'], ['update', 'rules/volchan-code.md'], ['update', 'commands/tutor.md']].map(([verb, f]) => ({ verb, f }));
+const actions = [['add', 'skills/tech-debt-audit/SKILL.md'], ['add', 'hooks/close-stdin.mjs'], ['update', 'rules/volchan-code.md'], ['update', 'hooks/quota-check.mjs']].map(([verb, f]) => ({ verb, f }));
 askChanges({ title: t('updateOf', '~/.claude'), facts: room => changesOf(ready, { actions, from: '0.8.0', to: '0.9.0' }, room), foot: aboutChanges(ready), goes: t('update') });
 const rows = shot();
 while (!rows.at(-1).replace(/\x1b\[[\d;?]*[A-Za-z]/g, '').trim()) rows.pop();
 still('installer-update', rows, 100, 'The installer before an update');
 
-// Each number README.md gives about what this setup holds, in its text and alt texts. A wording that matches nothing fails too:
-// its number would no longer be checked.
+// Each number README.md gives about what this setup holds, in its text and alt texts. A wording that matches nothing fails too,
+// unless the number is 0: it would no longer be checked.
 function wrongNumbers() {
   const readme = fs.readFileSync(path.join(here, '../README.md'), 'utf8');
   const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
@@ -303,13 +303,14 @@ function wrongNumbers() {
     [/Claude\s+can\s+start\s+(\w+)\s+by\s+itself/g, callable.length],
   ].flatMap(([pattern, real]) => {
     const found = [...readme.matchAll(pattern)];
+    if (!found.length && !real) return [];
     if (!found.length) return [`README.md: nothing matches ${pattern.source}: update the patterns in docs/installer-images.mjs`];
     return found.filter(([, n]) => (/^\d+$/.test(n) ? Number(n) : words.indexOf(n.toLowerCase())) !== real)
       .map(([text]) => `README.md says "${text.replace(/\s+/g, ' ')}" where the number is ${real}: edit README.md`);
   });
 }
 
-if (!check) process.stderr.write(`docs/installer-{intro,progress,update}${suffix}.svg: ${counts.plugins} plugins, ${counts.skills} skills, ${counts.commands} commands\n`);
+if (!check) process.stderr.write(`docs/installer-{intro,progress,update}${suffix}.svg: ${Object.entries(counts).filter(([, n]) => n).map(([kind, n]) => `${n} ${kind}`).join(', ')}\n`);
 else {
   const wrong = stale.length ? [`out of date: ${stale.join(', ')}. Run: node docs/installer-images.mjs`] : [];
   // Once, not for each tone.

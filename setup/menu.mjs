@@ -162,7 +162,7 @@ export function planOf(ready, { claudeLang, sources, all, program, skills, start
   const { lang, settings, wanted: { todo } } = ready, { of } = adds(ready), some = [['model=opus', 'Opus'], ['tui=fullscreen', t('fullScreen')]].filter(([name]) => settings.added.includes(name)).map(([, text]) => text);
   return [
     lineFact(lang), [t('setting_', settings.added.length), [t('answersIn', bold(named(claudeLang))), ...some, '…'].join(', ')], [t('instructions'), t('instructionsFact')], [t('safety'), t('safetyFact')],
-    [t('command_', of('commands').length), of('commands').map(f => `/${f.slice('commands/'.length, -'.md'.length)}`).join('  ')], [t('skill_', of('skills').length), of('skills').map(f => f.split('/')[1]).join('  ')],
+    [t('skill_', of('skills').length), of('skills').map(f => f.split('/')[1]).join('  ')],
     ...(todo.length ? [[t('plugin_', todo.length), `${t('pluginsFact', t('source_', sources.length))}${all ? `. ${t('cost')}` : ''}`]] : []), ...(program === undefined ? [] : [['Plannotator', program ? t('programPlan', skills) : t('programNot')]]), ...(startup ? [['Plannotator', t('programAddsFact', startup)]] : []), ...(notice ? [[t('newVersions'), t('noticeAdds', notice.join(', '))]] : []),
   ];
 }
