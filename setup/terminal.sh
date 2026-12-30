@@ -16,7 +16,7 @@ __volchan_code() {
   [ -O "$due" ] && { IFS=' ' builtin read -r look ask < "$due"; } 2>/dev/null || return 0
   [ -z "${ZSH_VERSION-}" ] || zmodload zsh/datetime 2>/dev/null || return 0
   # bash 5, bash 4, then the one of macOS, where date takes 4 ms.
-  now=${EPOCHSECONDS-}; [ -n "$now" ] || printf -v now '%(%s)T' -1 2>/dev/null || now=$(date +%s) || return 0
+  now=${EPOCHSECONDS-}; [ -n "$now" ] || printf -v now '%(%s)T' -1 2>/dev/null || now=$(__volchan_code_run date +%s) || return 0
   [ -n "$look" ] && [ -n "$ask" ] || return 0
   case "$look$ask$now" in *[!0-9]*) return 0 ;; esac
   if [ "$ask" != 0 ] && [ "$now" -ge "$ask" ]; then __volchan_code_mode=ask
@@ -39,7 +39,8 @@ __volchan_code_now() {
   if [ "$__volchan_code_mode" = look ]; then ( __volchan_code_node look & ) </dev/null >/dev/null 2>&1 || :; return 0; fi
   # bash 3.2 cannot see what is typed already: no question, only the command.
   if [ "${BASH_VERSINFO-9}" -lt 4 ]; then ( __volchan_code_node tell ) 2>/dev/null || :; return 0; fi
-  text=$(__volchan_code_node ask 2>/dev/null) && [ -n "$text" ] || return 0
+  # A DEBUG trap of theirs can print into what is read here, and the terminal would wait at an empty line.
+  [ -z "$(:)" ] && text=$(__volchan_code_node ask 2>/dev/null) && [ -n "$text" ] || return 0
   said=${text%%"$nl"*} text=${text#*"$nl"} question=${text%%"$nl"*} text=${text#*"$nl"}
   if __volchan_code_typed; then printf '%s\n' "$said"; return 0; fi
   printf '%s %s ' "$said" "$question"
@@ -55,36 +56,39 @@ __volchan_code_now() {
 # The instant prompt of powerlevel10k holds the terminal until zsh has drawn the first prompt. So the question comes right after it, unless
 # something is typed, and the prompt is drawn again.
 __volchan_code_wait() {
-  [ -n "${__p9k_instant_prompt_active-}" ] || return 0
+  # With ignore_braces, the exec below would end the shell.
+  [ -n "${__p9k_instant_prompt_active-}" ] && [[ ! -o ignore_braces ]] || return 0
   __volchan_code_widget() {
     zle -F $__volchan_code_fd; exec {__volchan_code_fd}<&-; unset __volchan_code_fd
-    [[ -z $BUFFER && $PENDING == 0 ]] || return 0
-    local mode="$(stty -g <$TTY)" paste="${zle_bracketed_paste-}"
+    [[ -z $BUFFER && $PENDING == 0 && -z "$(:)" ]] || return 0
+    local mode="$(__volchan_code_run stty -g <$TTY)" paste="${zle_bracketed_paste-}"
     # Ctrl-C is for what runs here, not for zsh, which would then wait for ever.
-    setopt localoptions localtraps; trap "" INT
+    setopt localoptions localtraps no_ksh_arrays; trap "" INT
     zle -I; [[ -z $paste ]] || print -rn -- "${zle_bracketed_paste[2]}"
-    stty sane <$TTY; __volchan_code_now <$TTY; stty "$mode" <$TTY
+    ( __volchan_code_run stty sane ) <$TTY; __volchan_code_now <$TTY; ( __volchan_code_run stty "$mode" ) <$TTY
     [[ -z $paste ]] || print -rn -- "${zle_bracketed_paste[1]}"
     zle reset-prompt
   }
   typeset -g __volchan_code_fd
   exec {__volchan_code_fd}</dev/null && zle -N __volchan_code_widget && zle -F -w $__volchan_code_fd __volchan_code_widget
 }
-# In a shell of its own, which it replaces. Not in the folder of the person, where a file can choose another node.
+# Each program runs in a shell of its own, which it replaces, and in /: PATH can hold a folder that depends on the current one. The folder of
+# the person stays, and no hook of theirs runs.
+__volchan_code_root() { if [ -n "${ZSH_VERSION-}" ]; then builtin cd -q /; else builtin cd /; fi; }
+__volchan_code_run() { __volchan_code_root && exec "$@"; }
 __volchan_code_node() {
   local node="" more="${PATH-}:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
-  if [ -n "${ZSH_VERSION-}" ]; then builtin cd -q / && node=$(PATH=$more; whence -p node)
-  else builtin cd / && node=$(PATH=$more; type -P node); fi || exit 0
+  __volchan_code_root && node=$(PATH=$more; if [ -n "${ZSH_VERSION-}" ]; then whence -p node; else type -P node; fi) || exit 0
   case "$node" in /*) exec "$node" "$HOME/.local/share/volchan-code/volchan-terminal.mjs" "$@" ;; esac
 }
 # Whether something is typed already: that is for the prompt, not an answer. Without -icanon, a line that has no Enter yet does not count.
 __volchan_code_typed() {
   local mode="" typed=1
   [ -n "${BASH_VERSION-}" ] || zmodload zsh/zselect 2>/dev/null || return 1
-  mode=$(stty -g 2>/dev/null) && stty -icanon 2>/dev/null || return 1
+  mode=$(__volchan_code_run stty -g 2>/dev/null) && ( __volchan_code_run stty -icanon ) 2>/dev/null || return 1
   if [ -n "${BASH_VERSION-}" ]; then builtin read -r -t 0 && typed=0
   else zselect -t 0 -r 0 >/dev/null 2>&1 && typed=0; fi
-  stty "$mode" 2>/dev/null
+  ( __volchan_code_run stty "$mode" ) 2>/dev/null
   return "$typed"
 }
 __volchan_code

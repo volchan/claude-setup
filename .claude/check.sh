@@ -1098,7 +1098,7 @@ shipped_pins() { node -e 'const assert = require("assert"), s = JSON.parse(requi
 updates_to_pins() {
   unpinned_install pins || return 1
   run --dry-run > "$tmp/out" && grep -q '^plugins to bring to the commits this setup reviewed: caveman@caveman, ponytail@ponytail, ' "$tmp/out" && [ ! -e "$h/calls" ] && plugins_as "$tmp/now" && same "$tmp/unpinned" "$tmp/now" || return 1
-  run > "$tmp/out" && says "plugins: now at the commits this setup reviewed: caveman, ponytail, plannotator, claude-code-workflows, i-have-adhd (29 updated)" && grep -qx 'plugin typescript-lsp@claude-plugins-official' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  run > "$tmp/out" && says "plugins: now at the commits this setup reviewed: caveman, ponytail, plannotator, claude-code-workflows, i-have-adhd (29 updated)" && grep -qx 'plugin typescript-lsp@claude-plugins-official' "$tmp/out" && grep -qF '. No longer reviewed here, these follow their source: claude-hud@claude-hud. To remove one, run' "$tmp/out" || { cat "$tmp/out"; return 1; }
   # What the person chose stays, and so does a plugin this setup no longer has.
   plugin_state "$all_pinned"' assert.deepEqual([s.pluginConfigs, ...["ponytail@ponytail", "claude-hud@claude-hud", "conductor@claude-code-workflows"].map(p => s.enabledPlugins[p])], [{ "ponytail@ponytail": { options: { ledger: false } } }, false, false, true])' || return 1
   rm "$h"/calls*; files > "$tmp/first"; run > "$tmp/out" && unchanged first && [ -z "$(ls "$h"/calls* 2>/dev/null)" ] && ! grep '^plugin' "$tmp/out" || return 1
@@ -2163,10 +2163,25 @@ terminal_question() {
     opens "$shell" n && ! grep -F "$asks" "$tmp/out" && due_says '[1-9][0-9]+' || { cat "$tmp/out"; return 1; }
     for with in CLAUDECODE=1 CI=1 VOLCHAN_CODE_NO_VERSION_CHECK=1 TERM=dumb; do opens "$shell" n && ! grep -F "$asks" "$tmp/out" || return 1; done; with=""
     with=HAS_COMMAND=1 opens "$shell -c true" n && ! grep -F "$asks" "$tmp/out" && [ ! -e "$(shared)/asked" ] || return 1
-    # A node that fails, as the one of a version manager can, says nothing. One that a folder of the person chooses does not run.
+    # A node that fails, as the one of a version manager can, says nothing. No program of the current folder runs, and that folder stays.
     mkdir "$h/failing"; printf '#!/bin/sh\necho "no version is set" >&2\nexit 126\n' > "$h/failing/node"; chmod +x "$h/failing/node"
     cp "$startup" "$tmp/mine"; { echo 'PATH="$HOME/failing:$PATH"'; cat "$tmp/mine"; } > "$startup"; opens "$shell" y && ! grep -E 'no version|99.0.0' "$tmp/out" && [ ! -e "$(shared)/asked" ] || { cat "$tmp/out"; return 1; }
-    { echo 'cd; PATH="failing:$PATH"'; cat "$tmp/mine"; } > "$startup"; opens "$shell" n && gone "$asks" && ! grep 'no version' "$tmp/out" || { cat "$tmp/out"; return 1; }
+    for count in stty date; do printf '#!/bin/sh\necho %s >> "$HOME/planted"\nexec /bin/%s "$@"\n' $count $count > "$h/failing/$count"; chmod +x "$h/failing/$count"; done
+    { echo 'cd ~/failing; PATH=".:$PATH" CDPATH=.:/; cd() { echo moved; }; chpwd() { echo moved; }; alias cd="echo moved"; trap "echo \"in \${PWD##*/}\"" EXIT'; cat "$tmp/mine"; } > "$startup"
+    opens "$shell" n && gone "$asks" && gone 'in failing' && ! grep -E 'no version|moved' "$tmp/out" && [ ! -e "$h/planted" ] || { cat "$tmp/out" "$h/planted"; return 1; }
+    # The instant prompt of powerlevel10k: the terminal comes back with the first prompt.
+    if [ $login = zsh ]; then
+      next_day; cp "$startup" "$tmp/planted"; { echo 'exec {in}<&0 {out}>&1 </dev/null >/dev/null; __p9k_instant_prompt_active=1; zle-line-init() { exec <&$in >&$out; }; zle -N zle-line-init'; cat "$tmp/planted"; } > "$startup"
+      opens "$shell" n && gone "$asks" && gone 'in failing' && ! grep moved "$tmp/out" && [ ! -e "$h/planted" ] || { cat "$tmp/out" "$h/planted"; return 1; }
+      # Options of theirs: no error, and the terminal opens. With ignore_braces it does not ask.
+      cp "$startup" "$tmp/planted"
+      for count in 'setopt ignore_braces' 'setopt ksh_arrays no_unset'; do
+        next_day; { head -n 1 "$tmp/planted"; echo "$count"; cat "$tmp/mine"; } > "$startup"
+        opens "$shell" n && gone 'P> ' && ! grep -E 'not found|not set' "$tmp/out" && { [ "$count" = 'setopt ignore_braces' ] || gone "$asks"; } || { cat "$tmp/out"; return 1; }
+      done
+    fi
+    # A DEBUG trap that prints, for the title of the window: the terminal does not wait.
+    next_day; { echo '[ -z "${BASH_VERSION-}" ] || set -T; trap "printf \"\\033]0;x\\007\"" DEBUG'; cat "$tmp/mine"; } > "$startup"; opens "$shell" n || { cat "$tmp/out"; return 1; }
     cp "$tmp/mine" "$startup"
     next_day
     if [ -n "$can" ]; then
