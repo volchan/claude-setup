@@ -1,6 +1,7 @@
 // Draws the three pictures of the installer in README.md, dark and light, from the code of the installer: node docs/installer-images.mjs
+// With --check it writes nothing, and fails when a picture or a number of README.md is not what that code gives.
 // Sample data only: the clock and what `claude` prints are made up. Nothing is installed, and the only program started is this one, again.
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -20,9 +21,10 @@ const TONES = {
   },
 };
 // The installer keeps the colours of one terminal for as long as it runs: one process for each tone.
-if (!process.argv[2]) {
-  for (const tone of Object.keys(TONES)) execFileSync(process.execPath, [fileURLToPath(import.meta.url), tone], { stdio: 'inherit' });
-  process.exit(0);
+const check = process.argv.includes('--check');
+if ([undefined, '--check'].includes(process.argv[2])) {
+  const run = tone => spawnSync(process.execPath, [fileURLToPath(import.meta.url), tone, ...process.argv.slice(2)], { stdio: 'inherit' }).status;
+  process.exit(Object.keys(TONES).map(run).every(status => status === 0) ? 0 : 1);
 }
 const { suffix, ground: GROUND, text: TEXT, ansi: ANSI } = TONES[process.argv[2]];
 // The same pictures on any machine: those of macOS, without what this one adds, such as herdr.
@@ -35,6 +37,7 @@ process.on('exit', () => fs.rmSync(home, { recursive: true, force: true }));
 const { END, look, LOOP, ROWS, W } = await import('../setup/intro.mjs');
 const { fileNames } = await import('../setup/files.mjs');
 const { marketplaceOf, plugins } = await import('../setup/merge.mjs');
+const { callable, skillNames } = await import('../setup/plannotator.mjs');
 const { marketplaces } = JSON.parse(fs.readFileSync(path.join(here, '../setup/settings.json'), 'utf8'));
 // As COUNTS in setup/install.mjs.
 const count = kind => fileNames().filter(name => name.startsWith(`${kind}/`)).length;
@@ -165,9 +168,12 @@ function change(before, screen) {
   return shapes(screen, painted, written);
 }
 
+const stale = [];
 function svg(file, columns, rows, title, body) {
   const width = num(columns * CW + 2 * PAD), height = rows * CH + 2 * PAD;
-  fs.writeFileSync(path.join(here, `${file}${suffix}.svg`), `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="'JetBrains Mono','Cascadia Mono',Menlo,Consolas,monospace" font-size="14"><title>${title}</title><rect width="100%" height="100%" rx="10" fill="${GROUND}"/>${body}</svg>\n`);
+  const name = `${file}${suffix}.svg`, target = path.join(here, name), drawn = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="'JetBrains Mono','Cascadia Mono',Menlo,Consolas,monospace" font-size="14"><title>${title}</title><rect width="100%" height="100%" rx="10" fill="${GROUND}"/>${body}</svg>\n`;
+  if (!check) fs.writeFileSync(target, drawn);
+  else if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== drawn) stale.push(`docs/${name}`);
 }
 const still = (file, rows, columns, title) => svg(file, columns, rows.length, title, whole(picture(rows, columns)));
 
@@ -277,5 +283,41 @@ askChanges({ title: t('updateOf', '~/.claude'), facts: room => changesOf(ready, 
 const rows = shot();
 while (!rows.at(-1).replace(/\x1b\[[\d;?]*[A-Za-z]/g, '').trim()) rows.pop();
 still('installer-update', rows, 100, 'The installer before an update');
-process.stderr.write(`docs/installer-{intro,progress,update}${suffix}.svg: ${counts.plugins} plugins, ${counts.skills} skills, ${counts.commands} commands\n`);
+
+// Each number README.md gives about what this setup holds, in its text and alt texts. A wording that matches nothing fails too:
+// its number would no longer be checked.
+function wrongNumbers() {
+  const readme = fs.readFileSync(path.join(here, '../README.md'), 'utf8');
+  const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+  // files.mjs asks for the system at each call: what Linux does not get.
+  Object.defineProperty(process, 'platform', { value: 'linux' });
+  const fewer = counts.skills - count('skills');
+  return [
+    [/(\d+)\s+skills\b/g, counts.skills],
+    [/(\d+)\s+commands\b/g, counts.commands],
+    [/(\d+)\s+plugins\b/g, counts.plugins],
+    [/(\d+)\s+of\s+\d+\s+plugins\b/g, AT],
+    [/all\s+(\d+)\s+sources\b/g, Object.keys(marketplaces).length],
+    [/there\s+is\s+(\w+)\s+\[skill\]\(#contents\)\s+fewer/g, fewer],
+    [/(\w+)\s+skills\s+of\s+plannotator\b/g, skillNames.length],
+    [/Claude\s+can\s+start\s+(\w+)\s+by\s+itself/g, callable.length],
+  ].flatMap(([pattern, real]) => {
+    const found = [...readme.matchAll(pattern)];
+    if (!found.length) return [`README.md: nothing matches ${pattern.source}: update the patterns in docs/installer-images.mjs`];
+    return found.filter(([, n]) => (/^\d+$/.test(n) ? Number(n) : words.indexOf(n.toLowerCase())) !== real)
+      .map(([text]) => `README.md says "${text.replace(/\s+/g, ' ')}" where the number is ${real}: edit README.md`);
+  });
+}
+
+if (!check) process.stderr.write(`docs/installer-{intro,progress,update}${suffix}.svg: ${counts.plugins} plugins, ${counts.skills} skills, ${counts.commands} commands\n`);
+else {
+  const wrong = stale.length ? [`out of date: ${stale.join(', ')}. Run: node docs/installer-images.mjs`] : [];
+  // Once, not for each tone.
+  if (!suffix) wrong.push(...new Set(wrongNumbers()));
+  if (wrong.length) {
+    // At once: with the platform of macOS, Node on Windows can end before a pipe has the text.
+    fs.writeSync(2, `${wrong.join('\n')}\n`);
+    process.exit(1);
+  }
+}
 process.exit(0);
