@@ -39,7 +39,8 @@ __volchan_code_now() {
   if [ "$__volchan_code_mode" = look ]; then ( __volchan_code_node look & ) </dev/null >/dev/null 2>&1 || :; return 0; fi
   # bash 3.2 cannot see what is typed already: no question, only the command.
   if [ "${BASH_VERSINFO-9}" -lt 4 ]; then ( __volchan_code_node tell ) 2>/dev/null || :; return 0; fi
-  text=$(__volchan_code_node ask 2>/dev/null) && [ -n "$text" ] || return 0
+  # A DEBUG trap of theirs can print into what is read here, and the terminal would wait at an empty line.
+  [ -z "$(:)" ] && text=$(__volchan_code_node ask 2>/dev/null) && [ -n "$text" ] || return 0
   said=${text%%"$nl"*} text=${text#*"$nl"} question=${text%%"$nl"*} text=${text#*"$nl"}
   if __volchan_code_typed; then printf '%s\n' "$said"; return 0; fi
   printf '%s %s ' "$said" "$question"
@@ -55,13 +56,14 @@ __volchan_code_now() {
 # The instant prompt of powerlevel10k holds the terminal until zsh has drawn the first prompt. So the question comes right after it, unless
 # something is typed, and the prompt is drawn again.
 __volchan_code_wait() {
-  [ -n "${__p9k_instant_prompt_active-}" ] || return 0
+  # With ignore_braces, the exec below would end the shell.
+  [ -n "${__p9k_instant_prompt_active-}" ] && [[ ! -o ignore_braces ]] || return 0
   __volchan_code_widget() {
     zle -F $__volchan_code_fd; exec {__volchan_code_fd}<&-; unset __volchan_code_fd
-    [[ -z $BUFFER && $PENDING == 0 ]] || return 0
+    [[ -z $BUFFER && $PENDING == 0 && -z "$(:)" ]] || return 0
     local mode="$(__volchan_code_run stty -g <$TTY)" paste="${zle_bracketed_paste-}"
     # Ctrl-C is for what runs here, not for zsh, which would then wait for ever.
-    setopt localoptions localtraps; trap "" INT
+    setopt localoptions localtraps no_ksh_arrays; trap "" INT
     zle -I; [[ -z $paste ]] || print -rn -- "${zle_bracketed_paste[2]}"
     ( __volchan_code_run stty sane ) <$TTY; __volchan_code_now <$TTY; ( __volchan_code_run stty "$mode" ) <$TTY
     [[ -z $paste ]] || print -rn -- "${zle_bracketed_paste[1]}"

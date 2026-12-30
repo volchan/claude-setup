@@ -2173,7 +2173,15 @@ terminal_question() {
     if [ $login = zsh ]; then
       next_day; cp "$startup" "$tmp/planted"; { echo 'exec {in}<&0 {out}>&1 </dev/null >/dev/null; __p9k_instant_prompt_active=1; zle-line-init() { exec <&$in >&$out; }; zle -N zle-line-init'; cat "$tmp/planted"; } > "$startup"
       opens "$shell" n && gone "$asks" && gone 'in failing' && ! grep moved "$tmp/out" && [ ! -e "$h/planted" ] || { cat "$tmp/out" "$h/planted"; return 1; }
+      # Options of theirs: no error, and the terminal opens. With ignore_braces it does not ask.
+      cp "$startup" "$tmp/planted"
+      for count in 'setopt ignore_braces' 'setopt ksh_arrays no_unset'; do
+        next_day; { head -n 1 "$tmp/planted"; echo "$count"; cat "$tmp/mine"; } > "$startup"
+        opens "$shell" n && gone 'P> ' && ! grep -E 'not found|not set' "$tmp/out" && { [ "$count" = 'setopt ignore_braces' ] || gone "$asks"; } || { cat "$tmp/out"; return 1; }
+      done
     fi
+    # A DEBUG trap that prints, for the title of the window: the terminal does not wait.
+    next_day; { echo '[ -z "${BASH_VERSION-}" ] || set -T; trap "printf \"\\033]0;x\\007\"" DEBUG'; cat "$tmp/mine"; } > "$startup"; opens "$shell" n || { cat "$tmp/out"; return 1; }
     cp "$tmp/mine" "$startup"
     next_day
     if [ -n "$can" ]; then
