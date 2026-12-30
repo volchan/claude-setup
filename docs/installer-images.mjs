@@ -22,7 +22,7 @@ const TONES = {
 };
 // The installer keeps the colours of one terminal for as long as it runs: one process for each tone.
 const check = process.argv.includes('--check');
-if (!TONES[process.argv[2]]) {
+if ([undefined, '--check'].includes(process.argv[2])) {
   const run = tone => spawnSync(process.execPath, [fileURLToPath(import.meta.url), tone, ...process.argv.slice(2)], { stdio: 'inherit' }).status;
   process.exit(Object.keys(TONES).map(run).every(status => status === 0) ? 0 : 1);
 }
@@ -315,7 +315,8 @@ else {
   // Once, not for each tone.
   if (!suffix) wrong.push(...new Set(wrongNumbers()));
   if (wrong.length) {
-    process.stderr.write(`${wrong.join('\n')}\n`);
+    // At once: with the platform of macOS, Node on Windows can end before a pipe has the text.
+    fs.writeSync(2, `${wrong.join('\n')}\n`);
     process.exit(1);
   }
 }
