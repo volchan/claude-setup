@@ -920,7 +920,11 @@ open_url_follows_herdr() {
   with_open_url taken '{"env":{"PLANNOTATOR_BROWSER":"firefox"}}'; run --lang en --skip-plugins --take env && settings 'assert.notEqual(s.env.PLANNOTATOR_BROWSER, "firefox")' && rm -r "${h:?}/.config" && run --skip-plugins && settings 'assert.deepEqual(s.env, { PLANNOTATOR_BROWSER: "firefox" })' || return 1
   # Elsewhere on the PATH, they follow it. Where this run does not look, they stay.
   with_open_url moved '{}'; run --lang en --skip-plugins && mkdir "$h/other" && mv "$h/.config/herdr-app/bin/herdr-open-url" "$h/other/" && rm -r "${h:?}/.config" && run_with_path "$h/other:$h/bin:/usr/bin:/bin" --skip-plugins > "$tmp/out" && ! grep 'no longer here' "$tmp/out" || return 1
-  settings 'assert.equal(s.env.CLAUDE_CODE_ARTIFACT_AUTO_OPEN, "0"); assert(s.env.PLANNOTATOR_BROWSER.includes("/other/herdr-open-url") && line(s.hooks.PostToolUse[0].hooks[0]).includes("/other/herdr-open-url"))' && stays_after_updates
+  settings 'assert.equal(s.env.CLAUDE_CODE_ARTIFACT_AUTO_OPEN, "0"); assert(s.env.PLANNOTATOR_BROWSER.includes("/other/herdr-open-url") && line(s.hooks.PostToolUse[0].hooks[0]).includes("/other/herdr-open-url"))' && stays_after_updates || return 1
+  # Also without the hook, which they deleted.
+  edit_settings 'delete s.hooks.PostToolUse' && stays_after_updates || return 1
+  # A null of theirs stays one.
+  with_open_url null '{"hooks":null}'; run --lang en --skip-plugins && rm -r "${h:?}/.config" && run --skip-plugins && settings 'assert(!("env" in s)); assert.strictEqual(s.hooks, null)'
 }
 # Nothing of rtk is in the Claude dir, but for the backups.
 has_no_rtk() { ! grep -i rtk "$c/settings.json" "$c/volchan-code/manifest.json" && [ -z "$(cd "$c" && find . -iname '*rtk*' ! -path './volchan-code/backups/*')" ]; }
@@ -2435,6 +2439,8 @@ account_window() {
   # The other account is named once, in the notes of the last screen, and also without a window.
   older_install others; run --account work --lang en --skip-plugins > "$tmp/quiet"; with='--here --skip-plugins' in_window && end_says '^exit 0$' "^  note : ce setup est aussi dans d'autres comptes, que cette commande ne change pas. Pour les$" '^         mettre à jour :$' '^    /.*/.claude-work: ./install.sh --account work$' '✓ Mis à jour' && [ "$(grep -c 'account work' "$tmp/out")" = 1 ] || { cat "$tmp/end"; return 1; }
   rm "$c/statusline/statusline.sh"; both=2 asked - --here --skip-plugins > "$tmp/out" 2>&1 && [ "$(grep -c 'account work$' "$tmp/out")" = 1 ] && grep -q '^  note : ce setup est aussi' "$tmp/out" || { cat "$tmp/out"; return 1; }
+  # get.sh leaves no ./install.sh to run.
+  VOLCHAN_CODE_COMMAND='curl x | sh' both=2 asked - --here --skip-plugins > "$tmp/out" 2>&1 && grep -q '^    /.*/.claude-work: curl x | sh -s -- --account work$' "$tmp/out" || { cat "$tmp/out"; return 1; }
 }
 # Runs the command of the account, as a shell does.
 account_command() { env -u CLAUDE_CONFIG_DIR HOME="$h" USERPROFILE="$(cygpath -w "$h" 2>/dev/null || echo "$h")" PATH="$h/bin:/usr/bin:/bin" "$h/.local/bin/claude-work" "$@"; }

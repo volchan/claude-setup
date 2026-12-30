@@ -413,7 +413,7 @@ function sayOthers() {
   const lines = started ? [] : accountsWithSetup().map(({ dir, update }) => `\n  ${dir}: ${update}`);
   if (!lines.length) return;
   const note = `note: this setup is also in other accounts, which this run does not change. To update them:${lines.join('')}`;
-  if (onScreen) notes.push(stays(note)); else print(note);
+  if (onScreen) notes.push(stays(forShell(note))); else print(note);
 }
 
 // Gives the folder of the record and the backups its new name, in one step: a stop leaves it whole, under one name or the other. Of a

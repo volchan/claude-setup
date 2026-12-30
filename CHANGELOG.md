@@ -10,7 +10,7 @@ under Unreleased.
 
 ### Fixed
 
-- Without herdr any more, an update also removes the settings it had added for `herdr-open-url`: artifacts open by themselves again.
+- Once herdr is gone, an update also removes the settings it had added for `herdr-open-url`: artifacts open by themselves again.
 - In a terminal, the last screen of an update names your other accounts with this setup, and the command that updates each.
 
 ## [0.10.0] - 2026-12-30

@@ -446,11 +446,12 @@ export function plan(claudeDir, { ourScript, keeps, take, before, first, wrote: 
   if (theirs !== undefined && !fs.existsSync(openUrl)) {
     const { is } = ourHooks(dir, true).find(({ name }) => name === 'herdr-open-url'), works = h => fs.existsSync(openerOf(dir, h)), here = ours().map(([at]) => at.join('.'));
     if (takeBack(is, works)) gone.push('hooks.herdr-open-url');
+    const browser = String(get(cur, ['env', 'PLANNOTATOR_BROWSER'])).replace(/\.vbs$/, ''), opens = /\/herdr-open-url[^/]*$/.test(browser) && fs.existsSync(browser);
     // CLAUDE_CODE_ARTIFACT_AUTO_OPEN: earlier versions also set it without herdr-open-url, and there it stays. The record of the hook tells.
-    const staysOff = !before.has('hooks.herdr-open-url') || flat(H).some(({ h }) => is(h) && works(h));
+    const staysOff = opens || !before.has('hooks.herdr-open-url') || flat(H).some(({ h }) => is(h) && works(h));
     for (const [at] of ours(true)) {
       const key = at.join('.'), mine = get(cur, at), had = get(theirs, at);
-      if (here.includes(key) || mine === had || (key === 'env.PLANNOTATOR_BROWSER' ? fs.existsSync(mine.replace(/\.vbs$/, '')) : staysOff)) continue;
+      if (here.includes(key) || mine === had || (key === 'env.PLANNOTATOR_BROWSER' ? opens : staysOff)) continue;
       set(out, at, had);
       gone.push(key);
     }
@@ -483,7 +484,7 @@ export function plan(claudeDir, { ourScript, keeps, take, before, first, wrote: 
   }
 
   if (Object.keys(H).length || isObject(cur.hooks)) out.hooks = H;
-  if ((dropsRtk || gone.length) && isEmpty(H) && !theirs?.hooks) delete out.hooks;
+  if ((dropsRtk || gone.includes('hooks.herdr-open-url')) && isEmpty(H) && !theirs?.hooks) delete out.hooks;
 
   // A rule goes at the end of its list, unless the person has it in any list or deleted it.
   const newRules = { allow: [], ask: [], deny: [] };
