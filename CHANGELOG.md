@@ -14,6 +14,10 @@ under Unreleased.
   updates your account. For this, a request goes to GitHub when Claude Code starts, at most once a day per account, in the background.
   `VOLCHAN_CODE_NO_VERSION_CHECK=1` under `env` in `settings.json` turns it off, and so does
   `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`. Nothing updates by itself.
+- A terminal that opens can also ask: `Volchan code v0.11.0 is available (you have v0.10.0). Update? [y/N]`, once a day at most for all
+  windows and accounts. `y` starts the update. This needs one line in the startup file of your shell, zsh, bash or PowerShell. In a
+  terminal, a first install asks for it, and **your next update asks once**. Enter is yes, and a no is not asked again. Without a terminal,
+  nothing is added and a `note:` gives the line. An uninstall removes it. With that line, a terminal can also send the daily request to GitHub.
 
 ### Changed
 

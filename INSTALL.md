@@ -103,6 +103,11 @@ entries under `hooks` in `settings.json`. For `hooks.close-stdin`: a command tha
 instead of waiting for ever. It has one entry there. For `hooks.new-version`: at most once a day, a request to GitHub looks for a newer
 version of this setup, and they are told when Claude Code starts. `VOLCHAN_CODE_NO_VERSION_CHECK=1` under `env` turns it off.
 
+**The question when a terminal opens**: a terminal can also ask, once a day at most, whether to update to a newer version. That needs one line
+in the startup file of their shell, which you never add without their yes. When an install ends with `note: to be asked about a new version when a
+terminal opens, add this line to <file>:`, ask them, name that file, and on a yes add the next line of the note at its end, as it is, once
+for each file named. On a no, do nothing. An install without that note needs nothing: they answered already, or their shell has no such file.
+
 Merge is the choice to suggest, not an answer: until they say yes to one, install nothing. To show how a file differs:
 `git diff --no-index <claude_dir>/<file> home/<file>`.
 
@@ -148,7 +153,8 @@ To undo or remove it, only when the person asks. Both commands ask nothing and g
   first, then replaces also what the person edited since (`replaced:` lines). Plugins are not touched.
 - `./install.sh --uninstall`: removes what this setup added and puts back what it replaced. `kept:` lines say what stays,
   also what an earlier version may have added without a record: remove that only if the person agrees. In the startup file of their
-  shell, it removes only the line that this setup added for the `PATH`. `--restore original` does the same.
+  shell, it removes only the lines of this setup: the one for the `PATH`, and the one that asks about new versions, which goes with the last
+  account. `--restore original` does the same.
   Nothing to remove is exit 0. Exit 1 with `not removed` lists the plugins and marketplaces that are left: the rest is done.
   Solve the reason, or install `claude` when it was not found, then run it again. `--skip-plugins` leaves them on purpose, with the `PATH` line that the
   plannotator plugin needs.

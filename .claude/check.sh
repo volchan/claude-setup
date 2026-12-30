@@ -22,10 +22,10 @@ one_check() {
 }
 
 shell_syntax() { local f rc=0; for f in install.sh .claude/*.sh home/statusline/statusline.sh; do bash -n "$f" || rc=1; done
-  for f in get.sh home/skills/*/scripts/*.sh; do sh -n "$f" || rc=1; done; return $rc; }
+  for f in get.sh setup/terminal.sh home/skills/*/scripts/*.sh; do sh -n "$f" || rc=1; done; return $rc; }
 node_syntax() { find setup home \( -name '*.mjs' -o -name '*.js' \) -print0 | xargs -0 -n1 node --check; }
 # PowerShell 5.1 reads other signs wrong.
-powershell_ascii() { ! LC_ALL=C grep -n '[^ -~]' install.ps1 get.ps1; }
+powershell_ascii() { ! LC_ALL=C grep -n '[^ -~]' install.ps1 get.ps1 setup/terminal.ps1; }
 settings_json() { node -e 'JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8"))'; }
 # Tracked and new files. Fixtures use ~ or $HOME, never a real-looking home path. .claude/private-terms of the main worktree, not in git,
 # holds the maintainer's own words to keep out, one regular expression per line.
@@ -1865,12 +1865,14 @@ plannotator_program_in_window() {
 # The line for the PATH, in the startup file of the shell. startup_home NAME: a home whose shell is zsh, or $login. startup: its file. adds: an
 # install where the person says yes. line_there: once, as the last line.
 LINE='export PATH="$HOME/.local/bin:$PATH" # volchan-code'
+TERMINAL='[ ! -f ~/.local/share/volchan-code/terminal.sh ] || . ~/.local/share/volchan-code/terminal.sh # volchan-code'
 startup_home() {
   export SHELL="/bin/${login:-zsh}"; no_config "$1"; plugin_claude; startup="$h/${file:-.zshrc}"
   # The installer only asks it whether a text parses.
   [ -x /bin/zsh ] || [ -x /usr/bin/zsh ] || { printf '#!/bin/sh\nexec bash "$@"\n' > "$h/bin/zsh"; chmod +x "$h/bin/zsh"; }
 }
-adds() { asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && program_there || { cat "$tmp/out"; return 1; }; }
+# No to the last question, about new versions: terminal_line has its own checks.
+adds() { asked $'-\n-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && program_there || { cat "$tmp/out"; return 1; }; }
 line_there() { [ "$(tail -n 1 "$startup")" = "$LINE" ] && [ "$(grep -cF 'volchan-code' "$startup")" = 1 ] || { echo "no line in $startup"; cat "$startup" "$tmp/out"; return 1; }; }
 # A missing file makes grep fail also when another one has the line.
 no_line() { local found; found=$(grep -F volchan-code "$h"/.zshrc "$h"/.zdot/.zshrc "$h"/.bash* "$h"/.profile 2>/dev/null); [ -z "$found" ] || { echo "$found"; return 1; }; }
@@ -1896,15 +1898,15 @@ path_line_added() {
 path_line_not_added() {
   local file="" login="" startup
   startup_home quiet; echo a=1 > "$startup"; run --lang en > "$tmp/out" && no_line || return 1
-  startup_home refused; echo a=1 > "$startup"; asked $'-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && no_line || return 1
-  startup_home onpath; at_home answer $'-\n-\n-\n-\n-' node setup/install.mjs "$c" "$h/bin/claude" "" 1 1 > "$tmp/out" 2>&1 && program_there && no_line && ! grep 'Adds:' "$tmp/out" || return 1
-  startup_home has; echo 'export PATH="$HOME/.local/bin:$PATH"' > "$startup"; adds && no_line && ! grep 'Adds:' "$tmp/out" && gone 'in a new terminal: ~/.zshrc puts' || return 1
+  startup_home refused; echo a=1 > "$startup"; asked $'-\n-\n-\n2\n2\n-' > "$tmp/out" 2>&1 && no_line || return 1
+  startup_home onpath; at_home answer $'-\n-\n-\n-\n2\n-' node setup/install.mjs "$c" "$h/bin/claude" "" 1 1 > "$tmp/out" 2>&1 && program_there && no_line && ! grep 'Adds: .* on your PATH' "$tmp/out" || return 1
+  startup_home has; echo 'export PATH="$HOME/.local/bin:$PATH"' > "$startup"; adds && no_line && ! grep 'Adds: .* on your PATH' "$tmp/out" && gone 'in a new terminal: ~/.zshrc puts' || return 1
   # With the program there, no terminal means no question, so no yes.
   startup_home there; echo a=1 > "$startup"; program_at_home; run --lang en > "$tmp/out" && no_line && gone 'Add this line to the startup file' || return 1
-  startup_home readonly; echo a=1 > "$startup"; chmod 400 "$startup"; [ -w "$startup" ] || { adds && no_line && ! grep 'Adds:' "$tmp/out" && gone 'Add this line to the startup file' || return 1; }
+  startup_home readonly; echo a=1 > "$startup"; chmod 400 "$startup"; [ -w "$startup" ] || { adds && no_line && ! grep 'Adds: .* on your PATH' "$tmp/out" && gone 'Add this line to the startup file' || return 1; }
   startup_home broken; ln -s missing "$startup"; adds && [ -L "$startup" ] && [ ! -e "$h/missing" ] && gone 'Add this line to the startup file' || return 1
   # Where the line would be a part of a command, and a file with two names, that a rename would part.
-  startup_home open; printf 'cat <<E\na\n' > "$startup"; cp "$startup" "$tmp/mine"; adds && same "$tmp/mine" "$startup" && ! grep 'Adds:' "$tmp/out" && gone 'Add this line to the startup file' || return 1
+  startup_home open; printf 'cat <<E\na\n' > "$startup"; cp "$startup" "$tmp/mine"; adds && same "$tmp/mine" "$startup" && ! grep 'Adds: .* on your PATH' "$tmp/out" && gone 'Add this line to the startup file' || return 1
   startup_home hard; echo a=1 > "$startup"; ln "$startup" "$h/other"; adds && no_line && [ "$startup" -ef "$h/other" ] && gone 'Add this line to the startup file' || return 1
   # Changed by another program just before ours takes its place.
   startup_home race; echo a=1 > "$startup"; NODE_OPTIONS="--require \"$(changes_startup)\"" adds && [ "$(cat "$startup")" = $'a=1\nb=2' ] && gone 'Add this line to the startup file'
@@ -1915,18 +1917,18 @@ program_at_home() { mkdir -p "$h/.local/bin"; printf '#!/bin/sh\necho plannotato
 path_line_alone() {
   local file="" login="" startup title='The Plannotator plugin does not find its program'
   # Enter is yes. The same line, backup, record and end as with the program's question, and nothing is downloaded.
-  startup_home yes; echo a=1 > "$startup"; cp "$startup" "$tmp/mine"; program_at_home; asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && line_there && [ ! -e "$h/calls.curl" ] && gone "$title" && gone 'one line to ~/.zshrc, to put it on your PATH' &&
+  startup_home yes; echo a=1 > "$startup"; cp "$startup" "$tmp/mine"; program_at_home; asked $'-\n-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && line_there && [ ! -e "$h/calls.curl" ] && gone "$title" && gone 'one line to ~/.zshrc, to put it on your PATH' &&
     same "$tmp/mine" "$c/volchan-code/backups/original/volchan-code/.zshrc" && says 'note: the plannotator plugin finds its CLI in a new terminal: a line added to ~/.zshrc puts ~/.local/bin on your PATH' && manifest 'require("assert").match(m.plannotator.path.file, /\/\.zshrc$/)' || { cat "$tmp/out"; return 1; }
   # Deleted, it does not come back with an update. An uninstall, then a first install, ask again.
   cp "$tmp/mine" "$startup"; run > "$tmp/out" && asked "" > "$tmp/out" 2>&1 && same "$tmp/mine" "$startup" && ! grep "$title" "$tmp/out" || { cat "$tmp/out"; return 1; }
-  run --uninstall > "$tmp/out" && program_there && asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && line_there && run --uninstall > "$tmp/out" && same "$tmp/mine" "$startup" || { cat "$tmp/out"; return 1; }
+  run --uninstall > "$tmp/out" && program_there && asked $'-\n-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && line_there && run --uninstall > "$tmp/out" && same "$tmp/mine" "$startup" || { cat "$tmp/out"; return 1; }
   # The uninstall of an install that brought the program leaves it: the next install asks for the line alone.
-  startup_home again; adds && line_there && run --uninstall > "$tmp/out" && no_line && asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && line_there && gone "$title" && [ "$(downloads)" = 1 ] || { cat "$tmp/out"; return 1; }
+  startup_home again; adds && line_there && run --uninstall > "$tmp/out" && no_line && asked $'-\n-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && line_there && gone "$title" && [ "$(downloads)" = 1 ] || { cat "$tmp/out"; return 1; }
   # With a config of theirs, after the choice to merge.
-  startup_home mine; echo a=1 > "$startup"; put CLAUDE.md mine; program_at_home; asked $'-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && line_there && gone "$title" || { cat "$tmp/out"; return 1; }
-  startup_home no; echo a=1 > "$startup"; program_at_home; asked $'-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && no_line && gone "$title" && gone 'Add this line to the startup file' || return 1
-  startup_home has; echo 'export PATH="$HOME/.local/bin:$PATH"' > "$startup"; program_at_home; asked $'-\n-\n-\n-' > "$tmp/out" 2>&1 && no_line && ! grep "$title" "$tmp/out" && gone 'in a new terminal: ~/.zshrc puts' || return 1
-  file="" login=fish; startup_home fish; program_at_home; asked $'-\n-\n-\n-' > "$tmp/out" 2>&1 && no_line && ! grep "$title" "$tmp/out" && gone 'Add this line to the startup file'
+  startup_home mine; echo a=1 > "$startup"; put CLAUDE.md mine; program_at_home; asked $'-\n-\n-\n-\n-\n2' > "$tmp/out" 2>&1 && line_there && gone "$title" || { cat "$tmp/out"; return 1; }
+  startup_home no; echo a=1 > "$startup"; program_at_home; asked $'-\n-\n-\n2\n2\n-' > "$tmp/out" 2>&1 && no_line && gone "$title" && gone 'Add this line to the startup file' || return 1
+  startup_home has; echo 'export PATH="$HOME/.local/bin:$PATH"' > "$startup"; program_at_home; asked $'-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && no_line && ! grep "$title" "$tmp/out" && gone 'in a new terminal: ~/.zshrc puts' || return 1
+  file="" login=fish; startup_home fish; program_at_home; asked $'-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && no_line && ! grep "$title" "$tmp/out" && gone 'Add this line to the startup file'
 }
 # A module that adds a line to the startup file as soon as ours is ready next to it.
 changes_startup() {
@@ -1986,14 +1988,115 @@ path_line_removed() {
   [ -w "$other" ] || { run --uninstall > "$tmp/out" && line_there && same "$tmp/mine" "$other" && [ ! -e "$c/rules/volchan-code.md" ] || return 1; }
   # Their own plugin keeps the line too, when nothing else of this setup stays, also the second time.
   startup_home own; echo a=1 > "$startup"; cp "$startup" "$tmp/mine"; program_at_home; put settings.json '{"enabledPlugins":{"plannotator@plannotator":true}}'; put plugins/installed_plugins.json '{"plugins":{"plannotator@plannotator":[{"scope":"user"}]}}'; put plugins/known_marketplaces.json '{"plannotator":{}}'
-  asked $'-\n-\n-\n-\n-' --skip-plugins > "$tmp/out" 2>&1 && line_there && run --uninstall --skip-plugins > "$tmp/out" && line_there || { cat "$tmp/out"; return 1; }
+  asked $'-\n-\n-\n-\n-\n2' --skip-plugins > "$tmp/out" 2>&1 && line_there && run --uninstall --skip-plugins > "$tmp/out" && line_there || { cat "$tmp/out"; return 1; }
   run --uninstall --skip-plugins > "$tmp/out" && line_there && gone 'which the plannotator plugin needs' && run --uninstall > "$tmp/out" && same "$tmp/mine" "$startup" && [ ! -e "$c/volchan-code/manifest.json" ] || { cat "$tmp/out"; return 1; }
 }
 # On a real terminal, the end names the file and asks for a new terminal, in the language of the person.
 path_line_in_window() {
   local file="" login="" startup
-  startup_home window; echo a=1 > "$startup"; in_window && end_says '^exit 0$' 'Plannotator  *a line added to ~/.zshrc puts its program on your PATH' '1  Close the Claude Code sessions that are open, then open a new terminal' '2  Then, in one of your projects:' '3  Ask it' && line_there && ! grep -E 'export PATH|not on your PATH' "$tmp/end" || return 1
+  startup_home window; echo a=1 > "$startup"; in_window && end_says '^exit 0$' 'Plannotator  *a line added to ~/.zshrc puts its program on your PATH' '1  Close the Claude Code sessions that are open, then open a new terminal' '2  Then, in one of your projects:' '3  Ask it' && [ "$(cat "$startup")" = "$(printf 'a=1\n%s\n%s' "$TERMINAL" "$LINE")" ] && ! grep -E 'export PATH|not on your PATH' "$tmp/end" || { cat "$startup"; return 1; }
   on_terminal - --uninstall > "$tmp/out" 2>&1; grep -q 'Removed .*the line in' <(tr -d '\r\n' < "$tmp/out") && [ "$(cat "$startup")" = a=1 ] || { cat "$tmp/out"; return 1; }
+}
+# The question about a new version when a terminal opens. Its line, last in the startup file, and what the accounts share.
+shared() { echo "$h/.local/share/volchan-code"; }
+asks_there() { [ "$(tail -n 1 "$startup")" = "$TERMINAL" ] && [ "$(grep -cF terminal.sh "$startup")" = 1 ] && same setup/terminal.sh "$(shared)/terminal.sh" || { echo "no line in $startup"; cat "$startup" "$tmp/out"; return 1; }; }
+record_says() { node -e 'const { accounts, wants, lines } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")), said = [accounts.length, wants, lines.length].join(" "); if (said !== process.argv[2]) { console.log(said); process.exit(1); }' "$(shared)/terminal.json" "$1"; }
+nothing_shared() { [ ! -e "$h/.local/share" ] || { find "$h/.local"; return 1; }; }
+TITLE='Ask you about new versions when a terminal opens?'
+terminal_line() {
+  local file="" login="" startup
+  # Without a terminal, only a line that says how. It works once the person adds it, and the next install keeps it as theirs to have.
+  startup_home how; printf 'a=1' > "$startup"; cp "$startup" "$tmp/mine"; run --lang en --skip-plugins > "$tmp/out" && same "$tmp/mine" "$startup" && says 'note: to be asked about a new version when a terminal opens, add this line to ~/.zshrc:' && says "  $TERMINAL" && record_says '1  0' && [ "$(sed -n 1p "$(shared)/due")" = '0 0' ] || return 1
+  files > "$tmp/first"; run --skip-plugins > "$tmp/out" && unchanged first || return 1
+  printf 'a=1\n%s\n' "$TERMINAL" > "$startup"; run --skip-plugins > "$tmp/out" && ! grep 'to be asked about' "$tmp/out" && asks_there && record_says '1 true 1' && both=2 asked "" --skip-plugins > "$tmp/out" 2>&1 && ! grep -F "$TITLE" "$tmp/out" && run --uninstall > "$tmp/out" && [ "$(cat "$startup")" = a=1 ] && nothing_shared || { cat "$tmp/out"; return 1; }
+  # An update asks once, before its summary. Yes: the line, the file as it was in the backup, and all back after an uninstall.
+  startup_home yes; printf 'a=1\r\nb=\351' > "$startup"; chmod 640 "$startup"; cp -p "$startup" "$tmp/mine"; run --lang en --skip-plugins > "$tmp/out" || return 1
+  both=2 asked $'-\n-' --skip-plugins > "$tmp/out" 2>&1 && asks_there && record_says '1 true 1' && gone '  Added: a line in ~/.zshrc that asks about new versions' && gone 'Updated.' && [ "$(ls -l "$startup" | cut -c1-10)" = -rw-r----- ] && same "$tmp/mine" "$(find "$c/volchan-code/backups" -path '*/backups/2*/volchan-code/.zshrc')" || { cat "$tmp/out"; return 1; }
+  both=2 asked "" --skip-plugins > "$tmp/out" 2>&1 && ! grep -F "$TITLE" "$tmp/out" && gone 'Up to date. Nothing was written.' || return 1
+  # Deleted, it does not come back.
+  cp "$startup" "$tmp/with"; cp "$tmp/mine" "$startup"; run --skip-plugins > "$tmp/out" && both=2 asked "" --skip-plugins > "$tmp/out" 2>&1 && same "$tmp/mine" "$startup" || return 1
+  cp "$tmp/with" "$startup"; files > "$tmp/before"; run --uninstall --dry-run > "$tmp/out" && unchanged before && says 'remove: the line in ~/.zshrc that asks about a new version' && run --uninstall > "$tmp/out" && same "$tmp/mine" "$startup" && nothing_shared || return 1
+  # No: remembered, and nothing else to do.
+  startup_home no; echo a=1 > "$startup"; run --lang en --skip-plugins > "$tmp/out" && both=2 asked $'2' --skip-plugins > "$tmp/out" 2>&1 && gone 'Up to date. Volchan code' && [ "$(cat "$startup")" = a=1 ] && record_says '1 false 0' && [ "$(backups)" = 1 ] || { cat "$tmp/out"; return 1; }
+  both=2 asked "" --skip-plugins > "$tmp/out" 2>&1 && ! grep -F "$TITLE" "$tmp/out" && run --skip-plugins > "$tmp/out" && ! grep 'to be asked about' "$tmp/out" || return 1
+  # Cancelled, at the question or after it, nothing is written, the answer neither.
+  with=--skip-plugins both=2 cancels waiting_home "" - || return 1
+  # What asks nothing else does not ask this: a dry run, and options that decide.
+  waiting_home silent; files > "$tmp/before"; both=2 asked "" --skip-plugins --dry-run > "$tmp/out" 2>&1; ! grep -F "$TITLE" "$tmp/out" && unchanged before && both=2 asked - --skip-plugins --take model > "$tmp/out" 2>&1; ! grep -F "$TITLE" "$tmp/out" && record_says '1  0' || return 1
+}
+waiting_home() { startup_home "$1"; echo a=1 > "$startup"; run --lang en --skip-plugins > "$tmp/quiet"; }
+yes_home() { waiting_home "$1"; both=2 asked $'-\n-' --skip-plugins > "$tmp/out" 2>&1 && asks_there || { cat "$tmp/out"; return 1; }; }
+# Its place in the file: with the other line, in each order, in no file yet, in one that cannot get it, and changed by the person.
+terminal_line_file() {
+  local file="" login="" startup first text
+  # A first install puts both in. The one for the PATH comes last there, and first when an update adds the other.
+  for first in new update; do for text in '' a=1 $'a=1\n'; do
+    startup_home "$first ${#text}"; [ -z "$text" ] || printf %s "$text" > "$startup"; [ -z "$text" ] || cp "$startup" "$tmp/mine"
+    if [ $first = new ]; then asked $'-\n-\n-\n-\n-\n-' > "$tmp/out" 2>&1 && [ "$(tail -n 2 "$startup")" = "$TERMINAL"$'\n'"$LINE" ]
+    else asked $'-\n-\n-\n-\n2\n-' > "$tmp/out" 2>&1 && line_there && rm -rf "$(shared)" && run > "$tmp/quiet" && both=2 asked $'-\n-' > "$tmp/out" 2>&1 && [ "$(tail -n 2 "$startup")" = "$LINE"$'\n'"$TERMINAL" ]; fi || { cat "$startup" "$tmp/out"; return 1; }
+    run --uninstall > "$tmp/out" && { if [ -n "$text" ]; then same "$tmp/mine" "$startup"; else [ ! -e "$startup" ]; fi; } && [ ! -e "$(shared)" ] || { cat "$startup" "$tmp/out"; return 1; }
+  done; done
+  # No question where the line could not go in.
+  startup_home open; printf 'cat <<E\na\n' > "$startup"; run --lang en --skip-plugins > "$tmp/out" && ! grep 'to be asked about' "$tmp/out" && both=2 asked "" --skip-plugins > "$tmp/out" 2>&1 && ! grep -F "$TITLE" "$tmp/out" && nothing_shared || return 1
+  # Changed, it is theirs: it stays, silent without our files.
+  yes_home changed; printf 'a=1\n  %s\n' "$TERMINAL" > "$startup"; cp "$startup" "$tmp/mine"; run --uninstall > "$tmp/out" && same "$tmp/mine" "$startup" && says 'kept: the line of this setup in ~/.zshrc, which you changed' && nothing_shared && [ -z "$(HOME=$h bash -eu "$startup" 2>&1)" ] || return 1
+  yes_home stuck; chmod 400 "$startup"; [ -w "$startup" ] || { run --uninstall > "$tmp/out" && asks_kept 'since the file cannot be changed. Remove it yourself if you do not need it' && nothing_shared || return 1; }
+  # Nothing to say about a file that never had it.
+  waiting_home never; chmod 000 "$startup"; [ -r "$startup" ] || { run --uninstall > "$tmp/out" && ! grep -F .zshrc "$tmp/out" && nothing_shared || return 1; }
+  # Not ours, in that folder: it stays.
+  yes_home own; echo mine > "$(shared)/mine"; run --uninstall > "$tmp/out" && [ "$(ls "$(shared)")" = mine ] && [ "$(cat "$startup")" = a=1 ]
+}
+asks_kept() { grep -qxF "$TERMINAL" "$startup" && says "kept: the line in ~/.zshrc that asks about a new version, $1"; }
+# One line and one question for all the accounts. The last one that goes takes them away.
+terminal_line_accounts() {
+  local file="" login="" startup args
+  for args in "" "--account work"; do
+    yes_home "accounts ${#args}"; run --account work --skip-plugins --lang en > "$tmp/out" && ! grep 'to be asked about' "$tmp/out" && asks_there && record_says '2 true 1' && [ "$(sed 1d "$(shared)/due")" = "$c"$'\n'"$c-work" ] || return 1
+    both=2 asked "" --account work --skip-plugins > "$tmp/out" 2>&1 && ! grep -F "$TITLE" "$tmp/out" || return 1
+    run $args --uninstall > "$tmp/out" && asks_there && record_says '1 true 1' && [ "$(wc -l < "$(shared)/due" | tr -d ' ')" = 2 ] || return 1
+    if [ -n "$args" ]; then asks_kept 'also used by ~/.claude' && args=""; else asks_kept 'also used by ~/.claude-work' && args="--account work"; fi || return 1
+    run $args --uninstall > "$tmp/out" && [ "$(cat "$startup")" = a=1 ] && nothing_shared || return 1
+  done
+}
+# A shell of the person, $1, on a real terminal. $2: the answer to the question, if there is one. It leaves at the prompt.
+opens() {
+  local pipe=""; if script --version > /dev/null 2>&1; then set -- "$2" script -qec "exec $1" /dev/null; else pipe="cat | "; set -- "$2" script -q /dev/null $1; fi
+  env -i HOME="$h" PATH="$h/bin:/usr/bin:/bin" TERM=xterm PIPE="$pipe" ${with:-A=1} "$h/bin/node" -e '
+    const [answer, ...args] = process.argv.slice(1), p = require("child_process").spawn("sh", ["-c", process.env.PIPE + "\"$@\" | cat", "sh", ...args]); let seen = "";
+    p.stdin.on("error", () => {}); p.stderr.pipe(process.stdout);
+    p.stdout.setEncoding("utf8").on("data", d => { process.stdout.write(d); seen = require("util").stripVTControlCharacters(seen + d); if (/N\] $/.test(seen)) { seen = ""; p.stdin.write(answer + "\n"); } else if (/P> \s*$/.test(seen)) { seen = ""; p.stdin.end("exit\n"); } });
+    if (process.env.HAS_COMMAND) p.stdin.end();
+    p.on("close", () => process.exit()); setTimeout(() => { console.log("still running"); process.exit(9); }, 30000).unref()' "$@" > "$tmp/out" 2>&1
+}
+due_says() { local i; for i in 1 2 3 4 5 6 7 8 9 10; do grep -qE "^[0-9]+ $1\$" "$(shared)/due" && return; sleep 0.5; done; echo "due: $(cat "$(shared)/due")"; return 1; }
+terminal_question() {
+  local file login startup shell with="" asks='Volchan code v99.0.0 is available (you have v' count
+  for login in zsh bash; do
+    file=.zshrc shell="/bin/zsh -i"; [ -x /bin/zsh ] || shell="/usr/bin/zsh -i"
+    if [ $login = bash ]; then if [ "$(uname -s)" = Darwin ]; then file=.bash_profile shell="/bin/bash -l"; else file=.bashrc shell="/bin/bash -i"; fi; elif [ ! -x "${shell% *}" ]; then continue; fi
+    startup_home "shell $login"; printf "PS1='P> '\n" > "$startup"; run --lang en --skip-plugins > "$tmp/quiet"; both=2 asked $'-\n-' --skip-plugins > "$tmp/out" 2>&1 && asks_there || return 1
+    mkdir -p "$h/.local/bin" "$c/statusline-sessions"; cp "$h/bin/node" "$h/.local/bin/node"
+    # Never the online command, nor GitHub: /etc/zshenv can put another curl first.
+    printf '#!/bin/sh\necho "$*" >> "%s/asked for"\necho %s\n' "$h" "'echo \"updates [\${CLAUDE_CONFIG_DIR-}]\"; [ -t 1 ] && (: < /dev/tty) && echo on a terminal'" > "$h/stub"; chmod +x "$h/stub"
+    node -e 'const fs = require("fs"), [dir, stub] = process.argv.slice(1), edit = (f, ...all) => fs.writeFileSync(f, all.reduce((text, [a, b]) => text.replaceAll(a, b), fs.readFileSync(f, "utf8")));
+      edit(dir + "/hooks/volchan-new-version-notice.mjs", ["curl -fsSL", `"${stub}"`], ["wget -qO-", "false"], ["https://raw.githubusercontent.com", "http://127.0.0.1:1"]); edit(dir + "/hooks/volchan-new-version-lookup.mjs", ["https://github.com", "https://127.0.0.1:1"]);' "$c" "$h/stub"
+    ! grep 'curl -\|githubusercontent' "$c/hooks/volchan-new-version-notice.mjs" || return 1
+    printf '{"captured_at":%s,"version":"99.0.0"}' "$(date +%s)" > "$c/statusline-sessions/new-version.json"
+    # Just installed: the first terminal looks in the background, and the next one asks. Not for an agent, nor for one command.
+    opens "$shell" n && ! grep -F "$asks" "$tmp/out" && due_says '[1-9][0-9]+' || { cat "$tmp/out"; return 1; }
+    for with in CLAUDECODE=1 CI=1 VOLCHAN_CODE_NO_VERSION_CHECK=1 TERM=dumb; do opens "$shell" n && ! grep -F "$asks" "$tmp/out" || return 1; done; with=""
+    with=HAS_COMMAND=1 opens "$shell -c true" n && ! grep -F "$asks" "$tmp/out" && [ ! -e "$(shared)/asked" ] || return 1
+    # Yes updates this account, with its screens. Then no question before the next day.
+    opens "$shell" y && gone "$asks" && gone 'updates []' && gone 'on a terminal' && [ "$(wc -l < "$h/asked for" | tr -d ' ')" = 1 ] && due_says '[1-9][0-9]+' || { cat "$tmp/out"; return 1; }
+    opens "$shell" y && ! grep -F "$asks" "$tmp/out" || return 1
+    # The next day. Anything but yes goes on, and asks no more that day. In the language of the status line.
+    echo 1 > "$(shared)/asked"; echo "$(($(date +%s) + 9000)) 1" > "$tmp/due"; sed 1d "$(shared)/due" >> "$tmp/due"; cp "$tmp/due" "$(shared)/due"; echo fr > "$c/statusline/lang"
+    opens "$shell" "" && gone 'Volchan code v99.0.0 est disponible (tu as la v' && gone 'jour ? [o/N]' && [ "$(wc -l < "$h/asked for" | tr -d ' ')" = 1 ] || { cat "$tmp/out"; return 1; }
+    opens "$shell" y && ! grep -F 99.0.0 "$tmp/out" || return 1
+    # Damaged or gone, silent.
+    for count in '1 $(touch x)' '1' '' 'x 1' '-1 1'; do echo "$count" > "$(shared)/due"; opens "$shell" y && ! grep -iE '99.0.0|error|not found|bad|volchan' "$tmp/out" && [ ! -e "$h/x" ] || return 1; done
+    rm -rf "$(shared)"; opens "$shell" y && ! grep -iE 'no such|not found|volchan' "$tmp/out" || return 1
+  done
 }
 # Its skills: Claude can start them, the files of the person stay, and they follow the commit of the plugin.
 plannotator_skills() {
@@ -2078,6 +2181,15 @@ powershell_options() {
   local given; given=$(sed -n 's/^ *\$env:\(VOLCHAN_CODE_[A-Z]*\) = \$env:VOLCHAN_CODE_COMMAND; .*/\1/p' get.ps1)
   in_powershell -Command "\$env:$given = '& (get.ps1) --version 9.9.9'; .\\install.ps1 --help; \"left \$env:$given\"" > "$tmp/out" && grep -qF 'Usage: & (get.ps1) --version 9.9.9 [options]' "$tmp/out" && grep -q '^left & (get.ps1) --version 9.9.9' "$tmp/out" || { cat "$tmp/out"; return 1; }
   in_powershell --account work --lang en > "$tmp/out" && grep -qE '^  update   git pull; .*install\.ps1 --account work' "$tmp/out" && ! grep -E 'zshrc|alias|&&' "$tmp/out" && [ -e "$h/.local/bin/claude-work.cmd" ] || { cat "$tmp/out"; return 1; }
+}
+# Without a terminal nothing goes in a profile: a line says how, and names those that the policy lets run. Its file reads without an error, and
+# the line is silent with the file and without it. The question itself needs a real window.
+powershell_terminal() {
+  local shell=$1 line='try { . "$env:USERPROFILE\.local\share\volchan-code\terminal.ps1" } catch {}'
+  powershell_home terminal; in_powershell --lang en --skip-plugins | tr -d '\r' > "$tmp/out"
+  in_powershell -Command '$e = $null; $null = [Management.Automation.Language.Parser]::ParseFile("$pwd\setup\terminal.ps1", [ref]$null, [ref]$e); "errors: $($e.Count)"' | grep -q '^errors: 0' || return 1
+  if in_powershell -Command '$env:PSExecutionPolicyPreference = $null; Get-ExecutionPolicy' | grep -qE '^(RemoteSigned|Unrestricted|Bypass)'; then says "  $line # volchan-code" && grep -q '^note: to be asked about a new version when a terminal opens, add this line to .*PowerShell_profile\.ps1' "$tmp/out" && same setup/terminal.ps1 "$h/.local/share/volchan-code/terminal.ps1" || return 1; fi
+  local i; for i in there gone; do [ "$(in_powershell -Command "Set-StrictMode -Version Latest; $line; \"after \$(\$Error.Count)\"" 2>&1 | tr -d '\r')" = 'after 0' ] || { echo "$i"; return 1; }; rm -rf "$h/.local/share/volchan-code"; done
 }
 # The commands to copy name the Claude dir of the run, for a new window where CLAUDE_CONFIG_DIR is not set. The first account stays as it is.
 powershell_other_dir() {
@@ -2556,6 +2668,7 @@ check "programs and commands of Windows" node setup/windows.test.mjs
 check "status line render" render
 check "quota hook tests" node home/hooks/quota-check.test.mjs
 check "new version tests" node home/hooks/volchan-new-version.test.mjs
+check "question of a terminal tests" node home/hooks/volchan-terminal.test.mjs
 check "stdin hook tests" node home/hooks/close-stdin.test.mjs
 check "design hook tests" node home/hooks/herdr-design-gate.test.mjs
 check "agent team" node home/skills/create-orchestrator/scripts/check-team.mjs .
@@ -2589,7 +2702,8 @@ check "the details show on the screen" details_on_screen
 check "the plugins show before an install" plugins_on_screen
 check "the program of plannotator comes when the person says so" plannotator_program
 check "the skills of plannotator come with its program and follow its commit" plannotator_skills
-if ! no_rights; then check "the line for the PATH goes in once, and only with a yes" path_line_added; check "a program that is there already gets a question for its line" path_line_alone; check "the line for the PATH stays out of the other cases" path_line_not_added; check "the line for the PATH goes in the file that the shell reads" path_line_files; check "an uninstall takes the line for the PATH out of the file of now" path_line_removed; else echo "skip  the line for the PATH (Windows adds none)"; fi
+if ! no_rights; then check "the line for the PATH goes in once, and only with a yes" path_line_added; check "a program that is there already gets a question for its line" path_line_alone; check "the line for the PATH stays out of the other cases" path_line_not_added; check "the line for the PATH goes in the file that the shell reads" path_line_files; check "an uninstall takes the line for the PATH out of the file of now" path_line_removed
+  check "the line that asks about a new version goes in once, and only with a yes" terminal_line; check "that line leaves the startup file as it was" terminal_line_file; check "that line is for all accounts" terminal_line_accounts; else echo "skip  the lines in the startup file of zsh and bash (Windows adds none)"; fi
 check "the menu makes a second account" menu_second_account
 check "an update leaves alone the config without the setup" update_after_separate
 check "an install beside another account is asked for" install_beside_another
@@ -2600,7 +2714,7 @@ check "the other modes show what they change, and ask first" asks_before_changes
 check "a dry run on a terminal has the same screen" dry_run_on_screen
 check "each account shows what its update changes" updates_accounts_on_screen
 check "a cancelled question changes nothing" cancelled_questions
-if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; check "the end of an install starts the account it was for" account_window; check "the window of a first install gives the terminal back" full_window; check "the window of the other modes" other_windows; check "the end gives the command of plannotator whole" gives_plannotator_command; check "the program of plannotator can fail" plannotator_program_fails; check "the installer of plannotator cannot ask, and stops with ours" plannotator_program_in_window; check "the end asks for a new terminal after the line for the PATH" path_line_in_window; check "an install names all that is missing" names_all_missing; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
+if [ -n "$has_script" ]; then check "the questions work on a real terminal" real_terminal; check "the end of an install starts the account it was for" account_window; check "the window of a first install gives the terminal back" full_window; check "the window of the other modes" other_windows; check "the end gives the command of plannotator whole" gives_plannotator_command; check "the program of plannotator can fail" plannotator_program_fails; check "the installer of plannotator cannot ask, and stops with ours" plannotator_program_in_window; check "the end asks for a new terminal after the line for the PATH" path_line_in_window; check "a terminal that opens asks about a new version" terminal_question; check "an install names all that is missing" names_all_missing; else echo "skip  Ctrl-C, Ctrl-D and the questions on a real terminal (no script)"; fi
 check "the language of the answers is a setting like the others" claude_language
 check "doctor tells the three states apart" doctor_states
 check "install runs no third-party script" no_third_party_script
@@ -2685,12 +2799,13 @@ if no_rights; then check "one command in PowerShell" windows_command; else check
 check "files of a release" release_files
 check "quota rule" quota_rule
 check "documented address" documented_address
-check "install.ps1 and get.ps1 are plain ASCII" powershell_ascii
+check "the files for PowerShell are plain ASCII" powershell_ascii
 if [ -n "$win_home" ]; then
   for shell in "$(cygpath -S)/WindowsPowerShell/v1.0/powershell.exe" "$(command -v pwsh)"; do
     [ -n "$shell" ] || { echo "skip  PowerShell 7 (not installed)"; continue; }
     check "install, update and uninstall from ${shell##*/}" installs_from_powershell "$shell"
     check "options of install.ps1 in ${shell##*/}" powershell_options "$shell"
+    check "a profile asks about a new version in ${shell##*/}" powershell_terminal "$shell"
     check "commands of another Claude dir in ${shell##*/}" powershell_other_dir "$shell"
     check "install.ps1 says what is missing in ${shell##*/}" powershell_says_missing "$shell"
   done
