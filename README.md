@@ -5,10 +5,10 @@ status line, settings and the list of plugins. Plugins are not shipped here: the
 and installs them from their own sources. The repo holds no personal data: every machine-specific path is resolved
 at install time.
 
-![Pixel art of the installer: a room at night, a laptop, and a screen that reads Volchan code, a Claude Code setup, and lists what it brings: a status line, 4 skills, 3 commands, hooks, rules and 34 plugins](docs/installer-intro.svg)
+![Animated pixel art of the installer: in a room at night, a screen lists what this setup brings (a status line, 4 skills, 3 commands, hooks, rules and 34 plugins), then lights up the name Volchan code, a Claude Code setup, while code is written on a laptop](docs/installer-intro.svg)
 
-*The picture of the installer in a terminal. It builds up in a few seconds on a first install, and any key skips that. Outside
-macOS, there is one [skill](#contents) fewer.*
+*The picture of the installer in a terminal. It builds up in a few seconds on a first install, and any key skips that. Here it
+builds up once, then only the laptop moves. Outside macOS, there is one [skill](#contents) fewer.*
 
 ![A Claude Code session with this setup, sample data](docs/claude-code.svg)
 
@@ -294,6 +294,10 @@ is nothing to change, the run says so and asks nothing.
 `--dry-run` has the same screen, with no way to go on. To keep it as text, with each file on a line, send it to a file:
 `./install.sh --dry-run > plan.txt`. These screens never show when the output goes to a file or a pipe, nor without a terminal. In
 a script, send the output of [the one command](#install) to a file. In a clone, `./install.sh </dev/null` does it too.
+
+![The installer before an update, sample data: the installed and the new version, what is added, updated and removed, what is kept, and the choice to update or to quit](docs/installer-update.svg)
+
+*The screen before an update (sample data).*
 
 ## Update
 
