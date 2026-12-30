@@ -189,7 +189,7 @@ export function planFiles({ claudeDir, lang, replace, take = [], before, made })
 
   const shipped = toInstall.filter(forHere);
   const retired = [...new Set([...before.keys(), ...known.keys(), ...renamed.keys()])].filter(f =>
-    places.test(f) && !shipped.includes(f) && f !== LANG && !isSkill(f) && !(f === 'RTK.md' && keepsRtk) && (inside(f) || f.startsWith('rules/')) && read(f));
+    places.test(f) && !shipped.includes(f) && f !== LANG && !isSkill(f) && !(f === 'RTK.md' && keepsRtk) && (inside(f) || before.has(f) || f.startsWith('rules/')) && read(f));
 
   // Changed under its old name, a file stands for the new one: Claude Code would load both.
   const stands = new Map(shipped.filter(f => !exists(f)).map(f => [f, oldName(f)]).filter(([, old]) => old && read(old) && !wasOurs(before, old, read(old))));

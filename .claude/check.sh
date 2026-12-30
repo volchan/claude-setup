@@ -634,7 +634,8 @@ tracks_files() {
   same "$tmp/mine.md" "$c/rules/volchan-code.md" && [ "$(cat "$c/commands/edited.md" "$c/commands/old.md" "$c/volchan-code/backups/2"*/commands/gone.md)" = "$(printf 'mine\ntheirs\nours')" ] &&
     [ ! -e "$c/commands/gone.md" ] && [ ! -e "$c/skills/tech-debt-audit/SKILL.md" ] || return 1
   files > "$tmp/first"; run --skip-plugins && unchanged first && tree tracked || return 1
-  run --skip-plugins --replace > "$tmp/out" && same home/rules/volchan-code.md "$c/rules/volchan-code.md" && [ -e "$c/skills/tech-debt-audit/SKILL.md" ] && [ "$(cat "$c/commands/edited.md")" = mine ] && run --restore && same_tree tracked
+  run --skip-plugins --replace > "$tmp/out" && same home/rules/volchan-code.md "$c/rules/volchan-code.md" && [ -e "$c/skills/tech-debt-audit/SKILL.md" ] && [ "$(cat "$c/commands/edited.md")" = mine ] && run --restore && same_tree tracked || return 1
+  rm "$c/rules/volchan-code.md"; run --skip-plugins > "$tmp/out" && says "note: rules/volchan-code.md stays deleted" && [ ! -e "$c/rules/volchan-code.md" ]
 }
 # A path of the manifest never leads out of the Claude dir, nor to a file this setup has no place for.
 stays_in_claude_dir() {
@@ -724,7 +725,9 @@ updates_settings() {
   ! grep secret-value "$tmp/out" "$c/volchan-code/manifest.json" || return 1
   manifest 'const { deepEqual } = require("assert"), { model, theme, tui, effortLevel } = m.settings; deepEqual({ model, theme, tui, effortLevel }, { model: { wrote: "opus-6" }, theme: {}, tui: {}, effortLevel: {} })' || return 1
   # Changed once, then set back by hand: theirs.
-  edit_settings 's.model = "opus"' && run --skip-plugins && edit_settings 's.model = "opus-6"' && run --skip-plugins && settings 'assert.equal(s.model, "opus-6")'
+  edit_settings 's.model = "opus"' && run --skip-plugins && edit_settings 's.model = "opus-6"' && run --skip-plugins && settings 'assert.equal(s.model, "opus-6")' || return 1
+  # A value in a group is updated too.
+  next_version 's.settings.env = { NEW: "y" }'; run_next --skip-plugins && settings 'assert.equal(s.env.NEW, "y")'
 }
 takes_settings() {
   new_home take claude git; local t option
@@ -1134,12 +1137,12 @@ asks_for_newer_claude() {
 # themselves is installed from it.
 keeps_their_marketplaces() {
   new_home theirs claude git; plugin_claude
-  put plugins/known_marketplaces.json '{"caveman":{"source":{"source":"github","repo":"JuliusBrussee/caveman"}},"ponytail":{"source":{"source":"github","repo":"me/ponytail"}}}'
+  put plugins/known_marketplaces.json '{"caveman":{"source":{"source":"github","repo":"JuliusBrussee/caveman"}},"ponytail":{"source":{"source":"github","repo":"me/ponytail"}},"plannotator":{"source":{"source":"github","repo":"backnotprop/plannotator","ref":"v1"}}}'
   put plugins/installed_plugins.json '{"version":2,"plugins":{"caveman@caveman":[{"scope":"user","gitCommitSha":"theirs"}]}}'
   put settings.json '{"enabledPlugins":{"caveman@caveman":true,"i-have-adhd@i-have-adhd":true},"extraKnownMarketplaces":{"i-have-adhd":{"source":{"source":"github","repo":"ayghri/i-have-adhd"}}}}'
-  run --lang en > "$tmp/out" && says "kept: your own marketplaces, not at a commit this setup reviewed: caveman, ponytail, i-have-adhd. So these plugins of this setup are not installed: ponytail@ponytail. To install one, run claude plugin install <name>" || { cat "$tmp/out"; return 1; }
-  plugin_state 'assert.deepEqual([at("caveman@caveman"), at("ponytail@ponytail"), at("i-have-adhd@i-have-adhd"), at("plannotator@plannotator"), k.ponytail.source.repo, k.caveman.source.ref, k["i-have-adhd"].source.ref], ["theirs", undefined, "head", pins.plannotator, "me/ponytail", undefined, undefined])' &&
-    manifest 'require("assert").deepEqual(m.marketplaces.sort(), ["claude-code-workflows", "claude-plugins-official", "plannotator"])' || return 1
+  run --lang en > "$tmp/out" && says "kept: your own marketplaces, not at a commit this setup reviewed: caveman, ponytail, plannotator, i-have-adhd. So these plugins of this setup are not installed: ponytail@ponytail, plannotator@plannotator. To install one, run claude plugin install <name>" || { cat "$tmp/out"; return 1; }
+  plugin_state 'assert.deepEqual([at("caveman@caveman"), at("ponytail@ponytail"), at("i-have-adhd@i-have-adhd"), at("plannotator@plannotator"), at("unit-testing@claude-code-workflows"), k.ponytail.source.repo, k.caveman.source.ref, k["i-have-adhd"].source.ref], ["theirs", undefined, "head", undefined, pins["claude-code-workflows"], "me/ponytail", undefined, undefined])' &&
+    manifest 'require("assert").deepEqual(m.marketplaces.sort(), ["claude-code-workflows", "claude-plugins-official"])' || return 1
   rm "$h/calls"; files > "$tmp/first"; run > "$tmp/out" && unchanged first && [ ! -e "$h/calls" ] || return 1
   # What settings.json names goes to a command only when it is a repository.
   new_home option claude git; plugin_claude
@@ -1335,6 +1338,14 @@ retires_from_0_9_0() {
   edit_settings 's.enableWorkflows = false; s.env.PLANNOTATOR_PORT = "5000"; s.enabledPlugins["claude-hud@claude-hud"] = false'; (export HOME="$h"; PATH="$h/bin:$PATH"; claude plugin uninstall coderabbit@claude-plugins-official)
   run > "$tmp/out" && says "kept: commands/tutor.md, which you changed" && says "${note/, coderabbit@claude-plugins-official/}" && (export HOME="$h"; PATH="$h/bin:$PATH"; claude plugin install coderabbit@claude-plugins-official) && run > "$tmp/out" && same "$tmp/mine.md" "$c/commands/tutor.md" || { cat "$tmp/out"; return 1; }
   as_announced --uninstall > /dev/null; same "$tmp/mine.md" "$c/commands/tutor.md" && settings 'assert.deepEqual([s.enableWorkflows, s.agentPushNotifEnabled, s.env, s.enabledPlugins], [false, undefined, { PLANNOTATOR_PORT: "5000" }, { "coderabbit@claude-plugins-official": true }])' || { cat "$tmp/out"; return 1; }
+}
+# Nothing is removed through a link to their dotfiles: the update says so, and an uninstall still gives back the file that ours replaced.
+retires_behind_links() {
+  new_home retiredlink claude git; mkdir -p "$h/dotfiles"; echo mine > "$h/dotfiles/tutor.md"; ln -s "$h/dotfiles" "$c/commands"; [ -L "$c/commands" ] || return 0
+  past $v0_9_0 --lang en --skip-plugins --replace && [ -e "$h/dotfiles/fix-code.md" ] || return 1
+  local f i; for i in 1 2; do run --skip-plugins > "$tmp/out" || return 1
+    for f in fix-code tutor; do says "kept: commands/$f.md, reached through a link: remove it yourself if you do not need it" && [ -e "$h/dotfiles/$f.md" ] || { cat "$tmp/out"; return 1; }; done; done
+  run --uninstall && [ -L "$c/commands" ] && [ "$(cat "$h/dotfiles/tutor.md")" = mine ]
 }
 # Two versions wrote two values: each goes when it is still the one written, with a record and, listed only, without one.
 retires_both_ports() {
@@ -2885,6 +2896,7 @@ check "uninstall removes an older install" uninstalls_older_installs
 check "uninstall removes the plugins it added" uninstalls_plugins
 check "uninstall removes the plugin that plannotator adds" uninstalls_companion
 check "update and uninstall of what 0.9.0 brought" retires_from_0_9_0
+check "what 0.9.0 brought, behind a link" retires_behind_links
 check "both values of the plannotator port" retires_both_ports
 check "what only herdr needs" only_with_herdr
 check "restore goes back and forth" restores
