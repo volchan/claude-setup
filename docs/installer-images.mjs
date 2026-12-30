@@ -1,11 +1,30 @@
-// Draws the three pictures of the installer in README.md, from the code of the installer: node docs/installer-images.mjs
+// Draws the three pictures of the installer in README.md, dark and light, from the code of the installer: node docs/installer-images.mjs
 // Sample data only: the clock and what `claude` prints are made up. Nothing is installed and no program is started.
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+
+// The colours of docs/claude-code.svg and docs/claude-code-light.svg, also for the 16 of a terminal.
+const TONES = {
+  dark: {
+    suffix: '', ground: '#161b29', text: '#e7e9ef',
+    ansi: { 31: '#ff7675', 32: '#00b894', 33: '#fdcb6e', 34: '#74b9ff', 35: '#a29bfe', 36: '#81ecec', 37: '#a9aebb', 90: '#868c9b' },
+  },
+  light: {
+    suffix: '-light', ground: '#f6f8fa', text: '#1c1530',
+    ansi: { 31: '#cf222e', 32: '#116329', 33: '#7d4e00', 34: '#0550ae', 35: '#6639ba', 36: '#1b7c83', 37: '#57606a', 90: '#656d76' },
+  },
+};
+// The installer keeps the colours of one terminal for as long as it runs: one process for each tone.
+if (!process.argv[2]) {
+  for (const tone of Object.keys(TONES)) execFileSync(process.execPath, [fileURLToPath(import.meta.url), tone], { stdio: 'inherit' });
+  process.exit(0);
+}
+const { suffix, ground: GROUND, text: TEXT, ansi: ANSI } = TONES[process.argv[2]];
 // The same pictures on any machine: those of macOS, without what this one adds, such as herdr.
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'volchan-images-'));
 Object.assign(process.env, { HOME: home, USERPROFILE: home, TERM: 'xterm-256color' });
@@ -21,9 +40,6 @@ const { marketplaces } = JSON.parse(fs.readFileSync(path.join(here, '../setup/se
 const count = kind => fileNames().filter(name => name.startsWith(`${kind}/`)).length;
 const counts = { skills: count('skills'), commands: count('commands'), plugins: plugins.length };
 
-// The colours of docs/claude-code.svg, also for the 16 of a terminal.
-const GROUND = '#161b29', TEXT = '#e7e9ef';
-const ANSI = { 31: '#ff7675', 32: '#00b894', 33: '#fdcb6e', 34: '#74b9ff', 35: '#a29bfe', 36: '#81ecec', 37: '#a9aebb', 90: '#868c9b' };
 const CW = 8.4, CH = 18, PAD = 16;
 const hex = values => `#${values.map(v => Number(v).toString(16).padStart(2, '0')).join('')}`;
 
@@ -151,7 +167,7 @@ function change(before, screen) {
 
 function svg(file, columns, rows, title, body) {
   const width = num(columns * CW + 2 * PAD), height = rows * CH + 2 * PAD;
-  fs.writeFileSync(path.join(here, file), `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="'JetBrains Mono','Cascadia Mono',Menlo,Consolas,monospace" font-size="14"><title>${title}</title><rect width="100%" height="100%" rx="10" fill="${GROUND}"/>${body}</svg>\n`);
+  fs.writeFileSync(path.join(here, `${file}${suffix}.svg`), `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="'JetBrains Mono','Cascadia Mono',Menlo,Consolas,monospace" font-size="14"><title>${title}</title><rect width="100%" height="100%" rx="10" fill="${GROUND}"/>${body}</svg>\n`);
 }
 const still = (file, rows, columns, title) => svg(file, columns, rows.length, title, whole(picture(rows, columns)));
 
@@ -191,7 +207,7 @@ function animation(file, paint, title) {
 }
 
 const rgb = [1, 3, 5].map(i => parseInt(GROUND.slice(i, i + 2), 16));
-animation('installer-intro.svg', look({ ground: rgb, few: false, counts }), 'The opening picture of the installer');
+animation('installer-intro', look({ ground: rgb, few: false, counts }), 'The opening picture of the installer');
 
 // The install, part of the way through the plugins: the window of the installer, on a terminal that is only here.
 const COLUMNS = 120, LINES_HIGH = 30, screen = [];
@@ -213,7 +229,7 @@ stage.useTerminal({ both: true });
 // Whatever the language of this machine.
 const { speak, t } = await import('../setup/texts.mjs');
 speak('en');
-// The answers of a terminal with a dark background.
+// The answer of a terminal with this background: from it, the installer chooses its colours.
 const asked = stage.askGround();
 process.stdin.emit('data', `\x1b]11;rgb:${rgb.map(v => v.toString(16).padStart(2, '0')).join('/')}\x07\x1b[?62c`);
 await asked;
@@ -240,7 +256,7 @@ for (const [i, name] of plugins.slice(0, AT + 1).entries()) {
 clock += 2000;
 tick();
 const shot = () => Array.from({ length: process.stdout.rows }, (_, r) => screen[r] ?? '');
-still('installer-progress.svg', shot(), COLUMNS, 'The installer while it installs the plugins');
+still('installer-progress', shot(), COLUMNS, 'The installer while it installs the plugins');
 
 // What an update shows before it writes, in a low window: without the opening picture.
 stage.closeStage();
@@ -258,6 +274,6 @@ const actions = [['add', 'skills/tech-debt-audit/SKILL.md'], ['add', 'hooks/clos
 askChanges({ title: t('updateOf', '~/.claude'), facts: room => changesOf(ready, { actions, from: '0.8.0', to: '0.9.0' }, room), foot: aboutChanges(ready), goes: t('update') });
 const rows = shot();
 while (!rows.at(-1).replace(/\x1b\[[\d;?]*[A-Za-z]/g, '').trim()) rows.pop();
-still('installer-update.svg', rows, 100, 'The installer before an update');
-process.stderr.write(`docs/installer-intro.svg, docs/installer-progress.svg, docs/installer-update.svg: ${counts.plugins} plugins, ${counts.skills} skills, ${counts.commands} commands\n`);
+still('installer-update', rows, 100, 'The installer before an update');
+process.stderr.write(`docs/installer-{intro,progress,update}${suffix}.svg: ${counts.plugins} plugins, ${counts.skills} skills, ${counts.commands} commands\n`);
 process.exit(0);
