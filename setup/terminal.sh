@@ -41,33 +41,37 @@ __volchan_code_now() {
   if [ "${BASH_VERSINFO-9}" -lt 4 ]; then ( __volchan_code_node tell ) 2>/dev/null || :; return 0; fi
   # A DEBUG trap of theirs can print into what is read here, and the terminal would wait at an empty line.
   [ -z "$(:)" ] && text=$(__volchan_code_node ask 2>/dev/null) && [ -n "$text" ] || return 0
+  __volchan_code_below
   said=${text%%"$nl"*} text=${text#*"$nl"} question=${text%%"$nl"*} text=${text#*"$nl"}
   if __volchan_code_typed; then printf '%s\n' "$said"; return 0; fi
   printf '%s %s ' "$said" "$question"
   answer=$(trap 'exit 130' INT; IFS=' ' builtin read -r answer; code=$?; printf %s "$answer"; exit $code) || printf '\n'
   case "$answer" in
-    [yY]|[yY][eE][sS]|[oO]|[oO][uU][iI]) ( trap - INT; __volchan_code_node update ) || : ;;
+    [yY]|[yY][eE][sS]|[oO]|[oO][uU][iI]) __volchan_code_below; ( trap - INT; __volchan_code_node update ) || : ;;
     ''|[nN]|[nN][oO]|[nN][oO][nN]) ;;
     # What was meant for the prompt goes there, and does not run.
     *) if [ -n "${WIDGET-}" ]; then BUFFER=$answer CURSOR=${#answer}; elif [ -n "${ZSH_VERSION-}" ]; then print -rz -- "$answer"
       else printf '%s %s\n' "$text" "${answer//[[:cntrl:]]/}"; fi ;;
   esac
+  __volchan_code_below
 }
+# Under the prompt, with the terminal as a command gets it. After the widget below, zsh draws the prompt again, and keeps the settings it finds
+# then for the commands: change none. It does both as soon as the window changes size, so each step goes there again.
+__volchan_code_below() { [ -z "${ZSH_VERSION-}" ] || zle -I || :; }
 # The instant prompt of powerlevel10k holds the terminal until zsh has drawn the first prompt. So the question comes right after it, unless
-# something is typed, and the prompt is drawn again.
+# something is typed.
 __volchan_code_wait() {
   # With ignore_braces, the exec below would end the shell.
   [ -n "${__p9k_instant_prompt_active-}" ] && [[ ! -o ignore_braces ]] || return 0
   __volchan_code_widget() {
     zle -F $__volchan_code_fd; exec {__volchan_code_fd}<&-; unset __volchan_code_fd
     [[ -z $BUFFER && $PENDING == 0 && -z "$(:)" ]] || return 0
-    local mode="$(__volchan_code_run stty -g <$TTY)" paste="${zle_bracketed_paste-}"
+    local paste="${zle_bracketed_paste-}"
     # Ctrl-C is for what runs here, not for zsh, which would then wait for ever.
     setopt localoptions localtraps no_ksh_arrays; trap "" INT
-    zle -I; [[ -z $paste ]] || print -rn -- "${zle_bracketed_paste[2]}"
-    ( __volchan_code_run stty sane ) <$TTY; __volchan_code_now <$TTY; ( __volchan_code_run stty "$mode" ) <$TTY
+    [[ -z $paste ]] || print -rn -- "${zle_bracketed_paste[2]}"
+    __volchan_code_now <$TTY
     [[ -z $paste ]] || print -rn -- "${zle_bracketed_paste[1]}"
-    zle reset-prompt
   }
   typeset -g __volchan_code_fd
   exec {__volchan_code_fd}</dev/null && zle -N __volchan_code_widget && zle -F -w $__volchan_code_fd __volchan_code_widget
