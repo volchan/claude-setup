@@ -2062,27 +2062,31 @@ terminal_line_accounts() {
     run $args --uninstall > "$tmp/out" && [ "$(cat "$startup")" = a=1 ] && nothing_shared || return 1
   done
 }
-# A shell of the person, $1, on a real terminal. $2: the answer to the question, if there is one. $early: typed before it, without Enter. It
-# leaves at the prompt, and says what is there.
+# A shell of the person, $1, on a real terminal. $2: the answer to the question, if there is one. $early: typed before it, without Enter, once
+# the startup file says "type now"; its file "typed" of the HOME then says that the terminal has it. $left: what the last prompt must hold,
+# $early without it. Keys go out for what is on the screen only. It leaves at that prompt.
 opens() {
   local pipe=""; if script --version > /dev/null 2>&1; then set -- "$2" script -qec "exec $1" /dev/null; else pipe="cat | "; set -- "$2" script -q /dev/null $1; fi
-  env -i HOME="$h" PATH="$h/bin:/usr/bin:/bin" TERM=xterm PIPE="$pipe" EARLY="${early:-}" ${with:-A=1} "$h/bin/node" -e '
-    const [answer, ...args] = process.argv.slice(1), p = require("child_process").spawn("sh", ["-c", process.env.PIPE + "\"$@\" | cat", "sh", ...args]); let seen = "", isAsked = false; const { EARLY } = process.env;
-    p.stdin.on("error", () => {}); p.stdin.write(EARLY); p.stderr.pipe(process.stdout);
+  env -i HOME="$h" PATH="$h/bin:/usr/bin:/bin" TERM=xterm PIPE="$pipe" EARLY="${early:-}" LEFT="${left:-${early:-}}" ${with:-A=1} "$h/bin/node" -e '
+    const [answer, ...args] = process.argv.slice(1), p = require("child_process").spawn("sh", ["-c", process.env.PIPE + "\"$@\" | cat", "sh", ...args]); let seen = "", timer;
+    const { EARLY, LEFT, HOME } = process.env, last = ("P> " + LEFT).trimEnd();
+    p.stdin.on("error", () => {}); p.stderr.pipe(process.stdout);
     p.stdout.setEncoding("utf8").on("data", d => {
-      process.stdout.write(d); seen = require("util").stripVTControlCharacters(seen + d);
-      if (/N\] $/.test(seen)) { seen = ""; isAsked = true; p.stdin.write(answer + "\n"); }
-      else if (/P> \s*$/.test(seen) || (EARLY && seen.endsWith("P> " + EARLY))) { seen = ""; setTimeout(() => { if (!seen.trim()) { p.stdin.end("\x15exit\n"); } }, 200); }
-      if (isAsked && answer && seen.trimEnd().endsWith(answer)) { isAsked = false; setTimeout(() => { if (seen.trimEnd().endsWith(answer)) { console.log("\n[" + answer + "] is on the prompt"); seen = ""; p.stdin.end("\x15exit\n"); } }, 200); } });
+      process.stdout.write(d); seen = require("util").stripVTControlCharacters(seen + d); clearTimeout(timer);
+      if (EARLY && /type now\s*$/.test(seen)) { seen = ""; p.stdin.write(EARLY); }
+      else if (EARLY && seen.trim() === EARLY) require("fs").writeFileSync(HOME + "/typed", "");
+      else if (/N\] $/.test(seen)) { seen = ""; p.stdin.write(answer + "\n"); }
+      else if (seen.trimEnd().endsWith(last)) timer = setTimeout(() => { seen = ""; if (LEFT) console.log("\n[" + LEFT + "] is on the prompt"); p.stdin.end("\x15exit\n"); }, 200); });
     if (process.env.HAS_COMMAND) p.stdin.end();
-    p.on("close", () => process.exit()); setTimeout(() => { console.log("still running"); process.exit(9); }, 30000).unref()' "$@" > "$tmp/out" 2>&1
+    p.on("close", () => process.exit());
+    setTimeout(() => { console.log("\nstill running after a minute, waiting for the prompt [" + last + "]"); process.exitCode = 9; p.stdin.end("\x15exit\n"); setTimeout(() => process.exit(), 2000); }, 60000).unref()' "$@" > "$tmp/out" 2>&1
 }
-due_says() { local i; for i in 1 2 3 4 5 6 7 8 9 10; do grep -qE "^[0-9]+ $1\$" "$(shared)/due" && return; sleep 0.5; done; echo "due: $(cat "$(shared)/due")"; return 1; }
+due_says() { local i; for i in {1..120}; do grep -qE "^[0-9]+ $1\$" "$(shared)/due" && return; sleep 0.5; done; echo "due after a minute: $(cat "$(shared)/due")"; return 1; }
 # A day later: time to ask, but not to look.
 next_day() { echo 1 > "$(shared)/asked"; echo "$(($(date +%s) + 9000)) 1" > "$(shared)/due"; }
 updates_run() { [ "$(cat "$h/asked for" 2>/dev/null | wc -l | tr -d ' ')" = "$1" ]; }
 terminal_question() {
-  local file login startup shell with="" asks='Volchan code v99.0.0 is available (you have v' count can
+  local file login startup shell with="" left="" asks='Volchan code v99.0.0 is available (you have v' count can
   for login in zsh bash newer; do
     can=1 file=.zshrc shell="/bin/zsh -i"; [ -x /bin/zsh ] || shell="/usr/bin/zsh -i"
     if [ $login != zsh ]; then if [ "$(uname -s)" = Darwin ]; then file=.bash_profile shell="/bin/bash -l"; else file=.bashrc shell="/bin/bash -i"; fi; fi
@@ -2116,12 +2120,15 @@ terminal_question() {
       opens "$shell" y && gone "$asks" && gone 'updates []' && gone 'on a terminal' && updates_run 1 && due_says '[1-9][0-9]+' || { cat "$tmp/out"; return 1; }
       opens "$shell" y && ! grep -F "$asks" "$tmp/out" || return 1
       # What is typed already is for the prompt, also without its Enter: no question, so no yes.
-      next_day; early=y opens "$shell" "" && gone 'Volchan code v99.0.0 is available' && ! grep -F '[y/N]' "$tmp/out" && updates_run 1 || { cat "$tmp/out"; return 1; }
+      next_day; cp "$startup" "$tmp/mine"; echo 'echo type now; for _ in {1..1200}; do [ -e "$HOME/typed" ] && break; sleep 0.05; done' >> "$startup"
+      early=y opens "$shell" "" && gone 'Volchan code v99.0.0 is available' && ! grep -F '[y/N]' "$tmp/out" && updates_run 1 || { cat "$tmp/out"; return 1; }
+      cp "$tmp/mine" "$startup"
       # The next day. Anything but yes goes on, and asks no more that day. In the language of the status line.
       next_day; echo fr > "$c/statusline/lang"
       opens "$shell" "" && gone 'Volchan code v99.0.0 est disponible (tu as la v' && gone 'jour ? [o/N]' && updates_run 1 || { cat "$tmp/out"; return 1; }
       # Another text is not lost, and does not run: zsh has it on the prompt, bash says it.
-      next_day; opens "$shell" 'touch ran' && updates_run 1 && [ ! -e "$h/ran" ] && [ ! -e ran ] && if [ $login = zsh ]; then gone '[touch ran] is on the prompt'; else gone 'Pas lancé : touch ran'; fi || { cat "$tmp/out"; return 1; }
+      next_day; [ $login != zsh ] || left='touch ran'; opens "$shell" 'touch ran' && updates_run 1 && [ ! -e "$h/ran" ] && [ ! -e ran ] && if [ $login = zsh ]; then gone '[touch ran] is on the prompt'; else gone 'Pas lancé : touch ran'; fi || { cat "$tmp/out"; return 1; }
+      left=""
     else
       # No question where the shell cannot see what is typed already: only the command.
       opens "$shell" y && gone "$asks" && gone 'To update, run:' && gone "\"$h/stub\" http://127.0.0.1:1/volchan/volchan-code/main/get.sh | env -u CLAUDE_CONFIG_DIR sh" && ! grep -F '[y/N]' "$tmp/out" && updates_run 0 && due_says '[1-9][0-9]+' || { cat "$tmp/out"; return 1; }
@@ -2720,6 +2727,7 @@ check "settings.json" settings_json
 check "status line tests" node home/statusline/lib.test.mjs
 check "texts in two languages" node setup/texts.test.mjs
 check "picture of the first install" node setup/intro.test.mjs
+check "pictures and numbers of the README" node docs/installer-images.mjs --check
 check "what the commands print" node setup/live.test.mjs
 check "panel of the install" node setup/report.test.mjs
 check "skills that could run something by themselves" node setup/plannotator.test.mjs
