@@ -99,3 +99,15 @@ for (const lang of ['en', 'fr']) for (const [size, edge] of [[190, 104], [100, 9
     assert(block.includes(commands[i % 2]), `${size}: ${block}`);
   }
 }
+// Nor is a command or a path cut that only some notes have. The run is `run` above, for another account.
+const folder = 'C:\\Program Files\\nodejs', added = `${run('claude plugin marketplace add')} a/b#1,`.replaceAll('\u00a0', ' ');
+for (const lang of ['en', 'fr']) for (let size = 40; size < 100; size++) {
+  speak(lang); columns(size);
+  let text = '';
+  process.stdout.write = more => { text += more; };
+  try {
+    previewed({ facts: [], run, command: './install.sh', notes: [`note: not installed again, since you uninstalled them: a@b. To get one back, run ${added} then ${commands[0].replace('un', '')}`,
+      `note: node is not on your PATH, so the status line and the hooks do not run. Add this folder to it, then restart Claude Code: ${folder}`].map(stays) });
+  } finally { process.stdout.write = write; }
+  for (const one of [added, commands[0].replace('un', ''), folder]) assert(text.includes(one), `${size}: ${text}`);
+}

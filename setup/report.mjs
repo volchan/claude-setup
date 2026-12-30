@@ -1,7 +1,7 @@
 // What the installer says on a terminal while it works, and once it is done. Without one, it prints its own lines instead.
 import { unitsOf } from './files.mjs';
 import { adds, named, yours } from './menu.mjs';
-import { literal, marketplaceOf, pinOf } from './merge.mjs';
+import { home, literal, marketplaceOf, pinOf } from './merge.mjs';
 import { alive, band, blocks, bold, cut, dot, ends, fill, flow, frame, ink, label, line, PANES, plain, PROSE, rule, say, show, showBelow, sign, up, wide, wrap } from './stage.mjs';
 import { listed, spoken, t } from './texts.mjs';
 import { version } from './version.mjs';
@@ -20,10 +20,11 @@ function told(notes, run, margin = 2) {
     return (/^\s/.test(line) ? [line] : wrap(text, width - wide(label))).map((part, i) => `${' '.repeat(margin)}${i ? ' '.repeat(wide(label)) : label}${part}`);
   });
 }
-// The commands that a note names, as run() writes them for this account and this system.
+// The commands that a note names, as run() writes them for this account and this system, and the paths that can hold a space: those in the home
+// folder, and that of Node.js on Windows, at the end of its note.
 function commandsIn(run) {
   const [setup, claude] = ['./install.sh', 'claude plugin x'].map(command => literal(run(command).replaceAll('\u00a0', ' ')));
-  return new RegExp(`${setup}(?: --(?:account|take|version) \\S+| -[-\\w]*)*|${claude.slice(0, -1)}(?:install|uninstall|marketplace remove) \\S+|node "[^"]*" uninstall|\\S*plannotator uninstall`, 'g');
+  return new RegExp(`${setup}(?: --(?:account|take|version) \\S+| -[-\\w]*)*|${claude.slice(0, -1)}(?:install|uninstall|marketplace (?:add|remove)) \\S+|node "[^"]*" uninstall|\\S*plannotator uninstall|${literal(home)}|(?<=: )[A-Z]:[\\\\/].*$`, 'g');
 }
 const finished = (what, next, ...more) => say('', `  ${ink.green('✓')} ${bold(what)} ${next}`, ...more, '');
 const later = (what, command) => `    ${ink.quiet(what)} ${command}`;
