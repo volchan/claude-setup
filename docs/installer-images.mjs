@@ -1,5 +1,5 @@
 // Draws the three pictures of the installer in README.md, dark and light, from the code of the installer: node docs/installer-images.mjs
-// Sample data only: the clock and what `claude` prints are made up. Nothing is installed and no program is started.
+// Sample data only: the clock and what `claude` prints are made up. Nothing is installed, and the only program started is this one, again.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -93,7 +93,7 @@ const rect = (x, y, w, h, fill) => `<rect x="${num(x)}" y="${num(y)}" width="${n
 
 // A screen as colours of half cells, two rows of them for each row, and what is written over them: a sign for each cell that has one.
 function picture(rows, columns) {
-  const pixels = Array(2 * rows.length * columns).fill(GROUND), signs = Array(rows.length * columns);
+  const pixels = Array(2 * rows.length * columns).fill(GROUND), signs = Array(rows.length * columns).fill();
   rows.forEach((row, r) => cellsOf(row).forEach(({ char, fg, bg, bold }, c) => {
     const back = bg ?? GROUND;
     pixels[2 * r * columns + c] = char === '▀' ? fg : back;
@@ -173,7 +173,7 @@ const still = (file, rows, columns, title) => svg(file, columns, rows.length, ti
 
 // The opening picture: its opening once, then the loop of the laptop without end. In CSS, which an <img> runs. Under it all, and alone
 // without animations or for a person who wants none: its last image, with the agent at work.
-const RATE = 30, STEP = 1, TICK = 0.1, REST = 40;
+const RATE = 30, TICK = 0.1, REST = 40;
 function animation(file, paint, title) {
   const at = (f, k) => picture(paint(f, k), W), seconds = n => `${num(n)}s`;
   const rest = at(END, REST);
@@ -186,7 +186,7 @@ function animation(file, paint, title) {
   // The opening: each image is what differs from the one before, and stays.
   let before = at(0, 0);
   const opening = [shapes(before, every(before), new Set(before.signs.keys()))];
-  for (let f = STEP; f < END; f += STEP) {
+  for (let f = 1; f < END; f++) {
     const now = at(f, 0), body = change(before, now);
     if (body) opening.push(`<g class="d" style="animation-delay:${seconds(f / RATE)}">${body}</g>`);
     before = now;
