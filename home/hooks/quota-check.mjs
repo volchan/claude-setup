@@ -101,7 +101,7 @@ async function check(input) {
   // In auto mode, their yes here would replace its own check of the agent: Claude asks, and the next launch goes through that check.
   if (launch && input.permission_mode === 'auto') return { hookEventName: event, permissionDecision: 'deny', permissionDecisionReason: `${values} Give the user these values, and launch this agent again only once they confirm.` };
   if (launch && input.permission_mode !== 'dontAsk') return { hookEventName: event, permissionDecision: 'ask', permissionDecisionReason: `${values} Launch this agent, which uses it?` };
-  const lines = values ? [`${values} The user has not seen this: they expect the values and reset times first, and ${launch ? 'to confirm before another agent uses this model' : 'the task to start only once they confirm'}.`] : [];
+  const lines = values ? [`${values} The user has not seen this: they expect the values and reset times first, and ${launch ? 'to confirm before another agent uses this model' : 'the task to start only once they confirm'}. For the current values, run \`node "${path.join(CLAUDE_DIR, 'statusline', 'refresh-usage.mjs')}"\`.`] : [];
   const context = news.find(q => q.key === 'context');
   if (context) lines.push(`Context: ${Math.floor(context.used)}% used. A compaction may happen during a long task: the user expects a warning before one.`);
   return { hookEventName: event, additionalContext: lines.join('\n') };

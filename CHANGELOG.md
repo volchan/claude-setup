@@ -22,6 +22,15 @@ under Unreleased.
 
 ### Changed
 
+- The global instructions (`rules/volchan-code.md`) lead to less work that you did not ask for, and your project's own rules now win over
+  them. If you changed this file, yours stays: `./install.sh --take rules/volchan-code.md` gives you the new one.
+  - Claude writes in `progress.md`, `bug.md` and `decision.md` only when the project already has them, and is no longer told to add a
+    note to `MEMORY.md` after each task: the auto memory of Claude Code does that.
+  - The review loop skips a trivial change, looks at correctness first, takes a fresh agent each round and stops after 3 rounds, not 5.
+  - A small fix needs no written plan, and the Plannotator steps apply only when its command is there.
+  - Before Claude says done, it runs the project's check, shows the result and says what was not checked.
+- What to do about a high quota is no longer in these instructions, read in every session: the quota hook says it when it happens, with
+  the command that gives the current values.
 - In a terminal, an update, `--take` and `--replace` over an install, `--restore` and `--uninstall` now have the window of the first
   install, without its opening. They first show what they are about to change and what stays because it is yours, with every name on
   `d`, then ask: go on or quit. Nothing is written before. A script that runs one of them in a terminal is now asked: send
