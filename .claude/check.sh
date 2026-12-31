@@ -2665,13 +2665,14 @@ agent_tokens_addresses() {
     for way in git@github.com: ssh://git@github.com/; do
       : > "$tmp/global"; [ "$rules" = none ] || for url in $rules; do git config -f "$tmp/global" "url.$way.$url" https://github.com/; done
       for remote in https://github.com/ git@github.com: ssh://git@github.com/; do
-        command rm -rf "$tmp/repo" && git init -q "$tmp/repo" && git -C "$tmp/repo" remote add origin "${remote}o/r.git" || return 1
+        # Not `command rm`: in bash 3.2 it ends the function here, as passed.
+        rm -rf "$tmp/repo" && git init -q "$tmp/repo" && git -C "$tmp/repo" remote add origin "${remote}o/r.git" || return 1
         url=$(. "$tmp/env" && export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$tmp/global" && git -C "$tmp/repo" remote get-url origin && git -C "$tmp/repo" remote get-url --push origin)
         [ "$url" = "$(printf 'https://github.com/o/r.git\nhttps://github.com/o/r.git')" ] || { echo "$rules by $way, remote $remote: $url"; return 1; }
       done
     done
   done
-  # The page's own line finds the rules that would win over these, and only them.
+  # The page's own command finds the rules that would win over these, and only them.
   sed -n '/^  git config --get-regexp/,/^  ```$/p' home/skills/github-steering/references/agent-tokens.md | sed -e '/^  ```$/d' -e 's/<owner>/o/g' > "$tmp/look"
   for rules in '0 insteadOf https://github.com/' '0 insteadOf https://github.com/other/' '1 insteadOf https://github.com/o/' '1 insteadOf git@github.com:' '1 insteadOf ssh://git@github.com/' \
     '0 insteadOf git@' '1 pushInsteadOf git@github.com' '1 pushInsteadOf git@' '1 pushInsteadOf ssh://' '1 pushInsteadOf git@github.com:' '1 pushInsteadOf https://github.com/o/' \
