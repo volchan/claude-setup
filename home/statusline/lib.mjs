@@ -1,4 +1,4 @@
-// Status line v2 — shared data + drawing helpers for every variant. Node only (no pwsh spawn).
+// Status line: data and drawing helpers. Node only (no pwsh spawn).
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -37,10 +37,7 @@ export const T = {
 };
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 export const fg = (h, s) => s === '' ? '' : `\x1b[38;2;${rgb(h).join(';')}m${s}\x1b[39m`;
-export const bg = (h, s) => `\x1b[48;2;${rgb(h).join(';')}m${s}\x1b[49m`;
-export const bold = s => `\x1b[1m${s}\x1b[22m`;
-// Herdr tints (token + alpha) have no terminal equivalent: blend on the background instead.
-export const tint = (h, a = 0.2) => '#' + rgb(h).map((v, i) => Math.round(v * a + rgb(T.bg)[i] * (1 - a)).toString(16).padStart(2, '0')).join('');
+export const bold = s => s && `\x1b[1m${s.replace(/\x1b\[(1|22)m/g, '')}\x1b[22m`;
 export const strip = s => s.replace(/\x1b\[[0-9;]*m|\x1b\]8;;[^\x1b]*\x1b\\/g, '');
 
 // ── Cells a terminal gives to a text. ──
@@ -76,7 +73,6 @@ function plain(v) {
   return v && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)])) : v;
 }
 export const pad = (s, n) => s + ' '.repeat(Math.max(0, n - vlen(s)));
-export const lpad = (s, n) => ' '.repeat(Math.max(0, n - vlen(s))) + s;
 // The first signs of a text that fit in n cells: a sign is never cut in the middle.
 function head(s, n) {
   if (ONE_CELL.test(s)) return s.slice(0, Math.max(0, n));
@@ -90,7 +86,15 @@ function head(s, n) {
 // A value that is not text is written as text: the transcript keeps what the model gave.
 export const cut = (s, n) => vlen(s = String(s ?? '')) <= n ? s : head(s, n - 1) + '…';
 
-// Hard clip of an ANSI string to w visible cells (last resort, after fit()).
+// Cut at the end of a word when there is one.
+export function short(s, n) {
+  if (vlen(s) <= n) return s;
+  if (n < 2) return '';
+  const start = head(s, n), end = [...start.matchAll(/[-_/. ]/g)].map(m => m.index).filter(Boolean).at(-1);
+  return end ? start.slice(0, end) + '…' : cut(s, n);
+}
+
+// Hard clip of an ANSI string to w visible cells (last resort).
 export function clip(s, w) {
   if (vlen(s) <= w) return s;
   let out = '', left = w - 1, full = false;
@@ -106,55 +110,31 @@ export function clip(s, w) {
   });
   return out + '…';
 }
-// Drop the least important parts (highest prio number) until the row fits in w cells.
-export function fitSplit(w, parts, sep = ' ') {
-  parts = parts.filter(p => p && p[0]);
-  const join = () => parts.map(p => p[0]).join(sep), dropped = [];
-  while (parts.length > 1 && vlen(join()) > w) {
-    let i = 0;
-    parts.forEach((p, k) => { if (p[1] >= parts[i][1]) i = k; });
-    dropped.unshift(parts.splice(i, 1)[0]);
-  }
-  return [clip(join(), w), dropped];
-}
-export const fit = (w, parts, sep) => fitSplit(w, parts, sep)[0];
-// First candidate (rich → poor) that fits.
-export const firstFit = (w, ...cands) => { let s = ''; for (const f of cands) { s = f(); if (vlen(s) <= w) return s; } return clip(s, w); };
+// First text (rich → poor) that fits.
+export const firstFit = (w, texts) => texts.find(s => vlen(s) <= w) ?? clip(texts.at(-1), w);
 
 // ── Value colours: green → yellow → orange → red ──
 export const heat = p => p >= 85 ? T.err : p >= 70 ? T.orange : p >= 50 ? T.warn : T.ok;
 const clampP = p => Math.min(100, Math.max(0, p || 0));
-const BAR = { block: ['█', '░', T.dim], thin: ['━', '━', T.track], dot: ['●', '○', T.track] };
-export function bar(p, n, style = 'block') {
-  if (n <= 0) return '';
-  const [on, off, offCol] = BAR[style];
-  const f = p > 0 ? Math.max(1, Math.round(clampP(p) / 100 * n)) : 0;
-  return fg(heat(p), on.repeat(f)) + fg(offCol, off.repeat(n - f));
+// Whole cells: 1 at least as soon as something is used, all of them only at 100%.
+export function bar(p, n) {
+  const on = !p ? 0 : p >= 100 ? n : Math.max(1, Math.min(n - 1, Math.round(p * n / 100)));
+  return fg(heat(p), '●'.repeat(on)) + fg(T.track, '·'.repeat(n - on));
 }
-// Eighth-block bar on a solid track: n cells, 8 steps per cell.
-export function fineBar(p, n) {
-  const e = Math.round(clampP(p) / 100 * n * 8), full = Math.floor(e / 8), rem = e % 8;
-  return bg(T.track, fg(heat(p), '█'.repeat(full) + (rem ? ' ▏▎▍▌▋▊▉'[rem] : '')) + ' '.repeat(n - full - (rem ? 1 : 0)));
-}
-export const spark = p => fg(heat(p), '▁▂▃▄▅▆▇█'[Math.min(7, Math.floor(clampP(p) / 12.5))]);
-export const pct = p => bold(fg(heat(p), `${Math.round(p)}%`));
+
+export const pct = p => bold(fg(heat(p), L.pct(Math.round(p))));
 
 // ── Labels: `lang` next to this file holds `en` or `fr` (the installer asks); English when absent. ──
 const LABELS = {
-  en: { locale: 'en', credit: 'credit', creditStopped: 'credits stopped', thinking: 'thinking', fast: 'fast', dirs: 'dirs', fullIn: 'full in', pace: ' at this pace', atReset: 'at reset', warm: 'warm, expires in ', available: 'available',
-    cold: 'cold', reread: 'to re-read', rules: 'rules', bg: ' (bg)', tasks: 'tasks', day: 'd', week: '7d', personal: 'Personal', days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] },
-  fr: { locale: 'fr', credit: 'crédit', creditStopped: 'crédits arrêtés', thinking: 'pensée', fast: 'rapide', dirs: 'dossiers', fullIn: 'plein dans', pace: ' à ce rythme', atReset: 'au reset', warm: 'chaud, expire dans ', available: 'dispo',
-    cold: 'froid', reread: 'à relire', rules: 'règles', bg: ' (fond)', tasks: 'tâches', day: 'j', week: '7j', personal: 'Perso', days: ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'] },
+  en: { locale: 'en', credit: 'Paid credit', creditStopped: 'Credits stopped', thinking: 'thinking', fast: 'fast', dirs: 'dirs', around: 'full around', until: 'full until', available: 'available', update: 'update Volchan code',
+    idle: 'nothing running', idleShort: 'idle', task: 'task', cache: 'cache', cold: 'cold cache', reread: 'to re-read', noCache: 'no cache yet', week: '7d', personal: 'Personal', pct: n => `${n}%`, days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] },
+  fr: { locale: 'fr', credit: 'Crédit payant', creditStopped: 'Crédits arrêtés', thinking: 'pensée', fast: 'rapide', dirs: 'dossiers', around: 'plein vers', until: 'plein jusqu’à', available: 'dispo', update: 'maj Volchan code',
+    idle: 'rien en cours', idleShort: 'au repos', task: 'tâche', cache: 'cache', cold: 'cache froid', reread: 'à relire', noCache: 'pas de cache', week: '7j', personal: 'Perso', pct: n => `${n} %`, days: ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'] },
 };
 const lang = (() => { try { return fs.readFileSync(new URL('./lang', import.meta.url), 'utf8').trim(); } catch { return 'en'; } })();
 export const L = LABELS[lang] || LABELS.en;
 
 // ── Formatting ──
-export const fmtDur = s => {
-  s = Math.max(0, Math.round(s));
-  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
-  return d ? `${d}${L.day}${h}h` : h ? `${h}h${String(m).padStart(2, '0')}` : m ? `${m}m` : `${s}s`;
-};
 export const fmtTok = n => n >= 1e6 ? `${(n / 1e6).toFixed(n % 1e6 ? 1 : 0)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
 // Whole units, rounded down so that a limit never looks reached too early; the cents of an amount under 10. Plain spaces: one cell each.
 const money = (amount, { currency, decimal_places }) => {
@@ -163,7 +143,7 @@ const money = (amount, { currency, decimal_places }) => {
   return format.format(digits ? value : Math.floor(value)).replace(/\s/g, ' ');
 };
 export const clock = (epoch, now) => {
-  const t = new Date(epoch * 1000), hm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+  const t = new Date(epoch * 1000), hm = `${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`;
   return t.toDateString() === new Date(now * 1000).toDateString() ? hm : `${L.days[t.getDay()]} ${hm}`;
 };
 
@@ -208,15 +188,18 @@ function readBadges(input) {
   const flag = key ? path.join('ponytail-modes', crypto.createHash('sha256').update(path.normalize(key)).digest('hex')) : '.ponytail-active';
   const pm = readFlag(path.join(CLAUDE_DIR, flag));
   if (pm && pm !== 'off' && pluginEnabled('ponytail', proj)) out.push({ name: 'PONYTAIL', short: 'PONY', mode: pm === 'full' ? '' : ':' + pm.toUpperCase(), color: T.ok });
+  return out;
+}
+
+function readAccount() {
   const personal = path.relative(DEFAULT_DIR, CLAUDE_DIR) === '', account = personal ? L.personal : accountName(CLAUDE_DIR);
-  out.unshift({ name: account, short: account, mode: '', color: personal ? '#fd79a8' : T.done, plain: true });
   // herdr session-bar mod reads <terminal>.account to label the tab; only write on change.
   const term = process.env.HC_TERMINAL_ID;
   if (term && /^[\w-]+$/.test(term)) {
     const f = path.join(os.homedir(), '.local', 'state', 'herdr-session-bar', term + '.account');
     try { if (fs.readFileSync(f, 'utf8') !== account) throw 0; } catch { try { fs.mkdirSync(path.dirname(f), { recursive: true }); writePrivate(f, account); } catch {} }
   }
-  return out;
+  return { name: account, color: personal ? '#fd79a8' : T.done };
 }
 
 function readBranch(cwd) {
@@ -229,10 +212,9 @@ function readBranch(cwd) {
   } catch { return ''; }
 }
 
-// Tools / agents / todos / config counts: claude-hud 0.1.0's own parsers, vendored in ./hud (MIT) so every machine
-// works whatever hud version is installed (0.15+ bundles them into one file with another API).
-const hudModule = name => import(new URL('./hud/' + name, import.meta.url).href);
-const EMPTY_ACTIVITY = { tools: [], agents: [], todos: [] };
+// Agents and tasks: claude-hud 0.1.0's own parser, vendored in ./hud (MIT) so every machine
+// works whatever hud version is installed (0.15+ bundles it into one file with another API).
+const readActivity = file => import(new URL('./hud/transcript.js', import.meta.url).href).then(m => m.parseTranscript(file)).catch(() => ({ agents: [], todos: [] }));
 // The newer version of this setup to mention, or ''. Only read: the hook looks it up. By the path of the command, as for the refresh. hooks/ may lack it.
 const newerSetup = () => import(pathToFileURL(path.join(path.dirname(process.argv[1]), '..', 'hooks', 'volchan-new-version.mjs')).href)
   .then(m => m.newerVersion(CLAUDE_DIR)?.latest ?? '').catch(() => '');
@@ -241,12 +223,9 @@ const newerSetup = () => import(pathToFileURL(path.join(path.dirname(process.arg
 export function quota(q, windowSec, now) {
   if (!q || q.used_percentage == null) return null;
   const p = q.used_percentage, left = Math.max(0, (q.resets_at || 0) - now), elapsed = windowSec - left;
-  const out = { pct: p, reset: q.resets_at, left, proj: null, eta: null };
-  if (q.resets_at && elapsed > windowSec * 0.05 && p >= 1) {
-    out.proj = p * windowSec / elapsed;
-    const eta = (100 - p) * elapsed / p;
-    if (p < 100 && out.proj >= 110) out.eta = eta; // limit clearly reached before the reset at the current pace (10 % margin: early-window noise)
-  }
+  const out = { pct: p, reset: q.resets_at, eta: null };
+  // Limit clearly reached before the reset at the current pace (10 % margin: early-window noise).
+  if (q.resets_at && elapsed > windowSec * 0.05 && p >= 1 && p < 100 && p * windowSec / elapsed >= 110) out.eta = (100 - p) * elapsed / p;
   return out;
 }
 
@@ -277,31 +256,20 @@ export function contextLimit(used, pct, configured = parseTokens(process.env.CLA
 }
 
 const words = s => `-${String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-')}-`;
-// The credits, while a quota is full: they pay for what goes on. The quota of one model counts only when the session runs on it.
-function creditInUse(input, { q5, q7, models }, now) {
-  const model = words(`${input.model?.id} ${input.model?.display_name}`);
-  const full = [q5, q7, ...models.filter(m => model.includes(words(m.name)))].some(q => q?.pct >= 100 && (q.reset == null || q.reset > now));
-  return full ? freshCredit(input, now) : null;
-}
+// The credits, while a quota that this session uses is full: they pay for what goes on.
+const creditInUse = (input, quotas, now) => quotas.some(q => q?.pct >= 100 && (q.reset == null || q.reset > now)) ? freshCredit(input, now) : null;
 
 // From the path as received: the text next to a link can lose characters, its address cannot.
 const folderUrl = dir => { try { return pathToFileURL(dir).href; } catch { return ''; } };
 
 export async function collect(input, { now = Date.now() / 1000, w = width() } = {}) {
-  const cw = input.context_window || {}, cu = cw.current_usage || {}, cost = input.cost || {}, pc = input.prompt_cache || {};
+  const cw = input.context_window || {}, cu = cw.current_usage || {}, pc = input.prompt_cache;
   const cwd = input.workspace?.current_dir || input.cwd || process.cwd();
-  const [tr, cfg, newer] = await Promise.all([
-    hudModule('transcript.js').then(m => m.parseTranscript(input.transcript_path)).catch(() => EMPTY_ACTIVITY),
-    hudModule('config-reader.js').then(m => m.countConfigs(cwd)).catch(() => null),
-    newerSetup(),
-  ]);
+  const [tr, newer] = await Promise.all([readActivity(input.transcript_path), newerSetup()]);
   const used = (cu.input_tokens || 0) + (cu.cache_creation_input_tokens || 0) + (cu.cache_read_input_tokens || 0);
-  const cacheLeft = (pc.expires_at || 0) - now;
-  const quotas = {
-    q5: quota(input.rate_limits?.five_hour, 5 * 3600, now),
-    q7: quota(input.rate_limits?.seven_day, 7 * 86400, now),
-    models: (input.rate_limits?.model_scoped ?? []).map(m => ({ name: m.display_name, ...quota(m, 7 * 86400, now) })),
-  };
+  const q5 = quota(input.rate_limits?.five_hour, 5 * 3600, now), q7 = quota(input.rate_limits?.seven_day, 7 * 86400, now);
+  const models = (input.rate_limits?.model_scoped ?? []).map(m => ({ name: m.display_name, ...quota(m, 7 * 86400, now) }));
+  const model = words(`${input.model?.id} ${input.model?.display_name}`), inUse = models.filter(m => model.includes(words(m.name)));
   // The one place that makes names, paths and texts plain: the parts below draw them as they are.
   return plain({
     now, w,
@@ -310,105 +278,71 @@ export async function collect(input, { now = Date.now() / 1000, w = width() } = 
     thinking: !!input.thinking?.enabled, fast: !!input.fast_mode,
     style: input.output_style?.name && input.output_style.name !== 'default' ? input.output_style.name : '',
     mode: input.permission_mode || readMode(input.transcript_path),
-    vim: input.vim?.mode || '', agentName: input.agent?.name || '',
-    version: input.version || '', newer,
-    cwd, dirName: path.basename(cwd), dirUrl: folderUrl(cwd), repo: input.workspace?.repo || null, added: input.workspace?.added_dirs?.length || 0,
-    worktree: input.workspace?.git_worktree || '',
-    session: input.session_name || tr.sessionName || '',
-    durSec: (cost.total_duration_ms || 0) / 1000,
-    apiPct: cost.total_duration_ms ? Math.round(100 * (cost.total_api_duration_ms || 0) / cost.total_duration_ms) : null,
-    add: cost.total_lines_added || 0, del: cost.total_lines_removed || 0,
-    ctx: { pct: cw.used_percentage ?? 0, used, size: cw.context_window_size || 0, limit: contextLimit(used, cw.used_percentage) },
-    ...quotas, credit: creditInUse(input, quotas, now),
-    cache: pc.caching_observed ? {
-      warm: !!pc.warm && cacheLeft > 0, left: cacheLeft, ttl: pc.ttl || '', hit: Math.round((pc.hit_ratio ?? 0) * 100),
-      misses: pc.misses || 0, recache: pc.recache_tokens_if_cold || 0,
-    } : null,
-    branch: readBranch(cwd),
-    badges: readBadges(input),
-    cfg,
-    tools: tr.tools || [], agents: tr.agents || [], todos: tr.todos || [],
-    outTokens: tr.sessionTokens?.outputTokens || 0,
-    compactedAt: tr.lastCompactBoundaryAt ? new Date(tr.lastCompactBoundaryAt).getTime() / 1000 : null,
+    agentName: input.agent?.name || '', newer,
+    dirName: path.basename(cwd), dirUrl: folderUrl(cwd), added: input.workspace?.added_dirs?.length || 0, branch: readBranch(cwd),
+    ctx: { pct: cw.used_percentage ?? 0, used, limit: contextLimit(used, cw.used_percentage) },
+    // One place for the quota of a model: the one in use, else the fullest.
+    q5, q7, qm: inUse[0] ?? models.sort((a, b) => b.pct - a.pct)[0] ?? null, credit: creditInUse(input, [q5, q7, ...inUse], now),
+    // null: a Claude Code that does not tell.
+    cache: pc?.caching_observed ? { warm: !!pc.warm && pc.expires_at > now, until: pc.expires_at, recache: pc.recache_tokens_if_cold || 0 } : used && !pc ? null : {},
+    account: readAccount(), badges: readBadges(input),
+    agents: tr.agents.filter(a => a.status === 'running'), todos: tr.todos,
   });
 }
 
-// ── Reusable parts (French labels, herdr tokens). Each returns '' when it has nothing to say. ──
-const dot = fg(T.dim, '·');
-export const SEP = ` ${fg(T.track, '│')} `;
+// ── Parts. Each returns '' when it has nothing to say. ──
 // default mode shows nothing; others are labelled like the native footer.
 const MODES = { __proto__: null, auto: ['auto', T.warn], plan: ['plan', T.done], acceptEdits: ['accept edits', T.orange], bypassPermissions: ['bypass', T.err], dontAsk: ['dont ask', T.err] };
 export const P = {
-  account: d => d.badges.filter(b => b.plain).map(b => fg(b.color, b.name)).join(''),
-  badges: (d, short) => d.badges.filter(b => !b.plain).map(b => fg(b.color, `[${short ? b.short : b.name}${b.mode}]`)).join(' '),
-  model: d => bold(fg(T.accent, d.model)),
-  flags: d => [MODES[d.mode] && fg(MODES[d.mode][1], MODES[d.mode][0]), d.effort && fg(T.fg, d.effort), d.thinking && fg(T.done, L.thinking), d.fast && fg(T.warn, L.fast),
-    d.style && fg(T.cyan, `style ${d.style}`), d.vim && fg(T.muted, d.vim), d.agentName && fg(T.muted, `@${d.agentName}`)].filter(Boolean).join(` ${dot} `),
-  dir: (d, n = 28) => link(d.dirUrl, fg(T.fg, cut(d.dirName, n))) + (d.added ? fg(T.dim, ` +${d.added} ${L.dirs}`) : ''),
-  repo: d => d.repo ? link(`https://${d.repo.host}/${d.repo.owner}/${d.repo.name}`, fg(T.muted, `${d.repo.owner}/${d.repo.name}`)) : '',
-  branch: (d, n = 24) => fg(T.cyan, cut(d.branch, n)),
-  session: (d, n = 36) => d.session ? fg(T.muted, cut(d.session, n)) : '',
-  dur: d => fg(T.muted, fmtDur(d.durSec)),
-  api: d => d.apiPct == null ? '' : fg(T.dim, `API ${d.apiPct}%`),
-  lines: d => d.add || d.del ? `${fg(T.ok, `+${d.add}`)} ${fg(T.err, `−${d.del}`)}` : '',
+  account: d => fg(d.account.color, d.account.name),
+  badges: (d, brief) => d.badges.map(b => fg(b.color, `[${brief ? b.short : b.name}${b.mode}]`)).join(' '),
+  model: d => bold(fg(T.accent, cut(d.model, 28))),
+  agent: d => d.agentName && fg(T.muted, `@${cut(d.agentName, 24)}`),
+  mode: d => MODES[d.mode] ? fg(MODES[d.mode][1], MODES[d.mode][0]) : '',
+  effort: d => d.effort && fg(T.fg, d.effort),
+  thinking: d => d.thinking ? fg(T.done, L.thinking) : '',
+  fast: d => d.fast ? fg(T.warn, L.fast) : '',
+  style: d => d.style && fg(T.cyan, `style ${cut(d.style, 20)}`),
+  dir: (d, text) => link(d.dirUrl, fg(T.fg, text)),
+  added: d => fg(T.dim, `+${d.added} ${L.dirs}`),
+  branch: text => fg(T.cyan, text),
   tokens: d => fg(T.muted, fmtTok(d.ctx.used)) + (d.ctx.limit ? fg(T.dim, '/' + fmtTok(d.ctx.limit)) : ''),
   reset: (d, q) => q?.reset ? fg(T.muted, clock(q.reset, d.now)) : '',
-  // 'warn' = only when the limit comes before the reset (quiet by default); 'all' = always.
-  proj: (q, mode = 'warn', long = false, label = '') => !q ? '' : q.eta != null ? fg(heat(Math.max(q.pct, 70)), `▲ ${label && label + ' '}${L.fullIn} ${fmtDur(q.eta)}${long ? L.pace : ''}`)
-    : mode === 'all' && q.proj != null ? fg(T.dim, `≈${Math.round(q.proj)}% ${L.atReset}`) : '',
-  // Red from 90 % of the monthly limit. No limit, or short: the amount spent alone.
+  // The quotas that will be full before their reset, at the pace of now, or that are full. Those, not when the credits pay.
+  full: d => [['5h', d.q5], [L.week, d.q7]].flatMap(([label, q]) => {
+    if (q?.eta != null) return [fg(heat(Math.max(q.pct, 70)), `${label} ${L.around} ${clock(d.now + q.eta, d.now)}`)];
+    return q?.pct >= 100 && q.reset > d.now && !d.credit ? [fg(T.err, `${label} ${L.until} ${clock(q.reset, d.now)}`)] : [];
+  }),
+  // Rich → poor: with the monthly limit, the amount alone, no amount. Red from 90 % of the monthly limit.
   // Stopped (spend_limit_reached, which creditOf also sets for a disabled_reason of a limit): the amount can still change, so ≈.
-  credit: (d, short = false) => {
-    if (!d.credit) return '';
-    const { used_credits: used, monthly_limit: limit, spend_limit_reached } = d.credit;
-    return fg(spend_limit_reached || (limit !== null && used >= limit * 0.9) ? T.err : T.orange,
-      `${spend_limit_reached ? `${L.creditStopped} ≈` : `${L.credit} `}${money(used, d.credit)}${limit === null || short ? '' : ` / ${money(limit, d.credit)}`}`);
+  credit: d => {
+    if (!d.credit) return [];
+    const { used_credits, monthly_limit, spend_limit_reached } = d.credit, label = spend_limit_reached ? L.creditStopped : L.credit;
+    const color = spend_limit_reached || (monthly_limit !== null && used_credits >= monthly_limit * 0.9) ? T.err : T.orange;
+    const amount = `${label} ${spend_limit_reached ? '≈' : ''}${money(used_credits, d.credit)}`;
+    return [amount + (monthly_limit === null ? '' : ` / ${money(monthly_limit, d.credit)}`), amount, label].map(s => fg(color, s));
   },
-  cache: (d, long = false) => !d.cache ? '' : d.cache.warm
-    ? `${fg(T.ok, '●')} ${fg(T.muted, `${long ? L.warm : ''}${fmtDur(d.cache.left)}`)} ${fg(T.dim, `${d.cache.hit}%`)}`
-    : `${fg(T.done, '○')} ${fg(T.done, L.cold)}${d.cache.recache ? fg(T.dim, ` ${fmtTok(d.cache.recache)} ${L.reread}`) : ''}`,
-  counts: d => !d.cfg ? '' : fg(T.dim, [d.cfg.claudeMdCount && `${d.cfg.claudeMdCount} CLAUDE.md`, d.cfg.rulesCount && `${d.cfg.rulesCount} ${L.rules}`,
-    d.cfg.mcpCount && `${d.cfg.mcpCount} MCP`, d.cfg.hooksCount && `${d.cfg.hooksCount} hooks`].filter(Boolean).join(' · ')),
-  version: d => d.version ? fg(T.dim, `v${d.version}`) : '',
-  newer: d => d.newer ? fg(T.warn, `Volchan code v${d.newer} ${L.available}`) : '',
-  // Static state marks (herdr: no spinner): ● running (amber), ✓ done (green), ✗ error (red).
-  tools: (d, max = 4) => {
-    const short = n => /^mcp__.+__.+$/.test(n) ? n.split('__').pop() : n;
-    const run = d.tools.filter(t => t.status === 'running').slice(-2)
-      .map(t => `${fg(T.warn, '●')} ${fg(T.fg, short(t.name))}${t.target ? fg(T.dim, ` ${cut(String(t.target).replace(/\\/g, '/').split('/').pop(), 20)}`) : ''}`);
-    const counts = new Map();
-    for (const t of d.tools) if (t.status !== 'running') counts.set(t.name, (counts.get(t.name) || 0) + 1);
-    const done = [...counts].sort((a, b) => b[1] - a[1]);
-    const errs = d.tools.filter(t => t.status === 'error').length;
-    return [...run, ...done.slice(0, max).map(([n, c]) => `${fg(T.ok, '✓')} ${fg(T.muted, short(n))} ${fg(T.dim, `×${c}`)}`),
-      done.length > max && fg(T.dim, `+${done.length - max}`), errs && fg(T.err, `✗${errs}`)].filter(Boolean).join('  ');
+  // Rich → poor.
+  newer: d => d.newer ? [...[`Volchan code v${d.newer} ${L.available}`, L.update].map(s => link(`https://github.com/volchan/volchan-code/releases/tag/v${d.newer}`, fg(T.warn, s))), ''] : [''],
+  // Two forms. The time of the end stays true while the line is not drawn again.
+  cache: ({ cache: c, now }) => {
+    if (!c) return ['', ''];
+    if (c.warm) return Array(2).fill(`${fg(T.dim, L.cache)} ${fg(T.muted, clock(c.until, now))}`);
+    if (c.warm === undefined) return Array(2).fill(fg(T.dim, L.noCache));
+    const cold = fg(T.done, L.cold);
+    return [c.recache ? cold + fg(T.dim, `, ${fmtTok(c.recache)} ${L.reread}`) : cold, cold];
   },
-  agentList: d => { const run = d.agents.filter(a => a.status === 'running'); return [...run, ...d.agents.filter(a => a.status !== 'running').slice(-2)].slice(0, 3); },
-  agent: (d, a, n = 32) => {
-    const end = a.endTime ? new Date(a.endTime).getTime() / 1000 : d.now;
-    return `${a.status === 'running' ? fg(T.warn, '●') : fg(T.ok, '✓')} ${fg(T.accent, a.type)}${a.background ? fg(T.dim, L.bg) : ''}` +
-      `${a.description ? fg(T.muted, ` ${cut(a.description, n)}`) : ''} ${fg(T.dim, fmtDur(end - new Date(a.startTime).getTime() / 1000))}`;
+  // The agents that run and the tasks done, rich → poor. A finished list of tasks is no work.
+  work: d => {
+    const dot = fg(T.warn, '●'), names = d.agents.map(a => `${dot} ${fg(T.accent, cut(a.type, 24))}`), done = d.todos.filter(t => t.status === 'completed').length;
+    const count = done < d.todos.length ? fg(T.fg, `${done}/${d.todos.length}`) : '', task = count && `${fg(T.dim, L.task)} ${count}`, join = (sep, ...parts) => parts.filter(Boolean).join(sep);
+    if (!names.length) return task ? [task] : [L.idle, L.idleShort].map(s => fg(T.dim, s));
+    const more = names[0] + (names.length > 1 ? fg(T.dim, ` +${names.length - 1}`) : ''), some = `${dot} ${fg(T.accent, `${names.length} agent${names.length > 1 ? 's' : ''}`)}`;
+    return [join('   ', names.join('  '), task), join('   ', more, task), join(' · ', more, count), join(' · ', some, count), more, some];
   },
-  agents: (d, n) => P.agentList(d).map(a => P.agent(d, a, n)).join('  '),
-  todos: (d, n = 30, barN = 5) => {
-    if (!d.todos.length) return '';
-    const doneN = d.todos.filter(t => t.status === 'completed').length, cur = d.todos.find(t => t.status === 'in_progress');
-    const b = barN ? fg(T.accent, '█'.repeat(Math.round(doneN / d.todos.length * barN))) + fg(T.dim, '░'.repeat(barN - Math.round(doneN / d.todos.length * barN))) + ' ' : '';
-    return `${fg(T.dim, L.tasks)} ${b}${fg(T.fg, `${doneN}/${d.todos.length}`)}${cur ? fg(T.muted, ` ${cut(cur.content, n)}`) : doneN === d.todos.length ? fg(T.ok, ' ✓') : ''}`;
-  },
-  // Compact activity counters for one-line layouts.
-  activityShort: d => {
-    const r = d.tools.filter(t => t.status === 'running').length + d.agents.filter(a => a.status === 'running').length;
-    const doneN = d.todos.filter(t => t.status === 'completed').length;
-    return [r && fg(T.warn, `●${r}`), d.tools.length && fg(T.ok, `✓${d.tools.filter(t => t.status !== 'running').length}`),
-      d.todos.length && fg(T.accent, `${doneN}/${d.todos.length}`)].filter(Boolean).join(' ');
-  },
-  // Gauge: label + bar + % (+ extras). n = bar cells (0 = none).
-  gauge: (label, p, n, style = 'block') => [fg(T.dim, label), bar(p, n, style), pct(p)].filter(Boolean).join(' '),
 };
-export const hasActivity = d => d.tools.length || d.agents.length || d.todos.length;
 
-// ── Entry point shared by every variant file ──
+// ── Entry point ──
 // Reads stdin, exposes it to agents (atomic write: tmp + rename), renders, prints.
 // STATUSLINE_STATE overrides the target file (tests only).
 export const readJson = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { return null; } };
@@ -548,7 +482,7 @@ export async function run(meta, render) {
   try { writeSession(snapshot); } catch {}
   const data = await collect(snapshot);
   // Only the folders this status line fills, never their parents. No umask: shared parents would inherit it.
-  for (const dir of [sessionDir(), ...['transcript-cache', 'config-cache'].map(c => path.join(CLAUDE_DIR, 'plugins', 'claude-hud', c))]) chmod(dir, 0o700);
+  for (const dir of [sessionDir(), path.join(CLAUDE_DIR, 'plugins', 'claude-hud', 'transcript-cache')]) chmod(dir, 0o700);
   const lines = render(data);
   process.stdout.write(lines.filter(Boolean).map(l => l + '\x1b[0m').join('\n'));
   if (input.rate_limits || data.credit) refreshInBackground(now);

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { withQuotaStamp, creditOf, quotasFromEvent, quotasFromUsage, sessionFile, contextLimit, strip, vlen, cut, clip, link, accountName } from './lib.mjs';
+import { withQuotaStamp, creditOf, quotasFromEvent, quotasFromUsage, sessionFile, contextLimit, strip, vlen, cut, clip, short, link, accountName } from './lib.mjs';
 
 assert.equal(contextLimit(355000, 87, null), 400000, 'derived from tokens and percentage, to 50k');
 assert.equal(contextLimit(335100, 84, null), 400000);
@@ -33,6 +33,8 @@ for (const [text, n, expected] of [['abcdef', 4, 'abc…'], ['abcd', 4, 'abcd'],
   ['ab👨\u200d👩\u200d👧cd', 4, 'ab…'], ['a🇫🇷🇫🇷', 4, 'a🇫🇷…'], ['Cafe\u0301 noir', 5, 'Cafe\u0301…']]) assert.equal(cut(text, n), expected, `${text} in ${n}`);
 assert.equal(clip('\x1b[31mab漢\x1b[39mcd', 4), '\x1b[31mab\x1b[39m…', 'nothing follows a sign that does not fit, but the colours end');
 assert.equal(clip('\x1b[31m漢字\x1b[39m', 3), '\x1b[31m漢\x1b[39m…');
+
+for (const [text, n, expected] of [['aurora-shop', 11, 'aurora-shop'], ['aurora-shop', 10, 'aurora…'], ['feature/PAY-1432', 9, 'feature…'], ['.config', 4, '.co…'], ['aurora', 1, ''], ['日本 語', 5, '日本…'], ['日本語', 5, '日本…']]) assert.equal(short(text, n), expected, `${text} in ${n}`);
 
 const now = 1000;
 const fresh = { session_id: 'a', rate_limits: { five_hour: { used_percentage: 40, resets_at: 2000 } } };
@@ -94,7 +96,7 @@ for (const [when, at] of [[january + 900, january + 200], [january + 100, januar
   assert.ok(!('extra_usage' in withQuotaStamp(fresh, stamped, when, credits(at))), `too old, of the month before, or without a time: ${when - at}`);
 }
 
-// Agents and tools as read from a made-up transcript, in a scratch config dir: the parser writes its cache there.
+// Agents and tasks as read from a made-up transcript, in a scratch config dir: the parser writes its cache there.
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'statusline-'));
 try {
   const file = path.join(scratch, 'session.jsonl');
@@ -168,7 +170,7 @@ try {
   fs.rmSync(scratch, { recursive: true, force: true });
 }
 
-// The real entry point in a scratch config dir: the vendored parsers load (lib.mjs hides it when they do not)
+// The real entry point in a scratch config dir: the vendored parser loads (lib.mjs hides it when it does not)
 // and everything written is private.
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'statusline-'));
 const at = s => Math.floor(Date.now() / 1000) + s, soon = at;
@@ -191,7 +193,7 @@ const render = (extra = {}, columns = 160) => {
 };
 const walk = p => fs.statSync(p).isDirectory() ? [p, ...fs.readdirSync(p).flatMap(f => walk(path.join(p, f)))] : [p];
 const hud = path.join('plugins', 'claude-hud');
-const written = () => ['statusline-input.json', 'statusline-sessions', path.join(hud, 'transcript-cache'), path.join(hud, 'config-cache')].flatMap(f => walk(path.join(dir, f)));
+const written = () => ['statusline-input.json', 'statusline-sessions', path.join(hud, 'transcript-cache')].flatMap(f => walk(path.join(dir, f)));
 const assertPrivate = when => {
   if (process.platform === 'win32') return;
   for (const p of written()) {
@@ -203,12 +205,10 @@ const assertPrivate = when => {
 try {
   process.umask(0o022);
   fs.chmodSync(dir, 0o755);
-  fs.writeFileSync(path.join(dir, 'CLAUDE.md'), 'a');
   fs.writeFileSync(transcript, turn(use('1', 'Bash', {}), use('2', 'Agent', { subagent_type: 'explorer', description: 'scan the repo' })));
   const out = render();
-  assert.match(out, /Bash/, 'running tools are shown');
-  assert.match(out, /explorer.*scan the repo/, 'background agents are shown');
-  assert.match(out, /CLAUDE\.md/, 'config counts are shown');
+  assert.match(strip(out), /● explorer/, 'agents that run are shown');
+  assert.doesNotMatch(strip(out), /Bash|scan the repo/);
   assert.ok(out.split('\n').every(l => vlen(l) === 156), 'every row fits the width, borders with nothing on the right too');
   // caveman 4 writes one mode per session, and a copy of the last one set in any session.
   const shared = path.join(dir, '.caveman-active'), own = path.join(dir, '.caveman-sessions', 'abc.mode');
@@ -255,26 +255,20 @@ try {
     const wrapped = spawnSync('bash', [fileURLToPath(new URL('./statusline.sh', import.meta.url))], { env: { ...environment, COLUMNS: '100' }, encoding: 'utf8', input: JSON.stringify({ cwd: dir }) });
     assert.ok(wrapped.stdout && wrapped.stdout.split('\n').every(l => vlen(l) === 96), `the margin counts once: ${wrapped.stdout}${wrapped.stderr}`);
   }
-  assert.equal(written().filter(p => p.endsWith('.json')).length, 4, 'snapshot, session and both caches are written');
+  assert.equal(written().filter(p => p.endsWith('.json')).length, 3, 'snapshot, session and cache are written');
   assertPrivate('created');
 
   // Files left readable by an earlier version: fixed when rewritten.
   for (const p of written()) fs.chmodSync(p, fs.statSync(p).isDirectory() ? 0o755 : 0o644);
   fs.appendFileSync(transcript, turn(use('3', 'Read', {})));
-  fs.appendFileSync(path.join(dir, 'CLAUDE.md'), 'b'.repeat(10));
-  fs.writeFileSync(path.join(dir, 'settings.json'), '{}'); // the config cache is only rewritten when a config file changes
   render();
   assertPrivate('rewritten');
 
   // Names and texts, from the input or the transcript, new or read from its cache: plain text on one row.
   // Each line: how many places show the value, the input, the transcript.
-  const said = extra => JSON.stringify(extra) + '\n';
   const places = v => [
-    [12, { model: { display_name: v }, effort: v, output_style: { name: v }, vim: { mode: v }, agent: { name: v }, version: v, session_name: v, cwd: path.join(dir, v) },
-      turn(use('1', v, {}), use('2', 'Read', { file_path: '/x/' + v }), use('3', 'Agent', { subagent_type: v }), use('4', 'TodoWrite', { todos: [{ content: v, status: 'in_progress' }] }))],
-    [8, { model: { id: v }, effort: { level: v }, workspace: { current_dir: path.join(dir, v) } }, said({ type: 'custom-title', customTitle: v }) + turn(use('1', v, {}), use('2', 'Bash', { command: v }),
-      use('3', 'Agent', { description: v }), use('4', 'TaskCreate', { subject: v, status: 'in_progress' })) + said({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: '1' }] } })],
-    [1, {}, said({ slug: v })],
+    [6, { model: { display_name: v }, effort: v, output_style: { name: v }, agent: { name: v }, cwd: path.join(dir, v) }, turn(use('1', 'Agent', { subagent_type: v }))],
+    [3, { model: { id: v }, effort: { level: v }, workspace: { current_dir: path.join(dir, v) } }, turn(use('1', v, {}))],
   ];
   const drawn = path.join(dir, 'drawn.jsonl');
   const shows = (value, text) => {
@@ -284,7 +278,7 @@ try {
         const out = render({ transcript_path: drawn, ...input }, 1000), rows = out.split('\n'), what = `${from}: ${JSON.stringify(out)}`;
         assert.equal(strip(out).split(text).length - 1, count, what);
         assert.doesNotMatch(strip(out).replaceAll('\n', ''), /[\p{Cc}\u200b\u202a-\u202e\u2066-\u2069]/u, what);
-        assert.ok(rows.length === 7 && rows.every(l => vlen(l) === 996), what);
+        assert.ok(rows.length === 5 && rows.every(l => vlen(l) === 996), what);
         assert.deepEqual([...out.matchAll(/\x1b\]8;;([^\x1b]+)/g)].map(m => m[1]), [pathToFileURL(input.cwd ?? input.workspace?.current_dir ?? dir).href], what);
       }
     }
@@ -294,16 +288,16 @@ try {
   for (const name of ['Café déjà', 'Cafe\u0301', '日本語 プロジェクト', '👩\u200d💻 ❤\ufe0f', '🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}', 'می\u200cخواهم', 'क्\u200dष', 'a b #1 100% & c']) shows(name, name);
   // Not text, or not a known mode: the rows are drawn all the same.
   for (const v of [5, {}, null, true]) {
-    fs.writeFileSync(drawn, turn(use('1', 'x', { permissionMode: 'constructor' }), use('2', 'Agent', { description: v }), use('3', 'TodoWrite', { todos: [{ content: v, status: 'in_progress' }] })));
-    assert.equal(render({ transcript_path: drawn, session_name: v }).split('\n').length, 7, JSON.stringify(v));
+    fs.writeFileSync(drawn, turn(use('1', 'x', { permissionMode: 'constructor' }), use('2', 'Agent', { subagent_type: v }), use('3', 'TodoWrite', { todos: [{ content: v, status: 'in_progress' }] })));
+    assert.equal(render({ transcript_path: drawn, effort: { level: v }, agent: { name: v } }).split('\n').length, 5, JSON.stringify(v));
   }
 
   // Wide names: every row still fits, at each width.
   const wide = '日本語のセッション名前テスト 👨\u200d👩\u200d👧🇫🇷👍🏽❤\ufe0f '.repeat(3);
   fs.writeFileSync(drawn, turn(use('1', 'Read', { file_path: '/x/' + wide }), use('2', wide, {}), use('3', 'Agent', { subagent_type: wide, description: wide }), use('4', 'TodoWrite', { todos: [{ content: wide, status: 'in_progress' }] })));
   for (const columns of [40, 80, 100, 160]) {
-    const out = render({ transcript_path: drawn, session_name: wide, cwd: path.join(dir, wide.slice(0, 40)), model: { display_name: wide }, version: '2.1.0' }, columns);
-    assert.ok(out.split('\n').every(l => vlen(l) === Math.max(40, columns - 4)), `${columns} columns:\n${strip(out)}`);
+    const out = render({ transcript_path: drawn, agent: { name: wide }, output_style: { name: wide }, cwd: path.join(dir, wide.slice(0, 40)), model: { display_name: wide } }, columns);
+    assert.ok(out.split('\n').length === 5 && out.split('\n').every(l => vlen(l) === Math.max(40, columns - 4)), `${columns} columns:\n${strip(out)}`);
   }
 
   // A stand-in for claude where it is looked for first, so that the real one never runs. Windows only starts real programs:
@@ -336,13 +330,13 @@ try {
   } else fs.writeFileSync(path.join(sessions, 'quotas.json'), JSON.stringify({ rate_limits: { model_scoped: quotasFromUsage(usage(row)).model_scoped }, model_scoped_captured_at: at(0) }));
 
   const shown = render({ rate_limits: limits });
-  assert.match(strip(shown), /7d ●+○* 70% \S+ \d\d:\d\d   Fable ●+○* 90% +│/, 'after the weekly quota, whose reset it shares');
+  assert.match(strip(shown), /7d +●+·* +70% \S+ \d+:\d\d +│\n.*Fable ●+·* +90% \S+ \d+:\d\d +│/, 'under the weekly quota');
   assert.equal(json('abc.json').rate_limits.model_scoped[0].display_name, 'Fable');
   assert.ok(json('abc.json').model_scoped_captured_at, 'the snapshot has its time');
   assert.equal(shown.split('\n').length, plain.split('\n').length, 'the height does not change');
   for (const columns of [44, 80, 100]) {
     const out = strip(render({ rate_limits: limits, context_window: { used_percentage: 40 } }, columns)).split('\n');
-    assert.ok(out.length === 7 && out.every(l => vlen(l) === columns - 4) && /Fable .*90%/.test(out[1]), `${columns} columns:\n${out.join('\n')}`);
+    assert.ok(out.length === 5 && out.every(l => vlen(l) === columns - 4) && /Fable .*90%/.test(out[2]), `${columns} columns:\n${out.join('\n')}`);
   }
 
   // A lock left by a killed process, from before the clock was set back.
@@ -397,10 +391,10 @@ try {
     fs.writeFileSync(path.join(sessions, 'quotas.json'), JSON.stringify({ rate_limits, rate_limits_captured_at: at(1), extra_usage: paid, extra_usage_captured_at: at(0) }));
     claude(say(usage(row, { ...extra, is_enabled: false })));
     due();
-    assert.match(strip(render()), /credit €42 \/ €120/);
+    assert.match(strip(render()), /Paid credit €42 \/ €120/);
     await until('the refresh ends', () => json('quotas.json')?.extra_usage === null);
     due();
-    assert.doesNotMatch(strip(render()), /credit/, 'credits turned off');
+    assert.doesNotMatch(strip(render()), /credit/i, 'credits turned off');
     assert.ok(json('refresh.json').captured_at < at(-60), 'no refresh then');
 
     // Uninstalled during a refresh: nothing comes back.
@@ -464,12 +458,12 @@ require('node:module').syncBuiltinESMExports();`);
       let last;
       assert.ok(Array.from({ length: 5 }).some(() => (last = top()).endsWith(`─ ${end} ─╮`)), `${cwd}: ${last}`);
     };
-    for (const [cwd, end] of [[project, 'project · trunk'], ['.', '. · trunk'], [under('unborn'), 'unborn · feat/first'],
-      [under('detached'), 'detached · HEAD (no branch)'], [under('linked'), 'linked · linked-branch'], [under('marks'), 'marks · abc'], [under('plain'), 'plain']]) shows(cwd, end);
+    for (const [cwd, end] of [[project, 'project  trunk'], ['.', '.  trunk'], [under('unborn'), 'unborn  feat/first'],
+      [under('detached'), 'detached  HEAD (no branch)'], [under('linked'), 'linked  linked-branch'], [under('marks'), 'marks  abc'], [under('plain'), 'plain']]) shows(cwd, end);
     shows(project, 'project', { PATH: under('plain') });
     if (!windows) {
       const log = under('git-calls'), stub = body => { fs.writeFileSync(under('plain', 'git'), `#!/bin/sh\necho "$*" >> "${log}"\n${body}\n`, { mode: 0o755 }); return { PATH: under('plain') }; };
-      shows(project, 'project · stub', stub('echo refs/heads/stub'));
+      shows(project, 'project  stub', stub('echo refs/heads/stub'));
       shows(project, 'project', stub('echo "no developer tools" >&2; exit 1'));
       assert.deepEqual([...new Set(fs.readFileSync(log, 'utf8').trim().split('\n'))], [`-C ${project} symbolic-ref -q HEAD`], 'the only git command');
     }
@@ -489,7 +483,6 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'statusline-'));
 try {
   const at = (...p) => path.join(home, ...p), put = (f, data = '') => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data); };
   const install = (dir, lang) => { fs.cpSync(fileURLToPath(new URL('.', import.meta.url)), dir, { recursive: true }); put(path.join(dir, 'lang'), lang); };
-  const servers = n => JSON.stringify({ mcpServers: Object.fromEntries(Array.from({ length: n }, (_, i) => [i, {}])) });
   const env = { ...environment, HOME: home, USERPROFILE: home, COLUMNS: '120', HC_TERMINAL_ID: 't1' };
   delete env.CLAUDE_CONFIG_DIR;
   // Runs the status line of `from`, and returns its first row and what herdr reads.
@@ -511,7 +504,7 @@ try {
     }
   }
 
-  // The credits: the row under the gauges, only while a quota is full.
+  // The credits, in the bottom border: only while a quota is full.
   const account = at('.claude-credit'), full = { five_hour: { used_percentage: 100, resets_at: soon(3600) }, seven_day: { used_percentage: 60, resets_at: soon(5 * 86400) } };
   const calm = { five_hour: full.five_hour, seven_day: { used_percentage: 20, resets_at: soon(5 * 86400) } };
   const warning = (lang, { credit = {}, rate_limits = calm, columns = 100, age = 0, ...input } = {}) => {
@@ -522,52 +515,96 @@ try {
       env: { ...env, CLAUDE_CONFIG_DIR: account, COLUMNS: String(columns), STATUSLINE_REFRESH: '1' } });
     assert.equal(r.status, 0, r.stderr);
     const rows = r.stdout.split('\n');
-    assert.ok(rows.length === 7 && rows.every(l => vlen(l) === Math.max(40, columns - 4)), r.stdout);
-    return { text: strip(rows[2]).slice(1, -1).trim(), red: rows[2].includes('38;2;255;118;117m'), orange: rows[2].includes('38;2;254;161;114m') };
+    assert.ok(rows.length === 5 && rows.every(l => vlen(l) === Math.max(40, columns - 4)), r.stdout);
+    return { text: strip(rows[4]).replace(/^╰─*|─*╯$/g, '').trim(), red: rows[4].includes('38;2;255;118;117m'), orange: rows[4].includes('38;2;254;161;114m') };
   };
   const text = (...args) => warning(...args).text;
   // The Node of Alpine only knows how English writes an amount: 1 234,56 € is then €1,234.56.
   const amounts = Intl.NumberFormat.supportedLocalesOf('fr').length ? s => s : s => s.replace(/(\d[\d ,]*) €/g, (_, n) => `€${n.replace(',', '.').replaceAll(' ', ',')}`);
   // Kept away from midnight UTC on the 1st, when an amount received just before is of the month before.
   const age = Math.min(500, (Date.now() - Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth())) / 1000 | 0);
-  assert.deepEqual([warning('en', { age }), warning('fr', { age })], [{ text: 'credit €42 / €120', red: false, orange: true }, { text: amounts('crédit 42 € / 120 €'), red: false, orange: true }]);
+  assert.deepEqual([warning('en', { age }), warning('fr', { age })], [{ text: 'Paid credit €42 / €120', red: false, orange: true }, { text: amounts('Crédit payant 42 € / 120 €'), red: false, orange: true }]);
   const fableFull = [{ ...fable, used_percentage: 100, resets_at: soon(86400) }], under = { ...calm, five_hour: { used_percentage: 99, resets_at: soon(60) } };
-  for (const [what, options] of Object.entries({ off: { credit: { is_enabled: false } }, 'under 100 %': { rate_limits: under }, 'past its reset': { rate_limits: { ...calm, five_hour: { used_percentage: 100, resets_at: soon(-5) } } },
-    old: { age: 700 }, 'no quota': { rate_limits: null }, 'a model not in use': { rate_limits: under, scoped: fableFull, model: { id: 'claude-opus-5-6', display_name: 'Opus 5.6' } },
-    'odd currency': { credit: { currency: '\x1b[2' } }, 'an input that names credits itself': { credit: { is_enabled: false }, extra_usage: extra } })) assert.equal(text('en', options), '', what);
-  assert.equal(text('en', { rate_limits: under, scoped: fableFull, model: { id: 'claude-fable-5', display_name: 'Fable 5' } }), 'credit €42 / €120', 'the model in use');
-  assert.equal(text('en', { rate_limits: { seven_day: { used_percentage: 100, resets_at: soon(86400) } } }), 'credit €42 / €120', 'the weekly quota');
+  const fullUntil = lang => new RegExp(`^5h ${lang === 'fr' ? 'plein jusqu’à' : 'full until'} (\\S+ )?\\d+:\\d\\d$`);
+  for (const [what, options] of Object.entries({ 'under 100 %': { rate_limits: under }, 'past its reset': { rate_limits: { ...calm, five_hour: { used_percentage: 100, resets_at: soon(-5) } } },
+    'no quota': { rate_limits: null }, 'a model not in use': { rate_limits: under, scoped: fableFull, model: { id: 'claude-opus-5-6', display_name: 'Opus 5.6' } },
+  })) assert.equal(text('en', options), '', what);
+  // Full, and nothing pays for what goes on: until when.
+  for (const [what, options] of Object.entries({ off: { credit: { is_enabled: false } }, old: { age: 700 }, 'odd currency': { credit: { currency: '\x1b[2' } },
+    'an input that names credits itself': { credit: { is_enabled: false }, extra_usage: extra } })) for (const lang of ['en', 'fr']) assert.match(text(lang, options), fullUntil(lang), what);
+  assert.match(text('en', { credit: { is_enabled: false }, rate_limits: { seven_day: { used_percentage: 100, resets_at: soon(3 * 86400) } }, columns: 40 }), /^7d full until \S+ \d+:\d\d$/, 'the week, in 40 columns');
+  assert.equal(text('en', { rate_limits: under, scoped: fableFull, model: { id: 'claude-fable-5', display_name: 'Fable 5' } }), 'Paid credit €42 / €120', 'the model in use');
+  assert.equal(text('en', { rate_limits: { seven_day: { used_percentage: 100, resets_at: soon(86400) } } }), 'Paid credit €42 / €120', 'the weekly quota');
   for (const [credit, red] of [[{ used_credits: 10799 }, false], [{ used_credits: 10800 }, true], [{ spend_limit_reached: true }, true], [{ is_enabled: false, spend_limit_reached: true }, true], [{ spend_limit_reached: true, monthly_limit: null }, true]]) assert.equal(warning('en', { credit }).red, red, JSON.stringify(credit));
-  for (const [credit, en, fr] of [[{ monthly_limit: null }, 'credit €42', 'crédit 42 €'], [{ used_credits: 0 }, 'credit €0 / €120', 'crédit 0 € / 120 €'], [{ used_credits: 42 }, 'credit €0.42 / €120', 'crédit 0,42 € / 120 €'],
-    [{ used_credits: 11999 }, 'credit €119 / €120', 'crédit 119 € / 120 €'], [{ currency: 'usd', monthly_limit: 250000 }, 'credit $42 / $2,500', null], [{ currency: 'JPY', decimal_places: 0 }, 'credit ¥4,250 / ¥12,000', null]]) {
+  for (const [credit, en, fr] of [[{ monthly_limit: null }, 'Paid credit €42', 'Crédit payant 42 €'], [{ used_credits: 0 }, 'Paid credit €0 / €120', 'Crédit payant 0 € / 120 €'], [{ used_credits: 42 }, 'Paid credit €0.42 / €120', 'Crédit payant 0,42 € / 120 €'],
+    [{ used_credits: 11999 }, 'Paid credit €119 / €120', 'Crédit payant 119 € / 120 €'], [{ currency: 'usd', monthly_limit: 250000 }, 'Paid credit $42 / $2,500', null], [{ currency: 'JPY', decimal_places: 0 }, 'Paid credit ¥4,250 / ¥12,000', null]]) {
     assert.equal(text('en', { credit }), en);
     if (fr) assert.equal(text('fr', { credit }), amounts(fr));
   }
   // Stopped by a limit: said, and the amount as approximate. Never for a limit that nothing says is reached.
   for (const credit of [{ spend_limit_reached: true }, { is_enabled: false, disabled_reason: 'org_level_disabled_until' }, { is_enabled: false, disabled_reason: 'out_of_credits' }]) {
-    assert.deepEqual([text('en', { credit }), text('fr', { credit })], ['credits stopped ≈€42 / €120', amounts('crédits arrêtés ≈42 € / 120 €')], JSON.stringify(credit));
-    assert.deepEqual([text('en', { credit, columns: 40 }), text('fr', { credit, columns: 40 })], ['credits stopped ≈€42 / €120', amounts('crédits arrêtés ≈42 € / 120 €')], `40 columns: ${JSON.stringify(credit)}`);
+    assert.deepEqual([text('en', { credit }), text('fr', { credit })], ['Credits stopped ≈€42 / €120', amounts('Crédits arrêtés ≈42 € / 120 €')], JSON.stringify(credit));
+    assert.deepEqual([text('en', { credit, columns: 40 }), text('fr', { credit, columns: 40 })], ['Credits stopped ≈€42 / €120', amounts('Crédits arrêtés ≈42 € / 120 €')], `40 columns: ${JSON.stringify(credit)}`);
   }
   for (const credit of [{ spend_limit_reached: undefined, disabled_reason: undefined }, { used_credits: 12000 }, { disabled_reason: 'member_level_disabled' }]) {
     assert.doesNotMatch(text('en', { credit }), /stopped|≈/, JSON.stringify(credit));
   }
 
-  // Narrow: the warning of the other quota loses its last words, then the credits their limit.
+  // Narrow: the credits lose their limit, then the other quota goes, then the amount: never cut in the middle.
   const soonFull = { ...full, seven_day: { used_percentage: 60, resets_at: soon(5 * 86400) } };
-  for (const [columns, en, fr] of [[160, /^credit €42 \/ €120   ▲ 7d full in \S+ at this pace$/, /^crédit 42 € \/ 120 €   ▲ 7j plein dans \S+ à ce rythme$/],
-    [56, /^credit €42 \/ €120   ▲ 7d full in \S+$/, /^crédit 42 € \/ 120 €   ▲ 7j plein dans \S+$/], [40, /^credit €42   ▲ 7d full in \S+$/, /^crédit 42 €   ▲ 7j plein dans \S+$/]]) {
+  for (const [columns, en, fr] of [[160, /^Paid credit €42 \/ €120 ─ 7d full around \S+ \d+:\d\d$/, /^Crédit payant 42 € \/ 120 € ─ 7j plein vers \S+ \d+:\d\d$/],
+    [56, /^Paid credit €42 ─ 7d full around \S+ \d+:\d\d$/, /^Crédit payant 42 € ─ 7j plein vers \S+ \d+:\d\d$/], [40, /^Paid credit €42 \/ €120$/, /^Crédit payant 42 € \/ 120 €$/]]) {
     for (const [lang, expected] of [['en', en], ['fr', fr]]) assert.match(text(lang, { rate_limits: soonFull, columns }), new RegExp(amounts(expected.source)), `${lang} ${columns}`);
   }
-  assert.equal(text('fr', { columns: 40, credit: { used_credits: 1e12, monthly_limit: 1e12, decimal_places: 0 } }), amounts('crédit 1 000 000 000 000 €'), 'never cut in the middle of an amount');
+  assert.equal(text('fr', { columns: 40, credit: { used_credits: 1e12, monthly_limit: 1e12, decimal_places: 0, spend_limit_reached: true } }), 'Crédits arrêtés');
+  assert.deepEqual([warning('en', { rate_limits: { five_hour: { used_percentage: 88, resets_at: soon(9540) } } })].map(a => [/^5h full around (\S+ )?\d+:\d\d$/.test(a.text), a.red]), [[true, true]], 'before its reset at this pace');
 
-  // MCP servers: inside the folder CLAUDE_CONFIG_DIR names, else next to ~/.claude.
-  // CLAUDE_CONFIG_DIR is read as is, like the rest of the status line does.
-  put(at('.claude.json'), servers(1)); put(at('.claude-work', '.claude.json'), servers(2)); put(at('.claude-work.json'), servers(3));
-  put(at('.claude', '.claude.json'), servers(4)); put(at('~', '.claude-raw', '.claude.json'), servers(5));
-  put(at('.claude-work', 'settings.json'), '{}');
-  assert.match(strip(badge(at('en')).out), /1 MCP/);
-  for (const [config, n] of [[at('.claude-work'), 2], [at('.claude'), 4], ['~/.claude-raw', 5]]) assert.match(strip(badge(at('en'), config).out), new RegExp(`${n} MCP`), config);
+  // The situations of the design, at each width, in two languages: 5 whole rows, and what they say.
+  const todo = (n, of) => use('t', 'TodoWrite', { todos: Array.from({ length: of }, (_, i) => ({ content: 'x', status: i < n ? 'completed' : 'pending' })) });
+  const situation = (lang, columns, input, ...calls) => {
+    const config = at('.claude-design'), file = path.join(config, 't.jsonl');
+    fs.rmSync(path.join(config, 'statusline-input.json'), { force: true });
+    put(file, turn(...calls)); put(path.join(config, 'settings.json'), enabledPony); put(path.join(config, '.caveman-active'), input.badges ? 'caveman' : 'off'); put(path.join(config, '.ponytail-active'), input.badges ? 'ultra' : 'off');
+    const r = spawnSync(process.execPath, [path.join(at(lang), 'e-cadre.mjs')], { encoding: 'utf8', input: JSON.stringify({ transcript_path: file, cwd: at('aurora-shop'), model: { display_name: 'Opus 5.6' }, effort: { level: 'medium' }, thinking: { enabled: true }, permission_mode: 'auto', ...input }),
+      env: { ...env, CLAUDE_CONFIG_DIR: config, COLUMNS: String(columns), STATUSLINE_REFRESH: '1', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '400000' } });
+    assert.equal(r.status, 0, r.stderr);
+    const rows = strip(r.stdout).split('\n');
+    assert.ok(rows.length === 5 && rows.every(l => vlen(l) === Math.max(40, columns - 4)) && rows.slice(1, 4).every(l => /^│ .* │$/.test(l)), `${lang} ${columns}:\n${r.stdout}`);
+    return rows;
+  };
+  const enabledPony = JSON.stringify({ enabledPlugins: { 'ponytail@ponytail': true } });
+  const context = (used_percentage, used) => ({ context_window: { used_percentage, current_usage: { input_tokens: used } } });
+  const quotas = (five, week) => ({ rate_limits: { five_hour: { used_percentage: five, resets_at: soon(9540) }, seven_day: { used_percentage: week, resets_at: soon(229000) } } });
+  const cached = { prompt_cache: { caching_observed: true, warm: true, expires_at: soon(3000), recache_tokens_if_cold: 336000 } };
+  const agent = (id, subagent_type) => use(id, 'Agent', { subagent_type }), two = [agent('1', 'explorer'), agent('2', 'tester'), todo(4, 7)];
+  const long = 'international-payments-platform-of-the-whole-company';
+  for (const lang of ['en', 'fr']) for (const columns of [40, 44, 60, 76, 80, 100, 104, 105, 120, 160]) {
+    const s = (input, ...calls) => situation(lang, columns, input, ...calls), en = lang === 'en';
+    const busy = s({ ...context(58, 232000), ...quotas(46, 41), ...cached, agent: { name: 'orchestrator' }, fast_mode: true, badges: true }, ...two);
+    assert.match(busy[0], /^╭─ Design +Opus 5\.6 +@orchestrator /);
+    assert.match(busy[1], columns < 80 ? /^│ ctx ●+·+ +58 ?% .*41 ?% │$/ : /^│ ctx ●+·+ +58 ?% 232k\/400k .*41 ?% \S+ \d+:\d\d +│$/);
+    assert.match(busy[2], /^│ 5h  ●+·+ +46 ?% \d+:\d\d/);
+    assert.match(busy[3], columns < 60 ? /^│ ● explorer \+1 · 4\/7 +cache \d+:\d\d │$/ : en ? /^│ ● explorer  ● tester   task 4\/7 +cache \d+:\d\d │$/ : /^│ ● explorer  ● tester   tâche 4\/7 +cache \d+:\d\d │$/);
+    assert.match(busy[4], columns > 104 ? /^╰─ \[CAVEMAN\] \[PONYTAIL:ULTRA\] ─+╯$/ : /^╰─ \[CAVE\] \[PONY:ULTRA\] ─+╯$/);
+    const calm = s({ ...context(24, 96000), ...quotas(22, 18), prompt_cache: { ...cached.prompt_cache, warm: false } }, todo(7, 7));
+    assert.doesNotMatch(calm[0], /@/, 'no agent of the session');
+    assert.match(calm[3], new RegExp(`^│ ${en ? 'nothing running' : 'rien en cours'} +${en ? 'cold cache' : 'cache froid'}${columns < 60 ? '' : en ? ', 336k to re-read' : ', 336k à relire'} │$`), 'a finished list is no work');
+    assert.match(calm[4], /^╰─+╯$/, 'badges off');
+    const fresh = s({});
+    assert.ok(/0 ?% .*–/.test(fresh[1]) && /^│ 5h  ·+ +–/.test(fresh[2]) && fresh[3].includes(en ? 'no cache yet' : 'pas de cache'), fresh.join('\n'));
+    assert.match(s(context(34, 136000))[2], /^│ +│$/, 'no quota after an answer');
+    s({ ...context(100, 999600), ...quotas(100, 99), ...cached, agent: { name: long }, cwd: at(long), output_style: { name: long }, workspace: { added_dirs: ['a', 'b'] }, permission_mode: 'acceptEdits', badges: true }, agent('1', long), agent('2', long), agent('3', long), todo(10, 120));
+  }
+  const rich = situation('en', 160, { ...context(34, 136000), output_style: { name: 'Explanatory' }, workspace: { added_dirs: ['a', 'b'] }, vim: { mode: 'INSERT' } });
+  assert.match(rich[0], / style Explanatory ─+ aurora-shop \+2 dirs ─╮$/);
+  // Several models with a quota: the one in use, else the fullest.
+  for (const [id, name] of [['claude-fable-5', 'Fable'], ['claude-opus-5-6', 'Sonnet']]) {
+    put(path.join(account, 'statusline-sessions', 'quotas.json'), JSON.stringify({ captured_at: soon(0), model_scoped_captured_at: soon(0), rate_limits: { model_scoped: [{ ...fable, used_percentage: 20, resets_at: soon(86400) }, { display_name: 'Sonnet', used_percentage: 60, resets_at: soon(86400) }] } }));
+    const r = spawnSync(process.execPath, [path.join(at('en'), 'e-cadre.mjs')], { cwd: home, encoding: 'utf8', input: JSON.stringify({ model: { id } }), env: { ...env, CLAUDE_CONFIG_DIR: account, STATUSLINE_REFRESH: '1' } });
+    assert.match(strip(r.stdout).split('\n')[2], new RegExp(` ${name} +●`), id);
+  }
 
+  for (const f of ['.claude.json', 'settings.json']) put(at('.claude-work', f), '{}');
   // Without the variable: the folder the script was called from, through a link too, else ~/.claude. Another path to ~/.claude
   // (link, letter case) is still the default account.
   const dotfiles = at('dotfiles', 'statusline'), wrote = dir => fs.existsSync(at(dir, 'statusline-input.json'));
@@ -599,7 +636,7 @@ try {
   }
 } finally { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 
-// The newer version of this setup, from the lookup that hooks/volchan-new-version.mjs reads: the first thing to go on a narrow line.
+// The newer version of this setup, from the lookup that hooks/volchan-new-version.mjs reads: the first thing to get shorter on a narrow line.
 const setup = fs.mkdtempSync(path.join(os.tmpdir(), 'statusline-'));
 try {
   const put = (f, data) => { fs.mkdirSync(path.dirname(path.join(setup, f)), { recursive: true }); fs.writeFileSync(path.join(setup, f), JSON.stringify(data)); };
@@ -608,21 +645,23 @@ try {
   const saved = { captured_at: 1, version: '0.10.0' };
   put('statusline-sessions/new-version.json', saved);
   const foot = (columns, off = '') => {
-    const r = spawnSync(process.execPath, [fileURLToPath(new URL('e-cadre.mjs', import.meta.url))], { encoding: 'utf8', input: JSON.stringify({ cwd: setup, session_name: 'a session', version: '2.1.300' }),
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('e-cadre.mjs', import.meta.url))], { encoding: 'utf8', input: JSON.stringify({ cwd: setup }),
       env: { ...environment, CLAUDE_CONFIG_DIR: setup, HOME: setup, USERPROFILE: setup, COLUMNS: String(columns), VOLCHAN_CODE_NO_VERSION_CHECK: off, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '' } });
     assert.equal(r.status, 0, r.stderr);
     const rows = strip(r.stdout).split('\n');
-    assert.ok(rows.length === 7 && rows.every(l => vlen(l) === Math.max(40, columns - 4)), `${columns} columns:\n${r.stdout}`);
-    return rows[6];
+    assert.ok(rows.length === 5 && rows.every(l => vlen(l) === Math.max(40, columns - 4)), `${columns} columns:\n${r.stdout}`);
+    if (/Volchan code/.test(rows[4])) assert.ok(r.stdout.includes('\x1b]8;;https://github.com/volchan/volchan-code/releases/tag/v0.10.0\x1b\\'), 'a link to its release');
+    return rows[4];
   };
-  for (const columns of [100, 160]) assert.match(foot(columns), /a session · v2\.1\.300 · Volchan code v0\.10\.0 (available|dispo) ─╯$/);
   for (const columns of [40, 80, 100, 160]) {
-    const without = foot(columns, '1'), with_ = foot(columns);
-    assert.doesNotMatch(without, /0\.10\.0/, 'turned off');
-    // Whole or not at all, and it takes the place of nothing.
-    if (/0\.10\.0/.test(with_)) assert.ok(without.replace(/[─╯ ]+$/, '').split(' · ').every(p => with_.includes(p.replace(/^.*─ /, ''))), with_);
-    else assert.equal(with_, without);
+    assert.match(foot(columns), /^╰─+ Volchan code v0\.10\.0 (available|dispo) ─╯$/);
+    assert.match(foot(columns, '1'), /^╰─+╯$/, 'turned off');
   }
+  // It gets shorter, then goes, before a badge does.
+  fs.writeFileSync(path.join(setup, '.caveman-active'), 'commit');
+  assert.match(foot(44), /^╰─ \[CAVE:COMMIT\] ─+╯$/);
+  assert.match(foot(48), /^╰─ \[CAVE:COMMIT\] ─+ (update|maj) Volchan code ─╯$/);
+  fs.rmSync(path.join(setup, '.caveman-active'));
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(setup, 'statusline-sessions/new-version.json'), 'utf8')), saved);
   put('volchan-code/manifest.json', { version: '0.10.0' });
   assert.doesNotMatch(foot(160), /0\.10\.0/, 'gone at once after an update');

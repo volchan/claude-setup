@@ -18,7 +18,7 @@ builds up once, then only the laptop moves.*
 <a href="docs/claude-code.svg#gh-dark-mode-only"><img src="docs/claude-code.svg" alt="A Claude Code session with this setup, sample data"></a>
 <a href="docs/claude-code-light.svg#gh-light-mode-only"><img src="docs/claude-code-light.svg" alt="A Claude Code session with this setup, sample data"></a>
 
-*A Claude Code session with this setup (sample data). The framed status line under the prompt shows the account, model, permission mode and effort; the repo and branch; context and quota gauges colored by value with a burn-rate warning, one more gauge for a model with its own weekly quota, and the paid usage credits while a quota is full, said `credits stopped` with an approximate `≈` amount once a limit stopped them (both not on this image); running and finished tools, background agents still running; duration, API share, lines changed and prompt cache; mode badges and session name.*
+*A Claude Code session with this setup (sample data). The framed status line under the prompt always has 5 rows. This image still shows the former one, of 7 rows. From top to bottom: the account, model, agent of the session, permission mode, effort, thinking and fast mode, then the folder and branch; the context and the quotas of 5 hours, of the week and of a model that has its own, colored by value, with tokens and reset times; the agents that run, the tasks done and the time the prompt cache expires; the caveman and ponytail badges, and an alert when a quota will be full before its reset, is full, or paid usage credits are in use.*
 
 ## Install
 
@@ -146,7 +146,7 @@ At the end of a first install, a short summary says what was added, how to undo 
 | `home/hooks/close-stdin.mjs` | Commands that Claude runs no longer wait for ever for an answer: see [Commands that ask a question](#commands-that-ask-a-question) (not on Windows) |
 | `home/hooks/volchan-new-version*.mjs` | Says when a newer version of this setup is published: see [New versions](#new-versions) |
 | `home/hooks/volchan-terminal.mjs` | Asks about it when a terminal opens, if you accepted the line for it |
-| `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents and the quota hook can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line and the quota hook run it in the background, at most every 5 minutes and never with Haiku, for old measures, the weekly quota of one model (for example Fable) and the paid usage credits, which Claude Code does not send it. `hud/` vendors claude-hud 0.1.0's transcript and config parsers (MIT) |
+| `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents and the quota hook can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line and the quota hook run it in the background, at most every 5 minutes and never with Haiku, for old measures, the weekly quota of one model (for example Fable) and the paid usage credits, which Claude Code does not send it. `hud/` vendors claude-hud 0.1.0's transcript parser (MIT) |
 | `setup/settings.json` | Settings, permission rules, marketplaces and plugins, and the permission rules of older versions to remove |
 | `get.sh`, `get.ps1` | Download the last release, check it and run its installer |
 | `install.sh`, `install.ps1`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
@@ -244,9 +244,12 @@ Claude Code's PowerShell tool on macOS or Linux, its commands no longer get the 
 
 ## New versions
 
-When a newer version is published, the status line shows `Volchan code v0.10.0 available` where there is room for it, and Claude Code says
+When a newer version is published, the status line shows `Volchan code v0.10.0 available`, or `update Volchan code` when it is narrow, and Claude Code says
 so when it starts, with the command that updates this account. That message is for you: Claude does not get it. Nothing updates by
 itself. Test versions are not announced.
+
+That text of the status line is a link to the page of the release, with its notes and files: Cmd-click it on macOS, Ctrl-click elsewhere,
+in a terminal that opens links. The click does not update anything.
 
 **When a terminal opens**, it can also ask, once a day at most for all your windows and accounts:
 

@@ -1,34 +1,79 @@
-// E — Frame: a herdr island drawn with box characters, title and footer in the border, dot gauges.
-import { P, T, L, fg, fit, firstFit, vlen, SEP, run } from './lib.mjs';
+// E — Frame: the session and the project in the top border, two gauges beside two, the background work, then badges and alerts.
+import { P, T, L, bar, bold, clip, fg, pct, pad, short, firstFit, vlen, run } from './lib.mjs';
 export const name = 'Cadre';
-export function render(d) {
-  const w = d.w, in_ = w - 4, b = s => fg(T.track, s), j = (...a) => a.filter(Boolean).join(' ');
-  const edge = (l, r, left, right) => {
-    left = fit(Math.floor(in_ * 0.6) - 2, left, fg(T.dim, ' · ')); right = fit(in_ - vlen(left) - 6, right, fg(T.dim, ' · '));
-    return b(l + '─ ') + left + b(' ' + '─'.repeat(Math.max(1, w - vlen(left) - vlen(right) - (right ? 8 : 6))) + (right ? ' ' : '')) + right + b((right ? ' ' : '') + '─' + r);
+const line = s => fg(T.track, s), join = (parts, sep) => parts.filter(Boolean).join(sep);
+
+// The cells that texts take in a border: corners and dashes, a space around each text.
+const taken = parts => parts.filter(Boolean).reduce((n, p) => n + vlen(p) + 3, 3);
+function border(w, l, r, left, ...right) {
+  const start = l + '─' + (left && ' '), end = right.filter(Boolean).map(s => ` ${bold(s)} ${line('─')}`).join('');
+  return line(start) + bold(left) + (left && ' ') + line('─'.repeat(w - vlen(start + left + end) - (left ? 2 : 1))) + end + line(r);
+}
+
+// The folder keeps 40% of the room at least, the branch takes the rest. "feat…" alone says nothing.
+function project(d, n, word) {
+  const dir = short(d.dirName, Math.min(n, Math.max(Math.floor(n * 0.4), n - 2 - vlen(d.branch), n < 30 ? n : word)));
+  const cut = short(d.branch, n - 2 - vlen(dir)), branch = cut === d.branch || vlen(cut) >= 10 ? cut : '';
+  const added = d.added && n - vlen(dir) - vlen(branch) - 2 > vlen(P.added(d)) ? P.added(d) : '';
+  return join([join([dir && P.dir(d, dir), added], ' '), branch && P.branch(branch)], '  ');
+}
+
+// When it is narrow, the spaces go first, then the end of the folder, the style, "thinking", the folder, and the last flags.
+function top(d) {
+  const { w } = d, first = [P.account(d), P.model(d), P.agent(d)].filter(Boolean), then = [P.mode(d), P.effort(d)];
+  const flags = (...more) => [...first, ...then, ...more].filter(Boolean), calm = flags(P.fast(d));
+  const sets = [flags(P.thinking(d), P.fast(d), P.style(d)), flags(P.thinking(d), P.fast(d)), calm];
+  const size = vlen(d.dirName), word = Math.min(14, size, vlen(d.dirName.split(/(?<=.)[-_/. ]/)[0]) + 1), whole = size > 14 ? word : size;
+  const choices = [[sets[0], '  ', whole], [sets[0], ' ', whole], ...sets.map(s => [s, ' ', word]), ...sets.map(s => [s, ' ', 0])];
+  for (let n = calm.length - 1; n >= first.length; n--) choices.push([calm.slice(0, n), ' ', 0]);
+  for (const [parts, sep, need] of choices) {
+    const id = join(parts, sep), room = w - taken([id]) - 3;
+    if (need ? room >= need : taken([id]) <= w) return border(w, '╭', '╮', id, need ? project(d, room, word) : '');
+  }
+  return border(w, '╭', '╮', clip(join(first, ' '), w - 6));
+}
+
+// Two by two: the short term at the left, the week at the right. In under 72 cells, the tokens and the days go.
+function gauges(d, n) {
+  const tight = n < 72, number = L.pct(100).length + 1, left = tight ? 6 : 10, right = tight ? 0 : L.days[0].length + 7;
+  const day = q => tight ? '' : P.reset(d, q);
+  const label = short(d.qm?.name ?? '', tight ? 8 : 12), names = Math.max(6, vlen(label) + 1);
+  const size = Math.max(1, Math.floor((n - 4 - names - 2 * number - left - right - 3) / 2));
+  const cell = (name, start, p, more, end) => {
+    const cells = start + size + number + end, text = p == null ? fg(T.dim, '–') : pct(p);
+    return pad(clip(pad(fg(T.dim, name), start) + bold(bar(p, size)) + ' '.repeat(number - vlen(text)) + text + (more && ` ${more}`), cells), cells);
   };
-  // Empty rows stay as blank framed rows: a constant height stops Claude Code's prompt area from jumping.
-  const body = (s = '') => b('│ ') + s + ' '.repeat(Math.max(0, in_ - vlen(s))) + b(' │');
-  const gauge = (label, q, n, reset) => j(P.gauge(label, q.pct, n, 'dot'), reset && P.reset(d, q));
-  const gauges = (n, extra, resets = true) => [j(P.gauge('ctx', d.ctx.pct, n, 'dot'), extra && P.tokens(d)),
-    d.q5 && gauge('5h', d.q5, n, resets),
-    d.q7 && gauge(L.week, d.q7, n, resets),
-    // Usually the same reset as the weekly quota: not repeated.
-    ...d.models.map(m => gauge(m.name, m, n, resets && !(Math.abs(m.reset - d.q7?.reset) < 60)))].filter(Boolean);
-  const g = (n, extra) => () => gauges(n, extra).join('   ');
-  // With one more gauge, the narrowest row gives up the reset times, then whole gauges from the end.
-  const narrow = d.models.length ? [() => fit(in_, gauges(0, false, false).map((s, i) => [s, i]), '  ')] : [];
-  // The credits come first: what they cost now matters more than when another quota will be full.
-  const credit = [P.credit(d), P.credit(d, true)].find(s => vlen(s) <= in_);
-  const warnings = (long, paid = credit, room = Infinity) => fit(room, [paid, P.proj(d.q5, 'warn', long, '5h'), P.proj(d.q7, 'warn', long, L.week)].map(s => [s, 0]), '   ');
-  return [
-    edge('╭', '╮', [[P.account(d), 0], [P.model(d), 0], [P.flags(d), 1]], [[P.dir(d), 0], [P.branch(d), 0]]),
-    body(firstFit(in_, g(12, true), g(10, true), g(8, true), g(6, false), g(4, false), g(0, false), ...narrow)),
-    body(credit ? firstFit(in_, () => warnings(true), () => warnings(false), () => warnings(false, P.credit(d, true)), () => warnings(false, credit, in_)) : warnings(true, '', in_)),
-    body(fit(in_, [[P.tools(d, w < 100 ? 2 : 4), 0]])),
-    body(fit(in_, [[P.agents(d, w < 100 ? 16 : 30), 0], [P.todos(d, w < 100 ? 14 : 28), 0]], SEP)),
-    body(fit(in_, [[P.dur(d), 0], [P.api(d), 4], [P.lines(d), 1], [d.cache ? j(fg(T.dim, 'cache'), P.cache(d)) : '', 2], [P.counts(d), 3]], fg(T.dim, ' · '))),
-    edge('╰', '╯', [[P.badges(d, w < 100), 0]], [[P.session(d, 28), 0], [P.version(d), 5], [P.newer(d), 6]]),
-  ];
+  // No quota after an answer: the account has none.
+  const quotas = d.q5 || d.q7 || d.qm || !d.ctx.used, rest = names + size + number + right;
+  return [[cell('ctx', 4, d.ctx.pct, tight ? '' : P.tokens(d), left), quotas && cell(L.week, names, d.q7?.pct, day(d.q7), right)],
+    [quotas && cell('5h', 4, d.q5?.pct, P.reset(d, d.q5), left), d.qm && cell(label, names, d.qm.pct, day(d.qm), right)]].map(([a, b]) => pad(a || '', n - rest) + (b || ''));
+}
+
+// The work at the left, the cache at the right end. The cache goes only when the shortest form of the work needs its room.
+function work(d, n) {
+  const forms = P.work(d), [long, brief] = P.cache(d);
+  for (const [cache, texts] of [[long, forms.slice(0, 1)], [brief, forms]]) {
+    const text = texts.find(s => vlen(s) + 3 + vlen(cache) <= n);
+    if (text) return pad(text, n - vlen(cache)) + cache;
+  }
+  return firstFit(n, forms);
+}
+
+// What gets shorter, in this order: the new version, the credits, the last alert. Then the badges leave their place to the first alert.
+function bottom(d) {
+  const { w } = d, news = P.newer(d), credit = P.credit(d), full = P.full(d), alerts = [];
+  for (let k = full.length; k >= (credit.length || !full.length ? 0 : 1); k--) {
+    for (const paid of credit.length ? credit.slice(0, k ? 2 : 3) : ['']) alerts.push([paid, ...full.slice(0, k)]);
+  }
+  for (const badges of [P.badges(d, w <= 100), '']) for (const hot of alerts) for (const newer of news) {
+    if (taken([badges, ...hot, newer]) <= w) return border(w, '╰', '╯', badges, ...hot, newer);
+  }
+  return border(w, '╰', '╯', '');
+}
+
+// Always 5 rows: a constant height stops Claude Code's prompt area from jumping.
+export function render(d) {
+  const n = d.w - 4;
+  return [top(d), ...[...gauges(d, n), work(d, n)].map(s => `${line('│')} ${pad(s, n)} ${line('│')}`), bottom(d)];
 }
 run(import.meta, render);
