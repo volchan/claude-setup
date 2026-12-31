@@ -58,28 +58,29 @@ missing. Without curl, start it with `wget -qO-` in place of `curl -fsSL`.
 
 To have an agent do it, give it this repo and say "install this setup": it follows `INSTALL.md`.
 
-`--version 0.9.0` takes that version instead of the last one. **In the rest of this page, `./install.sh` stands for this command.**
+`--version 1.0.0` takes that version instead of the last one. `--help` lists the options. `--doctor` changes nothing: it prints, as JSON, what
+the installer finds on your machine and what is installed. **In the rest of this page, `./install.sh` stands for this command.**
 
 ### Check a release before you run it
 
 The checksum protects you from a damaged download, not from someone who can write to this repo: they can change the script, or publish another
 archive with its checksum. The attestation of GitHub proves that `release.yml`, as it was at that tag, made this archive from that tag. It does
 not prove that the code is harmless, or that the release was not withdrawn since. To check it, and read the code before it runs, put the
-[version you want](https://github.com/volchan/volchan-code/releases) in place of `0.9.0`. This needs
+[version you want](https://github.com/volchan/volchan-code/releases) in place of `1.0.0`. This needs
 [GitHub CLI](https://cli.github.com) (`gh`), signed in:
 
 ```sh
 mkdir volchan-code-check && cd volchan-code-check
-gh release download v0.9.0 --repo volchan/volchan-code --pattern '*.tar.gz'
-gh attestation verify volchan-code-0.9.0.tar.gz --repo volchan/volchan-code \
-  --signer-workflow volchan/volchan-code/.github/workflows/release.yml --source-ref refs/tags/v0.9.0 --deny-self-hosted-runners &&
-  tar -xzf volchan-code-0.9.0.tar.gz
+gh release download v1.0.0 --repo volchan/volchan-code --pattern '*.tar.gz'
+gh attestation verify volchan-code-1.0.0.tar.gz --repo volchan/volchan-code \
+  --signer-workflow volchan/volchan-code/.github/workflows/release.yml --source-ref refs/tags/v1.0.0 --deny-self-hosted-runners &&
+  tar -xzf volchan-code-1.0.0.tar.gz
 ```
 
 It unpacks the files only when the check passes. Read them, then:
 
 ```sh
-bash volchan-code-0.9.0/install.sh
+bash volchan-code-1.0.0/install.sh
 ```
 
 ### From a clone
@@ -140,13 +141,13 @@ At the end of a first install, a short summary says what was added, how to undo 
 | Path | What |
 |------|------|
 | `home/rules/` | Global instructions (English in files, Conventional Commits, DRY/SRP). Claude Code loads them next to your own `CLAUDE.md` |
-| `home/skills/` | `create-team` (a team of agents for a project, new or under way, for its lead or for one developer of a team), `github-steering` (GitHub board, branch protection, security settings and traffic history of a repository you lead; only you start it, with `/github-steering`), `tech-debt-audit`, `herdr-showcase` (only on macOS with herdr) |
+| `home/skills/` | `create-team` (a team of agents for a project, new or under way, for its lead or for one developer of a team), `github-steering` (GitHub board, branch protection, security settings and traffic history of a repository you lead; only you start it, with `/github-steering`), `tech-debt-audit`, `herdr-showcase` (only on macOS with herdr), `create-orchestrator` (the old name of `create-team`, only for those who had it) |
 | `home/hooks/herdr-design-gate.mjs` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` (only with herdr) |
 | `home/hooks/quota-check.mjs` | Warns when a quota or the context runs high: see [Quota warnings](#quota-warnings) (only with this status line) |
 | `home/hooks/close-stdin.mjs` | Commands that Claude runs no longer wait for ever for an answer: see [Commands that ask a question](#commands-that-ask-a-question) (not on Windows) |
 | `home/hooks/volchan-new-version*.mjs` | Says when a newer version of this setup is published: see [New versions](#new-versions) |
 | `home/hooks/volchan-terminal.mjs` | Asks about it when a terminal opens, if you accepted the line for it |
-| `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents and the quota hook can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line and the quota hook run it in the background, at most every 5 minutes and never with Haiku, for old measures, the weekly quota of one model (for example Fable) and the paid usage credits, which Claude Code does not send it. `hud/` vendors claude-hud 0.1.0's transcript parser (MIT) |
+| `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents and the quota hook can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line and the quota hook run it in the background, at most every 5 minutes and never with Haiku, for old measures, the weekly quota of one model (for example Fable) and the paid usage credits, which Claude Code does not send it. `hud/` holds the transcript parser of claude-hud (MIT), see [THIRD_PARTY.md](THIRD_PARTY.md) |
 | `setup/settings.json` | Settings, permission rules, marketplaces and plugins, and the permission rules of older versions to remove |
 | `get.sh`, `get.ps1` | Download the last release, check it and run its installer |
 | `install.sh`, `install.ps1`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
@@ -155,6 +156,7 @@ At the end of a first install, a short summary says what was added, how to undo 
 | `setup/stage.mjs`, `setup/intro.mjs`, `setup/live.mjs` | The window of the installer (keys, colours), its picture, and the commands that run, with what they print |
 | `setup/files.mjs`, `setup/known-files.json` | Decides which files are added, updated, kept or removed; the list recognises installs older than `manifest.json`, and the rules under their old name |
 | `setup/startup.mjs`, `setup/terminal.*` | The lines for the startup file of your shell, and what the one about [new versions](#new-versions) runs |
+| `setup/plannotator.mjs` | Where the CLI of [plannotator](#plugins) and its skills come from, and the check of that program |
 | `setup/merge.mjs` | Merges the settings into `settings.json` with this machine's paths |
 
 ## Settings
@@ -244,7 +246,7 @@ Claude Code's PowerShell tool on macOS or Linux, its commands no longer get the 
 
 ## New versions
 
-When a newer version is published, the status line shows `Volchan code v0.11.0 available`, or `update Volchan code` when it is narrow, and Claude Code says
+When a newer version is published, the status line shows `Volchan code v1.0.0 available`, or `update Volchan code` when it is narrow, and Claude Code says
 so when it starts, with the command that updates this account. That message is for you: Claude does not get it. Nothing updates by
 itself. Test versions are not announced.
 
@@ -254,7 +256,7 @@ in a terminal that opens links. The click does not update anything.
 **When a terminal opens**, it can also ask, once a day at most for all your windows and accounts:
 
 ```
-Volchan code v0.11.0 is available (you have v0.10.0). Update? [y/N]
+Volchan code v1.0.0 is available (you have v0.11.0). Update? [y/N]
 ```
 
 `y` runs the [one command](#install) for the accounts that are not up to date, and you still see its summary before any change. Enter, `n`
@@ -305,7 +307,7 @@ the hook back.
 
 The installer adds these rules at the end of your own lists, and names those it adds:
 
-- **Claude asks before** a force push (`--force`, `-f`, `+branch`), `git reset --hard`, `git clean` and `sudo`, also as
+- **Claude asks before** a force push (`git push --force`, `-f`, `+branch`), `git reset --hard`, `git clean` and `sudo`, also as
   `git -C <folder> …` except for `+branch`.
 - **Claude is refused** the usual ways of reading `.env.production` and these places of your home, where keys and logins are kept:
   `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.netrc`, `~/.npmrc`, `~/.kube`, `~/.docker/config.json`, `~/.config/gh`, `~/.config/gcloud` and
@@ -430,7 +432,8 @@ for a large plan. Shared rules are in `.claude/TEAM.md`.
 
 `node docs/installer-images.mjs` draws the three pictures of the installer again, dark and light, from its code. Run it when
 its screens, or the number of plugins or skills, change.
-`.claude/check.sh` fails when one of them, or a number in this page about what the setup holds, is out of date.
+`.claude/check.sh` fails when one of them, or a number in this page about what the setup holds, is out of date. It also fails when a
+version, an option, a path or a link in the docs is wrong.
 
 ## Contributing and licence
 
