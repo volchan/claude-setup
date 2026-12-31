@@ -1,12 +1,16 @@
 # Changelog
 
 What changes for you when you update. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow
-[SemVer](https://semver.org/): `0.x` while the installer is being reworked, then `1.0.0`.
+[SemVer](https://semver.org/).
 
 The one command of the README installs the last version. In a clone you follow `main`: `git pull && ./install.sh` also gives you what is
 under Unreleased.
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-12-31
+
+The first stable version.
 
 ### Fixed
 
