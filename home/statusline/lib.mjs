@@ -20,20 +20,33 @@ function claudeDir() {
 }
 export const CLAUDE_DIR = claudeDir();
 
-// ── Herdr palette (settings.json → colors, text tokens from the « Herdr setup » design system), as truecolor ──
-export const T = {
-  fg: '#e7e9ef',      // t.foreground
-  muted: '#a9aebb',   // t.muted
-  dim: '#868c9b',     // t.dim
-  accent: '#a29bfe',  // t.accent
-  ok: '#00b894',      // ansi2
-  warn: '#fdcb6e',    // ansi3 / working
-  orange: '#fea172',  // midpoint ansi3 → ansi9
-  err: '#ff7675',     // ansi9 / blocked (ansi1 #d63031 is too dark as text on the background)
-  done: '#74b9ff',    // done (ansi12)
-  cyan: '#81ecec',    // ansi14
-  track: '#404450',   // t.border (#ffffff2e) flattened on the background
+// ── Palettes: one colour for each role, by the name of the theme of Claude Code. The daltonized ones tell the levels apart without
+// red against green. Claude Code turns them into the 256 colours of a terminal that has no more. The contrasts are in lib.test.mjs. ──
+const DARK = {
+  text: '#e7e9ef',
+  muted: '#a9aebb',
+  dim: '#868c9b',
+  frame: '#404450',    // also the empty part of a gauge
+  personal: '#fd79a8', // the default account
+  info: '#74b9ff',     // another account, the plan mode, thinking, a cold cache
+  accent: '#a29bfe',   // the model, the agents
+  place: '#81ecec',    // the branch, the output style
+  ok: '#00b894',       // the four levels, also for modes, badges and alerts
+  warn: '#fdcb6e',
+  high: '#fea172',
+  alert: '#ff7675',
 };
+const LIGHT = {
+  text: '#1c1c1c', muted: '#444444', dim: '#585858', frame: '#a8a8a8', personal: '#a0195a', info: '#0a4ca8', accent: '#6a19b0', place: '#004c4c',
+  ok: '#004c19', warn: '#4c4a00', high: '#7a1900', alert: '#b00c0c',
+};
+export const PALETTES = {
+  __proto__: null, dark: DARK, light: LIGHT,
+  'dark-daltonized': { ...DARK, ok: '#4a9ef5', high: '#ff9f40', alert: '#ff9ecb' },
+  'light-daltonized': { ...LIGHT, ok: '#0a4ca8', high: '#3c1400', alert: '#a0008c' },
+};
+// The palette in use.
+export let T = PALETTES.dark;
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 export const fg = (h, s) => s === '' ? '' : `\x1b[38;2;${rgb(h).join(';')}m${s}\x1b[39m`;
 export const bold = s => s && `\x1b[1m${s.replace(/\x1b\[(1|22)m/g, '')}\x1b[22m`;
@@ -113,12 +126,12 @@ export function clip(s, w) {
 export const firstFit = (w, texts) => texts.find(s => vlen(s) <= w) ?? clip(texts.at(-1), w);
 
 // ── Value colours: green → yellow → orange → red ──
-export const heat = p => p >= 85 ? T.err : p >= 70 ? T.orange : p >= 50 ? T.warn : T.ok;
+export const heat = p => p >= 85 ? T.alert : p >= 70 ? T.high : p >= 50 ? T.warn : T.ok;
 const clampP = p => Math.min(100, Math.max(0, p || 0));
 // Whole cells: 1 at least as soon as something is used, all of them only at 100%.
 export function bar(p, n) {
   const on = !p ? 0 : p >= 100 ? n : Math.max(1, Math.min(n - 1, Math.round(p * n / 100)));
-  return fg(heat(p), '●'.repeat(on)) + fg(T.track, '·'.repeat(n - on));
+  return fg(heat(p), '●'.repeat(on)) + fg(T.frame, '·'.repeat(n - on));
 }
 
 export const pct = p => bold(fg(heat(p), L.pct(Math.round(p))));
@@ -169,19 +182,34 @@ export function accountName(dir, p = path) {
   const name = p.basename(p.resolve(dir)).normalize('NFC').replace(/\s+/g, ' ').replace(/[^\x20-\x7e\u00c0-\u024f]/g, '').trim().replace(/^\.*(claude([-_ ]+|$))?/i, '') || 'Claude';
   return cut(name[0].toUpperCase() + name.slice(1), 12);
 }
-// As Claude Code reads it: user, project, then local settings, the last one to name a plugin wins. A disabled or removed
-// plugin leaves its mode files behind.
-function pluginEnabled(name, proj) {
+// As Claude Code reads them: user, project, then local settings, the last one that has a value wins.
+// shortcut: without managed settings and --settings, add them when someone sets a theme or a plugin there.
+const settingsOf = proj => {
   const local = proj ? ['settings.json', 'settings.local.json'].map(f => path.join(proj, '.claude', f)) : [];
-  const set = Object.assign({}, ...[path.join(CLAUDE_DIR, 'settings.json'), ...local].map(f => readJson(f)?.enabledPlugins));
+  return [path.join(CLAUDE_DIR, 'settings.json'), ...local].map(readJson);
+};
+// A disabled or removed plugin leaves its mode files behind.
+function pluginEnabled(name, proj) {
+  const set = Object.assign({}, ...settingsOf(proj).map(s => s?.enabledPlugins));
   return Object.entries(set).some(([id, on]) => on && id.startsWith(name + '@'));
+}
+// The palette for the theme of Claude Code, the dark one in doubt. An older version kept the theme in .claude.json.
+// `auto`: Claude Code asks the terminal and tells nobody. It starts from COLORFGBG ("text;background"), and so does this.
+// shortcut: the theme of a plugin (custom:<plugin>:<slug>) counts as dark, read its file when such light themes are in use.
+export function paletteFor(proj) {
+  const isText = v => typeof v === 'string', old = () => readJson(path.join(process.env.CLAUDE_CONFIG_DIR || os.homedir(), '.claude.json'))?.theme;
+  let theme = settingsOf(proj).map(s => s?.theme).filter(isText).at(-1) ?? old();
+  if (theme === 'auto') theme = /;(7|15)$/.test(process.env.COLORFGBG) ? 'light' : 'dark';
+  const [, slug] = isText(theme) && /^custom:([^:/\\]+)$/.exec(theme) || [];
+  if (slug) theme = readJson(path.join(CLAUDE_DIR, 'themes', `${slug}.json`))?.base;
+  return isText(theme) && PALETTES[theme.replace(/-ansi$/, '')] || PALETTES.dark;
 }
 function readBadges(input) {
   const out = [];
   // The mode of this session first, 'off' included: the shared file holds the last mode set in any session, and `claude -p` removes it.
   const sid = /^[\w-]{1,128}$/.test(input.session_id || '') ? input.session_id : null;
   const cm = (sid && readFlag(path.join(CLAUDE_DIR, '.caveman-sessions', sid + '.mode'))) ?? readFlag(path.join(CLAUDE_DIR, '.caveman-active'));
-  if (Object.hasOwn(CAVE_BADGES, cm)) out.push({ ...CAVE_BADGES[cm], color: T.orange });
+  if (Object.hasOwn(CAVE_BADGES, cm)) out.push({ ...CAVE_BADGES[cm], color: T.high });
   // As ponytail reads it: in a project, off is a missing file, and the shared one holds the last mode of any project.
   // Its project comes from the variable that hooks get too: after /cd, project_dir is the new folder and the variable is not.
   const proj = input.workspace?.project_dir, key = process.env.CLAUDE_PROJECT_DIR?.trim() || proj;
@@ -199,7 +227,7 @@ function readAccount() {
     const f = path.join(os.homedir(), '.local', 'state', 'herdr-session-bar', term + '.account');
     try { if (fs.readFileSync(f, 'utf8') !== account) throw 0; } catch { try { fs.mkdirSync(path.dirname(f), { recursive: true }); writePrivate(f, account); } catch {} }
   }
-  return { name: account, color: personal ? '#fd79a8' : T.done };
+  return { name: account, color: personal ? T.personal : T.info };
 }
 
 function readBranch(cwd) {
@@ -292,33 +320,33 @@ export async function collect(input, { now = Date.now() / 1000, w = width() } = 
 
 // ── Parts. Each returns '' when it has nothing to say. ──
 // default mode shows nothing; others are labelled like the native footer.
-const MODES = { __proto__: null, auto: ['auto', T.warn], plan: ['plan', T.done], acceptEdits: ['accept edits', T.orange], bypassPermissions: ['bypass', T.err], dontAsk: ['dont ask', T.err] };
+const MODES = { __proto__: null, auto: ['auto', 'warn'], plan: ['plan', 'info'], acceptEdits: ['accept edits', 'high'], bypassPermissions: ['bypass', 'alert'], dontAsk: ['dont ask', 'alert'] };
 export const P = {
   account: d => fg(d.account.color, d.account.name),
   badges: (d, brief) => d.badges.map(b => fg(b.color, `[${brief ? b.short : b.name}${b.mode}]`)).join(' '),
   model: d => bold(fg(T.accent, cut(d.model, 28))),
   agent: d => d.agentName && fg(T.muted, `@${cut(d.agentName, 24)}`),
-  mode: d => MODES[d.mode] ? fg(MODES[d.mode][1], MODES[d.mode][0]) : '',
-  effort: d => d.effort && fg(T.fg, d.effort),
-  thinking: d => d.thinking ? fg(T.done, L.thinking) : '',
+  mode: d => MODES[d.mode] ? fg(T[MODES[d.mode][1]], MODES[d.mode][0]) : '',
+  effort: d => d.effort && fg(T.text, d.effort),
+  thinking: d => d.thinking ? fg(T.info, L.thinking) : '',
   fast: d => d.fast ? fg(T.warn, L.fast) : '',
-  style: d => d.style && fg(T.cyan, `style ${cut(d.style, 20)}`),
-  dir: (d, text) => link(d.dirUrl, fg(T.fg, text)),
+  style: d => d.style && fg(T.place, `style ${cut(d.style, 20)}`),
+  dir: (d, text) => link(d.dirUrl, fg(T.text, text)),
   added: d => fg(T.dim, `+${d.added} ${L.dirs}`),
-  branch: text => fg(T.cyan, text),
+  branch: text => fg(T.place, text),
   tokens: d => fg(T.muted, fmtTok(d.ctx.used)) + (d.ctx.limit ? fg(T.dim, '/' + fmtTok(d.ctx.limit)) : ''),
   reset: (d, q, near) => q?.reset ? fg(T.muted, clock(q.reset, d.now, near)) : '',
   // The quotas that will be full before their reset, at the pace of now, or that are full. Those, not when the credits pay.
   full: d => [['5h', d.q5], [L.week, d.q7]].flatMap(([label, q]) => {
     if (q?.eta != null) return [fg(heat(Math.max(q.pct, 70)), `${label} ${L.around} ${clock(d.now + q.eta, d.now)}`)];
-    return q?.pct >= 100 && q.reset > d.now && !(d.credit && !d.credit.spend_limit_reached) ? [fg(T.err, `${label} ${L.until} ${clock(q.reset, d.now)}`)] : [];
+    return q?.pct >= 100 && q.reset > d.now && !(d.credit && !d.credit.spend_limit_reached) ? [fg(T.alert, `${label} ${L.until} ${clock(q.reset, d.now)}`)] : [];
   }),
   // Rich → poor: with the monthly limit, the amount alone, no amount. Red from 90 % of the monthly limit.
   // Stopped (spend_limit_reached, which creditOf also sets for a disabled_reason of a limit): the amount can still change, so ≈.
   credit: d => {
     if (!d.credit) return [];
     const { used_credits, monthly_limit, spend_limit_reached } = d.credit, label = spend_limit_reached ? L.creditStopped : L.credit;
-    const color = spend_limit_reached || (monthly_limit !== null && used_credits >= monthly_limit * 0.9) ? T.err : T.orange;
+    const color = spend_limit_reached || (monthly_limit !== null && used_credits >= monthly_limit * 0.9) ? T.alert : T.high;
     const amount = `${label} ${spend_limit_reached ? '≈' : ''}${money(used_credits, d.credit)}`;
     return [amount + (monthly_limit === null ? '' : ` / ${money(monthly_limit, d.credit)}`), amount, label].map(s => fg(color, s));
   },
@@ -329,13 +357,13 @@ export const P = {
     if (!c) return ['', ''];
     if (c.warm) return Array(2).fill(`${fg(T.dim, L.cache)} ${fg(T.muted, clock(c.until, now))}`);
     if (c.warm === undefined) return Array(2).fill(fg(T.dim, L.noCache));
-    const cold = fg(T.done, L.cold);
+    const cold = fg(T.info, L.cold);
     return [c.recache ? cold + fg(T.dim, `, ${fmtTok(c.recache)} ${L.reread}`) : cold, cold];
   },
   // The agents that run and the tasks done, rich → poor. A finished list of tasks is no work.
   work: d => {
     const dot = fg(T.warn, '●'), names = d.agents.map(a => `${dot} ${fg(T.accent, cut(a.type, 24))}`), done = d.todos.filter(t => t.status === 'completed').length;
-    const count = done < d.todos.length ? fg(T.fg, `${done}/${d.todos.length}`) : '', task = count && `${fg(T.dim, L.task)} ${count}`, join = (sep, ...parts) => parts.filter(Boolean).join(sep);
+    const count = done < d.todos.length ? fg(T.text, `${done}/${d.todos.length}`) : '', task = count && `${fg(T.dim, L.task)} ${count}`, join = (sep, ...parts) => parts.filter(Boolean).join(sep);
     if (!names.length) return task ? [task] : [L.idle, L.idleShort].map(s => fg(T.dim, s));
     const more = names[0] + (names.length > 1 ? fg(T.dim, ` +${names.length - 1}`) : ''), some = `${dot} ${fg(T.accent, `${names.length} agent${names.length > 1 ? 's' : ''}`)}`;
     return [join('   ', names.join('  '), task), join('   ', more, task), join(' · ', more, count), join(' · ', some, count), more, some];
@@ -480,6 +508,7 @@ export async function run(meta, render) {
   const snapshot = withQuotaStamp(input, readJson(state), now, readJson(fetchedFile()));
   try { writeJsonAtomic(state, snapshot); } catch {}
   try { writeSession(snapshot); } catch {}
+  T = paletteFor(input.workspace?.project_dir);
   const data = await collect(snapshot);
   // Only the folders this status line fills, never their parents. No umask: shared parents would inherit it.
   // config-cache: an older version filled it.
