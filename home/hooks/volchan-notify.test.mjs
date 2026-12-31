@@ -49,10 +49,11 @@ try {
   assert.equal(sends({ TERM: 'xterm-256color' }), win ? BELL : '', 'nothing says which terminal');
 
   if (!win) {
-    // tmux gives the bell on. Around it, Claude Code only reaches its own terminals, and only with passthrough.
-    const tmux = answer => { program('tmux', `[ "$1 $2" = 'display-message -p' ] && echo '${answer}'`); return sends({ TMUX: '/tmp/x,1,0', TERM: 'tmux-256color', TERM_PROGRAM: 'tmux' }); };
+    // About the window of Claude, not the one in view: without -t, this tmux says something else. It gives the bell on. Around it, Claude Code only reaches its own terminals, and only with passthrough.
+    const tmux = (answer, more) => { program('tmux', `[ "$1 $2 $3 $4" = 'display-message -p -t %7' ] && echo '${answer}' || echo 'off 1 '`); return sends({ TMUX: '/tmp/x,1,0', TMUX_PANE: '%7', TERM: 'tmux-256color', TERM_PROGRAM: 'tmux', ...more }); };
     for (const answer of ['off 1 xterm-ghostty ghostty 1.3', ' 1 xterm-kitty ', 'on 1 xterm-256color WezTerm 2026', 'on 0 xterm-ghostty ghostty 1.3', '0 1 xterm-ghostty ghostty 1.3', '1 0 xterm-ghostty ghostty 1.3', 'all 1  ']) assert.equal(tmux(answer), BELL, answer);
     for (const answer of ['on 1 xterm-ghostty ', '1 1 xterm-ghostty ghostty 1.3', 'all 0 xterm-256color iTerm2 3.6.1', 'on 1 xterm-256color kitty(0.45)']) assert.equal(tmux(answer), '', answer);
+    assert.equal(tmux('on 1 xterm-ghostty ', { TERMINAL_EMULATOR: 'JetBrains-JediTerm' }), '', 'a tmux started in JetBrains');
     tmux(' 1 xterm-256color '); assert.equal(sends({ TERM: 'screen', TERM_PROGRAM: 'iTerm.app', TMUX: 'x' }), '', 'tmux before 3.2');
     // One that a project holds does not run.
     program('tmux', 'echo "on 1 xterm-256color WezTerm"'); put(path.join(project, 'tmux'), '#!/bin/sh\necho "on 1 xterm-ghostty "\n'); fs.chmodSync(path.join(project, 'tmux'), 0o755);

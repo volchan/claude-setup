@@ -50,15 +50,15 @@ function channel(dir, project) {
 function sequence(text) {
   const { TMUX, TERM = '', TERM_PROGRAM = '', TERM_PROGRAM_VERSION = '', VTE_VERSION, KONSOLE_VERSION, XTERM_VERSION, WT_SESSION, TERMINAL_EMULATOR, SSH_CONNECTION } = process.env;
   // These two are sure, also with the TERM_PROGRAM or TMUX of a terminal that opened them.
-  if (TERMINAL_EMULATOR || /^alacritty/.test(TERM)) return BELL;
+  if ((TERMINAL_EMULATOR && !/^(tmux|screen)/.test(TERM)) || /^alacritty/.test(TERM)) return BELL;
   // Also in tmux before 3.2, which keeps this name and lets everything pass.
   if (NATIVE.test(TERM_PROGRAM)) return '';
   if (TMUX) {
     // An older tmux, or an editor opened from tmux: Claude Code still wraps for tmux all but the bell.
     if (TERM_PROGRAM && TERM_PROGRAM !== 'tmux') return BELL;
     // With passthrough, Claude Code reaches the terminal around tmux, from any window with "all" and from the one in view with "on", which tmux 3.3
-    // calls 1. The bell needs none.
-    const [, passes, outer] = /^(\S* \S*) (.*)/.exec(output('tmux', 'display-message', '-p', '#{allow-passthrough} #{window_active} #{client_termname} #{client_termtype}')) ?? [];
+    // calls 1. The bell needs none. -t: the window of Claude, not the one in view.
+    const [, passes, outer] = /^(\S* \S*) (.*)/.exec(output('tmux', 'display-message', '-p', '-t', process.env.TMUX_PANE ?? '', '#{allow-passthrough} #{window_active} #{client_termname} #{client_termtype}')) ?? [];
     return outer === undefined || (/^((on|1) 1|all .)$/.test(passes) && NATIVE.test(outer)) ? '' : BELL;
   }
   if (NATIVE.test(TERM)) return '';
