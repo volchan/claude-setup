@@ -8,9 +8,9 @@ import { fileURLToPath } from 'node:url';
 export const DAY = 86400;
 // In the folder of the snapshots of the status line, and with captured_at: uninstall removes it, and what a killed run left.
 export const savedFile = dir => path.join(dir, 'statusline-sessions', 'new-version.json');
-export const readJson = f => {
+export const readJson = (f, max = 1e6) => {
   // Reading a device or a pipe would not end.
-  try { const stat = fs.statSync(f); return stat.isFile() && stat.size < 1e6 ? JSON.parse(fs.readFileSync(f, 'utf8')) : null; } catch { return null; }
+  try { const stat = fs.statSync(f); return stat.isFile() && stat.size < max ? JSON.parse(fs.readFileSync(f, 'utf8')) : null; } catch { return null; }
 };
 export function replace(file, text) {
   const tmp = `${file}.${process.pid}.tmp`;
