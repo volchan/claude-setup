@@ -33,7 +33,8 @@ function top(d) {
   return border(w, '╭', '╮', clip(join(first, ' '), w - 6));
 }
 
-// Two by two: the short term at the left, the week at the right. In under 72 cells, the tokens and the days go.
+// Two by two: the short term at the left, the week at the right. In under 72 cells, the tokens and the days go. What has no room
+// for the whole of it is left out: half a time says nothing.
 function gauges(d, n) {
   const tight = n < 72, number = L.pct(100).length + 1, left = tight ? 6 : 10, right = tight ? 0 : L.days[0].length + 7;
   const day = q => tight ? '' : P.reset(d, q);
@@ -41,12 +42,12 @@ function gauges(d, n) {
   const size = Math.max(1, Math.floor((n - 4 - names - 2 * number - left - right - 3) / 2));
   const cell = (name, start, p, more, end) => {
     const cells = start + size + number + end, text = p == null ? fg(T.dim, '–') : pct(p);
-    return pad(clip(pad(fg(T.dim, name), start) + bold(bar(p, size)) + ' '.repeat(number - vlen(text)) + text + (more && ` ${more}`), cells), cells);
+    return pad(clip(pad(fg(T.dim, name), start) + bold(bar(p, size)) + ' '.repeat(Math.max(0, number - vlen(text))) + text + (vlen(more) < end ? ` ${more}` : ''), cells), cells);
   };
   // No quota after an answer: the account has none.
   const quotas = d.q5 || d.q7 || d.qm || !d.ctx.used, rest = names + size + number + right;
   return [[cell('ctx', 4, d.ctx.pct, tight ? '' : P.tokens(d), left), quotas && cell(L.week, names, d.q7?.pct, day(d.q7), right)],
-    [quotas && cell('5h', 4, d.q5?.pct, P.reset(d, d.q5), left), d.qm && cell(label, names, d.qm.pct, day(d.qm), right)]].map(([a, b]) => pad(a || '', n - rest) + (b || ''));
+    [quotas && cell('5h', 4, d.q5?.pct, P.reset(d, d.q5, tight ? 86400 : 0), left), d.qm && cell(label, names, d.qm.pct, day(d.qm), right)]].map(([a, b]) => pad(a || '', n - rest) + (b || ''));
 }
 
 // The work at the left, the cache at the right end. The cache goes only when the shortest form of the work needs its room.

@@ -1,6 +1,6 @@
 ---
 name: statusline-engineer
-description: Implements and fixes the framed status line of Volchan code (home/statusline, Node with no dependency), its quota and session snapshots, labels in English and French, and the vendored claude-hud parsers.
+description: Implements and fixes the framed status line of Volchan code (home/statusline, Node with no dependency), its quota and session snapshots, labels in English and French, and the vendored claude-hud transcript parser.
 model: sonnet
 effort: medium
 disallowedTools: Agent

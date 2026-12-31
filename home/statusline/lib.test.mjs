@@ -541,9 +541,13 @@ try {
     assert.equal(text('en', { credit }), en);
     if (fr) assert.equal(text('fr', { credit }), amounts(fr));
   }
-  // Stopped by a limit: said, and the amount as approximate. Never for a limit that nothing says is reached.
+  // Stopped by a limit: said, with the amount as approximate, and until when the quota is full where there is room. Never for a limit that nothing says is reached.
   for (const credit of [{ spend_limit_reached: true }, { is_enabled: false, disabled_reason: 'org_level_disabled_until' }, { is_enabled: false, disabled_reason: 'out_of_credits' }]) {
-    assert.deepEqual([text('en', { credit }), text('fr', { credit })], ['Credits stopped ≈€42 / €120', amounts('Crédits arrêtés ≈42 € / 120 €')], JSON.stringify(credit));
+    for (const [lang, stopped] of [['en', 'Credits stopped ≈€42 / €120'], ['fr', amounts('Crédits arrêtés ≈42 € / 120 €')]]) {
+      const [amount, until, ...more] = text(lang, { credit }).split(' ─ ');
+      assert.deepEqual([amount, more], [stopped, []], JSON.stringify(credit));
+      assert.match(until, fullUntil(lang), 'nothing pays any more: until when');
+    }
     assert.deepEqual([text('en', { credit, columns: 40 }), text('fr', { credit, columns: 40 })], ['Credits stopped ≈€42 / €120', amounts('Crédits arrêtés ≈42 € / 120 €')], `40 columns: ${JSON.stringify(credit)}`);
   }
   for (const credit of [{ spend_limit_reached: undefined, disabled_reason: undefined }, { used_credits: 12000 }, { disabled_reason: 'member_level_disabled' }]) {
@@ -561,12 +565,15 @@ try {
 
   // The situations of the design, at each width, in two languages: 5 whole rows, and what they say.
   const todo = (n, of) => use('t', 'TodoWrite', { todos: Array.from({ length: of }, (_, i) => ({ content: 'x', status: i < n ? 'completed' : 'pending' })) });
+  // Where it is this hour now, for the times that say no day.
+  const zoneAt = hour => { const hours = (hour - new Date().getUTCHours() + 36) % 24 - 12; return `Etc/GMT${hours > 0 ? '-' : '+'}${Math.abs(hours)}`; };
+  let zone = zoneAt(12);
   const situation = (lang, columns, input, ...calls) => {
     const config = at('.claude-design'), file = path.join(config, 't.jsonl');
     fs.rmSync(path.join(config, 'statusline-input.json'), { force: true });
     put(file, turn(...calls)); put(path.join(config, 'settings.json'), enabledPony); put(path.join(config, '.caveman-active'), input.badges ? 'caveman' : 'off'); put(path.join(config, '.ponytail-active'), input.badges ? 'ultra' : 'off');
     const r = spawnSync(process.execPath, [path.join(at(lang), 'e-cadre.mjs')], { encoding: 'utf8', input: JSON.stringify({ transcript_path: file, cwd: at('aurora-shop'), model: { display_name: 'Opus 5.6' }, effort: { level: 'medium' }, thinking: { enabled: true }, permission_mode: 'auto', ...input }),
-      env: { ...env, CLAUDE_CONFIG_DIR: config, COLUMNS: String(columns), STATUSLINE_REFRESH: '1', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '400000' } });
+      env: { ...env, CLAUDE_CONFIG_DIR: config, COLUMNS: String(columns), STATUSLINE_REFRESH: '1', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '400000', TZ: zone } });
     assert.equal(r.status, 0, r.stderr);
     const rows = strip(r.stdout).split('\n');
     assert.ok(rows.length === 5 && rows.every(l => vlen(l) === Math.max(40, columns - 4)) && rows.slice(1, 4).every(l => /^│ .* │$/.test(l)), `${lang} ${columns}:\n${r.stdout}`);
@@ -595,6 +602,13 @@ try {
     assert.match(s(context(34, 136000))[2], /^│ +│$/, 'no quota after an answer');
     s({ ...context(100, 999600), ...quotas(100, 99), ...cached, agent: { name: long }, cwd: at(long), output_style: { name: long }, workspace: { added_dirs: ['a', 'b'] }, permission_mode: 'acceptEdits', badges: true }, agent('1', long), agent('2', long), agent('3', long), todo(10, 120));
   }
+  // At night the 5 hours end tomorrow: the day is said where there is room, and the time is never cut.
+  zone = zoneAt(23);
+  for (const lang of ['en', 'fr']) for (const columns of [40, 76, 80, 160]) {
+    assert.match(situation(lang, columns, quotas(46, 41))[2], columns < 80 ? /^│ 5h  ●+·+ +46 ?% \d:\d\d / : /^│ 5h  ●+·+ +46 ?% \S+ \d:\d\d /, `${lang} ${columns}`);
+  }
+  zone = zoneAt(12);
+  assert.match(situation('en', 76, { rate_limits: { five_hour: { used_percentage: 12345, resets_at: soon(3 * 86400) } } })[2], /^│ 5h  ●+12345% +│$/, 'odd values');
   const rich = situation('en', 160, { ...context(34, 136000), output_style: { name: 'Explanatory' }, workspace: { added_dirs: ['a', 'b'] }, vim: { mode: 'INSERT' } });
   assert.match(rich[0], / style Explanatory ─+ aurora-shop \+2 dirs ─╮$/);
   // Several models with a quota: the one in use, else the fullest.

@@ -10,7 +10,7 @@ const DEFAULT_DIR = path.join(os.homedir(), '.claude');
 // The true path: links followed, letter case of the disk.
 const real = p => { try { return fs.realpathSync.native(p); } catch { return p; } };
 // Claude Code can drop CLAUDE_CONFIG_DIR from the commands it runs: then the folder whose statusline/ was called (a link is not
-// followed), if Claude Code keeps an account in it. Set for the parsers in ./hud and the refresh, but never to the default folder,
+// followed), if Claude Code keeps an account in it. Set for the parser in ./hud and the refresh, but never to the default folder,
 // whatever path leads there: Claude Code would use another login.
 function claudeDir() {
   if (process.env.CLAUDE_CONFIG_DIR) return process.env.CLAUDE_CONFIG_DIR;
@@ -32,7 +32,6 @@ export const T = {
   err: '#ff7675',     // ansi9 / blocked (ansi1 #d63031 is too dark as text on the background)
   done: '#74b9ff',    // done (ansi12)
   cyan: '#81ecec',    // ansi14
-  bg: '#161b29',      // background / chrome
   track: '#404450',   // t.border (#ffffff2e) flattened on the background
 };
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -142,9 +141,10 @@ const money = (amount, { currency, decimal_places }) => {
   const format = new Intl.NumberFormat(L.locale, { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits });
   return format.format(digits ? value : Math.floor(value)).replace(/\s/g, ' ');
 };
-export const clock = (epoch, now) => {
+// The day too when it is not today, but for a time less than `near` seconds away.
+export const clock = (epoch, now, near = 0) => {
   const t = new Date(epoch * 1000), hm = `${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`;
-  return t.toDateString() === new Date(now * 1000).toDateString() ? hm : `${L.days[t.getDay()]} ${hm}`;
+  return epoch - now < near || t.toDateString() === new Date(now * 1000).toDateString() ? hm : `${L.days[t.getDay()]} ${hm}`;
 };
 
 // ── Data sources ──
@@ -307,11 +307,11 @@ export const P = {
   added: d => fg(T.dim, `+${d.added} ${L.dirs}`),
   branch: text => fg(T.cyan, text),
   tokens: d => fg(T.muted, fmtTok(d.ctx.used)) + (d.ctx.limit ? fg(T.dim, '/' + fmtTok(d.ctx.limit)) : ''),
-  reset: (d, q) => q?.reset ? fg(T.muted, clock(q.reset, d.now)) : '',
+  reset: (d, q, near) => q?.reset ? fg(T.muted, clock(q.reset, d.now, near)) : '',
   // The quotas that will be full before their reset, at the pace of now, or that are full. Those, not when the credits pay.
   full: d => [['5h', d.q5], [L.week, d.q7]].flatMap(([label, q]) => {
     if (q?.eta != null) return [fg(heat(Math.max(q.pct, 70)), `${label} ${L.around} ${clock(d.now + q.eta, d.now)}`)];
-    return q?.pct >= 100 && q.reset > d.now && !d.credit ? [fg(T.err, `${label} ${L.until} ${clock(q.reset, d.now)}`)] : [];
+    return q?.pct >= 100 && q.reset > d.now && !(d.credit && !d.credit.spend_limit_reached) ? [fg(T.err, `${label} ${L.until} ${clock(q.reset, d.now)}`)] : [];
   }),
   // Rich → poor: with the monthly limit, the amount alone, no amount. Red from 90 % of the monthly limit.
   // Stopped (spend_limit_reached, which creditOf also sets for a disabled_reason of a limit): the amount can still change, so ≈.
