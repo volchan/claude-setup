@@ -19,9 +19,11 @@ under Unreleased.
   The `daltonized` themes tell the levels of the gauges apart without red against green. With `dark`, nothing changes. With `auto`, which
   this setup adds, it is light only where the terminal gives its background in `COLORFGBG`, as iTerm2 and Konsole do. Elsewhere it stays
   dark: on a light background, pick a light theme with `/theme`.
+  ([#142](https://github.com/volchan/volchan-code/issues/142))
 - Five themes in `/theme`: Synthwave, Synthwave Light, Gruvbox, Nord and Ink. The status line takes the colours of the one you choose. The
   theme you have does not change, and your own theme files stay. An uninstall removes ours and, if one is chosen, brings back the theme you
   had before.
+  ([#143](https://github.com/volchan/volchan-code/issues/143))
 
 ## [1.0.1] - 2026-12-31
 
