@@ -22,6 +22,8 @@ git -c tar.umask=0022 archive --format=tar.gz --prefix="$name/" -o "$to/$name.ta
 node -e 'const fs = require("fs"), [dir, file] = process.argv.slice(1), hash = require("crypto").createHash("sha256").update(fs.readFileSync(`${dir}/${file}`)).digest("hex");
   fs.writeFileSync(`${dir}/SHA256SUMS`, `${hash}  ${file}\n`)' "$(cygpath -m "$to" 2>/dev/null || echo "$to")" "$name.tar.gz"
 {
+  # The commands of the README take the last release: they are not for a test version.
+  [[ $version == *-* ]] || { printf '## Install or update\n\n'; sed -n '/^On macOS, Linux, WSL/,/^This downloads/p' README.md | sed '$d'; }
   sed -n "/^## \[${version//./\\.}\]/,/^## \[/p" CHANGELOG.md | sed '/^## \[/d'
   # Without the last options, an attestation of any workflow, on any branch of this repo, would do.
   printf '## Check the archive\n\n```sh\ngh attestation verify %s.tar.gz --repo volchan/volchan-code \\\n  --signer-workflow volchan/volchan-code/.github/workflows/release.yml --source-ref refs/tags/%s --deny-self-hosted-runners\n```\n' "$name" "$tag"
