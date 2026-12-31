@@ -2885,7 +2885,7 @@ documented_address() { local f; for f in README.md INSTALL.md CHANGELOG.md; do g
 # the rights of those in an archive, whatever the umask of who cloned this one.
 release_repo() {
   umask 022
-  mkdir -p "$tmp/repo/.claude" && cp -R install.sh setup home LICENSE THIRD_PARTY.md .gitattributes .gitignore "$tmp/repo" && cp .claude/release.sh "$tmp/repo/.claude" && chmod -R u=rwX,go=rX "$tmp/repo" || return 1
+  mkdir -p "$tmp/repo/.claude" && cp -R install.sh setup home LICENSE README.md THIRD_PARTY.md .gitattributes .gitignore "$tmp/repo" && cp .claude/release.sh "$tmp/repo/.claude" && chmod -R u=rwX,go=rX "$tmp/repo" || return 1
   printf '%s\n' '[IO.File]::WriteAllText("$env:USERPROFILE\calls.ps1", (@($args) + $env:VOLCHAN_CODE_COMMAND + $env:VOLCHAN_CODE_VERSION + $env:VOLCHAN_CODE_POWERSHELL + "$env:VOLCHAN_CODE_STARTED$env:VOLCHAN_CODE_SPEAKS$env:VOLCHAN_CODE_WITHOUT_GIT" -join "|"))' 'if ($env:TYPED) { "read " + [Console]::In.ReadToEnd().Trim() }' '"said"' '[Console]::Error.WriteLine("on stderr")' 'if ($env:CTRL_C) { . "$env:USERPROFILE\installer.ps1" }' 'exit 7' > "$tmp/repo/install.ps1"
   printf '%s\n' '# Changelog' '' '## [Unreleased]' '' '## [9.9.9] - 2027-01-02' '' '- One thing.' '' '## [9.9.8] - 2027-01-01' '' '- Another.' > "$tmp/repo/CHANGELOG.md"
   git -C "$tmp/repo" init -q && commit_all && git -C "$tmp/repo" update-ref refs/remotes/origin/main HEAD
@@ -3089,6 +3089,7 @@ release_files() {
   # Every file that an install needs, as it is here.
   mkdir "$tmp/files" && tar -xzf "$to/$name.tar.gz" -C "$tmp/files" && (cd "$tmp/repo" && git ls-files install.sh setup home ':!*.test.mjs' | while IFS= read -r f; do same "$f" "$tmp/files/$name/$f" || exit 1; done) || return 1
   grep -qx -- '- One thing.' "$to/notes.md" && ! grep -E 'Another|^## \[|Unreleased' "$to/notes.md" && [ "$(sed -n '/^gh /,/^```/p' "$to/notes.md" | tr -s ' \\\n' ' ')" = "gh attestation verify $name.tar.gz --repo volchan/volchan-code --signer-workflow volchan/volchan-code/.github/workflows/release.yml --source-ref refs/tags/v9.9.9 --deny-self-hosted-runners \`\`\` " ] || { cat "$to/notes.md"; return 1; }
+  [ "$(head -1 "$to/notes.md")" = '## Install or update' ] && grep -q '^curl .*/get\.sh | sh$' "$to/notes.md" && grep -q '^irm .*/get\.ps1 | iex$' "$to/notes.md" && ! grep 'This downloads' "$to/notes.md" || { cat "$to/notes.md"; return 1; }
   local refusal; refused() { refusal=$("$tmp/repo/.claude/release.sh" "$1" "$tmp/no" 2>&1); [ $? = 1 ] && [[ $refusal == "error: $2"* ]] && [ -z "$(ls -A "$tmp/no")" ] || { echo "expected: $2"; echo "$refusal"; return 1; }; }
   refused 9.9.9 "the tag 9.9.9 is not a version" && refused v9.9.8 "CHANGELOG.md is at 9.9.9, not at 9.9.8" && refused 'v9.9.9;id' "the tag" || return 1
   printf '## [Unreleased]\n\n- New.\n\n' | cat - "$tmp/repo/CHANGELOG.md" > "$tmp/changelog" && cp "$tmp/changelog" "$tmp/repo/CHANGELOG.md"; refused v9.9.9 "there are changes that are not committed" && commit_all && refused v9.9.9 "this commit is not on main" || return 1
