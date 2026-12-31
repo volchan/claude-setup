@@ -940,7 +940,7 @@ async function goBack({ restore, dryRun: only, skipPlugins, agreed = !onScreen }
     : { backup: short(backup), from: { isFirst, isLast: from === past.dated[past.dated.length - 1], time: !isFirst && dateOf(time) } }) });
   if (!agreed) {
     // The backup has no name yet.
-    const stay = [...kept, ...(uninstall ? whatIsHere().settings_differ : [])], shown = { ...facts(), kept: stay, backup: short(`${folder}/backups`) }, files = verb => unitsOf(actions, verb), plugins = removesPlugins && !byHand ? [...leaving.plugins, ...leaving.marketplaces] : [];
+    const stay = [...kept, ...(uninstall ? whatIsHere().settings_differ.filter(key => !settings.keys.includes(key)) : [])], shown = { ...facts(), kept: stay, backup: short(`${folder}/backups`) }, files = verb => unitsOf(actions, verb), plugins = removesPlugins && !byHand ? [...leaving.plugins, ...leaving.marketplaces] : [];
     const goes = await agree({
       dryRun: only, goes: t(uninstall ? 'remove' : 'restoreIt'), title: t(uninstall ? 'uninstallOf' : 'restoreOf', short(claudeDir)), foot: [], facts: () => (uninstall ? uninstallRows : restoreRows)(shown),
       rows: () => [
