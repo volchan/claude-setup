@@ -301,17 +301,19 @@ stops_on_ctrl_c() {
     plugin_claude; run > "$tmp/out" && plugin_state "$all_pinned" || { cat "$tmp/out"; return 1; }
   done
 }
-# What `claude` finishes just as Ctrl-C comes is in the record, whatever its exit code: an uninstall after the next run removes it.
+# What `claude` finishes just as Ctrl-C comes is in the record, whatever its exit code, also when it lasts and is ended: an uninstall after
+# the next run removes it.
 records_what_claude_finished() {
-  local code at; while read -r code at; do
+  local code lasts at; while read -r code lasts at; do
     rm -rf "$tmp/finished ${odd-home}"; new_home finished claude git; put settings.json '{"theme":"dark"}'
-    plugin_claude "case \"\$*\" in *\"$at\"*) trap '' TERM; node \"\$HOME/claude.js\" \"\$@\"; kill -INT \"\$PPID\"; sleep 0.3; exit $code ;; esac"
+    plugin_claude "case \"\$*\" in *\"$at\"*) trap '' TERM; node \"\$HOME/claude.js\" \"\$@\"; kill -INT \"\$PPID\"; sleep $lasts; exit $code ;; esac"
     run --lang en > "$tmp/out" 2>&1; [ $? = 130 ] && if [ "$at" = 'install ponytail' ]; then manifest 'require("assert").deepEqual(m.plugins["ponytail@ponytail"], { added: true })'; else manifest 'require("assert")(m.marketplaces.includes("plannotator"))'; fi &&
-      plugin_claude && run > "$tmp/out" && run --uninstall > "$tmp/out" && plugin_state 'assert.deepEqual([s.enabledPlugins ?? {}, i, k], [{}, {}, {}])' || { echo "$at, exit $code"; cat "$tmp/out"; return 1; }
+      plugin_claude && run > "$tmp/out" && run --uninstall > "$tmp/out" && plugin_state 'assert.deepEqual([s.enabledPlugins ?? {}, i, k], [{}, {}, {}])' || { echo "$at, $lasts s, exit $code"; cat "$tmp/out"; return 1; }
   done <<'END'
-0 marketplace add backnotprop
-0 install ponytail
-143 install ponytail
+0 0.3 marketplace add backnotprop
+0 0.3 install ponytail
+143 0.3 install ponytail
+0 4 install ponytail
 END
   # What the person had before stays theirs.
   new_home before claude git; plugin_claude "case \"\$*\" in *'install ponytail'*) trap '' TERM; node \"\$HOME/claude.js\" \"\$@\"; kill -INT \"\$PPID\"; sleep 0.3; exit 0 ;; esac"
@@ -1341,6 +1343,8 @@ hides_their_band() {
   # A file of their own stays, and once they show the band it stays shown. Turned off, ponytail gets none.
   had=file; new_home own claude git; plugin_claude; put settings.json '{"enabledPlugins":{"ponytail@ponytail":true}}'; echo mine > "$c/.ponytail-band"; run --lang en && [ "$(cat "$c/.ponytail-band")" = mine ] && cp -R "$h" "$tmp/kept" &&
     run --uninstall > "$tmp/out" && ! grep ponytail-band "$tmp/out" && [ "$(cat "$c/.ponytail-band")" = mine ] && rm -rf "$h" && cp -R "$tmp/kept" "$h" && rm "$c/.ponytail-band" && run && no_band file || return 1
+  # So does one that comes while the plugins install.
+  had=late; new_home late claude git; plugin_claude 'case "$*" in *"install ponytail@"*) echo mine > "$HOME/.claude/.ponytail-band" ;; esac'; run --lang en && [ "$(cat "$c/.ponytail-band")" = mine ] || { echo "changed, had: $had"; return 1; }
   had=off; new_home off claude git; plugin_claude; put settings.json '{"enabledPlugins":{"ponytail@ponytail":false}}'; run --lang en --dry-run > "$tmp/out" && ! grep ponytail-band "$tmp/out" && run --lang en && no_band off
 }
 # That version kept no trace of the hook copies of caveman that it took away.

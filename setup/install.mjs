@@ -359,10 +359,11 @@ function stageText(file, text) {
 }
 // Puts back what is taken out of Claude Code's files only while one of its commands runs.
 let undo = () => {};
-// Records what `claude` did for the plugin or the marketplace on its way.
+// Records what `claude` did for the plugin or the marketplace on its way: it can have finished its work, whatever its exit code.
 let recordNow = () => {};
 function cleanUp() {
   try { undo(); } catch {}
+  try { recordNow(); } catch {}
   for (const { tmp } of staged) try { fs.rmSync(tmp, { force: true }); } catch {}
   for (const dir of [unfinishedBackup, ownTemp].filter(Boolean)) try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch {}
   // Those that got no file.
@@ -384,8 +385,8 @@ for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]
     // Before the first change, nothing is written, whatever this run was about to do.
     else stoppedAt({ run: whole, ...((progress || (stopped && stopped !== UNCHANGED)) && { command, progress: isNew && progress, program: isAdding && programCommand }) });
     if (!child?.pid) process.exit(code);
-    // Before run() hears of it, which would start the next program. It can have finished its work, whatever its exit code.
-    child.on('close', () => { try { recordNow(); } catch {} process.exit(code); });
+    // Before run() hears of it, which would start the next program.
+    child.on('close', () => process.exit(code));
     stopChild();
     setTimeout(leaveNow, LAST_WRITES);
   });
@@ -1386,6 +1387,7 @@ async function updateAll(accounts) {
   return code;
 }
 
+const hasBandFile = () => !!fs.lstatSync(`${claudeDir}/${BAND.file}`, { throwIfNoEntry: false });
 // What an install would do. All that could stop it midway is checked here, before the first write.
 function prepare({ lang, claudeLang, speaks, take, replace, skipPlugins, dryRun }) {
   if (!has('git') && !gitCommand) throw new Action(`install git, ${again}`);
@@ -1423,7 +1425,7 @@ function prepare({ lang, claudeLang, speaks, take, replace, skipPlugins, dryRun 
   // Its skills come with its program, now or at the next run that finds it.
   if (wanted.todo.includes(PLANNOTATOR) && !manifest.plugins.has(PLANNOTATOR)) record.plannotator.noSkills = true;
   // Version 1.0.0 and older forgot the file once the person removed it: only the backups still name it then.
-  record.band = manifest.band || !!fs.lstatSync(`${claudeDir}/${BAND.file}`, { throwIfNoEntry: false }) || (!first && past.dated.some(id => readManifest(recordOf(id, 'manifest.json')).band)) || undefined;
+  record.band = manifest.band || hasBandFile() || (!first && past.dated.some(id => readManifest(recordOf(id, 'manifest.json')).band)) || undefined;
   const hidesBand = !record.band && !skipPlugins && (was.enabled(BAND.plugin) || wanted.todo.includes(BAND.plugin));
   for (const f of [...actions.map(a => a.f), ...(hidesBand ? [BAND.file] : [])]) mustBeWritable(`${claudeDir}/${f}`);
   const changing = first || actions.length > 0 || settings.changed || !!manifest.broken;
@@ -1558,7 +1560,8 @@ async function install(options) {
     if (!was.knows(name) && now.knows(name)) record.marketplaces = [...new Set([...record.marketplaces, name])];
     saveManifest();
   }), missing = linesOf(result, wanted);
-  const hasHidden = hidesBand && claudePlugins(claudeDir).enabled(BAND.plugin);
+  // The person can have hidden it while the plugins came.
+  const hasHidden = hidesBand && !hasBandFile() && claudePlugins(claudeDir).enabled(BAND.plugin);
   if (hasHidden) {
     await saveLater();
     record.band = true;

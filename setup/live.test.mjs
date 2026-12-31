@@ -66,6 +66,11 @@ assert.deepEqual(ended(false, 'fine'), ['✓ claude plugin marketplace add a/b#0
 assert.equal(ended(false, 'from https://host')[1], '  from https://host');
 // Killed in the middle of an address, it still hides the start of a password.
 for (const end of ['https://me:hunter2', 'me:hunter2']) assert(!/hunter|me/.test(ended(true, `fatal: ${end}`)[1]), end);
+// Nor the name, when it came alone just before.
+const pieces = liveLog();
+pieces.begin('x');
+for (const piece of ['me', ':hunter2']) pieces.print('stderr', piece);
+assert(!/hunter|me/.test(pieces.rows(LOG, WIDE).join()));
 assert.deepEqual(ended(true, `✘ fatal: ${'why '.repeat(30)}`).map(row => row.slice(0, 8)), ['× claude', '  × fata', '    why ']);
 
 // In colour, in a terminal that says it is dark or light, or that says nothing: only its own colours and ours go out, only where they can

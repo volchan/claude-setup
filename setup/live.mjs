@@ -77,7 +77,7 @@ export function liveLog() {
         if (i) line = undefined;
         const text = lastOf(part, i === parts.length - 1);
         if (text && !lines.includes(line)) line = add({ run, text });
-        else if (text) line.text = text;
+        else if (line) line.text = text;
       }
       raw = parts.pop();
       open[from] = { raw: raw.slice(raw.lastIndexOf('\r', raw.length - 2) + 1).slice(0, LONGEST), line };
