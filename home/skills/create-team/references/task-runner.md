@@ -40,7 +40,7 @@ Fill it with the project's own commands, and put the recommended choice first:
 | mise, if the project uses it | `mise use just` | `mise use task` |
 | npm, if the project uses it | `npm install -g rust-just` | `npm install -g @go-task/cli` |
 
-`mise use` writes in the project's `mise.toml`: when the recipes stay out of the repository, `mise use -g`.
+`mise use` writes in the project's `mise.toml`: when the recipes stay out of git, `mise use -g`.
 
 3. Never run `sudo`, and never pipe a script into a shell. The command needs administrator rights, fails, or no line fits: give the
    person the exact command (or https://just.systems, https://taskfile.dev/docs/installation) and go on without waiting. The report

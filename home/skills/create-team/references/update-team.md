@@ -37,14 +37,16 @@ An agent named `orchestrator`, with or without a prefix, keeps working. After th
 A team in another folder moves into the project's `.claude/`, ignored by git, only when the person asks for it. No move when
 git tracks a file there (`git ls-files .claude`): say why.
 
-1. No agent of the team may run. This session has running agents, the backlog has a `doing` or `review` line, or the person has another
-   session of the team open: tell them to finish first, and stop there.
+1. No agent of the team may run. This session has running agents, the backlog (where the agents say it is) has a `doing` or `review` line,
+   or the person, whom you ask, has another session of the team open: tell them to finish first, and stop there.
 2. Hide `.claude/` as `custom-folder.md` says.
 3. Copy `TEAM.md`, the agents, `backlog*.md` and the task runner's file into it. A file of that name is there already: leave it, show
    both to the person, and ask. Do not copy `settings*.json`: say what they hold. Name anything else in the old folder.
-4. In the copies, replace the path of the old `.claude`, however it is written, with the new absolute one, that of the task runner's file
-   with its new place, and the start command with `claude --agent <name>`, without `--add-dir`. Agents keep their names.
-   `grep -rnF "<old folder>" .claude` shows what is left.
+4. In the copies, and in a backlog of the team that was there already, replace the path of the old `.claude`, however it is written,
+   with the new absolute one, that of the task runner's file with its new place, and the start command with `claude --agent <name>`,
+   without `--add-dir`. Agents keep their names.
+   `grep -rnF -e "<old folder, without its home part>" -e --add-dir .claude` shows what is left, written with `~` or `$HOME` too.
 5. Do step 5 of `SKILL.md` with the project root alone.
-6. Never delete the old folder: give the command, to run once the new team has started. Until then it is not passed any more, or each
-   agent exists twice: a shell alias with `--add-dir` and `permissions.additionalDirectories` are theirs to change.
+6. Tell the person to quit this session, which still has the old paths, and to start with the new command. The old folder is not passed
+   any more, or each agent exists twice: a shell alias with `--add-dir` and `permissions.additionalDirectories` are theirs to change.
+   Never delete the old folder: give the command, to run once the new team has started.

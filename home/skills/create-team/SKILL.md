@@ -47,11 +47,12 @@ that the request answers. No question tool: ask them as a numbered list in one m
 1. **Your role on this project?** *Lead*: the team fills the board, creates tickets and publishes as agreed. *Developer*: someone
    else runs the board; the team works on your tickets up to the pull request. Recommend from the owner, `git shortlog -sn HEAD`,
    CODEOWNERS and the protected branch.
-2. **Where do the team's files go?** Show all these choices, even when you shorten the questions. Leave out only the second, when
-   git tracks a file there (`git ls-files .claude`). A request that says "not committed" does not say where: ask without the first.
+2. **Where do the team's files go?** Show all these choices, even when you shorten the questions. Leave out only the second when
+   git tracks a file there (`git ls-files .claude`), and the first when the request says "not committed", which does not say where.
    - *`.claude/`, committed* (recommended to a lead): colleagues and worktrees get the team.
    - *`.claude/`, ignored by git*: in the project, on this computer only.
-   - *Outside the repository, in `<the path you propose>`* (recommended to a developer): the real path, in the choice itself.
+   - *Outside the repository, in `<path>`* (recommended to a developer): the full path, without `~`, in the choice itself. Propose
+     `claude-teams/<project>` in their home folder, unless it is synced (iCloud, Dropbox) or in a repository that is pushed.
 
    Another folder, inside the repository too, is a free answer. Never write in a path that they have not seen. The folder
    they choose already holds a team: switch to **Update**.

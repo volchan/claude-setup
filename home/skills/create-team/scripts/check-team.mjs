@@ -49,7 +49,7 @@ for (const a of agents) {
   else if (/fable/i.test(model ?? '')) warns.push(`agents/${a}.md: model is Fable, set another: the project manager asks before each run on Fable`);
   if (effort && !EFFORTS.test(effort)) err(`unknown effort "${effort}"`);
   if (/\{\{/.test(text)) err('{{placeholder}} left');
-  if (!slash(text).includes(absolute ? here + 'TEAM.md' : 'TEAM.md')) err(`does not read ${absolute ? path.join(claude, 'TEAM.md') : 'TEAM.md'}`);
+  if (!slash(text).includes(absolute ? here + 'TEAM.md' : 'TEAM.md')) err(`does not read ${absolute ? `${path.join(claude, 'TEAM.md')}: git does not hold this team, a worktree needs the absolute path` : 'TEAM.md'}`);
   else checkPaths(text, err);
   if (theirs.includes(a)) err('the project has an agent of this name, rename yours');
 }
