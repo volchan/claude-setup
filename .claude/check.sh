@@ -618,6 +618,20 @@ renames_team_skill() {
   # Their own skill under the new name: the old one stays whole.
   old_install $v && put $new/SKILL.md mine && sums_in "$c/$old" > "$tmp/whole" && run --skip-plugins && [ "$(cat "$c/$new/SKILL.md")" = mine ] && sums_in "$c/$old" > "$tmp/now" && same "$tmp/whole" "$tmp/now"
 }
+# The screens never say that a folder goes when files stay in it, nor give two commands for one skill, nor name a file twice.
+says_what_stays() {
+  local both=2 old=skills/create-orchestrator new=skills/create-team v=f8e3478
+  # $1: what no row "Removed" names: on the first screen, in the details, at the end.
+  not_gone() { ! grep -E "^ *Removed:? .*$1" "$tmp/out"; }
+  old_install $v && asked $'d\n-' --skip-plugins > "$tmp/out" 2>&1 && not_gone "($old|statusline)/" && grep -qE "^ *Updated +.*$old/" "$tmp/out" && [ -e "$c/$old/SKILL.md" ] || { cat "$tmp/out"; return 1; }
+  # Alone, the file that goes is named.
+  put statusline/gone.mjs x; manifest 'm.files["statusline/gone.mjs"] = hash("x\n")' || return 1
+  asked - --skip-plugins > "$tmp/out" 2>&1 && says '  Removed: statusline/gone.mjs' && [ ! -e "$c/statusline/gone.mjs" ] || { cat "$tmp/out"; return 1; }
+  old_install $v && echo mine >> "$c/$old/SKILL.md" && asked $'d\n-' --skip-plugins > "$tmp/out" 2>&1 && not_gone statusline/ && grep -qF "./install.sh --take $new" "$tmp/out" && ! grep -F -- "--take $old" "$tmp/out" &&
+    grep -qE "^ *Notes +note: $old/ is now" "$tmp/out" || { cat "$tmp/out"; return 1; }
+  asked $'d\n-' --skip-plugins --take $new > "$tmp/out" 2>&1 && not_gone "$old/" && says "  Replaced: $old/" || { cat "$tmp/out"; return 1; }
+  put CLAUDE.md mine; put commands/own.md mine; asked - --skip-plugins --uninstall > "$tmp/out" 2>&1 && says '  Kept: CLAUDE.md, 1 command' && grep -q '^  Removed: 4 skills, ' "$tmp/out" || { cat "$tmp/out"; return 1; }
+}
 # One changed file of the status line keeps all of its old files: old and new ones do not work together.
 keeps_changed_status_line() {
   old_install 23fd41e && echo '// mine' >> "$c/statusline/lib.mjs" && (cd "$c/statusline" && find . -type f -exec cksum {} + | sort) > "$tmp/mine" || return 1
@@ -2673,6 +2687,24 @@ team_names() {
     case "$name" in manager) [ $ok = 1 ] && grep -qF 'agents/project-manager.md: missing' "$tmp/out" ;; *) [ $ok = 0 ] ;; esac || { echo "$name"; cat "$tmp/out"; return 1; }
   done
 }
+# The backlog is local: in the repository of the project, git must ignore its history too. Elsewhere there is nothing to ignore.
+team_backlog() {
+  local d p check=home/skills/create-team/scripts/check-team.mjs history='.claude/backlog-history.md: not ignored by git'; d=$(cygpath -m "$tmp" 2>/dev/null || echo "$tmp"); p="$d/a project"
+  # $1: the folder of a team, $2: the name of its project manager.
+  a_team() {
+    mkdir -p "$1/.claude/agents"; printf '%s\n' '- Tracker: undecided' '## Who owns what' '| `'"$2"'` | - |' > "$1/.claude/TEAM.md"
+    printf '%s\n' --- "name: $2" 'description: x' --- "$1/.claude/TEAM.md" > "$1/.claude/agents/$2.md"
+  }
+  a_team "$p" project-manager; a_team "$p/mine" my-project-manager; a_team "$d/outside" my-project-manager; git init -q "$d/outside"
+  GIT_CEILING_DIRECTORIES="$d" node $check "$p" && git init -q "$p" || return 1
+  ! node $check "$p" > "$tmp/out" && says "error: $history, add .claude/backlog*.md to .gitignore; if it is committed, run git rm --cached on it too" || return 1
+  echo .claude/backlog.md > "$p/.gitignore"; ! node $check "$p" > "$tmp/out" && grep -qF "$history" "$tmp/out" || { cat "$tmp/out"; return 1; }
+  # git is missing.
+  env PATH="$d/none" "$(command -v node)" $check "$p" || return 1
+  echo '.claude/backlog*.md' > "$p/.gitignore"; node $check "$p" && node $check "$p" "$d/outside" || return 1
+  echo > "$p/.gitignore"; ! node $check "$p" "$p/mine" > "$tmp/out" && grep -qF "error: mine/$history, hide the folder" "$tmp/out" || { cat "$tmp/out"; return 1; }
+  echo /mine/ >> "$p/.git/info/exclude"; node $check "$p" "$p/mine"
+}
 # A team outside the project: a relative path to one of its files leads nowhere.
 team_apart() {
   local d f; d=$(cygpath -m "$tmp" 2>/dev/null || echo "$tmp")/"my team"; mkdir -p "$d/.claude/agents" "$tmp/project"
@@ -2927,6 +2959,7 @@ check "design hook tests" node home/hooks/herdr-design-gate.test.mjs
 check "agent team" node home/skills/create-team/scripts/check-team.mjs .
 check "names of the project manager" team_names
 check "agent team outside the project" team_apart
+check "agent team with a local backlog" team_backlog
 check "github-steering stays apart" steering_apart
 check "the files of the agents' tokens" agent_tokens_parse
 if no_rights; then echo "skip  gh with the agents' tokens (Windows)"; else check "gh with the agents' tokens" agent_wrappers; fi
@@ -2983,6 +3016,7 @@ case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and f
 check "every version before the manifest is known" known_files
 check "update recognises older installs" updates_older_installs
 check "update renames the team skill" renames_team_skill
+check "the screens of an update say what stays" says_what_stays
 check "update moves the instructions at once" moves_rules_at_once
 check "install leaves their status line script alone" keeps_their_script
 check "update keeps a changed status line whole" keeps_changed_status_line

@@ -482,7 +482,8 @@ export async function run(meta, render) {
   try { writeSession(snapshot); } catch {}
   const data = await collect(snapshot);
   // Only the folders this status line fills, never their parents. No umask: shared parents would inherit it.
-  for (const dir of [sessionDir(), path.join(CLAUDE_DIR, 'plugins', 'claude-hud', 'transcript-cache')]) chmod(dir, 0o700);
+  // config-cache: an older version filled it.
+  for (const dir of [sessionDir(), ...['transcript-cache', 'config-cache'].map(c => path.join(CLAUDE_DIR, 'plugins', 'claude-hud', c))]) chmod(dir, 0o700);
   const lines = render(data);
   process.stdout.write(lines.filter(Boolean).map(l => l + '\x1b[0m').join('\n'));
   if (input.rate_limits || data.credit) refreshInBackground(now);

@@ -1,6 +1,7 @@
 // Checks a project's agent team: frontmatter, leftovers from the templates, and the ownership table of TEAM.md.
 // Usage: node check-team.mjs [project root] [folder that holds the team's .claude, when it is not the root].
 // Exit 1 on an error; warnings alone exit 0.
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -63,6 +64,11 @@ owned.forEach(([a, p], i) => {
   if (!fs.existsSync(path.resolve(root, p))) warns.push(`TEAM.md: ${p} (${a}) does not exist yet`);
   for (const [b, q] of owned.slice(i + 1)) if (p === q || p.startsWith(q + '/') || q.startsWith(p + '/')) errors.push(`TEAM.md: ${a} (${p}) and ${b} (${q}) overlap`);
 });
+
+// The backlog is local. Exit 1: git would add it, or follows it already. Any other code: no git, no repository here, or a folder outside it.
+if (spawnSync('git', ['check-ignore', '-q', '--', path.join(claude, 'backlog-history.md')], { cwd: root }).status === 1) {
+  errors.push(`${slash(path.relative(root, claude))}/backlog-history.md: not ignored by git, ${apart ? 'hide the folder of the team in .git/info/exclude' : 'add .claude/backlog*.md to .gitignore'}; if it is committed, run git rm --cached on it too`);
+}
 
 for (const w of warns) console.log(`warn: ${w}`);
 for (const e of errors) console.log(`error: ${e}`);
