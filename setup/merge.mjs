@@ -223,7 +223,7 @@ export function doctor(claudeDir, claude) {
 }
 
 // Versions before the Node one wrote OLD_GATE, which needs sh.
-const GATE = 'hooks/herdr-design-gate.mjs', OLD_GATE = 'hooks/herdr-design-gate.sh', QUOTA = 'hooks/quota-check.mjs', STDIN = 'hooks/close-stdin.mjs', NEWER = 'hooks/volchan-new-version-notice.mjs';
+const GATE = 'hooks/herdr-design-gate.mjs', OLD_GATE = 'hooks/herdr-design-gate.sh', QUOTA = 'hooks/quota-check.mjs', STDIN = 'hooks/close-stdin.mjs', NEWER = 'hooks/volchan-new-version-notice.mjs', NOTIFY = 'hooks/volchan-notify.mjs';
 // The status line runs DRAWS. LINE finds node first, with bash, which not every Windows has.
 const LINE = 'statusline/statusline.sh', DRAWS = 'statusline/e-cadre.mjs';
 export const lineScript = win ? DRAWS : LINE;
@@ -295,6 +295,10 @@ const ourHooks = (dir, all) => [
     ran: h => { const [script, word] = nodeRun(h); return word ? [] : [[script, STDIN]]; } },
   { name: 'new-version', script: NEWER, event: 'SessionStart', matcher: 'startup', hook: { ...withNode(`${dir}/${NEWER}`, [], ' || exit 0'), timeout: 5 },
     ran: h => { const [script, word] = nodeRun(h); return word ? [] : [[script, NEWER]]; } },
+  // The types where something waits for the person, and idle_prompt: a minute after the end of a turn, when they typed nothing since.
+  { name: 'notify', script: NOTIFY, event: 'Notification', matcher: 'permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input|quota_auto_resume_stale|idle_prompt',
+    hook: { ...withNode(`${dir}/${NOTIFY}`, [], ' || exit 0'), timeout: 5 },
+    ran: h => { const [script, word] = nodeRun(h); return word ? [] : [[script, NOTIFY]]; } },
 ].filter(Boolean).map(o => ({ is: h => o.ran(h).some(([command, script]) => runs(dir, command, script)), ...o }));
 
 // Takes hooks out of the lists of settings.json. Gives the events it changed, or nothing.
@@ -461,7 +465,7 @@ export function plan(claudeDir, { ourScript, keeps, take, before, first, wrote: 
   // The quota hook reads what the status line of this setup writes: it only comes with it.
   const measures = ourScript(LINE) && ourScript(QUOTA) && runsLine(dir, out.statusLine?.command);
   if (!measures && take.some(name => name.startsWith('hooks.quota-check'))) said.push('note: the quota hook only comes with the status line of this setup, which writes what it reads: take statusLine too');
-  for (const { name, script, ran, event, matcher, hook, is } of ourHooks(dir).filter(({ script }) => (script === QUOTA ? measures : ![STDIN, NEWER].includes(script) || ourScript(script)))) {
+  for (const { name, script, ran, event, matcher, hook, is } of ourHooks(dir).filter(({ script }) => (script === QUOTA ? measures : ![STDIN, NEWER, NOTIFY].includes(script) || ourScript(script)))) {
     const seen = new Set();
     // Older installs could leave several that only differ in how the command is written: the first one stays.
     drop((h, m, ev) => {
@@ -470,6 +474,12 @@ export function plan(claudeDir, { ourScript, keeps, take, before, first, wrote: 
       return seen.has(job) || !seen.add(job);
     });
     const found = Object.values(H).flat().flatMap(m => m.hooks).find(is);
+    if (script === NOTIFY && !found && !before.has('hooks.notify') && !taken('hooks.notify') && H[event]?.some(m => m.hooks.length)) {
+      // Offered, so said once.
+      record.set('hooks.notify', {});
+      said.push('note: you have a hook of your own for Notification, so hooks.notify is not added: Claude would alert you twice. To add it, run ./install.sh --take hooks.notify');
+      continue;
+    }
     let isOurs;
     if (found && script) {
       const here = file => ran(found).some(([command, f]) => f === file && scriptOf(dir, command) === `${dir}/${file}`);

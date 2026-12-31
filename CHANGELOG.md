@@ -8,6 +8,14 @@ under Unreleased.
 
 ## [Unreleased]
 
+### Added
+
+- Claude tells you that it waits for you, or that it has finished, in more terminals: a notification in WezTerm, Warp, foot and the terminal of
+  VS Code, and the bell in Windows Terminal, Terminal of macOS, GNOME Terminal, Konsole, tmux and others. Where Claude Code already
+  notifies, nothing changes. `"preferredNotifChannel": "notifications_disabled"` in `settings.json` turns all of them off, and a value that you
+  already have stays. An update adds it, unless you have a `Notification` hook of your own.
+  ([#141](https://github.com/volchan/volchan-code/issues/141))
+
 ## [1.0.1] - 2026-12-31
 
 ### Changed

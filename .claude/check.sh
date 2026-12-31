@@ -72,13 +72,13 @@ unpack() { git -c core.autocrlf=false archive -o "$tmp/$1.tar" "$1" install.sh s
 run() { run_with_path "$h/bin:/usr/bin:/bin" "$@"; }
 # The hook that closes stdin is not for Windows.
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) stdin='' ;; *) stdin=', hooks.close-stdin' ;; esac
-# The hook of the new version message, which comes after it.
-newer=', hooks.new-version'
-# Checks on settings.json, as `s`, and the Claude dir, as `dir`. others(event): its hooks without the quota and stdin ones, which have
+# The hooks of the new version message and of the notifications, which come after it.
+newer=', hooks.new-version, hooks.notify'
+# Checks on settings.json, as `s`, and the Claude dir, as `dir`. others(event): its hooks without those of this setup that have
 # their own checks. line(hook): what it runs. gate, quota(when), bar: that of ours for herdr, for the quotas, and the status line. denied: the deny rules that this
 # system gets.
 settings() { node -e 'const assert = require("assert"), fs = require("fs"), dir = process.argv[1], s = JSON.parse(fs.readFileSync(dir + "/settings.json", "utf8")),
-  others = ev => (s.hooks?.[ev] ?? []).filter(m => !m.hooks.some(h => /\/hooks\/(quota-check|close-stdin|volchan-new-version-notice)\.mjs/.test(line(h)))),
+  others = ev => (s.hooks?.[ev] ?? []).filter(m => !m.hooks.some(h => /\/hooks\/(quota-check|close-stdin|volchan-new-version-notice|volchan-notify)\.mjs/.test(line(h)))),
   win = process.platform === "win32", shipped = () => JSON.parse(fs.readFileSync("setup/settings.json", "utf8")), denied = () => [...shipped().settings.permissions.deny, ...(win ? shipped().windows.deny : [])], line = h => [h.command, ...(h.args ?? [])].join(" "), withNode = script => win ? `node ${dir}/${script}` : `PATH="\${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/${script}"`,
   gate = withNode("hooks/herdr-design-gate.mjs"), quota = when => `${withNode("hooks/quota-check.mjs")} ${when}${win ? "" : " || exit 0"}`, bar = win ? `node "${dir}/statusline/e-cadre.mjs"` : `bash "${dir}/statusline/statusline.sh"`; eval(process.argv[2])' "$(cygpath -m "$c" 2>/dev/null || echo "$c")" "$1"; }
 # diff and cmp are missing on some minimal systems.
@@ -837,7 +837,7 @@ takes_settings() {
   run --take > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged before || return 1
   run --lang en --skip-plugins > "$tmp/out" && settings 'const before = JSON.parse(fs.readFileSync(process.argv[1] + "/../../mine.json", "utf8"));
     const { env, autoCompactWindow, switchModelsOnFlag, ...rest } = s, { env: theirs, ...wanted } = before, { ask } = JSON.parse(fs.readFileSync("setup/settings.json", "utf8")).settings.permissions;
-    if (!others("SessionStart").length && s.hooks.SessionStart) wanted.hooks.SessionStart = s.hooks.SessionStart;
+    for (const ev of ["SessionStart", "Notification"]) if (!others(ev).length && s.hooks[ev]) wanted.hooks[ev] = s.hooks[ev];
     wanted.permissions.deny.push(...denied()); wanted.permissions.ask.push(...ask); assert.deepEqual(rest, wanted); assert.equal(JSON.stringify(rest), JSON.stringify(wanted)); assert.deepEqual(env, theirs)' || return 1
   cp "$c/settings.json" "$tmp/mine.json"; files > "$tmp/first"
   run --skip-plugins --take model --dry-run > "$tmp/out" && unchanged first && says "settings: model" && says "note: settings updated to the value of this setup: model=opus" || return 1
@@ -874,7 +874,7 @@ sh /gone/run.sh /gone/hooks/herdr-design-gate.sh
 echo x; herdr-open-url --hook
 CASES
   node -e 'console.log(JSON.stringify({ hooks: { PreToolUse: require("fs").readFileSync(0, "utf8").trim().split("\n").map(command => ({ matcher: "Agent", hooks: [{ type: "command", command }] })) } }))' < "$tmp/text" > "$c/settings.json"
-  rm -rf "$c/volchan-code"; run --skip-plugins && run --skip-plugins --take all && settings 'const mine = fs.readFileSync(dir + "/../../text", "utf8").trim().split("\n"), all = Object.values(s.hooks).flat().flatMap(m => m.hooks.map(line)); assert.equal(all.filter(c => !/close-stdin|volchan-new-version-notice/.test(c)).length, 11, all.join("\n")); assert.deepEqual(all.slice(0, 7), mine)' || return 1
+  rm -rf "$c/volchan-code"; run --skip-plugins && run --skip-plugins --take all && settings 'const mine = fs.readFileSync(dir + "/../../text", "utf8").trim().split("\n"), all = Object.values(s.hooks).flat().flatMap(m => m.hooks.map(line)); assert.equal(all.filter(c => !/close-stdin|volchan-new-version-notice|volchan-notify/.test(c)).length, 11, all.join("\n")); assert.deepEqual(all.slice(0, 7), mine)' || return 1
   # Dropping a double leaves the rest of the list, an empty group included.
   echo '{"hooks":{"PreToolUse":[{"matcher":"X","hooks":[]},{"matcher":"Agent","hooks":[{"type":"command","command":"sh ~/.claude/hooks/herdr-design-gate.sh"},{"type":"command","command":"sh ~/.claude/hooks/herdr-design-gate.sh"},{"type":"command","command":"mine"}]}]}}' > "$c/settings.json"
   run --skip-plugins && settings 'assert.deepEqual(s.hooks.PreToolUse.slice(0, 2).map(m => [m.matcher, m.hooks.map(line)]), [["X", []], ["Agent", [gate, "mine"]]])'
@@ -975,6 +975,28 @@ new_version_hook() {
   HOME="$h" USERPROFILE="$(home_as_node)" CLAUDE_CODE_ENTRYPOINT=cli VOLCHAN_CODE_NO_VERSION_CHECK='' CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC='' node "$c/hooks/volchan-new-version-notice.mjs" <<<'{"source":"startup"}' > "$tmp/out" &&
     grep -q 'Volchan code 9999.0.0 is available' "$tmp/out" && [ ! -e "$c/ran" ] || return 1
   run --uninstall && same_tree start
+}
+# An update adds it, it says what this terminal shows, and an uninstall takes only it. With a Notification hook of theirs, only on request.
+notify_hook() {
+  new_home notify claude git; local_node; echo '{"preferredNotifChannel":"auto","hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"}]}]}}' > "$c/settings.json"; tree start
+  past 0b70be9 --lang fr --skip-plugins && run --skip-plugins > "$tmp/out" && grep -q 'hooks\.notify' "$tmp/out" && files > "$tmp/first" && run --skip-plugins && unchanged first || return 1
+  settings 'const [{ matcher, hooks: [ours] }, ...rest] = s.hooks.Notification; assert(!rest.length && s.preferredNotifChannel === "auto"); assert.deepEqual(others("Stop").length, 1);
+    for (const type of ["permission_prompt", "elicitation_dialog", "elicitation_url_dialog", "agent_needs_input", "quota_auto_resume_stale", "idle_prompt"]) assert(matcher.split("|").includes(type), type);
+    for (const ev of ["Stop", "SubagentStop"]) assert(!/volchan-notify/.test(JSON.stringify(s.hooks[ev] ?? "")), ev);
+    assert.equal(line(ours), withNode("hooks/volchan-notify.mjs") + (win ? "" : " || exit 0")); assert.equal(ours.timeout, 5)' || return 1
+  if [ -z "$win_home" ]; then
+    local command input='{"notification_type":"idle_prompt","message":"secret"}'; command=$(settings 'process.stdout.write(s.hooks.Notification[0].hooks[0].command)') || return 1
+    HOME="$h" PATH=/none TMUX='' TERM=xterm TERM_PROGRAM=WezTerm /bin/sh -c "$command" <<<"$input" > "$tmp/said" && ran_node && grep -qF '777;notify;Claude Code;Claude a terminé' "$tmp/said" && ! grep secret "$tmp/said" || return 1
+    HOME="$h" PATH=/none /bin/sh -c "${command/ node / no-such-node }" <<<"$input" > "$tmp/said" 2>/dev/null && [ ! -s "$tmp/said" ] || return 1
+  fi
+  as_announced --uninstall && grep -q '^settings: removed.* hooks.notify' "$tmp/out" && same_tree start || return 1
+  # Deleted by the person: it stays away until they ask.
+  run --lang en --skip-plugins && edit_settings 'delete s.hooks.Notification' && stays_after_updates && run --skip-plugins --take hooks.notify && settings 'assert.equal(s.hooks.Notification.length, 1)' || return 1
+  local note='note: you have a hook of your own for Notification, so hooks.notify is not added: Claude would alert you twice. To add it, run ./install.sh --take hooks.notify'
+  new_home alerted claude git; echo '{"hooks":{"Notification":[{"matcher":"","hooks":[{"type":"command","command":"mine"}]}]}}' > "$c/settings.json"; tree start
+  run --lang en --skip-plugins > "$tmp/out" && says "$note" && settings 'assert.deepEqual(s.hooks.Notification, [{ matcher: "", hooks: [{ type: "command", command: "mine" }] }])' || return 1
+  files > "$tmp/first"; run --skip-plugins > "$tmp/out" && unchanged first && ! grep 'hook of your own' "$tmp/out" || return 1
+  run --skip-plugins --take hooks.notify && settings 'assert.deepEqual(s.hooks.Notification.map(m => m.hooks.length), [1, 1]); assert.equal(line(s.hooks.Notification[0].hooks[0]), "mine")' && run --uninstall && same_tree start
 }
 # However it is written, also from a Claude dir that was moved or copied. One of this Claude dir stays as it is written.
 one_quota_hook() {
@@ -1769,7 +1791,7 @@ same_as_options() {
 no_config() { new_home "$1" claude git; }
 # The three languages come first. An answer that is not one is asked again, and the first language is that of the questions.
 menu_like_options() {
-  local count=12; [ -n "$stdin" ] || count=11
+  local count=13; [ -n "$stdin" ] || count=12
   same_as_options no_config $'francais\nfr\n-\n-\n-' --lang fr --claude-lang fr && [ "$(grep -c '^Language of this installation (1 of 3)$' "$tmp/out")" = 1 ] && grep -q "^  $count réglages: Claude te répond en français, Opus, plein écran, …$" "$tmp/out" && grep -q "Barre d'état: .* en français$" "$tmp/out" || { cat "$tmp/out"; return 1; }
   same_as_options own_config $'-\n-\n-\n-' --claude-lang english && same_as_options own_config $'-\nfr\nGerman\n9\nd\n1' --lang fr --claude-lang German && grep -q '^  1) Merge: add what is missing, keep everything of yours$' "$tmp/out" && same_as_options own_config $'-\nEN\n3\nitalian\n3' --replace --claude-lang italian || return 1
   # One file and one setting taken, one of each kept, then an update.
@@ -3053,6 +3075,7 @@ check "quota hook tests" node home/hooks/quota-check.test.mjs
 check "new version tests" node home/hooks/volchan-new-version.test.mjs
 check "question of a terminal tests" node home/hooks/volchan-terminal.test.mjs
 check "stdin hook tests" node home/hooks/close-stdin.test.mjs
+check "notification hook tests" node home/hooks/volchan-notify.test.mjs
 check "design hook tests" node home/hooks/herdr-design-gate.test.mjs
 check "agent team" node home/skills/create-team/scripts/check-team.mjs .
 check "names of the project manager" team_names
@@ -3141,6 +3164,7 @@ check "the quota hook comes with the status line" quota_hook_needs_line
 check "install has one quota hook per event" one_quota_hook
 check "update adds the hook that closes stdin" stdin_hook
 check "install says what the new version hook asks" new_version_hook
+check "update adds the notifications, unless the person has their own" notify_hook
 check "install refuses a folder that a shell would change" refuses_shell_characters
 check "install leaves the tests in the repo" installs_no_test
 check "install adds nothing of rtk" adds_no_rtk
