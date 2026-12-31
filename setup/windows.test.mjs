@@ -53,21 +53,29 @@ assert.deepEqual(stopped(...own, [30, 10, 40], [31, 30, 150], [32, 11, 105], [33
 // Ids given again can make a circle, or lead to this very program.
 assert.deepEqual(stopped([10, 12, 100], [11, 10, 100], [12, 11, 100]), [10, 11, 12]);
 assert.deepEqual(stopped([10, 1, 100], [1, 10, 110], [20, 1, 120]), [10]);
+// From after now, 200: the clock was set back since, and it can be older than its parent.
+assert.deepEqual(treeOf(10, [[10, 1, 100], [11, 10, 201], [12, 11, 150], [13, 10, 200]].map(([pid, parent, created]) => ({ pid, parent, created })), 1, 200), [10, 13]);
 assert.deepEqual([stopped(), stopped([11, 10, 110]), treeOf(1, [{ pid: 1, parent: 0, created: 1 }], 1)], [[], [], []]);
 
-// A program and one that it started, which holds its output open. With the list, which only Windows has, both end. Without it, in 1 ms, only the
-// first one, and `close` comes all the same.
+// A program and one that it started, which holds its output open. With the list, both end. Without it, in 1 ms, only the first one, and `close`
+// comes all the same. Elsewhere than on Windows, a program that prints a list: a good one, one without a time, one that was cut.
 const isAlive = pid => { try { return process.kill(pid, 0); } catch { return false; } };
-for (const [limit, all] of [[60000, process.platform === 'win32'], [1, false]]) {
-  const wait = 'setInterval(() => {}, 1000)', child = spawn(process.execPath, ['-e', `console.log(require('child_process').spawn(process.execPath, ['-e', '${wait}'], { stdio: 'inherit' }).pid); ${wait}`], { stdio: ['ignore', 'pipe', 'pipe'] });
-  const other = await new Promise(resolve => child.stdout.once('data', data => resolve(Number(data)))), closed = new Promise(resolve => child.once('close', () => resolve(true)));
-  try {
-    const start = Date.now();
-    stopTree(child, limit);
-    // Its default limit has to be longer than this.
-    if (all && process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `stopTree: ${Date.now() - start} ms\n`);
-    assert(await Promise.race([closed, new Promise(resolve => setTimeout(resolve, 10000, false).unref())]), 'no close');
-    for (let i = 0; all && isAlive(other) && i < 50; i++) await new Promise(resolve => setTimeout(resolve, 100));
-    assert.deepEqual([isAlive(child.pid), isAlive(other)], [false, !all]);
-  } finally { child.kill(); if (isAlive(other)) process.kill(other); }
-}
+const win = process.platform === 'win32', root = fs.mkdtempSync(path.join(os.tmpdir(), 'system ')), program = `${root}/System32/WindowsPowerShell/v1.0/powershell.exe`;
+if (!win) { fs.mkdirSync(path.dirname(program), { recursive: true }); process.env.SystemRoot = root; }
+const cases = win ? [[60000, true], [1, false]] : [[60000, true, 'echo "$1 1 100"; echo "$2 $1 110"'], [60000, false, 'echo "$1 1 "; echo "$2 $1 110"'], [60000, false, 'echo "$2 $1 110"; echo "$1 1 1"; exit 1'], [1, false, 'exec sleep 5']];
+try {
+  for (const [limit, all, list] of cases) {
+    const wait = 'setInterval(() => {}, 1000)', child = spawn(process.execPath, ['-e', `console.log(require('child_process').spawn(process.execPath, ['-e', '${wait}'], { stdio: 'inherit' }).pid); ${wait}`], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const other = await new Promise(resolve => child.stdout.once('data', data => resolve(Number(data)))), closed = new Promise(resolve => child.once('close', () => resolve(true)));
+    try {
+      if (list) fs.writeFileSync(program, `#!/bin/sh\nset -- ${child.pid} ${other}\n${list}\n`, { mode: 0o755 });
+      const start = Date.now();
+      stopTree(child, limit);
+      // Its default limit has to be longer than this.
+      if (win && all && process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `stopTree: ${Date.now() - start} ms\n`);
+      assert(await Promise.race([closed, new Promise(resolve => setTimeout(resolve, 10000, false).unref())]), 'no close');
+      for (let i = 0; all && isAlive(other) && i < 50; i++) await new Promise(resolve => setTimeout(resolve, 100));
+      assert.deepEqual([isAlive(child.pid), isAlive(other)], [false, !all], list);
+    } finally { child.kill(); if (isAlive(other)) process.kill(other); }
+  }
+} finally { fs.rmSync(root, { recursive: true }); }

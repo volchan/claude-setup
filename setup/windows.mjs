@@ -43,11 +43,11 @@ export function runsShellHooks() {
 
 // Runs a line of PowerShell without the profile, and gives what it prints. Without a double quote in it: 5.1 and Node.js do not quote them alike.
 // The policy of -ExecutionPolicy is for one run, and the modules of another PowerShell hide those of this one: both come from the variables.
-// Past limit, in ms, nothing: what it printed until then can end in the middle of a number.
+// Nothing when it fails or passes limit, in ms: what it printed until then can end in the middle of a number.
 function askPowerShell(program, script, more = {}, limit) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(PSExecutionPolicyPreference|PSModulePath)$/i.test(name)));
-  const { stdout, error } = spawnSync(program, ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', input: '', windowsHide: true, timeout: limit, env: { ...env, ...more } });
-  return error ? '' : stdout.trim();
+  const { stdout, status } = spawnSync(program, ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', input: '', windowsHide: true, timeout: limit, env: { ...env, ...more } });
+  return status === 0 ? stdout.trim() : '';
 }
 // The profile of each PowerShell that is here, as that one names it: Documents can be anywhere. Not where the policy would refuse it: each window
 // would then show an error. A profile on the network counts as downloaded. Windows has its own PowerShell, also when PATH does not name it.
@@ -67,10 +67,11 @@ export function endsWithLine(program, data, line) {
 }
 
 // The ids to stop for root: its own, then those of what it started, each parent before its children. all: [{ pid, parent, created }]. Windows
-// gives the id of an ended process to a new one, and children keep it as their parent: one older than its parent is a child of the ended one.
-export function treeOf(root, all, self = process.pid) {
+// gives the id of an ended process to a new one, and children keep it as their parent: one older than its parent is a child of the ended one. One
+// from after now was started before the clock was set back, so its age says nothing. now: in the unit of the list, 100 ns since 1601.
+export function treeOf(root, all, self = process.pid, now = (Date.now() + 11644473600000) * 10000) {
   const found = all.filter(p => p.pid === root && p.pid !== self);
-  for (const { pid, created } of found) found.push(...all.filter(p => p.parent === pid && p.created >= created && p.pid !== self && !found.includes(p)));
+  for (const { pid, created } of found) found.push(...all.filter(p => p.parent === pid && p.created >= created && p.created <= now && p.pid !== self && !found.includes(p)));
   return found.map(p => p.pid);
 }
 const LIST = "Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, CreationDate | Where-Object CreationDate | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, $_.CreationDate.ToFileTimeUtc() }";
@@ -79,8 +80,9 @@ const LIST = "Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId
 export function stopTree(child, limit = 1500) {
   // Once is enough, and after its end its id can be that of another program.
   if (!child.killed && child.exitCode === null && child.signalCode === null) {
-    const program = ownPowerShell(), rows = program ? askPowerShell(program, LIST, {}, limit).split(/\r?\n/) : [];
-    const all = rows.map(row => { const [pid, parent, created] = row.split(' ').map(Number); return { pid, parent, created }; }), [, ...others] = treeOf(child.pid, all);
+    const program = ownPowerShell(), text = program ? askPowerShell(program, LIST, {}, limit) : '';
+    // A time that is missing would read as 0, before every other.
+    const all = [...text.matchAll(/^(\d+) (\d+) (\d+)$/gm)].map(row => { const [pid, parent, created] = row.slice(1).map(Number); return { pid, parent, created }; }), [, ...others] = treeOf(child.pid, all);
     child.kill();
     for (const pid of others) try { process.kill(pid); } catch {}
   }
