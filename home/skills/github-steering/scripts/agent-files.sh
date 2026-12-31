@@ -44,7 +44,7 @@ place() { chmod "$2" "$1.new"; mv -f "$1.new" "$1"; }
 windows=
 [ -z "$wsl" ] || windows='s|:$PATH\\"|& WSLENV=\\"GH_CONFIG_DIR/p:GIT_CONFIG_COUNT:$WSLENV\\"|'
 fill() {
-  sed -e "s|<id>|$id|g" -e "s|<board id>|$board|g" -e "s|<owner>|$owner|g" -e "s|<D>|$D|g" -e "s|<T>|$T|g" -e "s|<gh>|$gh|g" -e "$windows" "$here/$1" > "$2.new"
+  sed -e "s|<id>|$id|g" -e "s|<board id>|$board|g" -e "s|<owner>|$owner|g" -e "s|<repo-owner>|$owner|g" -e "s|<D>|$D|g" -e "s|<T>|$T|g" -e "s|<gh>|$gh|g" -e "$windows" "$here/$1" > "$2.new"
   place "$2" "$3"
 }
 mkdir -p "$D/bin" "$D/gh"

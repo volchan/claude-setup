@@ -3,7 +3,7 @@
     "GH_CONFIG_DIR": "<D>/gh",
     "GIT_ASKPASS": "",
     "GIT_TERMINAL_PROMPT": "0",
-    "GIT_CONFIG_COUNT": "4",
+    "GIT_CONFIG_COUNT": "6",
     "GIT_CONFIG_KEY_0": "url.https://github.com/.insteadOf",
     "GIT_CONFIG_VALUE_0": "git@github.com:",
     "GIT_CONFIG_KEY_1": "url.https://github.com/.insteadOf",
@@ -11,7 +11,11 @@
     "GIT_CONFIG_KEY_2": "credential.helper",
     "GIT_CONFIG_VALUE_2": "",
     "GIT_CONFIG_KEY_3": "credential.helper",
-    "GIT_CONFIG_VALUE_3": "!'<D>/bin/gh' auth git-credential"
+    "GIT_CONFIG_VALUE_3": "!'<D>/bin/gh' auth git-credential",
+    "GIT_CONFIG_KEY_4": "url.https://github.com/<repo-owner>/.insteadOf",
+    "GIT_CONFIG_VALUE_4": "https://github.com/<repo-owner>/",
+    "GIT_CONFIG_KEY_5": "url.https://github.com/<repo-owner>/.pushInsteadOf",
+    "GIT_CONFIG_VALUE_5": "https://github.com/<repo-owner>/"
   },
   "hooks": {
     "SessionStart": [

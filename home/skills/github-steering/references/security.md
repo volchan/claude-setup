@@ -11,7 +11,7 @@
 | Actions pinned by SHA | `gh api -X PUT repos/R/actions/permissions -F enabled=true -f allowed_actions=<present value> -F sha_pinning_required=true` | See below. Actions disabled: leave alone |
 | CodeQL default setup | `gh api -X PATCH repos/R/code-scanning/default-setup -f state=configured` | See below |
 
-- SHA pin: the `grep` of the look, on an up-to-date `B`, may print only reusable workflows (`…/.github/workflows/…`). Read also the
+- SHA pin: the `git grep` of the look, on an up-to-date `B`, may print only reusable workflows (`…/.github/workflows/…`). Read also the
   `action.yml` of each third-party action at its SHA: it may call another by tag. Anything unpinned: leave off, backlog item.
 - CodeQL: public, or paid. Leave it when a workflow uses `github/codeql-action` (it would replace it), without a supported
   language, or when GitHub's own actions are not allowed (`local_only`, or `selected` without `github_owned_allowed`). The setup

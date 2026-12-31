@@ -8,6 +8,16 @@ under Unreleased.
 
 ## [Unreleased]
 
+### Fixed
+
+- `/github-steering`, the agents' own tokens: git stays on HTTPS, with the token, also when your git configuration changes
+  `https://github.com/` to SSH (`insteadOf`, `pushInsteadOf`). If you already have these tokens, run part 1 of
+  `skills/github-steering/references/agent-tokens.md` again in a terminal outside Claude, then ask Claude for its parts 3 and 4, which
+  keep your other settings. The tokens stay.
+- `/github-steering` reads every page of the rulesets, branch rules and milestones, finds the actions not pinned by SHA that a local action
+  calls, and says which checks to require so that a skipped job does not hide a failed build.
+- `/tech-debt-audit` comes with its MIT licence, and `pip-audit` reads the dependencies of the project, not those of the active environment.
+
 ## [0.11.0] - 2026-12-31
 
 ### Changed

@@ -78,7 +78,7 @@ Write to `TECH_DEBT_AUDIT.md` in the repo root with this structure:
 Detect the stack from the manifest and run the relevant tools. Run them in parallel when possible.
 
 - **TypeScript / JavaScript** — `npm audit`, `npx knip` (dead exports), `npx madge --circular` (circular deps), `npx depcheck` (unused deps), `tsc --noEmit` for type drift.
-- **Python** — `pip-audit`, `ruff check`, `vulture` (dead code), `pydeps --show-cycles`, `mypy --strict` for type drift.
+- **Python** — `pip-audit -r requirements.txt` or `pip-audit <project dir>` (alone, it audits the active environment; both run code of the dependencies, as `pip install` does), `ruff check`, `vulture` (dead code), `pydeps --show-cycles`, `mypy --strict` for type drift.
 - **Rust** — `cargo audit`, `cargo udeps`, `cargo machete`, `cargo clippy -- -W clippy::pedantic`.
 - **Go** — `govulncheck`, `go vet`, `staticcheck`, `golangci-lint run`.
 
