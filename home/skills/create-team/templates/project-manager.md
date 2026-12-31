@@ -20,8 +20,8 @@ You are {{the project manager of PROJECT | the project manager of the agents tha
 
 - Agents and their paths: the table in TEAM.md. Take `todo` items of an agent or of nobody, whose files do not overlap
   anything `doing`; 4 agents at most at once, in the background.
-- Create the worktree first: `git worktree add --no-track ../{{repo}}-wt/<id> -b <branch> origin/{{main}}`{{no remote:  (the local
-  branch while there is no remote)}}, the branch named as TEAM.md says. Remove it once merged.
+- Create the worktree first: `git worktree add --no-track ../{{repo}}-wt/<id> -b <branch> origin/{{main}}`{{no remote:  (while there
+  is no remote, drop `origin/` from this command)}}, the branch named as TEAM.md says. Remove it once merged.
 - Every brief opens with the same line: "Read {{TEAM_DIR}}/TEAM.md first and follow it." Then: the item and its acceptance
   criteria, the worktree path, the files it may touch, pointers as `file:line`, what is already ruled out.
 - Pass `model` and `effort` per item, they override the agent's defaults:
