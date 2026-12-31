@@ -8,8 +8,8 @@ A `.claude/` or CLAUDE.md that the repository shares stays untouched. Read them,
 
 - Only when git tracks nothing there (`git ls-files .claude`). A file already there, such as `settings.local.json` or an agent, is never overwritten.
 - `{{TEAM_DIR}}` is the `.claude` of the project in the main checkout, the first line of `git worktree list`; without git yet,
-  of the project root.
-- Before writing the first file, unless `git check-ignore .claude/TEAM.md` prints it already, hide the folder:
+  of the project root. Work from there: the ignore line, the checks and the start command are for that checkout.
+- Before writing the first file, unless `git check-ignore .claude/` prints it already, hide the folder:
   - Lead: the line `/.claude/` in the `.gitignore` of the project root. It works before `git init` too.
   - Developer: the line `/<path of the folder from the repository's top>/`, `/.claude/` most often, in the file that
     `git rev-parse --git-path info/exclude` names. Never use `.gitignore`: the team would see it.
