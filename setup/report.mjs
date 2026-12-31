@@ -151,7 +151,7 @@ const commandOf = ({ command }) => (command ? [(command.length + 16 <= flow() ? 
 // result: from installPlugins. command: what starts Claude Code. program: about that of plannotator, see aboutProgram(). run(text): the commands of this account.
 export function theEnd({ ready, result, seconds, installed, folder, backup, command, signIn, lang, kept, notes, run, caveman, program, lines }) {
   const { settings, wanted: { sources, waiting } } = ready, missing = missingOf(result, waiting), time = seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
-  const things = adds(ready).words('command_', 'skill_', 'hook_', 'line_', 'instructions_', 'setting_', 'rule_'), took = replacedBy(ready);
+  const things = adds(ready).words('command_', 'skill_', 'hook_', 'theme_', 'line_', 'instructions_', 'setting_', 'rule_'), took = replacedBy(ready);
   if (installed) things.push(t('from', t('plugin_', installed), t('source_', Object.keys(sources).filter(name => !result.failed.has(name)).length)));
   if (program.isAdded) things.push(t('programAdded'));
   things.push(...lines);
@@ -209,7 +209,7 @@ export function updated({ ready, result, changed, canUndo, isAnswered, notes, ru
 // linesIn: the startup files that lose a line of ours. commands: what starts this account, and goes.
 export function uninstallRows({ actions, settings, plugins, commands = [], linesIn = [], left, kept = [], backups }) {
   const files = verb => unitsOf(actions, verb), gone = [...new Set(actions.filter(a => a.verb === 'remove').map(a => unit(a.f)))], of = dir => gone.filter(f => f.startsWith(`${dir}/`)).length;
-  const back = [...files('restore'), ...settings.back], n = { command_: of('commands'), skill_: of('skills'), hook_: of('hooks'), line_: of('statusline'), instructions_: of('rules'),
+  const back = [...files('restore'), ...settings.back], n = { command_: of('commands'), skill_: of('skills'), hook_: of('hooks'), theme_: of('themes'), line_: of('statusline'), instructions_: of('rules'),
     setting_: settings.keys.filter(key => !key.startsWith('permissions.')).length, rule_: settings.rules, plugin_: plugins };
   return [
     [t('removed'), Object.entries(n).filter(([, many]) => many).map(([key, many]) => t(key, many)).concat(commands, linesIn.map(f => t('lineIn', f))).join(', ')], [t('putBack'), back.length && t('putBackFact', back.length, listed(back))],

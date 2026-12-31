@@ -34,7 +34,7 @@ export function unitsOf(actions, verb, differ) {
   return [...new Set(actions.filter(a => a.verb === verb && !(a.isPart && isNamed(unit(a.f)))).map(a => (a.isPart || differ?.has(unit(a.f)) ? a.f : unit(a.f))))];
 }
 // Nothing else is ever removed, whatever the manifest says.
-const places = /^(?!.*\.\.)((CLAUDE|RTK)\.md$|(commands|hooks|rules|skills|statusline)\/)/;
+const places = /^(?!.*\.\.)((CLAUDE|RTK)\.md$|(commands|hooks|rules|skills|statusline|themes)\/)/;
 
 // A CRLF copy is the same file.
 export const hash = data => crypto.createHash('sha256').update(data.toString('latin1').replace(/\r\n/g, '\n'), 'latin1').digest('hex');
@@ -91,6 +91,12 @@ export const isInstalled = (claudeDir, before) => ownFiles(claudeDir, before).so
 export const ourScript = (claudeDir, before) => {
   const own = ownFiles(claudeDir, before);
   return script => (script.startsWith('statusline/') ? own.some(f => f.startsWith('statusline/') && f !== LANG) : own.includes(script) || !disk(claudeDir).exists(script));
+};
+
+// Whether a value of the setting "theme" names a theme that an uninstall removes: a file of this setup, that the person did not change.
+export const ourTheme = (claudeDir, before) => theme => {
+  const f = `themes/${/^custom:(.+)$/.exec(theme)?.[1]}.json`, { exists, read } = disk(claudeDir);
+  return toInstall.includes(f) && (!exists(f) || (!!read(f) && isOurs(before, f, read(f))));
 };
 
 const importsRtk = text => /@\S*\bRTK\.md/.test(text ?? '');
@@ -290,11 +296,11 @@ export function countTheirs(claudeDir, own, differ) {
     let all = [];
     try { all = fs.readdirSync(`${claudeDir}/${dir}`, { withFileTypes: true }).filter(e => !e.name.startsWith('.')); } catch {}
     // A link counts for one: it could lead back here.
-    return all.flatMap(e => (deep && e.isDirectory() ? list(`${dir}/${e.name}`, deep) : (deep ? dir === 'hooks' || /\.md$/.test(e.name) || e.isSymbolicLink() : !e.isFile()) ? [`${dir}/${e.name}`] : []));
+    return all.flatMap(e => (deep && e.isDirectory() ? list(`${dir}/${e.name}`, deep) : (deep ? dir === 'hooks' || (dir === 'themes' ? /\.json$/ : /\.md$/).test(e.name) || e.isSymbolicLink() : !e.isFile()) ? [`${dir}/${e.name}`] : []));
   };
   const known = [...own, ...differ.keys(), ...[...differ.values()].flat()], isKnown = f => known.some(k => k === f || k.startsWith(`${f}/`) || (k.endsWith('/') && f.startsWith(k)));
   const all = { 'CLAUDE.md': isFile(`${claudeDir}/CLAUDE.md`) ? ['CLAUDE.md'] : [] };
-  for (const dir of ['commands', 'skills', 'agents', 'hooks', 'rules', 'output-styles']) all[dir] = list(dir, dir !== 'skills');
+  for (const dir of ['commands', 'skills', 'agents', 'hooks', 'rules', 'output-styles', 'themes']) all[dir] = list(dir, dir !== 'skills');
   return Object.fromEntries(Object.entries(all).map(([what, files]) => [what, files.filter(f => !isKnown(f)).length]).filter(([, n]) => n));
 }
 

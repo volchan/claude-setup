@@ -199,15 +199,31 @@ function pluginEnabled(name, proj) {
   const set = Object.assign({}, ...settingsOf(proj).map(s => s?.enabledPlugins));
   return Object.entries(set).some(([id, on]) => on && id.startsWith(name + '@'));
 }
+// The token of each role in the themes of this setup, home/themes/. Those for the bars can be missing: then the bars have the text colour.
+const TOKENS = {
+  text: 'text', muted: 'inactiveShimmer', dim: 'inactive', frame: 'promptBorder', personal: 'briefLabelYou', info: 'planMode', accent: 'claude', place: 'ide',
+  ok: 'success', warn: 'warning', high: 'autoAccept', alert: 'error',
+  okBar: 'rainbow_green', warnBar: 'rainbow_yellow', highBar: 'rainbow_orange', alertBar: 'rainbow_red',
+};
+// The colours of a theme file, or nothing when one of them is not #rrggbb: they go to the terminal.
+export function paletteOf(theme) {
+  const all = Object.entries(TOKENS).map(([role, token]) => [role, theme?.overrides?.[token]]).filter(([role, hex]) => hex != null || !role.endsWith('Bar'));
+  return all.every(([, hex]) => typeof hex === 'string' && /^#[0-9a-f]{6}$/i.test(hex)) ? Object.fromEntries(all) : undefined;
+}
 // The palette for the theme of Claude Code, the dark one in doubt. An older version kept the theme in .claude.json.
 // `auto`: Claude Code asks the terminal and tells nobody. It starts from COLORFGBG ("text;background"), and so does this.
+// A theme of this setup gives its colours. Another one gives its base only: nobody checked what its colours are like as text here.
 // shortcut: the theme of a plugin (custom:<plugin>:<slug>) counts as dark, read its file when such light themes are in use.
 function paletteFor(proj) {
   const isText = v => typeof v === 'string', old = () => readJson(path.join(process.env.CLAUDE_CONFIG_DIR || os.homedir(), '.claude.json'))?.theme;
   let theme = settingsOf(proj).map(s => s?.theme).filter(isText).at(-1) ?? old();
   if (theme === 'auto') theme = /;(7|15)$/.test(process.env.COLORFGBG) ? 'light' : 'dark';
   const [, slug] = isText(theme) && /^custom:([^:/\\]+)$/.exec(theme) || [];
-  if (slug) theme = readJson(path.join(CLAUDE_DIR, 'themes', `${slug}.json`))?.base;
+  if (slug) {
+    const file = readJson(path.join(CLAUDE_DIR, 'themes', `${slug}.json`)), own = slug.startsWith('volchan-') && paletteOf(file);
+    if (own) return own;
+    theme = file?.base;
+  }
   return isText(theme) && PALETTES[theme.replace(/-ansi$/, '')] || PALETTES.dark;
 }
 function readBadges(input) {

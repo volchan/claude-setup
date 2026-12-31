@@ -8,7 +8,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
-import { accountCommands, BAND, countOf, countTheirs, fileName, fileNames, hash, hasState, isInstalled, manifestText, names, ourScript, ownFiles, planBack, planFiles, planSkills, readManifest, removeFolders, shippedFile, snapshots, stateOf, unitsOf } from './files.mjs';
+import { accountCommands, BAND, countOf, countTheirs, fileName, fileNames, hash, hasState, isInstalled, manifestText, names, ourScript, ourTheme, ownFiles, planBack, planFiles, planSkills, readManifest, removeFolders, shippedFile, snapshots, stateOf, unitsOf } from './files.mjs';
 import { aboutAccount, aboutChanges, ask, askChanges, askMenu, askName, askNotice, askPathLine, askProgram, askUpdate, Cancelled, changesOf, choose, goThrough, languages, lineFact, planOf, reading, stopAsking, table, unnamed } from './menu.mjs';
 import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadRtk, has, herdr, home, ID, languageName, LANGUAGE_SIGNS, lineScript, marketplaceOf, nodeDir, OLD_ID, pinOf, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginSources,
   pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, rename, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups, whereIs } from './merge.mjs';
@@ -737,7 +737,7 @@ const theirsText = ({ settings, hooks, wrote, folders, made }) => JSON.stringify
 function readRecord(fresh, manifest) {
   const { all, dated, original: hasOriginal } = history();
   const own = ourScript(claudeDir, manifest.files);
-  const how = { ourScript: own, untracked: !fs.existsSync(manifestFile), theirRtk: hadRtk(claudeDir, looseOf(all, dated).map(id => `${backups}/${id}`)),
+  const how = { ourScript: own, ourTheme: ourTheme(claudeDir, manifest.files), untracked: !fs.existsSync(manifestFile), theirRtk: hadRtk(claudeDir, looseOf(all, dated).map(id => `${backups}/${id}`)),
     plugins: [...manifest.plugins].filter(([, p]) => p?.added).map(([p]) => p), marketplaces: manifest.marketplaces };
   let theirs = fresh ? {} : readTheirs(theirsFile);
   if (!theirs) {
@@ -894,6 +894,7 @@ async function goBack({ restore, dryRun: only, skipPlugins, agreed = !onScreen }
     // Claude Code takes its plugins out of settings.json itself.
     const end = removesPlugins && !byHand ? planSettings(leaving.plugins, leaving.marketplaces) : settings;
     if (settings.keys.length) say(`settings: removed, or set back to your value: ${settings.keys.join(', ')}`);
+    if (settings.lostTheme) say(`note: your theme ${settings.lostTheme.was} goes with this setup. Claude Code now uses ${settings.lostTheme.now ?? 'dark'}: /theme chooses another one`);
     if (settings.unsure.length) say(`kept: settings that an earlier version of this setup may have added: ${settings.unsure.join(', ')}. Delete them from settings.json if you do not want them`);
     if (end.goes) say('remove: settings.json, which this setup made');
     const sessions = written.filter(f => f.includes('/')).length;
