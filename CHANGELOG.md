@@ -8,6 +8,8 @@ under Unreleased.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-31
+
 ### Changed
 
 - The band of ponytail above the prompt is hidden for everyone, also if you had ponytail before this setup. The next install or update does it
