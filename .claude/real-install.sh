@@ -38,8 +38,9 @@ install --lang en
 
 step "Files"
 verify 'const wrong = shipped.filter(f => !(fs.existsSync(dir + "/" + f) && fs.readFileSync(dir + "/" + f).equals(fs.readFileSync("home/" + f))));
-  // The skill and one hook are only for herdr, the other hook is not for Windows.
-  assert.deepEqual(wrong.filter(f => !f.startsWith("skills/herdr-showcase/") && f !== "hooks/herdr-design-gate.mjs" && !(f === "hooks/close-stdin.mjs" && process.platform === "win32")), [])
+  // The skill and one hook are only for herdr, the other hook is not for Windows, and an old name is only for who had it.
+  assert(!fs.existsSync(dir + "/skills/create-orchestrator"));
+  assert.deepEqual(wrong.filter(f => !f.startsWith("skills/herdr-showcase/") && f !== "hooks/herdr-design-gate.mjs" && f !== "skills/create-orchestrator/SKILL.md" && !(f === "hooks/close-stdin.mjs" && process.platform === "win32")), [])
   assert.equal(fs.readFileSync(dir + "/CLAUDE.md", "utf8"), "mine\n")'
 
 step "settings.json"

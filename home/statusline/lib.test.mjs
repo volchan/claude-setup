@@ -587,8 +587,8 @@ try {
   const long = 'international-payments-platform-of-the-whole-company';
   for (const lang of ['en', 'fr']) for (const columns of [40, 44, 60, 76, 80, 100, 104, 105, 120, 160]) {
     const s = (input, ...calls) => situation(lang, columns, input, ...calls), en = lang === 'en';
-    const busy = s({ ...context(58, 232000), ...quotas(46, 41), ...cached, agent: { name: 'orchestrator' }, fast_mode: true, badges: true }, ...two);
-    assert.match(busy[0], /^╭─ Design +Opus 5\.6 +@orchestrator /);
+    const busy = s({ ...context(58, 232000), ...quotas(46, 41), ...cached, agent: { name: 'project-manager' }, fast_mode: true, badges: true }, ...two);
+    assert.match(busy[0], /^╭─ Design +Opus 5\.6 +@project-manager /);
     assert.match(busy[1], columns < 80 ? /^│ ctx ●+·+ +58 ?% .*41 ?% │$/ : /^│ ctx ●+·+ +58 ?% 232k\/400k .*41 ?% \S+ \d+:\d\d +│$/);
     assert.match(busy[2], /^│ 5h  ●+·+ +46 ?% \d+:\d\d/);
     assert.match(busy[3], columns < 60 ? /^│ ● explorer \+1 · 4\/7 +cache \d+:\d\d │$/ : en ? /^│ ● explorer  ● tester   task 4\/7 +cache \d+:\d\d │$/ : /^│ ● explorer  ● tester   tâche 4\/7 +cache \d+:\d\d │$/);

@@ -1,6 +1,6 @@
 ---
-name: orchestrator
-description: Project manager of Volchan code. Turns requests into small work items, delegates them to the specialist agents, runs the review loop, commits and tracks state. Publishes only when asked. Run as the main session with `claude --agent orchestrator` from the repo root.
+name: project-manager
+description: Project manager of Volchan code. Turns requests into small work items, delegates them to the specialist agents, runs the review loop, commits and tracks state. Publishes only when asked. Run as the main session with `claude --agent project-manager` from the repo root.
 model: inherit
 ---
 

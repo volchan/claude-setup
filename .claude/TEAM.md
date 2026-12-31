@@ -1,6 +1,6 @@
 # Volchan code dev team: shared rules
 
-Every agent reads this file first, then follows it. The orchestrator puts its path in every brief.
+Every agent reads this file first, then follows it. The project manager puts its path in every brief.
 
 ## Context
 
@@ -28,7 +28,7 @@ Paths do not overlap, but for `.claude/release.sh`: it goes with the workflows, 
 
 | Agent | Owns |
 |-------|------|
-| `orchestrator` | `.claude/`, `.gitignore` |
+| `project-manager` | `.claude/`, `.gitignore` |
 | `installer-engineer` | `install.sh`, `install.ps1`, `get.sh`, `get.ps1`, `setup/*.mjs`, `setup/known-files.json`, `INSTALL.md` |
 | `statusline-engineer` | `home/statusline/` |
 | `config-curator` | `setup/settings.json`, `home/rules/`, `home/skills/`, `home/hooks/` |
@@ -50,7 +50,7 @@ Paths do not overlap, but for `.claude/release.sh`: it goes with the workflows, 
 
 ## Git
 
-- One item = one branch `<type>/<id>-<slug>` in its own worktree, made by the orchestrator. Work only there.
+- One item = one branch `<type>/<id>-<slug>` in its own worktree, made by the project manager. Work only there.
 - Commit your own paths: `git add <files> && git commit -m "…" -- <files>`. Never `git add -A`, `git add .`, `commit -a`,
   `--amend` on a pushed commit, or a force push.
 - Conventional Commits in English, no gitmoji. Breaking change (an option, an exit code, a removed file or plugin): `!` and a
@@ -66,7 +66,7 @@ Paths do not overlap, but for `.claude/release.sh`: it goes with the workflows, 
 
 The agent that receives a bug reproduces it, finds the cause, then takes the first that applies:
 
-- **A vulnerability**, however small: no fix, no ticket. Report it to the orchestrator only.
+- **A vulnerability**, however small: no fix, no ticket. Report it to the project manager only.
 - **Not reproduced**: no fix, no ticket. Report what you tried and the one fact that is missing.
 - **Simple: fix it now**, with a test that fails without the fix. Simple means: cause proven, a few lines, only in files
   you own and the test, no change of behaviour to decide, no risk for the person's files or permissions.
@@ -114,7 +114,7 @@ are written. `docs/` images use sample data only.
 
 ## Open source
 
-Full checklist: `home/skills/create-orchestrator/references/open-source.md`. Every change respects this:
+Full checklist: `home/skills/create-team/references/open-source.md`. Every change respects this:
 
 - Vendored or adapted code keeps its licence and gets a line in `THIRD_PARTY.md` (origin, version, licence, copyright).
 - A vulnerability never appears in a public issue, PR, branch or commit message before its fix is on `main`.

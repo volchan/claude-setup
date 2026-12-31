@@ -11,7 +11,7 @@
 - The project's code and data go only to services it already uses, and nothing about the company goes in a public place: gist,
   paste site, public issue, web search.
 
-<!-- For orchestrator.md -->
+<!-- For project-manager.md -->
 
 ## Tickets
 
