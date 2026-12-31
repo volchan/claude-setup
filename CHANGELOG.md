@@ -8,6 +8,17 @@ under Unreleased.
 
 ## [Unreleased]
 
+### Changed
+
+- **The status line has a new design, of 5 rows instead of 7.** The colors stay the same.
+  - The context and the quotas are two by two, with longer bars. With several models that have their own quota, it shows the one you use,
+    else the fullest.
+  - One row for what runs: the agents, the tasks done, and the time the prompt cache expires, or `cold cache` with the tokens to read again.
+  - Alerts are in the bottom border: `5h full around 17:19`, a time instead of a duration, `7d full until Thu 9:00`, and the paid credits.
+  - `Volchan code v0.11.0 available` is a link to the page of the release: Cmd-click on macOS, Ctrl-click elsewhere.
+  - Gone: running and finished tools, finished agents, duration, API share, lines changed, counts of configuration files, session name, vim
+    mode and the version of Claude Code.
+
 ### Fixed
 
 - On Windows, a Ctrl-C while the one command ends no longer leaves its folder `volchan-code-<id>` in your temporary folder. Those
