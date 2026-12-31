@@ -58,17 +58,19 @@ assert.deepEqual(treeOf(10, [[10, 1, 100], [11, 10, 201], [12, 11, 150], [13, 10
 assert.deepEqual([stopped(), stopped([11, 10, 110]), treeOf(1, [{ pid: 1, parent: 0, created: 1 }], 1)], [[], [], []]);
 
 // A program and one that it started, which holds its output open. With the list, both end. Without it, in 1 ms, only the first one, and `close`
-// comes all the same. Elsewhere than on Windows, a program that prints a list: a good one, one without a time, one that was cut.
+// comes all the same. Elsewhere than on Windows, a program that prints a list: a good one, one without a time, one that was cut. The
+// last one is in a folder that cannot be read.
 const isAlive = pid => { try { return process.kill(pid, 0); } catch { return false; } };
 const win = process.platform === 'win32', root = fs.mkdtempSync(path.join(os.tmpdir(), 'system ')), program = `${root}/System32/WindowsPowerShell/v1.0/powershell.exe`;
 if (!win) { fs.mkdirSync(path.dirname(program), { recursive: true }); process.env.SystemRoot = root; }
-const cases = win ? [[60000, true], [1, false]] : [[60000, true, 'echo "$1 1 100"; echo "$2 $1 110"'], [60000, false, 'echo "$1 1 "; echo "$2 $1 110"'], [60000, false, 'echo "$2 $1 110"; echo "$1 1 1"; exit 1'], [1, false, 'exec sleep 5']];
+const cases = win ? [[60000, true], [1, false]] : [[60000, true, 'echo "$1 1 100"; echo "$2 $1 110"'], [60000, false, 'echo "$1 1 "; echo "$2 $1 110"'], [60000, false, 'echo "$2 $1 110"; echo "$1 1 1"; exit 1'], [1, false, 'exec sleep 5'], [60000, false, 'exit 1', 0]];
 try {
-  for (const [limit, all, list] of cases) {
+  for (const [limit, all, list, mode = 0o755] of cases) {
     const wait = 'setInterval(() => {}, 1000)', child = spawn(process.execPath, ['-e', `console.log(require('child_process').spawn(process.execPath, ['-e', '${wait}'], { stdio: 'inherit' }).pid); ${wait}`], { stdio: ['ignore', 'pipe', 'pipe'] });
     const other = await new Promise(resolve => child.stdout.once('data', data => resolve(Number(data)))), closed = new Promise(resolve => child.once('close', () => resolve(true)));
     try {
       if (list) fs.writeFileSync(program, `#!/bin/sh\nset -- ${child.pid} ${other}\n${list}\n`, { mode: 0o755 });
+      if (!win) fs.chmodSync(`${root}/System32`, mode);
       const start = Date.now();
       stopTree(child, limit);
       // Its default limit has to be longer than this.
@@ -78,4 +80,4 @@ try {
       assert.deepEqual([isAlive(child.pid), isAlive(other)], [false, !all], list);
     } finally { child.kill(); if (isAlive(other)) process.kill(other); }
   }
-} finally { fs.rmSync(root, { recursive: true }); }
+} finally { if (!win) fs.chmodSync(`${root}/System32`, 0o755); fs.rmSync(root, { recursive: true }); }

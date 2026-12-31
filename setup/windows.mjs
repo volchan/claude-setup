@@ -80,7 +80,9 @@ const LIST = "Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId
 export function stopTree(child, limit = 1500) {
   // Once is enough, and after its end its id can be that of another program.
   if (!child.killed && child.exitCode === null && child.signalCode === null) {
-    const program = ownPowerShell(), text = program ? askPowerShell(program, LIST, {}, limit) : '';
+    let text = '';
+    // Windows can refuse to look for it.
+    try { const program = ownPowerShell(); if (program) text = askPowerShell(program, LIST, {}, limit); } catch {}
     // A time that is missing would read as 0, before every other.
     const all = [...text.matchAll(/^(\d+) (\d+) (\d+)$/gm)].map(row => { const [pid, parent, created] = row.slice(1).map(Number); return { pid, parent, created }; }), [, ...others] = treeOf(child.pid, all);
     child.kill();

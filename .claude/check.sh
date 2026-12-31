@@ -3164,6 +3164,7 @@ if [ -n "$win_home" ]; then
 else echo "skip  install.ps1 (only on Windows)"; fi
 if command -v shellcheck >/dev/null; then check "shellcheck" shellcheck -S warning install.sh get.sh .claude/*.sh home/statusline/statusline.sh home/skills/github-steering/scripts/*.sh; else echo "skip  shellcheck (not installed)"; fi
 wait
+[ -z "${GITHUB_STEP_SUMMARY:-}" ] || grep '^stopTree' "$GITHUB_STEP_SUMMARY"
 # A check that was killed says nothing itself.
 failed=""; for n in "${!names[@]}"; do [ -e "$all/$n.passed" ] || failed="$failed, ${names[n]}"; done
 [ -z "$failed" ] || { echo "not passed: ${failed#, }"; exit 1; }
