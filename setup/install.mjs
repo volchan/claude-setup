@@ -1560,11 +1560,14 @@ async function install(options) {
     if (!was.knows(name) && now.knows(name)) record.marketplaces = [...new Set([...record.marketplaces, name])];
     saveManifest();
   }), missing = linesOf(result, wanted);
-  // The person can have hidden it while the plugins came.
-  const hasHidden = hidesBand && !hasBandFile() && claudePlugins(claudeDir).enabled(BAND.plugin);
-  if (hasHidden) {
+  const hasBand = hidesBand && claudePlugins(claudeDir).enabled(BAND.plugin);
+  if (hasBand) {
     await saveLater();
     record.band = true;
+  }
+  // The person can have hidden it while the plugins came.
+  const hasHidden = hasBand && !hasBandFile();
+  if (hasHidden) {
     record.files.set(BAND.file, hash(Buffer.from(BAND.text)));
     saveManifest();
     stage(`${claudeDir}/${BAND.file}`, BAND.text);

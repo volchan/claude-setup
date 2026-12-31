@@ -1345,6 +1345,7 @@ hides_their_band() {
     run --uninstall > "$tmp/out" && ! grep ponytail-band "$tmp/out" && [ "$(cat "$c/.ponytail-band")" = mine ] && rm -rf "$h" && cp -R "$tmp/kept" "$h" && rm "$c/.ponytail-band" && run && no_band file || return 1
   # So does one that comes while the plugins install.
   had=late; new_home late claude git; plugin_claude 'case "$*" in *"install ponytail@"*) echo mine > "$HOME/.claude/.ponytail-band" ;; esac'; run --lang en && [ "$(cat "$c/.ponytail-band")" = mine ] || { echo "changed, had: $had"; return 1; }
+  plugin_claude; rm "$c/.ponytail-band" && run && no_band late || return 1
   had=off; new_home off claude git; plugin_claude; put settings.json '{"enabledPlugins":{"ponytail@ponytail":false}}'; run --lang en --dry-run > "$tmp/out" && ! grep ponytail-band "$tmp/out" && run --lang en && no_band off
 }
 # That version kept no trace of the hook copies of caveman that it took away.
