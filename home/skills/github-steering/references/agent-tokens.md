@@ -18,12 +18,14 @@ Read the file of the system where the sessions run, and only that one, now: its 
 
 Not macOS: say that the person would be among the first with real tokens, and that part 4 is what tells.
 
-`R` is `<owner>/<repo>`, `N` the project number, `<S>` the `scripts` folder of this skill. Replace everywhere: `<id>` by
-`<owner>-<repo>-agents`, `<board id>` by `<id>-board`, `<D>` by the full path of `~/.config/<id>`, `<gh>` by the full path of the real
-`gh`, never one under `<D>`: it would call itself for ever. A path with `'`, `"`, `$`, `&`, `|` or a backquote, or a backslash outside
-Windows: stop, not supported.
+`R` is `<owner>/<repo>`, written as in the remote's address, letter case included, `N` the project number, `<S>` the `scripts` folder
+of this skill. Replace everywhere: `<id>` by `<owner>-<repo>-agents`, `<board id>` by `<id>-board`, `<D>` by the full path of
+`~/.config/<id>`, `<gh>` by the full path of the real `gh`, never one under `<D>`: it would call itself for ever. A path with `'`, `"`,
+`$`, `&`, `|` or a backquote, or a backslash outside Windows: stop, not supported.
 
-Already there: `<D>` exists and `command -v gh` prints a `gh` of `<D>/bin`. `<D>` alone is unfinished: go on from part 1.
+Already there: `<D>` exists and `command -v gh` prints a `gh` of `<D>/bin`. `<D>` alone is unfinished: go on from part 1. A
+`.claude/settings.local.json` with no `pushInsteadOf` comes from an older version: the person does part 1 again, same names, in a
+terminal outside Claude, then parts 3 and 4. The tokens stay.
 
 ## Offer it only when all of this is true
 
@@ -31,7 +33,8 @@ Already there: `<D>` exists and `command -v gh` prints a `gh` of `<D>/bin`. `<D>
 - They are at ease with a terminal. A beginner: say in one line that it exists.
 - The sessions run on their computer, not in the cloud or CI.
 - `GH_TOKEN` and `GITHUB_TOKEN` are not set in their shell: they would win over the files below. Test it without printing them.
-- The `git config` line of part 4 already prints `0`. Else a rule of theirs sends GitHub addresses elsewhere, and the checks would fail.
+- This prints `0`. Else a rule of theirs, for `<owner>` or for GitHub's SSH addresses, would win over the settings below:
+  `git config --get-regexp '^url\..*insteadof$' | grep -v '^url\.https://github\.com/' | grep -ciE ' (.*github\.com[:/]<owner>/.*|(ssh://)?git@github\.com[:/])$'`
 
 Which tokens:
 
@@ -45,7 +48,7 @@ Say with the question:
 
 - It is a guard rail against mistakes, not a wall: their full login and SSH keys stay on the computer, and a program that looks for
   them finds them. The tokens can still push, merge and publish, and a workflow they push can use the repository's secrets. A GitHub
-  connector or MCP server keeps its own rights.
+  connector or MCP server keeps its own rights. Their `url` rules still apply to other owners' repositories.
 - The agents lose the repository's settings, rules, traffic, security settings and advisories, and `/github-steering` itself here.
   The person does these in their own terminal.
 
@@ -61,7 +64,8 @@ sh "<S>/agent-files.sh" <owner>/<repo> "<board id>"
 
 `stop:`: nothing is written, tell the person why. `Written in`: `<D>` holds `bin/gh`, which reads the token and starts the real `gh`,
 `bin/gh-board`, the same for the board, `gh/`, a false login for a `gh` that misses the first, and `settings.local.json`, with which git
-uses HTTPS and this token, no SSH key, no other helper, no question. Neither: run it again, that harms nothing.
+uses HTTPS and this token for `<owner>`'s repositories, also where their `url` rules say SSH: no other helper, no question. Neither:
+run it again, that harms nothing.
 
 `git check-ignore .claude/settings.local.json` prints nothing: add that path to `.git/info/exclude`.
 
@@ -113,11 +117,10 @@ gh api repos/R/actions/permissions
 gh pr list -R R
 # Only with a board token. "project" alone. Else the person deletes that token on GitHub and makes another
 gh-board api -i user | grep -i '^x-oauth-scopes'
-# "ok" three times, then 0. Else their git configuration leads elsewhere. Never print these addresses: they can hold a token
-for u in "$(git remote get-url origin)" "$(git remote get-url --push origin)" "$(git ls-remote --get-url https://github.com/R)"; do
+# Only "ok". Else their git configuration leads elsewhere. Never print these addresses: they can hold a token
+{ git remote get-url --all origin; git remote get-url --push --all origin; git ls-remote --get-url https://github.com/R; } | while read -r u; do
   case $u in https://github.com/*) echo ok ;; *) echo undo ;; esac
 done
-git config --get-regexp '^url\..*insteadof$' | grep -vF 'url.https://github.com/.insteadof ' | grep -c 'github\.com'
 # Nothing is sent by these two. "could not read Username"; "[new branch]": git has another login, such as ~/.netrc
 git -c credential.helper= push --dry-run --no-verify origin HEAD:refs/heads/agents-check
 # "[new branch]"

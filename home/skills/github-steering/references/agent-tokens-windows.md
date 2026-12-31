@@ -27,7 +27,7 @@ Set-Content "$D\gh\hosts.yml" "github.com:`n    user: <owner>`n    oauth_token: 
 $source = [IO.File]::ReadAllText("$S\agent-gh.cs").Replace('<gh>', $gh)
 Add-Type -TypeDefinition $source -ReferencedAssemblies System.Security -OutputAssembly "$D\bin\gh.exe" -OutputType ConsoleApplication
 # No hook: what a hook sets does not reach the PowerShell tool when it holds a path. PATH in env reaches both tools
-$settings = [IO.File]::ReadAllText("$S\agent-settings.json").Replace('<D>/bin/gh', '<D>/bin/gh.exe').Replace('<D>', $D.Replace('\', '/')) | ConvertFrom-Json
+$settings = [IO.File]::ReadAllText("$S\agent-settings.json").Replace('<D>/bin/gh', '<D>/bin/gh.exe').Replace('<D>', $D.Replace('\', '/')).Replace('<repo-owner>', '<owner>') | ConvertFrom-Json
 $settings.PSObject.Properties.Remove('hooks')
 $settings.env | Add-Member -NotePropertyName PATH -NotePropertyValue "$D\bin;$env:PATH"
 [IO.File]::WriteAllText("$D\settings.local.json", ($settings | ConvertTo-Json -Depth 5))

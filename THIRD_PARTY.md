@@ -15,29 +15,6 @@ The [LICENSE](LICENSE) of this repository does not replace the licences below.
 - Origin: <https://github.com/ksimback/tech-debt-skill>
 - Version: commit `5a15c1ca4a`, adapted: the documentation for people is removed, a line naming the origin added and the task tools
   have their names of today
-- Licence: MIT, as stated in the upstream README and at the end of the skill. Upstream publishes no `LICENSE` file and
+- Licence: MIT, as stated in the upstream README and at the end of the skill, full text in
+  [`home/skills/tech-debt-audit/LICENSE`](home/skills/tech-debt-audit/LICENSE). Upstream publishes no `LICENSE` file and
   no copyright line; the author is the GitHub user `ksimback`.
-
-## MIT licence text
-
-For tech-debt-audit, by the author named above:
-
-```text
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```

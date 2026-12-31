@@ -52,11 +52,11 @@ gh project item-list N --owner O --limit 2000 --format json --jq '.items[]|[.id,
 gh api repos/R/planning-statuses --jq '.[].name' # the native statuses of issues, 404 when none
 gh api --paginate "repos/R/issues?state=all&per_page=100" --jq '.[]|select(.pull_request|not)|
   [.html_url,.state,.status.name,.user.login,.type.name,([.labels[].name]|join(","))]|@tsv'
-gh api "repos/R/milestones?state=all"
+gh api --paginate "repos/R/milestones?state=all"
 # Protection
 gh api --paginate repos/R/collaborators --jq '.[]|select(.permissions.push)|.login'
-gh api repos/R/rulesets              # then repos/R/rulesets/<id> for each
-gh api repos/R/rules/branches/B
+gh api --paginate repos/R/rulesets   # then repos/R/rulesets/<id> for each
+gh api --paginate repos/R/rules/branches/B
 gh api repos/R/branches/B/protection # 404 when none
 git log --oneline origin/B..B        # will need a pull request
 git grep -nIE 'git push|auto-commit|semantic-release' -- ':!*.md' ':!*lock*' # refused on B
@@ -67,7 +67,7 @@ gh api repos/R --jq .security_and_analysis
 gh api -i repos/R/vulnerability-alerts # 204 on, 404 off
 for p in private-vulnerability-reporting immutable-releases actions/permissions code-scanning/default-setup; do gh api repos/R/$p; done
 gh api repos/R/actions/permissions/selected-actions # when allowed_actions is selected
-grep -rnE 'uses:' .github | grep -vE "@[0-9a-f]{40}|uses: *[\"']?(\./|docker://)" # not pinned
+git grep -nE 'uses:' -- .github ':(glob)**/action.y*ml' | grep -vE "@[0-9a-f]{40}|uses: *[\"']?(\./|docker://)" # not pinned
 ```
 
 Statistics: a job may exist under any name. Search the scheduled jobs (`~/Library/LaunchAgents`, `crontab -l`,
@@ -153,6 +153,8 @@ Show the filled table, then ask, in the person's language.
   is, workflows run by `pull_request`, with no `paths`, `paths-ignore` or `branches` filter that can skip one, and by `merge_group`
   too if `B` has a merge queue. Their `integration_id` keeps a status posted with the person's token from counting.
   None seen yet: leave that rule out, backlog item.
+- A skipped job counts as passed, also one skipped because a job it `needs` failed. With a required job, require its whole
+  `needs` chain, or only a last job that `needs` them all, has `if: always()` and fails on a `failure` or `cancelled` result.
 - An active ruleset of the repository targets `B` alone: add the missing rules and checks to it, and leave the others as they are.
   `gh api -X PUT repos/R/rulesets/<id> --input <file>`, the file holding `name`, `target`, `enforcement`, `conditions`,
   `bypass_actors` and `rules`, whole, as read: an array sent replaces the old one. Its `bypass_actors` stay, unless

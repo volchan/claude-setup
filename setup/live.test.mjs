@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
-import { liveLog } from './live.mjs';
+import { liveLog, withoutSecrets } from './live.mjs';
 import { askGround, closeStage, useTerminal, wide } from './stage.mjs';
 
 const LOG = 6, WIDE = 76;
@@ -39,10 +39,31 @@ assert.deepEqual(after('1\n2\n3\n4\n5\n6\n7\n', '8\n9\n'), ['1', '2', '3', '4', 
 assert.deepEqual(after('✅ a ✘ b ⚠️ c ❯ d\n'), [$, '✓ a × b ! c › d']);
 // Secrets.
 assert.deepEqual(after('fatal: https://me:pass@host/x?token=abc ghp_abcdefghij\n'), [$, 'fatal: https://host/x?token=*** ***']);
+// With dots in it, which end a line elsewhere.
+for (const dots of ['...', '…']) assert.deepEqual(after(`fatal: https://me:pa${dots}word@host/x...then me:pa${dots}word@host\n`), [$, 'fatal: https://host/x...', 'then host']);
+for (const dots of ['...', '…']) assert.deepEqual(after(`from https://host/x?a=1&token=first${dots}last\n`), [$, 'from https://host/x?a=***&token=***']);
+// A long line takes no time.
+const start = Date.now();
+withoutSecrets(':'.repeat(2000));
+assert(Date.now() - start < 500);
+// An address in two pieces, wherever it is cut: what is drawn between them does not show its start.
+for (const address of ['https://me:pass@host/x', 'https://me:pa...ss@host/x', 'https://token@host/x', 'me:pass@host']) for (let i = address.search(/me|token/) + (address.startsWith('me') ? 4 : 1); i < address.indexOf('@') + 1; i++) {
+  const log = liveLog(), drawn = () => log.rows(LOG, WIDE).map(row => stripVTControlCharacters(row).trim());
+  log.begin('git');
+  for (const start of ['10%\rfatal: ', '\x1b[31mfatal: ']) {
+    log.print('stderr', `${start}${address.slice(0, i)}`);
+    assert(!/me|pa|to/.test(drawn().join()) && drawn().pop().startsWith('fatal:'), JSON.stringify([address, i, drawn()]));
+    log.print('stderr', `${address.slice(i)} end\n`);
+    assert.equal(drawn().pop(), `fatal: ${address.replace(/[^/]*@/, '')} end`);
+  }
+}
+// Any other end of an open line shows at once, and so does all of it when the command ends.
+for (const text of ['Adding marketplace…', 'Receiving objects:  45%', 'Password:', 'from https://host/a:b/c', 'at 12:30\r']) assert.deepEqual(after(text), [$, text.trim()]);
 
 // How a run ends: a sign, its seconds, and why it failed over several rows.
 const ended = (failed, text) => { const log = liveLog(); log.begin(`claude plugin marketplace add a/b#${'0123456789'.repeat(4)}`); log.print('stderr', text); log.end(failed); return log.rows(LOG, WIDE).map(row => stripVTControlCharacters(row).trimEnd()); };
 assert.deepEqual(ended(false, 'fine'), ['✓ claude plugin marketplace add a/b#0123456', '  fine']);
+assert.equal(ended(false, 'from https://host')[1], '  from https://host');
 assert.deepEqual(ended(true, `✘ fatal: ${'why '.repeat(30)}`).map(row => row.slice(0, 8)), ['× claude', '  × fata', '    why ']);
 
 // In colour, in a terminal that says it is dark or light, or that says nothing: only its own colours and ours go out, only where they can

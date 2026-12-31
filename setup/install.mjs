@@ -366,17 +366,26 @@ function cleanUp() {
   // Those that got no file.
   for (const d of newFolders.sort((a, b) => b.length - a.length)) try { fs.rmdirSync(d); } catch {}
 }
-// On every way out. First the program, which writes in the same files.
+// On every way out. First the program, which writes in the same files: a signal waits for its end, this long at most.
+const LAST_WRITES = 2000;
+let leaveNow;
 process.on('exit', () => { stopChild(); cleanUp(); });
 const sayStopped = () => { if (stopped) console.error(`error: the ${task} stopped before the end, ${stopped}`); };
 for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
   process.on(signal, () => {
+    // The second one does not wait. A terminal that closes sends several SIGHUP.
+    if (leaveNow) { if (signal !== 'SIGHUP') leaveNow(); return; }
+    leaveNow = () => { stopChild('SIGKILL'); process.exit(code); };
     closeStage();
     showBelow();
     if (!asks && !onScreen) sayStopped();
     // Before the first change, nothing is written, whatever this run was about to do.
     else stoppedAt({ run: whole, ...((progress || (stopped && stopped !== UNCHANGED)) && { command, progress: isNew && progress, program: isAdding && programCommand }) });
-    process.exit(code);
+    if (!child?.pid) process.exit(code);
+    // Before run() hears of it, which would start the next program.
+    child.on('close', () => process.exit(code));
+    stopChild();
+    setTimeout(leaveNow, LAST_WRITES);
   });
 }
 
@@ -456,12 +465,12 @@ const run = (program, args, { alone, limit, env, verbatim, shown = [path.basenam
   for (const name of ['stdout', 'stderr']) child[name].setEncoding('utf8').on('data', data => { live.print(name, data); if (said[name].length < 1e6) said[name] += data; });
   child.on('error', e => { clearTimeout(timer); child = undefined; live.end(true); reject(e); }).on('close', code => { clearTimeout(timer); child = undefined; live.end(code !== 0); if (code === 0) resolve(); else reject(Object.assign(new Error(`exit code ${code}`), { code, ...said })); });
 });
-function stopChild() {
+function stopChild(signal = 'SIGTERM') {
   if (!child?.pid) return;
   try {
     if (process.platform === 'win32') spawnSync('taskkill', ['/T', '/F', '/PID', `${child.pid}`], { cwd: nodeDir });
     // What a shell starts with & ignores SIGINT.
-    else process.kill(apart ? -child.pid : child.pid, 'SIGTERM');
+    else process.kill(apart ? -child.pid : child.pid, signal);
   } catch {}
 }
 

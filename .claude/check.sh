@@ -301,6 +301,38 @@ stops_on_ctrl_c() {
     plugin_claude; run > "$tmp/out" && plugin_state "$all_pinned" || { cat "$tmp/out"; return 1; }
   done
 }
+# What is killed can take a moment to go.
+has_ended() { local i; for i in 1 2 3 4 5; do kill -0 "$1" 2>/dev/null || return 0; sleep 0.2; done; return 1; }
+# A `claude` that writes what it read before, some ms after the signal: it is waited for, or ended when that is long or at a second signal
+# (again), before its files are put back. closes: the terminal is gone too, so a write to it fails.
+waits_for_claude_on_a_signal() {
+  local signal code ms end how at
+  while read -r signal code ms end how at; do
+    unpinned_install "$signal $ms $at"
+    cat > "$h/calls.js" <<'JS'
+const fs = require("fs"), [signal, ms, how] = process.argv.slice(2), { HOME } = process.env, files = ["settings.json", "plugins/installed_plugins.json"].map(f => [`${HOME}/.claude/${f}`, fs.readFileSync(`${HOME}/.claude/${f}`)]);
+fs.writeFileSync(`${HOME}/calls.pid`, `${process.pid}`);
+process.on("SIGINT", () => {}).on("SIGTERM", () => {
+  if (how === "again") setTimeout(() => process.kill(process.ppid, signal), 200);
+  setTimeout(() => { for (const file of [...files, [`${HOME}/calls.wrote`, ""]]) fs.writeFileSync(...file); process.exit(1); }, ms);
+});
+process.kill(process.ppid, signal); setInterval(() => {}, 1000);
+JS
+    plugin_claude "case \"\$*\" in *\"$at\"*) exec node \"\$HOME/calls.js\" SIG$signal $ms $how ;; esac"
+    if [ "$how" = closes ]; then echo 'process.once("SIGHUP", () => setTimeout(() => process.stdout.emit("error", new Error("EIO")), 100));' > "$tmp/fault.cjs"; NODE_OPTIONS="--require \"$tmp/fault.cjs\"" both=2 asked $'-\n-' < /dev/null > "$tmp/out" 2>&1
+    else run > "$tmp/out" 2>&1; fi
+    [ $? = "$code" ] && [ "$(grep -cE '^error: .*only plugins are missing|Stopped before the end' "$tmp/out")" = 1 ] && has_ended "$(cat "$h/calls.pid")" &&
+      if [ "$end" = writes ]; then [ -e "$h/calls.wrote" ]; else [ ! -e "$h/calls.wrote" ]; fi &&
+      if [ "$at" = 'install ponytail' ]; then plugin_state 'assert.deepEqual([at("ponytail@ponytail"), s.enabledPlugins["ponytail@ponytail"]], ["head", false])'
+      else plugin_state 'assert.deepEqual(s.extraKnownMarketplaces.plannotator, { source: { source: "github", repo: "backnotprop/plannotator" } })'; fi || { echo "$signal, $ms ms, $how, $at"; cat "$tmp/out"; return 1; }
+  done <<'END'
+INT 130 700 writes once marketplace add backnotprop
+TERM 143 700 writes once install ponytail
+INT 130 6000 killed once install ponytail
+INT 130 1500 killed again install ponytail
+HUP 129 700 writes closes install ponytail
+END
+}
 # The hook in every spelling an older install or a person gave it, next to one that only looks like it.
 gate_only_with_herdr() {
   new_home gate claude git
@@ -2609,7 +2641,7 @@ agent_tokens_parse() { node -e '
   local h="$tmp/a home" s f; no_rights || h="$tmp/a homé"
   mkdir -p "$h/bin"; for s in gh git; do printf '#!/bin/sh\necho "$GH_TOKEN|$*"\n' > "$h/bin/$s"; chmod +x "$h/bin/$s"; done
   for s in Darwin Linux WSL; do
-    agent_files "$s" && files > "$tmp/first" && agent_files "$s" && unchanged first && ! grep -rnE '<(id|board id|owner|D|T|gh)>' "$h/.config" || return 1
+    agent_files "$s" && files > "$tmp/first" && agent_files "$s" && unchanged first && ! grep -rnE '<(id|board id|owner|repo-owner|D|T|gh)>' "$h/.config" || return 1
     for f in "$h"/.config/o-r-agents/bin/*; do sh -n "$f" || return 1; done
     # What the hook writes puts the wrapper first.
     node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).hooks.SessionStart[0].hooks[0].command' "$h/.config/o-r-agents/settings.local.json" > "$tmp/hook" && rm -f "$tmp/env" &&
@@ -2623,6 +2655,27 @@ $([ $s != WSL ] || echo GH_CONFIG_DIR/p:GIT_CONFIG_COUNT:)mine" ] || { cat "$tmp
   for s in .config .config/o-r-agents .config/agent-tokens; do
     mkdir -p "$h/$s"; printf '#!/bin/sh\ncase $2 in */%s) echo /mnt/c/x ;; *) echo "$2" ;; esac\n' "$s" > "$h/bin/readlink"; chmod +x "$h/bin/readlink"
     ! agent_files WSL > "$tmp/out" 2>&1 && grep -q "^stop: .*$s is on the Windows side: /mnt/c/x" "$tmp/out" || { cat "$tmp/out"; return 1; }
+  done; }
+# With the env of the settings file, fetch and push use HTTPS, whatever url rules the person has.
+agent_tokens_addresses() {
+  local h="$tmp/a home" rules remote way url
+  mkdir -p "$h/bin" && printf '#!/bin/sh\n' > "$h/bin/gh" && cp "$h/bin/gh" "$h/bin/git" && chmod +x "$h"/bin/* && agent_files Linux > /dev/null || return 1
+  node -e 'for (const [k, v] of Object.entries(JSON.parse(require("fs").readFileSync(process.argv[1])).env)) console.log(`export ${k}=\x27${v.replaceAll("\x27", "\x27\\\x27\x27")}\x27`)' "$(home_as_node)/.config/o-r-agents/settings.local.json" > "$tmp/env" || return 1
+  for rules in none insteadOf pushInsteadOf 'insteadOf pushInsteadOf'; do
+    for way in git@github.com: ssh://git@github.com/; do
+      : > "$tmp/global"; [ "$rules" = none ] || for url in $rules; do git config -f "$tmp/global" "url.$way.$url" https://github.com/; done
+      for remote in https://github.com/ git@github.com: ssh://git@github.com/; do
+        command rm -rf "$tmp/repo" && git init -q "$tmp/repo" && git -C "$tmp/repo" remote add origin "${remote}o/r.git" || return 1
+        url=$(. "$tmp/env" && export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$tmp/global" && git -C "$tmp/repo" remote get-url origin && git -C "$tmp/repo" remote get-url --push origin)
+        [ "$url" = "$(printf 'https://github.com/o/r.git\nhttps://github.com/o/r.git')" ] || { echo "$rules by $way, remote $remote: $url"; return 1; }
+      done
+    done
+  done
+  # The page's own line finds the rules that would win over these, and only them.
+  sed -n 's/^  `\(git config --get-regexp .*\)`$/\1/p' home/skills/github-steering/references/agent-tokens.md | sed 's/<owner>/o/' > "$tmp/look"
+  for rules in '0 https://github.com/' '0 https://github.com/other/' '1 https://github.com/o/' '1 git@github.com:' '1 ssh://git@github.com/'; do
+    : > "$tmp/global"; git config -f "$tmp/global" url.git@work:.insteadOf "${rules#* }"; git config -f "$tmp/global" url.https://github.com/.insteadOf git@github.com:
+    url=$(cd "$tmp/repo" && GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$tmp/global" sh "$tmp/look"); [ "$url" = "${rules%% *}" ] || { echo "a rule for ${rules#* }: $url"; return 1; }
   done; }
 # agent-files.sh on the system $1, for o/r and a board token that another project has too.
 agent_files() {
@@ -2664,7 +2717,7 @@ static class Fake { static int Main(string[] a) { Console.Write(Environment.GetE
   in_51 fake.ps1 && in_51 make.ps1 || return 1
   # Its settings, without a byte order mark, which JSON.parse refuses.
   node -e 'const assert = require("assert"), fs = require("fs"), [home] = process.argv.slice(1), d = home + "/.config/o-r-agents", { env, ...rest } = JSON.parse(fs.readFileSync(d + "/settings.local.json", "utf8"));
-    assert.deepEqual(rest, {}); assert.equal(env.GH_CONFIG_DIR, d + "/gh"); assert.equal(env.GIT_ASKPASS, ""); assert.equal(env.GIT_CONFIG_VALUE_3, `!\x27${d}/bin/gh.exe\x27 auth git-credential`);
+    assert.deepEqual(rest, {}); assert.equal(env.GH_CONFIG_DIR, d + "/gh"); assert.equal(env.GIT_ASKPASS, ""); assert.equal(env.GIT_CONFIG_KEY_5, "url.https://github.com/o/.pushInsteadOf"); assert.equal(env.GIT_CONFIG_VALUE_3, `!\x27${d}/bin/gh.exe\x27 auth git-credential`);
     assert(env.PATH.startsWith(d.replaceAll("/", "\\") + "\\bin;") && env.PATH.includes("\\fake;"), env.PATH); assert.match(fs.readFileSync(d + "/gh/hosts.yml", "utf8"), /^github\.com:\n    user: o\n    oauth_token: use-the-wrapper\n/)' "$(home_as_node)" || return 1
   GH_TOKEN=full "$d/bin/gh.exe" api > "$tmp/out" 2>&1; [ $? = 1 ] && grep -q "^gh: no usable token 'repo'" "$tmp/out" && ! grep -q full "$tmp/out" || { cat "$tmp/out"; return 1; }
   in_51 store.ps1 | grep -q '^True' || { echo "the line that checks a stored token does not say True"; return 1; }
@@ -2962,6 +3015,7 @@ check "agent team outside the project" team_apart
 check "agent team with a local backlog" team_backlog
 check "github-steering stays apart" steering_apart
 check "the files of the agents' tokens" agent_tokens_parse
+check "the agents' tokens keep git on HTTPS" agent_tokens_addresses
 if no_rights; then echo "skip  gh with the agents' tokens (Windows)"; else check "gh with the agents' tokens" agent_wrappers; fi
 if [ -n "$win_home" ]; then check "gh with the agents' tokens on Windows" agent_tokens_windows; else echo "skip  gh with the agents' tokens on Windows (only there)"; fi
 check "no personal data" personal_data
@@ -3012,7 +3066,7 @@ check "install saves what it replaces" saves_replaced_files
 check "install keeps a skill it does not ship here" keeps_other_showcase
 check "install finds claude" finds_claude
 check "install starts from another folder" starts_elsewhere
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, with sudo, install in WSL, Ctrl-C, no Node.js (Windows)"; check "install explains a missing drive" missing_drive; check "install finds a claude.exe without npm" finds_claude_exe; check "install says when Claude Code will not find node" node_off_path; check "the command of an account works in cmd" account_in_cmd ;; *) check "sudo is refused before any write" refuses_sudo; check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights; check "uninstall with links and a second account" uninstalls_with_links; check "a second account refuses files shared through links" refuses_shared_files ;; esac
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, with sudo, install in WSL, Ctrl-C, no Node.js (Windows)"; check "install explains a missing drive" missing_drive; check "install finds a claude.exe without npm" finds_claude_exe; check "install says when Claude Code will not find node" node_off_path; check "the command of an account works in cmd" account_in_cmd ;; *) check "sudo is refused before any write" refuses_sudo; check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "a signal waits for the last writes of claude" waits_for_claude_on_a_signal; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights; check "uninstall with links and a second account" uninstalls_with_links; check "a second account refuses files shared through links" refuses_shared_files ;; esac
 check "every version before the manifest is known" known_files
 check "update recognises older installs" updates_older_installs
 check "update renames the team skill" renames_team_skill
