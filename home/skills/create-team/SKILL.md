@@ -34,10 +34,10 @@ Read the manifests, README, CLAUDE.md, CONTRIBUTING, CI workflows, `git log --on
   apply only what the person accepts. No task runner is not a question either, unless the request is about it: then follow
   `${CLAUDE_SKILL_DIR}/references/task-runner.md`. Go to steps 5 and 6 after the edit. A team shared by colleagues, when the
   person wants their own: ongoing project instead.
-- **Ongoing project**: code and history exist. Conventions come from what the repo does, not from the templates: commit
-  style, branches, test commands, languages. Keep existing agents and include them in the team when they fit.
-- **New project**: little or no code. Take the stack and goal from the request, start with the smallest team, and put the
-  first milestones in the backlog.
+- **Ongoing project**: it holds work of its own, even in a single commit. Conventions come from what the repo does, not from the
+  templates: commit style, branches, test commands, languages. Keep existing agents and include them in the team when they fit.
+- **New project**: nothing of its own yet: empty, a README, or what a generator wrote. Take the stack and goal from the request,
+  start with the smallest team, and put the first milestones in the backlog.
 
 ## 2. Ask only what the repo cannot answer
 
@@ -53,7 +53,7 @@ that the request answers. No question tool: ask them as a numbered list in one m
 3. **Where are the tickets?** Look first: ticket keys (`ABC-123`) in branches and commits, links in the README and PR template,
    connectors and CLIs of this session (Jira, Linear, GitLab, GitHub Projects, Notion…). Offer what you found.
    - Lead: that tool, GitHub issues with a GitHub Project (existing, or to create), or a local backlog. Recommend where tickets
-     are, else GitHub for its repositories, a local backlog for a throwaway.
+     are, else GitHub for its repositories, a local backlog for a throwaway or without a remote.
    - Developer: confirm the tool, the board and how to recognise their tickets (recommended: assigned to them). Never offer to
      create a board. Then read one ticket to prove the access. No access: name the connector or CLI to set up, never ask for a
      token; they paste tickets meanwhile.
@@ -63,7 +63,8 @@ that the request answers. No question tool: ask them as a numbered list in one m
 
 Write 3 and 4 for the role you recommend. Another role chosen: ask again only what no longer fits.
 A lead's "never touch", and public or private when `gh repo view` does not say it, take the place of a skipped question, after
-the task runner. Otherwise assume the strictest and say so in the report. Do not ask about stack, tests or style: read them.
+the task runner. Otherwise assume the strictest and say so in the report; for the visibility, that is public: nothing
+private in the files. Do not ask about stack, tests or style: read them.
 
 **Task runner**: a justfile, Taskfile, Makefile, mise tasks, or package.json scripts that cover the daily commands (Turborepo or Nx
 on top changes nothing) is used as it is, without a question. Two of them: the one the README or CI uses. Its program is missing
@@ -121,7 +122,7 @@ Say it when it applies: team files that go in the repository must be on the main
 a protected branch: through a pull request), since a new worktree holds only committed files. If writes to `.claude/` were
 refused, give the draft's location and the command to install it. No commit yet: give the commands for the first one and its
 push, which the project manager branches from. Team files that go in the repository: give their commit and push before the line
-below, whose command protects the branch.
+below, whose command protects the branch. No remote: the commits only, no push.
 
 The lead of step 4's Tracker line, `GitHub setup:` absent or `not done`, and a `github-steering` folder next to
 `${CLAUDE_SKILL_DIR}`: end with one line, in their language: "To set up the board, the branch protection and the security settings

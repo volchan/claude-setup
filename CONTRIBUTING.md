@@ -32,15 +32,17 @@ copied or adapted from elsewhere keeps its licence and gets an entry in [THIRD_P
 - [Conventional Commits](https://www.conventionalcommits.org) in English, for example `fix(installer): quote the path`.
   A breaking change takes `!` and a footer saying how to migrate.
 - Say what changes for someone who already installed the setup, on which systems you tested, and what you did not test.
+- Correct the docs that your change makes false. The checks find a wrong version, option, path or link, not a sentence that is no longer true.
 - Add an entry to [CHANGELOG.md](CHANGELOG.md) when the change is visible to them.
 
 ## Releases
 
-For the maintainer. A merged pull request gives `CHANGELOG.md` its section `## [0.9.0] - <date>`, with nothing left under `[Unreleased]`.
+For the maintainer. A merged pull request gives `CHANGELOG.md` its section `## [1.2.3] - <date>`, with nothing left under `[Unreleased]`.
+In the same pull request, `node .claude/check-docs.mjs --write` puts that version in the commands of the docs: the checks fail without it.
 A tag cannot be moved or deleted, so try that commit first, checked out in a clean clone:
 
 ```sh
-.claude/check.sh && .claude/release.sh v0.9.0 "$(mktemp -d)"
+.claude/check.sh && .claude/release.sh v1.2.3 "$(mktemp -d)"
 ```
 
 Then a tag on it does the rest:

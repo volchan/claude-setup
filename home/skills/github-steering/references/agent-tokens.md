@@ -33,8 +33,16 @@ terminal outside Claude, then parts 3 and 4. The tokens stay.
 - They are at ease with a terminal. A beginner: say in one line that it exists.
 - The sessions run on their computer, not in the cloud or CI.
 - `GH_TOKEN` and `GITHUB_TOKEN` are not set in their shell: they would win over the files below. Test it without printing them.
-- This prints `0`. Else a rule of theirs, for `<owner>` or for GitHub's SSH addresses, would win over the settings below:
-  `git config --get-regexp '^url\..*insteadof$' | grep -v '^url\.https://github\.com/' | grep -ciE ' (.*github\.com[:/]<owner>/.*|(ssh://)?git@github\.com[:/])$'`
+- This prints `0`. Else a rule of theirs, for `<owner>` or for GitHub's SSH addresses, would win over the settings below. For pushes,
+  the start of such an address is enough, such as `git@`:
+
+  ```sh
+  git config --get-regexp '^url\..*insteadof$' | grep -v '^url\.https://github\.com/' | awk '
+    { push = /\.pushinsteadof /; sub(/^.*insteadof /, ""); v = tolower($0); o = tolower("<owner>/"); n = length(v) }
+    v ~ ("github[.]com[:/]" o) || (push || v ~ "github[.]com[:/]") &&
+      (v == substr("git@github.com:" o, 1, n) || v == substr("ssh://git@github.com/" o, 1, n)) { found++ }
+    END { print found + 0 }'
+  ```
 
 Which tokens:
 
