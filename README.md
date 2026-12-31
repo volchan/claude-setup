@@ -145,6 +145,7 @@ At the end of a first install, a short summary says what was added, how to undo 
 | `home/hooks/herdr-design-gate.mjs` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` (only with herdr) |
 | `home/hooks/quota-check.mjs` | Warns when a quota or the context runs high: see [Quota warnings](#quota-warnings) (only with this status line) |
 | `home/hooks/close-stdin.mjs` | Commands that Claude runs no longer wait for ever for an answer: see [Commands that ask a question](#commands-that-ask-a-question) (not on Windows) |
+| `home/hooks/volchan-notify.mjs` | Tells you that Claude waits for you or has finished: see [Notifications](#notifications) |
 | `home/hooks/volchan-new-version*.mjs` | Says when a newer version of this setup is published: see [New versions](#new-versions) |
 | `home/hooks/volchan-terminal.mjs` | Asks about it when a terminal opens, if you accepted the line for it |
 | `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents and the quota hook can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line and the quota hook run it in the background, at most every 5 minutes and never with Haiku, for old measures, the weekly quota of one model (for example Fable) and the paid usage credits, which Claude Code does not send it. `hud/` holds the transcript parser of claude-hud (MIT), see [THIRD_PARTY.md](THIRD_PARTY.md) |
@@ -243,6 +244,40 @@ Claude Code's PowerShell tool on macOS or Linux, its commands no longer get the 
 
 **To remove it**, delete the entry with `close-stdin.mjs` under `hooks` in `settings.json`: updates leave it that way.
 `./install.sh --take hooks.close-stdin` brings it back.
+
+## Notifications
+
+Claude Code tells you by itself that it waits for you or has finished, but only in some terminals. A hook does it in others:
+
+| Terminal | What you get | From |
+|----------|--------------|------|
+| Ghostty, Kitty, iTerm2 (once you allow its alerts) | A desktop notification | Claude Code |
+| WezTerm, Warp, foot | A desktop notification | this hook |
+| The terminal of VS Code 1.110 or newer | A notification in the VS Code window | this hook |
+| Terminal of macOS | The bell | Claude Code when the profile in use has no audible bell, this hook when all profiles have one |
+| Windows Terminal, Windows console, Git Bash, GNOME Terminal, Konsole, Alacritty, xterm, JetBrains, older VS Code | The bell: a sound, a mark or nothing, as you set that terminal | this hook |
+| tmux | The bell of the terminal around it, or Claude Code's own notification with `allow-passthrough` and one of its terminals (Claude Code 2.1.326 or newer) | either one |
+| Over SSH, or a terminal that it does not know | Nothing from this hook, since Claude Code can be notifying there. VS Code, foot, Alacritty and tmux work | - |
+
+- **It waits for you**: a permission, a question or a form is open and you have typed nothing for about 6 seconds.
+- **It has finished**: a minute after its answer, if you have typed nothing since and no agent still works in the background. So not for
+  each short answer that you read at once, nor for each agent.
+
+This is the timing of Claude Code. The hook says only that, in the language of the status line, and nothing of the conversation. The
+notifications of Claude Code itself can show the start of an answer: `/config` turns that off. It needs Claude Code 2.1.141.
+
+**To turn all of them off**, set this in `settings.json`, or choose it under "Local notifications" in `/config`:
+
+```json
+{ "preferredNotifChannel": "notifications_disabled" }
+```
+
+With any value but `auto`, Claude Code follows your choice and the hook stays silent: `terminal_bell` rings in every terminal, also over
+SSH. The hook does not see a value given with `claude --settings`, or by your organization other than in `managed-settings.json`: there, remove it.
+When you have a `Notification` hook of your own, this one is not added, and a `note:` says so.
+
+**To remove only the hook**, delete the entry with `volchan-notify.mjs` under `hooks` in `settings.json`: updates leave it that way.
+`./install.sh --take hooks.notify` brings it back.
 
 ## New versions
 
