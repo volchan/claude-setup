@@ -72,7 +72,7 @@ export function liveLog() {
       last = Date.now();
       let { raw = '', line } = open[from] ?? {};
       // `claude` leaves "Adding marketplace…" without an end of line, then goes on after it. Dots in an address end nothing.
-      const parts = (raw + data).replace(/\r\n/g, '\n').split(/\n|(?<=…|\.\.\.)(?=[^\s.…])(?<!\/\/[^/\s]{0,999}|[^\s/'"]:[^\s/'"]{1,999})/);
+      const parts = (raw + data).replace(/\r\n/g, '\n').split(/\n|(?<=…|\.\.\.)(?=[^\s.…])(?<!\/\/[^/\s]{0,999}|[^\s/'"]:[^\s/'"]{1,999}|[?&][^=\s]{0,99}=[^&\s'"]{1,999})/);
       for (const [i, part] of parts.entries()) {
         if (i) line = undefined;
         const text = lastOf(part, i === parts.length - 1);

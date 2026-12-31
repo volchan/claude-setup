@@ -41,6 +41,7 @@ assert.deepEqual(after('✅ a ✘ b ⚠️ c ❯ d\n'), [$, '✓ a × b ! c › 
 assert.deepEqual(after('fatal: https://me:pass@host/x?token=abc ghp_abcdefghij\n'), [$, 'fatal: https://host/x?token=*** ***']);
 // With dots in it, which end a line elsewhere.
 for (const dots of ['...', '…']) assert.deepEqual(after(`fatal: https://me:pa${dots}word@host/x...then me:pa${dots}word@host\n`), [$, 'fatal: https://host/x...', 'then host']);
+for (const dots of ['...', '…']) assert.deepEqual(after(`from https://host/x?a=1&token=first${dots}last\n`), [$, 'from https://host/x?a=***&token=***']);
 // A long line takes no time.
 const start = Date.now();
 withoutSecrets(':'.repeat(2000));
