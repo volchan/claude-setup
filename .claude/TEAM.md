@@ -29,7 +29,7 @@ Paths do not overlap, but for `.claude/release.sh`: it goes with the workflows, 
 | Agent | Owns |
 |-------|------|
 | `project-manager` | `.claude/`, `.gitignore` |
-| `installer-engineer` | `install.sh`, `install.ps1`, `get.sh`, `get.ps1`, `setup/*.mjs`, `setup/known-files.json`, `INSTALL.md` |
+| `installer-engineer` | `install.sh`, `install.ps1`, `get.sh`, `get.ps1`, `setup/*.mjs`, `setup/terminal.*`, `setup/known-files.json`, `INSTALL.md` |
 | `statusline-engineer` | `home/statusline/` |
 | `config-curator` | `setup/settings.json`, `home/rules/`, `home/skills/`, `home/hooks/` |
 | `release-engineer` | `.github/`, `.gitattributes`, `LICENSE`, `THIRD_PARTY.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` |
