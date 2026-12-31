@@ -700,18 +700,24 @@ try {
   // White, One Light, Solarized, Gruvbox, Rosé Pine Dawn, Catppuccin Latte, Tokyo Night Day. Black, GitHub, VS Code, Catppuccin Mocha.
   const grounds = { light: ['#ffffff', '#fafafa', '#fdf6e3', '#fbf1c7', '#faf4ed', '#eff1f5', '#e1e2e7'], dark: ['#000000', '#0d1117', '#1e1e1e', '#1e1e2e'] };
   for (const [name, palette] of Object.entries(PALETTES)) {
-    assert.deepEqual(Object.keys(palette), Object.keys(PALETTES.dark), name);
+    assert.deepEqual(Object.keys(palette).filter(role => !role.endsWith('Bar')), Object.keys(PALETTES.dark), name);
+    if (name.startsWith('light')) assert.deepEqual(Object.keys(palette).slice(12), ['okBar', 'warnBar', 'highBar', 'alertBar'], name);
     for (const [role, hex] of Object.entries(palette)) for (const ground of grounds[name.split('-')[0]]) for (const c of [rgb(hex), few(rgb(hex))]) {
-      const got = contrast(c, rgb(ground)), least = role === 'frame' ? 1.4 : 4.5;
-      assert.ok(got >= least, `${name}: ${role} ${hex}${c.join() === rgb(hex).join() ? '' : ' in 256 colours'} on ${ground} has a contrast of ${got.toFixed(2)}, ${least} at least`);
+      const got = contrast(c, rgb(ground)), isExact = c.join() === rgb(hex).join();
+      let least = 4.5;
+      if (role.endsWith('Bar')) least = 3;
+      if (role === 'frame') least = name.startsWith('light') ? 3 : 1.4;
+      // Accepted: the gold of the light bars gets paler in 256 colours, 2.58 on the darkest of these backgrounds. The number says the level too.
+      if (name === 'light' && role === 'warnBar' && !isExact) least = 2.5;
+      assert.ok(got >= least, `${name}: ${role} ${hex}${isExact ? '' : ' in 256 colours'} on ${ground} has a contrast of ${got.toFixed(2)}, ${least} at least`);
     }
   }
   // Without red cones, then without green ones (Viénot 1999, on linear light). The distance is that of OKLab: 0.02 is just seen side by side.
   const blind = { protan: [[0.11238, 0.88762, 0], [0.11238, 0.88762, 0], [0.00401, -0.00401, 1]], deutan: [[0.29275, 0.70725, 0], [0.29275, 0.70725, 0], [-0.02234, 0.02234, 1]] };
   const oklab = c => mix([[0.2104542553, 0.793617785, -0.0040720468], [1.9779984951, -2.428592205, 0.4505937099], [0.0259040371, 0.7827717662, -0.808675766]],
     mix([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]], c).map(Math.cbrt));
-  for (const name of ['dark-daltonized', 'light-daltonized']) for (const [eye, rows] of Object.entries(blind)) for (const as of [c => c, few]) {
-    const seen = ['ok', 'warn', 'high', 'alert'].map(role => [role, oklab(mix(rows, as(rgb(PALETTES[name][role])).map(linear)))]);
+  for (const name of ['dark-daltonized', 'light-daltonized']) for (const [eye, rows] of Object.entries(blind)) for (const as of [c => c, few]) for (const end of ['', 'Bar']) {
+    const seen = ['ok', 'warn', 'high', 'alert'].map(role => [role + end, oklab(mix(rows, as(rgb(PALETTES[name][role + end] ?? PALETTES[name][role])).map(linear)))]);
     seen.forEach(([a, x], i) => seen.slice(i + 1).forEach(([b, y]) => {
       const apart = Math.hypot(...x.map((v, k) => v - y[k]));
       assert.ok(apart >= 0.06, `${name}, ${eye}${as === few ? ', 256 colours' : ''}: ${a} and ${b} look the same (${apart.toFixed(3)})`);
@@ -737,7 +743,7 @@ try {
     assert.ok(r.stdout, 'something is drawn');
     const used = new Set(Array.from(r.stdout.matchAll(/\x1b\[38;2;(\d+);(\d+);(\d+)m/g), ([, ...c]) => `#${c.map(v => Number(v).toString(16).padStart(2, '0')).join('')}`));
     const names = Object.keys(PALETTES).filter(name => [...used].every(c => Object.values(PALETTES[name]).includes(c)));
-    return { name: names[0] ?? `none: ${[...used]}`, layout: strip(r.stdout) };
+    return { name: names[0] ?? `none: ${[...used]}`, layout: strip(r.stdout), out: r.stdout };
   };
   const follows = (expected, when, extra) => assert.equal(draw(extra).name, expected, when);
   follows('dark', 'no settings');
@@ -747,6 +753,14 @@ try {
     ['auto', 'dark'], ['new-theme', 'dark'], ['__proto__', 'dark'], ['', 'dark'], ['custom:gone', 'dark'], ['custom:../settings', 'dark'], ['custom:plugin:light', 'dark']]) {
     put('.claude/settings.json', { theme }); follows(expected, theme);
     assert.equal(draw().layout, layout, `${theme}: only the colours change`);
+  }
+  // The dots of a gauge and its number, at 20, 60, 75 and 90%.
+  const code = hex => `\x1b[38;2;${[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(';')}m`;
+  for (const [name, palette] of Object.entries(PALETTES)) for (const [p, level] of [[20, 'ok'], [60, 'warn'], [75, 'high'], [90, 'alert']]) {
+    put('.claude/settings.json', { theme: name }); input.context_window.used_percentage = p;
+    const row = draw().out.split('\n')[1];
+    assert.ok(row.includes(`${code(palette[`${level}Bar`] ?? palette[level])}●`), `${name}, ${p}%: the dots`);
+    assert.ok(row.includes(`${code(palette[level])}${p}%`), `${name}, ${p}%: the number`);
   }
   for (const [theme, expected] of [[{ base: 'light' }, 'light'], [{ base: 'light-daltonized', overrides: { text: '#000000' } }, 'light-daltonized'], [{ name: 'x' }, 'dark'], [{ base: 'x' }, 'dark'], [{ base: { toString: 1 } }, 'dark'], ['{', 'dark'], ['null', 'dark']]) {
     put('.claude/settings.json', { theme: 'custom:mine' }); put('.claude/themes/mine.json', theme); follows(expected, `custom: ${JSON.stringify(theme)}`);

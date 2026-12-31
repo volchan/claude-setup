@@ -36,14 +36,19 @@ const DARK = {
   high: '#fea172',
   alert: '#ff7675',
 };
+// okBar and the like: the filled dots of a gauge, brighter than a text. A palette without them uses the colour of the level.
 const LIGHT = {
-  text: '#1c1c1c', muted: '#444444', dim: '#585858', frame: '#a8a8a8', personal: '#a0195a', info: '#0a4ca8', accent: '#6a19b0', place: '#004c4c',
-  ok: '#004c19', warn: '#4c4a00', high: '#7a1900', alert: '#b00c0c',
+  text: '#191433', muted: '#3a3a3a', dim: '#595959', frame: '#787878', personal: '#a3197c', info: '#0a4cab', accent: '#6d19b2', place: '#00484c',
+  ok: '#004c19', warn: '#4c4200', high: '#7f1900', alert: '#b20030',
+  okBar: '#007f4c', warnBar: '#a87800', highBar: '#b24c00', alertBar: '#e00019',
 };
 export const PALETTES = {
   __proto__: null, dark: DARK, light: LIGHT,
-  'dark-daltonized': { ...DARK, ok: '#4a9ef5', high: '#ff9f40', alert: '#ff9ecb' },
-  'light-daltonized': { ...LIGHT, ok: '#0a4ca8', high: '#3c1400', alert: '#a0008c' },
+  'dark-daltonized': { ...DARK, dim: '#8d93a3', frame: '#6a7486', personal: '#e3a6d8', info: '#9cc4ee', ok: '#3d9bff', warn: '#fff0a0', high: '#f7b90f', alert: '#ff6a3a' },
+  'light-daltonized': {
+    ...LIGHT, personal: '#6b1966', info: '#2b3f7f', ok: '#0a4cb2', high: '#3c1400', alert: '#a5007a',
+    okBar: '#004cff', warnBar: '#b24c00', highBar: '#6b1900', alertBar: '#e5007f',
+  },
 };
 // The palette in use.
 export let T = PALETTES.dark;
@@ -126,12 +131,13 @@ export function clip(s, w) {
 export const firstFit = (w, texts) => texts.find(s => vlen(s) <= w) ?? clip(texts.at(-1), w);
 
 // ── Value colours: green → yellow → orange → red ──
-export const heat = p => p >= 85 ? T.alert : p >= 70 ? T.high : p >= 50 ? T.warn : T.ok;
+const level = p => p >= 85 ? 'alert' : p >= 70 ? 'high' : p >= 50 ? 'warn' : 'ok';
+export const heat = p => T[level(p)];
 const clampP = p => Math.min(100, Math.max(0, p || 0));
 // Whole cells: 1 at least as soon as something is used, all of them only at 100%.
 export function bar(p, n) {
   const on = !p ? 0 : p >= 100 ? n : Math.max(1, Math.min(n - 1, Math.round(p * n / 100)));
-  return fg(heat(p), '●'.repeat(on)) + fg(T.frame, '·'.repeat(n - on));
+  return fg(T[`${level(p)}Bar`] ?? heat(p), '●'.repeat(on)) + fg(T.frame, '·'.repeat(n - on));
 }
 
 export const pct = p => bold(fg(heat(p), L.pct(Math.round(p))));
