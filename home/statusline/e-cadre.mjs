@@ -1,7 +1,7 @@
 // E — Frame: the session and the project in the top border, two gauges beside two, the background work, then badges and alerts.
 import { P, T, L, bar, bold, clip, fg, pct, pad, short, firstFit, vlen, run } from './lib.mjs';
 export const name = 'Cadre';
-const line = s => fg(T.track, s), join = (parts, sep) => parts.filter(Boolean).join(sep);
+const line = s => fg(T.frame, s), join = (parts, sep) => parts.filter(Boolean).join(sep);
 
 // The cells that texts take in a border: corners and dashes, a space around each text.
 const taken = parts => parts.filter(Boolean).reduce((n, p) => n + vlen(p) + 3, 3);

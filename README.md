@@ -373,6 +373,11 @@ on the original command, yours too, may no longer match. With rtk, list the comm
 - **Status line language**: English or French labels. `./install.sh --lang en|fr` sets it. Without the option
   the installer keeps the previous choice; when there is none, a first install asks on a terminal, and it is English
   elsewhere. It is stored in `statusline/lang` in the Claude dir.
+- **Status line colours**: they follow the theme of Claude Code, and the `daltonized` ones never set red against green. Your custom theme
+  counts as its `base`, one from a plugin as `dark`. A theme in managed settings, or given on the command line, is not seen. With `auto`,
+  Claude Code does not tell the status line what the terminal answered: only `COLORFGBG` does, which iTerm2 and Konsole set when they
+  open, so a background changed later is not seen. Without it the status line is dark. If the colours do not suit your background, pick
+  `light` or `dark` with `/theme`.
 - **Language of the answers**: `./install.sh --claude-lang fr`, or any name such as `italian`, sets `language` in `settings.json`: Claude
   and its agents answer in it, and `/config` changes it. Files stay in English: code, comments, docs, commits. A first
   install asks on a terminal. Without a terminal or the option, your `language` stays as it is, set or not.
