@@ -25,14 +25,15 @@ const VERSION = /(--version |volchan-code-|Volchan code v|release download v|ref
 const help = execFileSync(process.execPath, ['setup/install.mjs', '.', '', '', '', '', '--help'], { encoding: 'utf8' });
 // --version is for get.sh and get.ps1, which give the others to the installer.
 const options = [...help.matchAll(/^ +(--[a-z-]+)/gm)].map(([, option]) => option), known = [...options, '--version'];
+// Those of a line of code that is an option, or from the name of an installer on.
+const optionsIn = code => code.flatMap(line => /(^--[a-z]|(install|get)\.(sh|ps1)).*/.exec(line)?.[0].match(/(?<![\w-])--[a-z][a-z-]*/g) ?? []);
 if (!options.length) wrong.push('install.sh --help: no option found: update .claude/check-docs.mjs');
 for (const file of ['README.md', 'INSTALL.md']) {
   if (process.argv[2] === '--write') fs.writeFileSync(file, read(file).replace(VERSION, `$1${latest}`));
   const text = read(file), versions = [...text.matchAll(VERSION)], { code } = split(text);
   if (!versions.length) wrong.push(`${file}: no version found in its commands: update VERSION in .claude/check-docs.mjs`);
   for (const [all, , version] of versions) if (version !== latest) wrong.push(`${file} says "${all}", but the newest release of CHANGELOG.md is ${latest}. Run: node .claude/check-docs.mjs --write`);
-  const given = code.flatMap(line => /(^--[a-z]|(install|get)\.(sh|ps1)).*/.exec(line)?.[0].match(/(?<![\w-])--[a-z][a-z-]*/g) ?? []);
-  for (const option of given) if (!known.includes(option)) wrong.push(`${file}: ${option} is not an option of install.sh. Correct it, or write it after the command it belongs to`);
+  const given = optionsIn(code);
   if (file === 'README.md') for (const option of options) if (!given.includes(option)) wrong.push(`${file}: the option ${option} of install.sh is missing: add it`);
 }
 
@@ -61,6 +62,8 @@ for (const file of files.filter(f => /^([^/]+\.md|\.claude\/.*\.md|\.github\/.*\
   }
   // Old entries name files that are gone. The agents name files that git ignores.
   if (file === 'CHANGELOG.md' || file.startsWith('.claude/agents/')) continue;
+  // The rules of the agents name options of git.
+  if (!file.startsWith('.claude/')) for (const option of optionsIn(code)) if (!known.includes(option)) wrong.push(`${file}: ${option} is not an option of install.sh. Correct it, or write it after the command it belongs to`);
   for (const line of code) for (const [name] of line.matchAll(/(?<![\w./~$>\\-])(home|setup|docs|\.claude|\.github)\/[\w.*/-]*/g)) if (!exists(name)) wrong.push(`${file}: there is no ${name} in this repo: correct it`);
 }
 
