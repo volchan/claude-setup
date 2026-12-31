@@ -257,12 +257,16 @@ try {
   }
   assert.equal(written().filter(p => p.endsWith('.json')).length, 3, 'snapshot, session and cache are written');
   assertPrivate('created');
+  assert.ok(!fs.existsSync(path.join(dir, hud, 'config-cache')), 'a folder of an older version is not made again');
 
   // Files left readable by an earlier version: fixed when rewritten.
   for (const p of written()) fs.chmodSync(p, fs.statSync(p).isDirectory() ? 0o755 : 0o644);
   fs.appendFileSync(transcript, turn(use('3', 'Read', {})));
+  const older = path.join(dir, hud, 'config-cache');
+  fs.mkdirSync(older); fs.chmodSync(older, 0o755);
   render();
   assertPrivate('rewritten');
+  if (process.platform !== 'win32') assert.equal(fs.statSync(older).mode & 0o777, 0o700, 'the cache of an older version too');
 
   // Names and texts, from the input or the transcript, new or read from its cache: plain text on one row.
   // Each line: how many places show the value, the input, the transcript.

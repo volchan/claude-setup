@@ -1,8 +1,8 @@
 // The questions of a run in a terminal. The answers become options of install.mjs, which does the rest.
 import { createInterface } from 'node:readline';
-import { unitsOf } from './files.mjs';
+import { unit, unitsOf } from './files.mjs';
 import { languageName, LANGUAGE_SIGNS } from './merge.mjs';
-import { alive, band, bold, cut, fill, flow, frame, ink, keys, label, line as inked, PANES, PROSE, say, show, up, wide, wrap, write } from './stage.mjs';
+import { alive, band, bold, cut, fill, flow, fold, frame, ink, keys, label, line as inked, PANES, PROSE, say, show, up, wide, wrap, write } from './stage.mjs';
 import { listed, speak, spoken, t } from './texts.mjs';
 
 export class Cancelled extends Error {}
@@ -112,8 +112,8 @@ export async function reading(title, rows) {
   });
   await keys((key, done) => { if (key === ' ' && rest()) from += size; else if (['enter', 'left', 'd'].includes(key)) done(); });
 }
-// Rows of [label, text] for `reading`.
-export const table = rows => width => rows.filter(([, text]) => text).flatMap(([about, text]) => wrap(text, Math.min(PROSE, width - 15)).map((l, i) => fill(i ? '' : bold(ink.cyan(about)), 15) + l));
+// Rows of [label, text] for `reading`. In the window, which clips, a long word goes on in the next row. As normal text it stays whole.
+export const table = rows => width => rows.filter(([, text]) => text).flatMap(([about, text]) => wrap(text, Math.min(PROSE, width - 15)).flatMap(l => (up ? fold(l, width - 15) : [l])).map((l, i) => fill(i ? '' : bold(ink.cyan(about)), 15) + l));
 
 // The name of a language for the person: that of an option, or of settings.json.
 export const named = language => ({ en: t('english'), fr: t('french'), english: t('english'), french: t('french') })[language] ?? language;
@@ -257,7 +257,7 @@ export const askNotice = ({ files, ...answer }) => askYesOrNo(answer, 'newVersio
 // names]]. counts: [[what, how many]], for what has no short name.
 const ROOM = 54, KINDS = { commands: 'command_', skills: 'skill_', hooks: 'hook_', rules: 'instructions_' };
 function inWords(room, files, more, counts = []) {
-  const kindOf = f => KINDS[f.split('/')[0]], counted = counts.filter(([, n]) => n).map(([what, n]) => t(what, n));
+  const kindOf = f => (unit(f) === f ? KINDS[f.split('/')[0]] : undefined), counted = counts.filter(([, n]) => n).map(([what, n]) => t(what, n));
   const names = [...files, ...more.flatMap(([, all]) => all), ...counted].join(', ');
   if (wide(names) <= room) return names;
   const kinds = [...Object.values(KINDS).map(kind => [kind, files.filter(f => kindOf(f) === kind)]), ...more].filter(([, all]) => all.length);

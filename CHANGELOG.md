@@ -15,7 +15,7 @@ under Unreleased.
     else the fullest.
   - One row for what runs: the agents, the tasks done, and the time the prompt cache expires, or `cold cache` with the tokens to read again.
   - Alerts are in the bottom border: `5h full around 17:19`, a time instead of a duration, `7d full until Thu 9:00`, and the paid credits.
-  - `Volchan code v0.11.0 available` is a link to the page of the release: Cmd-click on macOS, Ctrl-click elsewhere.
+  - `Volchan code v0.12.0 available` is a link to the page of the release: Cmd-click on macOS, Ctrl-click elsewhere.
   - Gone: running and finished tools, finished agents, duration, API share, lines changed, counts of configuration files, session name, vim
     mode and the version of Claude Code.
 - **`/create-orchestrator` is now `/create-team`, and the agent it makes is `project-manager`**: `claude --agent project-manager`.
@@ -27,6 +27,7 @@ under Unreleased.
 - `/create-team`: the private backlog of a new team shows what waits for you (`you — todo (choose: …)`), and can start with a
   sprint, `Sprint: <goal>`: the project manager proposes it, you approve. Finished tasks and notes go to `.claude/backlog-history.md`,
   ignored by git too. A team you already have changes only if you accept it, when you run the skill again.
+  Its check of a team now gives an error when git does not ignore that file: add `.claude/backlog*.md` to `.gitignore`.
 
 ### Fixed
 
@@ -34,6 +35,9 @@ under Unreleased.
   already there are not removed: you can delete them.
 - Once herdr is gone, an update also removes the settings it had added for `herdr-open-url`: artifacts open by themselves again.
 - In a terminal, the last screen of an update names your other accounts with this setup, and the command that updates each.
+- In a terminal, an update, `--take` or `--restore` no longer says that a folder is removed when files stay in it.
+- In a terminal, the details of an update (`d`) show long commands whole. In a narrow window, their end was cut.
+- In a terminal, the screen of an uninstall no longer names `CLAUDE.md` twice.
 
 ## [0.10.0] - 2026-12-30
 

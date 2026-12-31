@@ -318,7 +318,7 @@ export const STAYS = [
   ['note: this setup is also in other accounts, which this run does not change. To update them:{0}', "note : ce setup est aussi dans d'autres comptes, que cette commande ne change pas. Pour les mettre à jour :{0}"],
   ['note: {0} stays deleted', 'note : {0} reste supprimé'],
   ['note: the other files of {0} are not updated either, they work together', 'note : les autres fichiers de {0} ne sont pas mis à jour non plus, ils vont ensemble'],
-  ['note: {0} is now {1}, which is not installed: what you have, changed or deleted under either name stays. To take it: {2}, yours is saved first', "note : {0} s'appelle maintenant {1}, qui n'est pas installé : ce que tu as, as modifié ou as supprimé sous l'un des deux noms reste tel quel. Pour le prendre : {2}, le tien est sauvegardé avant"],
+  ['note: {0} is now {1}, which is not installed: what you have, changed or deleted under either name stays. To take it, with yours saved first: {2}', "note : {0} s'appelle maintenant {1}, qui n'est pas installé : ce que tu as, as modifié ou as supprimé sous l'un des deux noms reste tel quel. Pour le prendre, le tien étant sauvegardé avant : {2}"],
   ['note: Claude loads both {0} and {1}: delete the one you do not need', "note : Claude charge {0} et {1} : supprime celui dont tu n'as pas besoin"],
   ['note: the instructions of this setup are now in {0}, CLAUDE.md is yours to write', "note : les consignes de ce setup sont maintenant dans {0}, CLAUDE.md est à toi"],
   ['note: your CLAUDE.md holds {0} paragraphs that are also in {1}: Claude may load them twice. Remove them from CLAUDE.md', 'note : ton CLAUDE.md contient {0} paragraphes qui sont aussi dans {1} : Claude peut les charger deux fois. Retire-les de CLAUDE.md'],

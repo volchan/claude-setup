@@ -1395,7 +1395,7 @@ function prepare({ lang, claudeLang, speaks, take, replace, skipPlugins, dryRun 
   const { past, manifest, first, theirs, updating } = readState(dryRun), id = newId(past);
   const backup = first ? original : `${backups}/${id}`;
   mustBeWritable(`${backup}/settings.json`);
-  const { actions, lines, files, folders, differ } = planFiles({ claudeDir, lang, replace, take, before: manifest.files, made: theirs.folders });
+  const { actions, lines, files, folders, differ, noted } = planFiles({ claudeDir, lang, replace, take, before: manifest.files, made: theirs.folders });
   const ownScript = f => files.has(f), keeps = keepsAfter(actions);
   if (replace) take = [...take, 'all'];
   const settings = plan(claudeDir, { ourScript: ownScript, keeps, take, before: manifest.settings, first, wrote: theirs.wrote, theirs: theirs.settings, claudeLang });
@@ -1409,7 +1409,7 @@ function prepare({ lang, claudeLang, speaks, take, replace, skipPlugins, dryRun 
   const hidesBand = wanted.todo.includes(BAND.plugin) && !manifest.plugins.has(BAND.plugin) && !was.needs(marketplaceOf(BAND.plugin), []) && !fs.lstatSync(`${claudeDir}/${BAND.file}`, { throwIfNoEntry: false });
   for (const f of [...actions.map(a => a.f), ...(hidesBand ? [BAND.file] : [])]) mustBeWritable(`${claudeDir}/${f}`);
   const changing = first || actions.length > 0 || settings.changed || !!manifest.broken;
-  return { changing, skipPlugins, lang, differ, commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownScript, keeps, take, settings, was, wanted, hidesBand, record };
+  return { changing, skipPlugins, lang, differ, noted, commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownScript, keeps, take, settings, was, wanted, hidesBand, record };
 }
 
 const olderThan = manifest => isOlder(ownVersion, manifest.version) && `warn: version ${manifest.version} was installed here, and ${ownVersion} is older. If you did not ask for it, see https://github.com/volchan/volchan-code/releases`;

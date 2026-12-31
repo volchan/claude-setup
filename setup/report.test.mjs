@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { stripVTControlCharacters } from 'node:util';
 import { liveLog } from './live.mjs';
+import { reading, table } from './menu.mjs';
 import { follow, previewed } from './report.mjs';
-import { useTerminal, wide, wrap } from './stage.mjs';
+import { closeStage, openStage, useTerminal, wide, wrap } from './stage.mjs';
 import { speak, stays } from './texts.mjs';
 
 // A command stays whole, as install.mjs gives it: one of its lines alone could be about another account.
@@ -110,4 +111,18 @@ for (const lang of ['en', 'fr']) for (let size = 40; size < 100; size++) {
       `note: node is not on your PATH, so the status line and the hooks do not run. Add this folder to it, then restart Claude Code: ${folder}`].map(stays) });
   } finally { process.stdout.write = write; }
   for (const one of [added, commands[0].replace('un', ''), folder]) assert(text.includes(one), `${size}: ${text}`);
+}
+// In the window, which clips, the details of a run lose no character of a long command.
+for (const name of ['setRawMode', 'setEncoding', 'resume', 'pause', 'on', 'off']) process.stdin[name] = () => process.stdin;
+const long = 'note: skills/create-orchestrator/ is now skills/create-team/, which is not installed: what you have, changed or deleted under either name stays. To take it, with yours saved first: curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | sh -s -- --take skills/create-team';
+for (const lang of ['en', 'fr']) for (const size of [80, 81, 100, 130]) {
+  speak(lang); columns(size);
+  const note = stays(long);
+  assert(lang === 'en' || note !== long);
+  let text = '';
+  process.stdout.write = more => { text += more; };
+  try { await openStage({}, { still: true }); text = ''; reading('Details', table([['Notes', note]])); closeStage(); } finally { process.stdout.write = write; }
+  // One row of the frame after each move of the cursor.
+  const shown = text.split('\x1b[?2026l')[0].split(/\x1b\[\d+;1H/).map(row => /│ +(?:Notes)?(.*?) *│/.exec(stripVTControlCharacters(row))?.[1] ?? '').join('');
+  assert.equal(shown.replace(/\s/g, ''), note.replace(/\s/g, ''), `${lang}, ${size}`);
 }

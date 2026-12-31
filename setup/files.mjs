@@ -28,7 +28,11 @@ const FORMAT = 3;
 // The files of such a folder work together: they are all updated, or none is. So does a file with the one of its old name.
 export const unit = f => /^(statusline|skills\/[^/]+)\//.exec(f)?.[0] ?? renamed.get(f) ?? f;
 // differ: from planFiles. A folder that is kept is not named for the one file that changes in it, the language of the status line.
-export const unitsOf = (actions, verb, differ) => [...new Set(actions.filter(a => a.verb === verb).map(a => (differ?.has(unit(a.f)) ? a.f : unit(a.f))))];
+// Nor is a folder that stays named as removed: the files that go from it are, unless another verb names it already.
+export function unitsOf(actions, verb, differ) {
+  const isNamed = u => actions.some(a => a.verb !== 'remove' && unit(a.f) === u);
+  return [...new Set(actions.filter(a => a.verb === verb && !(a.isPart && isNamed(unit(a.f)))).map(a => (a.isPart || differ?.has(unit(a.f)) ? a.f : unit(a.f))))];
+}
 // Nothing else is ever removed, whatever the manifest says.
 const places = /^(?!.*\.\.)((CLAUDE|RTK)\.md$|(commands|hooks|rules|skills|statusline)\/)/;
 
@@ -36,6 +40,13 @@ const places = /^(?!.*\.\.)((CLAUDE|RTK)\.md$|(commands|hooks|rules|skills|statu
 export const hash = data => crypto.createHash('sha256').update(data.toString('latin1').replace(/\r\n/g, '\n'), 'latin1').digest('hex');
 const walk = (dir, at = '') => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? walk(`${dir}/${e.name}`, `${at}${e.name}/`) : e.isFile() && e.name !== '.DS_Store' ? [at + e.name] : []);
+// isPart, on a file that goes: its folder keeps others. One that cannot be read stays too.
+function markParts(claudeDir, actions) {
+  const gone = actions.filter(a => a.verb === 'remove'), goes = new Set(gone.map(a => a.f));
+  const keeps = dir => { try { return walk(`${claudeDir}/${dir}`, dir).some(f => !goes.has(f)); } catch { return true; } };
+  for (const a of gone) if (unit(a.f).endsWith('/')) a.isPart = keeps(unit(a.f));
+  return actions;
+}
 // The tests stay in the repo.
 const toInstall = walk(home).filter(f => !f.endsWith('.test.mjs'));
 
@@ -182,7 +193,7 @@ function planUnits(items, { before, inside, replace, take = [] }) {
 
 // before: the files of the manifest. made: the folders of theirs.json. take: names, those of fileNames among them. Gives what to
 // do, what to tell the person, the files and folders of the next record, and in `differ` the files of the person that stay where
-// this setup has its own: { name: [files] }.
+// this setup has its own: { name: [files] }. noted: the names there that a line gives the command for.
 export function planFiles({ claudeDir, lang, replace, take = [], before, made }) {
   const { exists, read, inside } = disk(claudeDir);
 
@@ -222,12 +233,13 @@ export function planFiles({ claudeDir, lang, replace, take = [], before, made })
   const { actions, lines, files, differ, hint } = planUnits([...shipped.map(f => look(f, true)), ...retired.filter(f => ![...stands.values()].includes(f)).map(f => look(f, false))], { before, inside, replace, take });
   if (hint) lines.push("note: to take this setup's version of these files, and all its settings, run ./install.sh --replace: yours are saved first");
 
+  const noted = [];
   if (held) {
     for (const f of oldFiles) if (before.has(f)) files.set(f, before.get(f));
     const theirs = bothFiles.filter(changed);
     for (const f of theirs) lines.push(`kept: ${f}, ${before.has(f) ? 'which you changed' : 'yours or changed by you'}`);
-    if (theirs.length) differ.set(unit(theirs[0]), theirs);
-    lines.push(`note: ${OLD_SKILL} is now ${SKILL}, which is not installed: what you have, changed or deleted under either name stays. To take it: ./install.sh --take ${SKILL.slice(0, -1)}, yours is saved first`);
+    if (theirs.length) { differ.set(unit(theirs[0]), theirs); noted.push(unit(theirs[0])); }
+    lines.push(`note: ${OLD_SKILL} is now ${SKILL}, which is not installed: what you have, changed or deleted under either name stays. To take it, with yours saved first: ./install.sh --take ${SKILL.slice(0, -1)}`);
   }
 
   // planSkills() has their next text.
@@ -256,7 +268,7 @@ export function planFiles({ claudeDir, lang, replace, take = [], before, made })
   // An install from before theirs.json: the folders that hold its files are taken for its own, and only go when empty.
   const folders = [...new Set([...(made ?? ownFiles(claudeDir, before).flatMap(parents)),
     ...madeFor(actions, exists)])].sort();
-  return { actions, lines, files, folders, differ };
+  return { actions: markParts(claudeDir, actions), lines, files, folders, differ, noted };
 }
 
 // The skills that come with the program of plannotator, once their source is there. source: the files of skillFiles(). all: also those that were
@@ -268,7 +280,7 @@ export function planSkills({ claudeDir, before, source, all }) {
     return item.data && !before.has(f) ? { ...item, state: 'theirs' } : item;
   });
   const { actions, lines, files, differ } = planUnits([...items, ...mine.filter(f => !source.has(f) && read(f)).map(f => lookAt(f, null, at))], { before, inside });
-  return { actions, lines, files, folders: madeFor(actions, exists), differ };
+  return { actions: markParts(claudeDir, actions), lines, files, folders: madeFor(actions, exists), differ };
 }
 
 // How many commands, skills… the person has beside those of this setup. own: from ownFiles. differ: from planFiles.
@@ -319,7 +331,7 @@ export function planBack({ claudeDir, before, originals, to }) {
   for (const f of before.keys()) {
     if (!names.includes(f) && !isSkill(f) && places.test(f) && inside(f) && !to?.files.has(f)) lines.push(`kept: ${f}, which this version of the setup does not know`);
   }
-  return { actions, lines, kept };
+  return { actions: markParts(claudeDir, actions), lines, kept };
 }
 
 // Removes these folders when they are empty, and nothing else: only those that a file of this setup can be in. Gives the lines
