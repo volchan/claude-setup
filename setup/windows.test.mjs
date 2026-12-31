@@ -57,7 +57,7 @@ assert.deepEqual(stopped([10, 1, 100], [1, 10, 110], [20, 1, 120]), [10]);
 assert.deepEqual(treeOf(10, [[10, 1, 100], [11, 10, 201], [12, 11, 150], [13, 10, 200]].map(([pid, parent, created]) => ({ pid, parent, created })), 1, 200), [10, 13]);
 assert.deepEqual([stopped(), stopped([11, 10, 110]), treeOf(1, [{ pid: 1, parent: 0, created: 1 }], 1)], [[], [], []]);
 
-// A program and one that it started, which holds its output open. With the list, both end. Without it, in 1 ms, only the first one, and `close`
+// A program and one that it started, which holds its output open. With the list, both end. Without it, in 1 ms, only the first one is stopped, and `close`
 // comes all the same. Elsewhere than on Windows, a program that prints a list: a good one, one without a time, one that was cut. The
 // last one is in a folder that cannot be read.
 const isAlive = pid => { try { return process.kill(pid, 0); } catch { return false; } };
@@ -77,7 +77,9 @@ try {
       if (win && all && process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `stopTree: ${Date.now() - start} ms\n`);
       assert(await Promise.race([closed, new Promise(resolve => setTimeout(resolve, 10000, false).unref())]), 'no close');
       for (let i = 0; all && isAlive(other) && i < 50; i++) await new Promise(resolve => setTimeout(resolve, 100));
-      assert.deepEqual([isAlive(child.pid), isAlive(other)], [false, !all], list);
+      assert(!isAlive(child.pid), list);
+      // On Windows, Node.js ends what it started when it ends itself.
+      if (all || !win) assert.equal(isAlive(other), !all, list);
     } finally { child.kill(); if (isAlive(other)) process.kill(other); }
   }
 } finally { if (!win) fs.chmodSync(`${root}/System32`, 0o755); fs.rmSync(root, { recursive: true }); }

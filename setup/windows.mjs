@@ -76,8 +76,9 @@ export function treeOf(root, all, self = process.pid, now = (Date.now() + 116444
 }
 const LIST = "Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, CreationDate | Where-Object CreationDate | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, $_.CreationDate.ToFileTimeUtc() }";
 // Stops a program that spawn() started, with what it started. Without a list of the processes within limit, in ms, the program alone. Not
-// with taskkill /T: nothing says that it compares the times.
-export function stopTree(child, limit = 1500) {
+// with taskkill /T: nothing says that it compares the times. The list took 1.7 s on a busy machine of GitHub. When the window is closed,
+// Windows gives 5 s, and the installer waits 2 s for the last writes.
+export function stopTree(child, limit = 2500) {
   // Once is enough, and after its end its id can be that of another program.
   if (!child.killed && child.exitCode === null && child.signalCode === null) {
     let text = '';
