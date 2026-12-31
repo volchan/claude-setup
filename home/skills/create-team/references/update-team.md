@@ -31,3 +31,20 @@ An agent named `orchestrator`, with or without a prefix, keeps working. After th
 - `"agent"`, and any `Agent(orchestrator)` rule, in `.claude/settings.json` and `settings.local.json`;
 - the start command, which you give them. An alias or a script that runs `--agent orchestrator` is theirs to change, and a team
   committed for colleagues changes theirs too: say so.
+
+## Move into `.claude/`
+
+A team in another folder moves into the project's `.claude/`, ignored by git, only when the person asks for it. No move when
+git tracks a file there (`git ls-files .claude`): say why.
+
+1. No agent of the team may run. This session has running agents, the backlog has a `doing` or `review` line, or the person has another
+   session of the team open: tell them to finish first, and stop there.
+2. Hide `.claude/` as `custom-folder.md` says.
+3. Copy `TEAM.md`, the agents, `backlog*.md` and the task runner's file into it. A file of that name is there already: leave it, show
+   both to the person, and ask. Do not copy `settings*.json`: say what they hold. Name anything else in the old folder.
+4. In the copies, replace the path of the old `.claude`, however it is written, with the new absolute one, that of the task runner's file
+   with its new place, and the start command with `claude --agent <name>`, without `--add-dir`. Agents keep their names.
+   `grep -rnF "<old folder>" .claude` shows what is left.
+5. Do step 5 of `SKILL.md` with the project root alone.
+6. Never delete the old folder: give the command, to run once the new team has started. Until then it is not passed any more, or each
+   agent exists twice: a shell alias with `--add-dir` and `permissions.additionalDirectories` are theirs to change.

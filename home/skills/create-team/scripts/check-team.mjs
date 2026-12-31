@@ -24,11 +24,15 @@ const theirs = apart ? list(projectDir).map(f => read(path.join(projectDir, f + 
 // orchestrator: the former name of the project manager, which teams keep.
 if (!agents.some(a => /^(.+-)?(project-manager|orchestrator)$/.test(a))) errors.push('agents/project-manager.md: missing');
 
-// A team apart from the project: neither the root nor a worktree holds its files, only their absolute path works.
+// 0: git ignores the file. 1: git would add it, or follows it already. Any other code: no git, no repository here, or a folder outside it.
+const checkIgnore = f => spawnSync('git', ['check-ignore', '-q', '--', path.join(claude, f)], { cwd: root }).status;
+
+// A team that git does not hold, apart from the project or ignored in it: a worktree lacks its files, only their absolute path works.
+const absolute = apart || checkIgnore('TEAM.md') === 0;
 const slash = s => s.replace(/\\/g, '/'), here = slash(claude) + '/';
 const checkPaths = (text, err) => {
-  const stray = apart && slash(text).split(here).join('').match(/[^\s`"']*\.claude\/(TEAM|backlog(-history)?)\.md/)?.[0];
-  if (stray) err(`${stray} is not in ${claude}, write the absolute path`);
+  const stray = absolute && slash(text).split(here).join('').match(/[^\s`"']*\.claude\/(TEAM|backlog(-history)?)\.md/)?.[0];
+  if (stray) err(`${stray}: write the absolute path, in ${claude}`);
 };
 checkPaths(team, m => errors.push(`TEAM.md: ${m}`));
 
@@ -45,7 +49,7 @@ for (const a of agents) {
   else if (/fable/i.test(model ?? '')) warns.push(`agents/${a}.md: model is Fable, set another: the project manager asks before each run on Fable`);
   if (effort && !EFFORTS.test(effort)) err(`unknown effort "${effort}"`);
   if (/\{\{/.test(text)) err('{{placeholder}} left');
-  if (!slash(text).includes(apart ? here + 'TEAM.md' : 'TEAM.md')) err(`does not read ${apart ? path.join(claude, 'TEAM.md') : 'TEAM.md'}`);
+  if (!slash(text).includes(absolute ? here + 'TEAM.md' : 'TEAM.md')) err(`does not read ${absolute ? path.join(claude, 'TEAM.md') : 'TEAM.md'}`);
   else checkPaths(text, err);
   if (theirs.includes(a)) err('the project has an agent of this name, rename yours');
 }
@@ -65,8 +69,8 @@ owned.forEach(([a, p], i) => {
   for (const [b, q] of owned.slice(i + 1)) if (p === q || p.startsWith(q + '/') || q.startsWith(p + '/')) errors.push(`TEAM.md: ${a} (${p}) and ${b} (${q}) overlap`);
 });
 
-// The backlog is local. Exit 1: git would add it, or follows it already. Any other code: no git, no repository here, or a folder outside it.
-if (spawnSync('git', ['check-ignore', '-q', '--', path.join(claude, 'backlog-history.md')], { cwd: root }).status === 1) {
+// The backlog is local.
+if (checkIgnore('backlog-history.md') === 1) {
   errors.push(`${slash(path.relative(root, claude))}/backlog-history.md: not ignored by git, ${apart ? 'hide the folder of the team in .git/info/exclude' : 'add .claude/backlog*.md to .gitignore'}; if it is committed, run git rm --cached on it too`);
 }
 

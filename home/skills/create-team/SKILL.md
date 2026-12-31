@@ -30,9 +30,9 @@ Read the manifests, README, CLAUDE.md, CONTRIBUTING, CI workflows, `git log --on
   `.claude/TEAM.md` and an agent `project-manager`, or `orchestrator`, its former name, with or without a prefix. That agent
   keeps its name, unless the person accepts the rename: use it wherever this skill says `project-manager`. Change only what the
   request or the drift calls for (moved paths, new area, dead command). Never regenerate files: they hold decisions and lessons. Ask nothing that `TEAM.md` answers; no `Role:` line means
-  lead, and the files stay where they are. List what `${CLAUDE_SKILL_DIR}/references/update-team.md` says the team lacks, and
-  apply only what the person accepts. No task runner is not a question either, unless the request is about it: then follow
-  `${CLAUDE_SKILL_DIR}/references/task-runner.md`. Go to steps 5 and 6 after the edit. A team shared by colleagues, when the
+  lead, and the files stay where they are, unless the person asks to move them into `.claude/`. List what
+  `${CLAUDE_SKILL_DIR}/references/update-team.md` says the team lacks, and apply only what the person accepts. No task runner is
+  not a question either, unless the request is about it: then follow `${CLAUDE_SKILL_DIR}/references/task-runner.md`. Go to steps 5 and 6 after the edit. A team shared by colleagues, when the
   person wants their own: ongoing project instead.
 - **Ongoing project**: it holds work of its own, even in a single commit. Conventions come from what the repo does, not from the
   templates: commit style, branches, test commands, languages. Keep existing agents and include them in the team when they fit.
@@ -47,9 +47,14 @@ that the request answers. No question tool: ask them as a numbered list in one m
 1. **Your role on this project?** *Lead*: the team fills the board, creates tickets and publishes as agreed. *Developer*: someone
    else runs the board; the team works on your tickets up to the pull request. Recommend from the owner, `git shortlog -sn HEAD`,
    CODEOWNERS and the protected branch.
-2. **Where do the team's files go?** In the repository, committed (recommended to a lead), or in a folder of your choice, not
-   committed: outside the repository (recommended to a developer, propose a path) or inside it. The folder they name already
-   holds a team: switch to **Update**.
+2. **Where do the team's files go?** Show all these choices, even when you shorten the questions. Leave out only the second, when
+   git tracks a file there (`git ls-files .claude`). A request that says "not committed" does not say where: ask without the first.
+   - *`.claude/`, committed* (recommended to a lead): colleagues and worktrees get the team.
+   - *`.claude/`, ignored by git*: in the project, on this computer only.
+   - *Outside the repository, in `<the path you propose>`* (recommended to a developer): the real path, in the choice itself.
+
+   Another folder, inside the repository too, is a free answer. Never write in a path that they have not seen. The folder
+   they choose already holds a team: switch to **Update**.
 3. **Where are the tickets?** Look first: ticket keys (`ABC-123`) in branches and commits, links in the README and PR template,
    connectors and CLIs of this session (Jira, Linear, GitLab, GitHub Projects, Notion…). Offer what you found.
    - Lead: that tool, GitHub issues with a GitHub Project (existing, or to create), or a local backlog. Recommend where tickets
@@ -82,8 +87,8 @@ when checking takes more than one command. No two authors own the same path.
 Start from `${CLAUDE_SKILL_DIR}/templates/`: `TEAM.md`, `project-manager.md` completed by `role-lead.md` or `role-developer.md` (read
 only the one chosen), and `specialist.md` once per agent.
 
-- `{{TEAM_DIR}}` is `.claude` for a team in the repository, and the start command is `claude --agent project-manager`. Files not
-  committed: follow `${CLAUDE_SKILL_DIR}/references/custom-folder.md` before writing anything.
+- Files committed: `{{TEAM_DIR}}` is `.claude`, and the start command is `claude --agent project-manager`. Files not
+  committed, in `.claude/` or elsewhere: follow `${CLAUDE_SKILL_DIR}/references/custom-folder.md` before writing anything.
 - Replace every `{{…}}`, and delete the lines that do not apply. A generic line that fits any project is noise.
 - Task runner, found or chosen: the checks name its recipes. None: delete that paragraph of `TEAM.md`.
 - Run each check command before writing it down. One that fails today is written with its failure, not as passing.
@@ -114,14 +119,15 @@ that alone?
 ## 6. Report
 
 The team in one table (agent, owns), the decisions taken by default, the decisions left to the person, and the exact
-start command to copy, from the project root. Files committed: `claude --agent project-manager` (or `"agent": "project-manager"` in
-`.claude/settings.local.json` to make it their default there). Custom folder: the end of `custom-folder.md`. For the
-project manager, advise Opus at medium effort, high for a large plan: `--model opus --effort medium`.
+start command to copy, from the project root. Team in `.claude/`, committed or not: `claude --agent project-manager` (or
+`"agent": "project-manager"` in `.claude/settings.local.json` to make it their default there). Another folder: the command of
+`custom-folder.md`. Files not committed: also what that page says to tell them. For the project manager, advise Opus at medium
+effort, high for a large plan: `--model opus --effort medium`.
 
-Say it when it applies: team files that go in the repository must be on the main branch before the first item (a developer, or
+Say it when it applies: committed team files must be on the main branch before the first item (a developer, or
 a protected branch: through a pull request), since a new worktree holds only committed files. If writes to `.claude/` were
 refused, give the draft's location and the command to install it. No commit yet: give the commands for the first one and its
-push, which the project manager branches from. Team files that go in the repository: give their commit and push before the line
+push, which the project manager branches from. Committed team files, or a new line in `.gitignore`: give their commit and push before the line
 below, whose command protects the branch. No remote: the commits only, no push.
 
 The lead of step 4's Tracker line, `GitHub setup:` absent or `not done`, and a `github-steering` folder next to

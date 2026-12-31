@@ -19,7 +19,7 @@ Fill it with the project's own commands, and put the recommended choice first:
 
 - Recommend `just`, unless a line of `task` or "None" describes this project. Give the reason in a few words, from what you read.
 - New project without commands: drop the "Today" sentence.
-- To a developer, say also that the file stays in their own folder, not in the repository.
+- To a developer, say also that the file stays in the team's folder, not in git.
 - "None": write no file and no rule.
 
 ## Install
@@ -93,8 +93,8 @@ tasks:
 
 - **Lead, team files committed**: at the root of the repository, with `.task/` in `.gitignore` for `task`. Give the file to one agent in the ownership table.
   It must be on the main branch before the first item, like the team's files.
-- **Developer, or team files not committed**: never in the repository unless the person asks for it. It goes in the team's folder, or in a folder of theirs outside
-  the repository, and is called from the project or a worktree with its path:
+- **Developer, or team files not committed**: never in git unless the person asks for it. It goes in the team's folder (`.claude/` when that one is ignored by git), or in a
+  folder of theirs outside the repository, and is called from the project or a worktree with its path:
 
 ```sh
 just --justfile "<folder>/justfile" --working-directory . test
@@ -106,6 +106,6 @@ task --taskfile "<folder>/Taskfile.yml" --dir . --temp-dir "<folder>/.task" test
 ## The rule
 
 Keep the "Every useful dev command" paragraph in the Checks section of `TEAM.md`, with the runner's real command, and write the
-recipes in the block under it. File outside the repository: use the long command above, and replace what the paragraph says of docs, CI
+recipes in the block under it. File not in git: use the long command above, and replace what the paragraph says of docs, CI
 and git hooks with "Nothing in the repository, a commit or a pull request names this file". An existing team: add the paragraph from `templates/TEAM.md`, and
 replace the commands that a recipe now covers, in `TEAM.md` and the agents.

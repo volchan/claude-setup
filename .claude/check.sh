@@ -2875,7 +2875,22 @@ team_apart() {
     printf '%s\n' --- 'name: project-manager' 'description: x' --- "$d/.claude/TEAM.md" "$d/.claude/$f.md" > "$d/.claude/agents/project-manager.md"
     node home/skills/create-team/scripts/check-team.mjs "$tmp/project" "$d" || return 1
     echo "\`.claude/$f.md\`" >> "$d/.claude/agents/project-manager.md"
-    ! node home/skills/create-team/scripts/check-team.mjs "$tmp/project" "$d" > "$tmp/out" && grep -qF ".claude/$f.md is not in" "$tmp/out" || { echo "$f"; return 1; }
+    ! node home/skills/create-team/scripts/check-team.mjs "$tmp/project" "$d" > "$tmp/out" && grep -qF ".claude/$f.md: write the absolute path" "$tmp/out" || { echo "$f"; return 1; }
+  done
+}
+# A team in the .claude/ of the project, ignored by git: a worktree does not hold it, so a relative path leads nowhere there.
+team_ignored() {
+  local d f check=home/skills/create-team/scripts/check-team.mjs; d=$(cygpath -m "$tmp" 2>/dev/null || echo "$tmp")/"a project"; mkdir -p "$d/.claude/agents" && git init -q "$d" || return 1
+  # $1: how the agent writes the path of TEAM.md, $2: a line more in TEAM.md.
+  ignored_team() {
+    printf '%s\n' '- Tracker: undecided' '## Who owns what' '| `project-manager` | - |' "${2:-}" > "$d/.claude/TEAM.md"
+    printf '%s\n' --- 'name: project-manager' 'description: x' --- "Read \`$1\`" > "$d/.claude/agents/project-manager.md"
+  }
+  for f in .gitignore .git/info/exclude; do
+    echo /.claude/ > "$d/$f"; ignored_team "$d/.claude/TEAM.md"; node $check "$d" || return 1
+    ignored_team .claude/TEAM.md; ! node $check "$d" > "$tmp/out" && grep -qF 'error: agents/project-manager.md: does not read ' "$tmp/out" || { echo "$f"; cat "$tmp/out"; return 1; }
+    ignored_team "$d/.claude/TEAM.md" 'See `.claude/backlog.md`'; ! node $check "$d" > "$tmp/out" && grep -qF 'error: TEAM.md: .claude/backlog.md: write the absolute path' "$tmp/out" || { echo "$f"; cat "$tmp/out"; return 1; }
+    echo '.claude/backlog*.md' > "$d/$f"; ignored_team .claude/TEAM.md; node $check "$d" && : > "$d/$f" || return 1
   done
 }
 documented_address() { local f; for f in README.md INSTALL.md CHANGELOG.md; do grep -qF "$(sed -n 's/^#   curl -fsSL \(.*\) | sh$/\1/p' get.sh)" $f && grep -qF "$(sed -n 's/^#   irm \(.*\) | iex$/\1/p' get.ps1)" $f || { echo "$f"; return 1; }; done
@@ -3124,6 +3139,7 @@ check "design hook tests" node home/hooks/herdr-design-gate.test.mjs
 check "agent team" node home/skills/create-team/scripts/check-team.mjs .
 check "names of the project manager" team_names
 check "agent team outside the project" team_apart
+check "agent team in .claude, ignored by git" team_ignored
 check "agent team with a local backlog" team_backlog
 check "github-steering stays apart" steering_apart
 check "the files of the agents' tokens" agent_tokens_parse
