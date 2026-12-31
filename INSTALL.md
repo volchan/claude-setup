@@ -18,7 +18,7 @@ the Windows ones are not used.
 ## 1. The command
 
 Without a clone, which is the default: in every command below, put this in place of `./install.sh`, with the same options. It runs the
-installer of the last release, or of the one you name with `--version 1.0.1`, and leaves no copy of it.
+installer of the last release, or of the one you name with `--version 1.1.0`, and leaves no copy of it.
 
 - macOS, Linux, WSL, Git Bash: `curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | sh -s -- <options>`. It
   asks nothing when its output is not a terminal: if yours could be one, send the output to a file (`| cat` would hide the exit
