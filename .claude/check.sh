@@ -593,6 +593,7 @@ moves_rules_at_once() {
   run --skip-plugins && [ ! -e "$c/CLAUDE.md" ] && [ -e "$c/rules/volchan-code.md" ]
 }
 # From v0.10.0, where create-team was create-orchestrator: an unchanged copy moves, one that was changed or deleted stays alone.
+sums_in() { (cd "$1" && find . -type f -exec cksum {} + | sort); }
 renames_team_skill() {
   local old=skills/create-orchestrator new=skills/create-team v=f8e3478
   new_home fresh claude git; run --lang en --skip-plugins && [ -e "$c/$new/SKILL.md" ] && [ ! -e "$c/$old" ] || return 1
@@ -600,22 +601,22 @@ renames_team_skill() {
     [ "$(find "$c/$old" | wc -l | tr -d ' ')" = 2 ] || return 1
   files > "$tmp/first"; run --skip-plugins && unchanged first && run --uninstall --skip-plugins && [ ! -e "$c/$old" ] && [ ! -e "$c/$new" ] || return 1
   old_install $v && run --uninstall --skip-plugins > "$tmp/out" && ! grep '^kept: skills/' "$tmp/out" && [ ! -e "$c/$old" ] || return 1
-  old_install $v && echo mine >> "$c/$old/templates/orchestrator.md" && cp -R "$c/$old" "$tmp/their skill" || return 1
+  old_install $v && echo mine >> "$c/$old/templates/orchestrator.md" && sums_in "$c/$old" > "$tmp/theirs" || return 1
   run --skip-plugins > "$tmp/out" && says "kept: $old/templates/orchestrator.md, which you changed" && grep -q "^note: $old/ is now $new/, which is not installed" "$tmp/out" &&
-    [ ! -e "$c/$new" ] && diff -r "$tmp/their skill" "$c/$old" || return 1
+    [ ! -e "$c/$new" ] && sums_in "$c/$old" > "$tmp/now" && same "$tmp/theirs" "$tmp/now" || return 1
   files > "$tmp/first"; run --skip-plugins && unchanged first || return 1
   run --skip-plugins --take $new && same home/$new/SKILL.md "$c/$new/SKILL.md" && same home/$old/SKILL.md "$c/$old/SKILL.md" && [ "$(tail -n 1 "$c/$old/templates/orchestrator.md")" = mine ] &&
     [ "$(find "$c/$old" -type f | wc -l | tr -d ' ')" = 2 ] && grep -rqx mine "$c/volchan-code/backups" || return 1
   files > "$tmp/first"; run --skip-plugins && unchanged first && run --uninstall --skip-plugins && [ "$(cd "$c/$old" && find . -type f)" = ./templates/orchestrator.md ] && [ ! -e "$c/$new" ] || return 1
   old_install $v && echo mine >> "$c/$old/SKILL.md" && run --skip-plugins && [ ! -e "$c/$new" ] && run --skip-plugins --replace && same home/$old/SKILL.md "$c/$old/SKILL.md" &&
     [ -e "$c/$new/SKILL.md" ] && grep -rqx mine "$c/volchan-code/backups" || return 1
-  old_install $v && rm -r "$c/$old" && run --skip-plugins && files > "$tmp/first" && run --skip-plugins && unchanged first && [ ! -e "$c/$old" ] && [ ! -e "$c/$new" ] || return 1
+  old_install $v && rm -r "${c:?}/$old" && run --skip-plugins && files > "$tmp/first" && run --skip-plugins && unchanged first && [ ! -e "$c/$old" ] && [ ! -e "$c/$new" ] || return 1
   # One of theirs under the new name, even without a SKILL.md: no command that leads nowhere.
   old_install $v && put $new/templates/TEAM.md mine && run --skip-plugins && [ ! -e "$c/$new/SKILL.md" ] && [ -e "$c/$old/templates/TEAM.md" ] || return 1
   # A damaged record says nothing of what is ours: still one copy.
   old_install $v && echo broken > "$c/volchan-code/manifest.json" && run --skip-plugins && [ ! -e "$c/$new" ] && [ -e "$c/$old/templates/orchestrator.md" ] || return 1
   # Their own skill under the new name: the old one stays whole.
-  old_install $v && put $new/SKILL.md mine && command cp -R "$c/$old" "$tmp/whole skill" && run --skip-plugins && [ "$(cat "$c/$new/SKILL.md")" = mine ] && diff -r "$tmp/whole skill" "$c/$old"
+  old_install $v && put $new/SKILL.md mine && sums_in "$c/$old" > "$tmp/whole" && run --skip-plugins && [ "$(cat "$c/$new/SKILL.md")" = mine ] && sums_in "$c/$old" > "$tmp/now" && same "$tmp/whole" "$tmp/now"
 }
 # One changed file of the status line keeps all of its old files: old and new ones do not work together.
 keeps_changed_status_line() {
