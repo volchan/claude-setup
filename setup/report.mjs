@@ -1,5 +1,5 @@
 // What the installer says on a terminal while it works, and once it is done. Without one, it prints its own lines instead.
-import { unitsOf } from './files.mjs';
+import { unit, unitsOf } from './files.mjs';
 import { adds, named, yours } from './menu.mjs';
 import { home, literal, marketplaceOf, pinOf } from './merge.mjs';
 import { alive, band, blocks, bold, cut, dot, ends, fill, flow, frame, ink, label, line, PANES, plain, PROSE, rule, say, show, showBelow, sign, up, wide, wrap } from './stage.mjs';
@@ -184,9 +184,9 @@ export function previewed({ facts, notes, command, run }) {
 
 // An update. changed: it did something. canUndo: something that a restore puts back.
 export function updated({ ready, result, changed, canUndo, isAnswered, notes, run, program, lines }) {
-  const { actions, settings, differ, wanted: { todo, updates, waiting } } = ready, missing = missingOf(result, waiting);
+  const { actions, settings, differ, noted, wanted: { todo, updates, waiting } } = ready, missing = missingOf(result, waiting);
   const files = verb => unitsOf(actions, verb), names = all => (all.length > 5 ? '' : `${t('colon')}${all.join(', ')}`), isIn = p => !result.failed.has(p);
-  const some = (key, all) => (all.length ? [t(key, all.length) + names(all)] : []), plugins = todo.filter(isIn), kept = [...differ.keys(), ...settings.kept];
+  const some = (key, all) => (all.length ? [t(key, all.length) + names(all)] : []), plugins = todo.filter(isIn), kept = [...differ.keys(), ...settings.kept], toTake = kept.filter(name => !noted.includes(name));
   const needs = aboutProgram(program, run).map(text => ['Plannotator', text]);
   if (!changed && !missing && !result.failed.size) {
     if (notes.length) say(...told(notes, run), '');
@@ -197,7 +197,7 @@ export function updated({ ready, result, changed, canUndo, isAnswered, notes, ru
     ...reasons(result, missing).map(text => [t('missing'), text]),
     [t('updated'), [...files('update'), ...files('replace'), ...keys(settings.updated), ...some('plugin_', updates.filter(isIn).map(bare))].join(', ')], [t('removed'), files('remove').join(', ')],
     [t('Added'), [...files('add'), ...some('setting_', keys(settings.added)), ...some('rule_', Object.values(settings.rules).flat()), ...some('plugin_', plugins.map(bare)), ...lines].join(', ')],
-    [t('kept'), kept.length && t('youChanged', kept.join(', '))], ['', kept.length && t('takeIt', ink.cyan(run(`./install.sh --take ${kept.join(',')}`)))], [t('undo'), canUndo && ink.cyan(run('./install.sh --restore'))], ...needs,
+    [t('kept'), kept.length && t('youChanged', kept.join(', '))], ['', toTake.length && t('takeIt', ink.cyan(run(`./install.sh --take ${toTake.join(',')}`)))], [t('undo'), canUndo && ink.cyan(run('./install.sh --restore'))], ...needs,
   ]);
   if (program.command) say(...commandOf(program));
   if (notes.length) say('', ...told(notes, run));
@@ -208,12 +208,12 @@ export function updated({ ready, result, changed, canUndo, isAnswered, notes, ru
 // What an uninstall does. left: what only the person has, from whatIsHere(). kept: their files that would else go. plugins: how many go.
 // linesIn: the startup files that lose a line of ours. commands: what starts this account, and goes.
 export function uninstallRows({ actions, settings, plugins, commands = [], linesIn = [], left, kept = [], backups }) {
-  const files = verb => unitsOf(actions, verb), gone = files('remove'), of = dir => gone.filter(f => f.startsWith(`${dir}/`)).length;
+  const files = verb => unitsOf(actions, verb), gone = [...new Set(actions.filter(a => a.verb === 'remove').map(a => unit(a.f)))], of = dir => gone.filter(f => f.startsWith(`${dir}/`)).length;
   const back = [...files('restore'), ...settings.back], n = { command_: of('commands'), skill_: of('skills'), hook_: of('hooks'), line_: of('statusline'), instructions_: of('rules'),
     setting_: settings.keys.filter(key => !key.startsWith('permissions.')).length, rule_: settings.rules, plugin_: plugins };
   return [
     [t('removed'), Object.entries(n).filter(([, many]) => many).map(([key, many]) => t(key, many)).concat(commands, linesIn.map(f => t('lineIn', f))).join(', ')], [t('putBack'), back.length && t('putBackFact', back.length, listed(back))],
-    [t('kept'), [...kept, ...yours(left)].join(', ')], [t('backups'), t('backupsFact', backups)],
+    [t('kept'), [...new Set([...kept, ...yours(left)])].join(', ')], [t('backups'), t('backupsFact', backups)],
   ];
 }
 export function uninstalled({ notes, run, isDone, ...plan }) {

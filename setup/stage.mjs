@@ -103,6 +103,15 @@ export function wrap(text, width) {
   }
   return all;
 }
+// A text without escape codes, in rows of `width` columns at most, cut anywhere.
+export function fold(text, width) {
+  const all = [''];
+  for (const char of text) {
+    if (wide(all[all.length - 1] + char) > width) all.push('');
+    all[all.length - 1] += char;
+  }
+  return all;
+}
 // The sign of what runs, which beats: as two signs, or through three colours.
 const beat = () => Math.floor(Date.now() / 100);
 export const dot = () => (beat() % 10 < 5 ? '●' : '•');
