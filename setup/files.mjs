@@ -93,10 +93,12 @@ export const ourScript = (claudeDir, before) => {
   return script => (script.startsWith('statusline/') ? own.some(f => f.startsWith('statusline/') && f !== LANG) : own.includes(script) || !disk(claudeDir).exists(script));
 };
 
-// Whether a value of the setting "theme" names a theme that an uninstall removes: a file of this setup, that the person did not change.
-export const ourTheme = (claudeDir, before) => theme => {
+// Whether a value of the setting "theme" names a theme that this setup put there. With the actions of planBack(): whether it has no file after
+// them. One stays when the person changed it, when it is reached through a link, or when theirs comes back under its name.
+export const ourTheme = (claudeDir, before, actions) => theme => {
   const f = `themes/${/^custom:(.+)$/.exec(theme)?.[1]}.json`, { exists, read } = disk(claudeDir);
-  return toInstall.includes(f) && (!exists(f) || (!!read(f) && isOurs(before, f, read(f))));
+  if (!toInstall.includes(f)) return false;
+  return !exists(f) || (actions ? actions.some(a => a.verb === 'remove' && a.f === f) : before.has(f) || (!!read(f) && isOurs(before, f, read(f))));
 };
 
 const importsRtk = text => /@\S*\bRTK\.md/.test(text ?? '');

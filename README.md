@@ -188,8 +188,8 @@ The texts have a contrast of 4.5 or more on the usual backgrounds of their kind,
 from the palettes of Pavel Pertsev and Sven Greb: see [THIRD_PARTY.md](THIRD_PARTY.md).
 
 The files are `themes/volchan-*.json` in the Claude dir. Your own themes stay, also one with such a name. To change one of ours, copy it under
-another name: a file you edit stays as it is, without our updates. An uninstall removes ours. If one is chosen then, your theme from before
-comes back, or `dark` without one, and a `note:` says so.
+another name: the status line then takes only its `base`. A file you edit in place stays as it is, without our updates. An uninstall removes
+ours. If one is chosen then, your theme from before comes back, or `dark` without one, and a `note:` says so.
 
 ## Plugins
 

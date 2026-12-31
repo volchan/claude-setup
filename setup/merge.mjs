@@ -572,7 +572,7 @@ export function readTheirs(file) {
 
 // settings.json without what this setup wrote in it: each value that is still the one it wrote goes, or is the person's again.
 // theirs: the last theirs.json. before: the settings of the manifest. ourScript: whether a script is this setup's.
-// ourTheme: whether a theme goes with this setup: chosen by the person, it cannot stay.
+// ourTheme: whether a theme is this setup's: chosen by the person, it hides the one they had before.
 // untracked: no version that keeps a record ran here. theirRtk: from hadRtk. plugins, marketplaces: those to take out as well.
 function without(dir, cur, { settings, hooks: left, wrote }, before, { ourScript, ourTheme, untracked, theirRtk, plugins = [], marketplaces = [] }) {
   const out = structuredClone(cur), theirs = settings ?? {}, keys = [], given = [];

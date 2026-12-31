@@ -23,7 +23,7 @@ The [LICENSE](LICENSE) of this repository does not replace the licences below.
 
 - Files: `home/themes/volchan-gruvbox.json`
 - Origin: <https://github.com/morhetz/gruvbox>, by Pavel Pertsev
-- Version: colours of commit `ef8864bb42`, adapted: some are changed for the contrast, and the roles in Claude Code are chosen here
+- Version: colours of commit `ef8864bb42`, adapted: many are changed for the contrast, and the roles in Claude Code are chosen here
 - Licence: MIT/X11, as stated in the upstream README and `package.json`. Upstream publishes no licence file and no copyright line.
   Its text is the one [below](#nord), from "Permission is hereby granted"
 
@@ -31,7 +31,7 @@ The [LICENSE](LICENSE) of this repository does not replace the licences below.
 
 - Files: `home/themes/volchan-nord.json`
 - Origin: <https://github.com/nordtheme/nord>, by Sven Greb
-- Version: colours of commit `1cef716054`, adapted: some are changed for the contrast, and the roles in Claude Code are chosen here
+- Version: colours of commit `1cef716054`, adapted: many are changed for the contrast, and the roles in Claude Code are chosen here
 - Licence: MIT
 
   > MIT License (MIT)

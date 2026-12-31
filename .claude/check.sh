@@ -731,7 +731,14 @@ keeps_their_themes() {
   as_announced --uninstall && ! grep 'your theme' "$tmp/out" && same_tree start || return 1
   # Theirs under a name of ours, and chosen.
   put settings.json '{"theme":"custom:volchan-nord"}'; tree start
-  run --lang en --skip-plugins && as_announced --uninstall && ! grep 'your theme' "$tmp/out" && same_tree start
+  run --lang en --skip-plugins && cp -R "$h" "$tmp/kept" && as_announced --uninstall && ! grep 'your theme' "$tmp/out" && same_tree start || return 1
+  # Ours in its place, then theirs comes back.
+  local how; for how in '--take themes/volchan-nord.json' --replace; do
+    rm -rf "$h"; cp -R "$tmp/kept" "$h"; run --skip-plugins $how && as_announced --uninstall && ! grep 'your theme' "$tmp/out" && same_tree start || return 1
+  done
+  # Through a link, ours stay, and so does the one they chose.
+  new_home "linked themes" claude git; mkdir "$h/dotfiles"; ln -s "$h/dotfiles" "$c/themes"; [ -L "$c/themes" ] || return 0
+  run --lang en --skip-plugins && edit_settings 's.theme = "custom:volchan-ink"' && as_announced --uninstall && ! grep 'your theme' "$tmp/out" && [ -e "$c/themes/volchan-ink.json" ] && settings 'assert.equal(s.theme, "custom:volchan-ink")'
 }
 # A theme of ours that they chose stays through the updates. It goes with the setup, unless they changed its file.
 leaves_our_theme() {
@@ -744,7 +751,16 @@ leaves_our_theme() {
   done
   echo ' ' >> "$c/themes/volchan-ink.json"; rm "$c/themes/volchan-gruvbox.json"
   run --skip-plugins > "$tmp/out" && says "kept: themes/volchan-ink.json, which you changed" && says "note: themes/volchan-gruvbox.json stays deleted" || return 1
-  as_announced --uninstall && ! grep 'your theme' "$tmp/out" && settings 'assert.equal(s.theme, "custom:volchan-ink")' && [ "$(ls "$c/themes")" = volchan-ink.json ]
+  as_announced --uninstall && ! grep 'your theme' "$tmp/out" && settings 'assert.equal(s.theme, "custom:volchan-ink")' && [ "$(ls "$c/themes")" = volchan-ink.json ] || return 1
+  # Changed or deleted, then ours again or not: the theme from before comes back. One that this setup no longer has goes.
+  local how; for how in '' '--take themes/volchan-ink.json' --replace; do
+    new_home "theme ${#how}" claude git; put settings.json '{"theme":"light"}'; run --lang en --skip-plugins && edit_settings 's.theme = "custom:volchan-ink"' || return 1
+    if [ -n "$how" ]; then echo ' ' >> "$c/themes/volchan-ink.json"; else rm "$c/themes/volchan-ink.json"; fi
+    put themes/volchan-old.json old; manifest 'm.files["themes/volchan-old.json"] = hash("old\n")'; run --skip-plugins > "$tmp/out" && says "remove: themes/volchan-old.json" && run --skip-plugins $how &&
+      as_announced --uninstall && [ ! -e "$c/themes" ] && settings 'assert.deepEqual(s, { theme: "light" })' || return 1
+  done
+  # Chosen, with its file, before this setup came.
+  new_home "theme there" claude git; mkdir "$c/themes"; cp home/themes/volchan-ink.json "$c/themes/"; put settings.json '{"theme":"custom:volchan-ink"}'; run --lang en --skip-plugins && as_announced --uninstall && settings 'assert.deepEqual(s, {})'
 }
 # Changed, deleted and no longer shipped files, then --replace, then the backup copied back by hand.
 tracks_files() {

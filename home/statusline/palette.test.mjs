@@ -44,6 +44,7 @@ for (const name of ['HC_TERMINAL_ID', 'STATUSLINE_STATE', 'CLAUDE_PROJECT_DIR', 
   assert.deepEqual(Object.values(THEMES).map(t => t.name).sort(), ['Gruvbox', 'Ink', 'Nord', 'Synthwave', 'Synthwave Light']);
   for (const [name, { base, overrides, palette, ...more }] of Object.entries(own)) {
     assert.deepEqual([Object.keys(more), ['dark', 'light'].includes(base), !!palette], [['name'], true, true], name);
+    assert.deepEqual(['ok', 'warn', 'alert'].map(level => palette[level]), ['success', 'warning', 'error'].map(token => overrides[token]), name);
     // The colour of its background is that of what is written on a coloured one.
     const all = [overrides.inverseText, ...groundsOf[base]];
     for (const [token, hex] of Object.entries(overrides)) {

@@ -857,7 +857,7 @@ async function goBack({ restore, dryRun: only, skipPlugins, agreed = !onScreen }
   const { actions, lines, kept } = planBack({ claudeDir, before: manifest.files, originals: ['original', ...loose].map(d => `${backups}/${d}`), to });
   const start = startOf(past), older = startedOver(past), recorded = !older && madeOf(start) !== '';
   const planSettings = (plugins, marketplaces) => (uninstall
-    ? removeSettings(claudeDir, theirs, manifest.settings, { ...how, plugins, marketplaces }, `${backups}/${start}/settings.json`, { recorded, older }) : restoreSettings(claudeDir, fromSettings));
+    ? removeSettings(claudeDir, theirs, manifest.settings, { ...how, ourTheme: ourTheme(claudeDir, manifest.files, actions), plugins, marketplaces }, `${backups}/${start}/settings.json`, { recorded, older }) : restoreSettings(claudeDir, fromSettings));
   let settings = planSettings([], []);
   for (const f of [...actions.map(a => a.f), ...(settings.changed ? ['settings.json'] : [])]) mustBeWritable(`${claudeDir}/${f}`);
   for (const file of [manifestFile, theirsFile, `${original}/settings.json`]) mustBeWritable(file);

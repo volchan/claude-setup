@@ -21,7 +21,7 @@ function claudeDir() {
 export const CLAUDE_DIR = claudeDir();
 
 // ── Palettes: one colour for each role, by the name of the theme of Claude Code. The daltonized ones tell the levels apart without
-// red against green. Claude Code turns them into the 256 colours of a terminal that has no more. The contrasts are in lib.test.mjs. ──
+// red against green. Claude Code turns them into the 256 colours of a terminal that has no more. The contrasts are in palette.test.mjs. ──
 const DARK = {
   text: '#e7e9ef',
   muted: '#a9aebb',
