@@ -2672,9 +2672,11 @@ agent_tokens_addresses() {
     done
   done
   # The page's own line finds the rules that would win over these, and only them.
-  sed -n 's/^  `\(git config --get-regexp .*\)`$/\1/p' home/skills/github-steering/references/agent-tokens.md | sed 's/<owner>/o/' > "$tmp/look"
-  for rules in '0 https://github.com/' '0 https://github.com/other/' '1 https://github.com/o/' '1 git@github.com:' '1 ssh://git@github.com/'; do
-    : > "$tmp/global"; git config -f "$tmp/global" url.git@work:.insteadOf "${rules#* }"; git config -f "$tmp/global" url.https://github.com/.insteadOf git@github.com:
+  sed -n '/^  git config --get-regexp/,/^  ```$/p' home/skills/github-steering/references/agent-tokens.md | sed -e '/^  ```$/d' -e 's/<owner>/o/g' > "$tmp/look"
+  for rules in '0 insteadOf https://github.com/' '0 insteadOf https://github.com/other/' '1 insteadOf https://github.com/o/' '1 insteadOf git@github.com:' '1 insteadOf ssh://git@github.com/' \
+    '0 insteadOf git@' '1 pushInsteadOf git@github.com' '1 pushInsteadOf git@' '1 pushInsteadOf ssh://' '1 pushInsteadOf git@github.com:' '1 pushInsteadOf https://github.com/o/' \
+    '0 pushInsteadOf https://github.com/' '0 pushInsteadOf git@gitlab.com:' '0 pushInsteadOf work:'; do
+    way=${rules#* }; : > "$tmp/global"; git config -f "$tmp/global" "url.git@work:.${way%% *}" "${way#* }"; git config -f "$tmp/global" url.https://github.com/.insteadOf git@github.com:
     url=$(cd "$tmp/repo" && GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$tmp/global" sh "$tmp/look"); [ "$url" = "${rules%% *}" ] || { echo "a rule for ${rules#* }: $url"; return 1; }
   done; }
 # agent-files.sh on the system $1, for o/r and a board token that another project has too.
