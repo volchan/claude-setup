@@ -9,7 +9,8 @@ before the first batch, once, then write the answer there.
    - **GitHub issues and a GitHub Project**: use an existing project, or create one. Recommended for a repo on GitHub, above all a
      public one.
    - **A tool already in use** (Jira, Linear…): which one, which project or board. Recommended when tickets already live there.
-   - **Local backlog**: `{{TEAM_DIR}}/backlog.md` only. Recommended for a solo or throwaway project; nobody else sees it.
+   - **Local backlog**: `{{TEAM_DIR}}/backlog.md` only. Recommended for a solo or throwaway project, or one without a remote;
+     nobody else sees it.
 3. Set it up:
    - GitHub: show the project name, its visibility and the issues you would create; create them once the user agrees
      (`gh project create`, `gh project link`, `gh issue create`, `gh project item-add`). A missing right is theirs to grant:
