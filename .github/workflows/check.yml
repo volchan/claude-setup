@@ -76,7 +76,7 @@ jobs:
             packages: apk add --no-cache bash git nodejs util-linux-misc
           - name: fedora
             image: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
-            packages: dnf install -y --setopt=install_weak_deps=False git nodejs util-linux-script
+            packages: dnf install -y --setopt=install_weak_deps=False git nodejs nodejs-full-i18n util-linux-script
           - name: arch
             image: archlinux:latest@sha256:ff915a70e9b20e35d4bd0b596df4d5955ad252c3df03b9fcc8f71890ea5ae334
             # The keys first: those of an older image do not sign the packages of today.
