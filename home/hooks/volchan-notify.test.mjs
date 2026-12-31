@@ -12,7 +12,7 @@ const put = (file, data) => { fs.mkdirSync(path.dirname(file), { recursive: true
 const PRIVATE = 'secret words';
 
 const run = (env, input) => {
-  const r = spawnSync(process.execPath, [hook], { encoding: 'utf8', input: typeof input === 'string' ? input : JSON.stringify(input),
+  const r = spawnSync(process.execPath, [hook], { cwd: project, encoding: 'utf8', input: typeof input === 'string' ? input : JSON.stringify(input),
     env: { HOME: home, USERPROFILE: home, SystemRoot: process.env.SystemRoot, PATH: bin, CLAUDE_CONFIG_DIR: dir, CLAUDE_PROJECT_DIR: project, ...env } });
   assert.deepEqual([r.status, r.stderr], [0, ''], 'silent, never an error');
   if (!r.stdout) return '';
@@ -26,10 +26,10 @@ const BELL = '\x07', wezterm = { TERM: 'xterm-256color', TERM_PROGRAM: 'WezTerm'
 
 try {
   for (const name of ['notify', 'new-version', 'new-version-notice']) put(path.join(dir, 'hooks', `volchan-${name}.mjs`), fs.readFileSync(fileURLToPath(new URL(`volchan-${name}.mjs`, import.meta.url)), 'utf8'));
-  fs.mkdirSync(bin);
+  fs.mkdirSync(bin); fs.mkdirSync(project);
 
   // Claude Code notifies there.
-  for (const env of [{ TERM_PROGRAM: 'iTerm.app' }, { TERM_PROGRAM: 'ghostty' }, { TERM: 'xterm-ghostty' }, { TERM: 'xterm-kitty' }, { TERM: 'xterm-kitty', TERM_PROGRAM: 'WezTerm' }]) assert.equal(sends({ TERM: 'xterm-256color', ...env }), '', JSON.stringify(env));
+  for (const env of [{ TERM_PROGRAM: 'iTerm.app' }, { TERM_PROGRAM: 'ghostty' }, { TERM: 'xterm-ghostty' }, { TERM: 'xterm-kitty' }, { TERM: 'xterm-kitty', TERM_PROGRAM: 'WezTerm' }, { TERM: 'foot', TERM_PROGRAM: 'ghostty' }]) assert.equal(sends({ TERM: 'xterm-256color', ...env }), '', JSON.stringify(env));
 
   // A notification where the terminal has one, else the bell.
   assert.equal(sends(wezterm), toast('Claude is waiting for your answer'));
@@ -41,6 +41,9 @@ try {
   for (const version of ['1.109.5', '3.2.11', '']) assert.equal(code(version), BELL, version);
   for (const env of [{ VTE_VERSION: '8000' }, { KONSOLE_VERSION: '250400' }, { XTERM_VERSION: 'XTerm(390)' }, { WT_SESSION: '1' }, { TERMINAL_EMULATOR: 'JetBrains-JediTerm' }, { TERM: 'alacritty' }, { TERM_PROGRAM: 'mintty' }]) assert.equal(sends(env), BELL, JSON.stringify(env));
 
+  // Opened from another terminal, with its variables.
+  for (const env of [{ TERMINAL_EMULATOR: 'JetBrains-JediTerm', TERM_PROGRAM: 'ghostty' }, { TERM: 'alacritty', TERM_PROGRAM: 'ghostty' }, { TERM_PROGRAM: 'vscode', TERM_PROGRAM_VERSION: '1.120.0', TMUX: 'x' }]) assert.equal(sends(env), BELL, JSON.stringify(env));
+
   // It could be a terminal where Claude Code notifies.
   assert.equal(sends({ TERM: 'xterm-256color', SSH_CONNECTION: '1 2 3 4' }), '', 'over SSH');
   assert.equal(sends({ TERM: 'xterm-256color' }), win ? BELL : '', 'nothing says which terminal');
@@ -48,8 +51,12 @@ try {
   if (!win) {
     // tmux gives the bell on. Around it, Claude Code only reaches its own terminals, and only with passthrough.
     const tmux = answer => { program('tmux', `[ "$1 $2" = 'display-message -p' ] && echo '${answer}'`); return sends({ TMUX: '/tmp/x,1,0', TERM: 'tmux-256color', TERM_PROGRAM: 'tmux' }); };
-    for (const answer of ['off xterm-ghostty ghostty 1.3', ' xterm-kitty ', 'on xterm-256color WezTerm 2026', 'all  ']) assert.equal(tmux(answer), BELL, answer);
-    for (const answer of ['on xterm-ghostty ', 'all xterm-256color iTerm2 3.6.1', 'on xterm-256color kitty(0.45)']) assert.equal(tmux(answer), '', answer);
+    for (const answer of ['off 1 xterm-ghostty ghostty 1.3', ' 1 xterm-kitty ', 'on 1 xterm-256color WezTerm 2026', 'on 0 xterm-ghostty ghostty 1.3', 'all 1  ']) assert.equal(tmux(answer), BELL, answer);
+    for (const answer of ['on 1 xterm-ghostty ', 'all 0 xterm-256color iTerm2 3.6.1', 'on 1 xterm-256color kitty(0.45)']) assert.equal(tmux(answer), '', answer);
+    tmux(' 1 xterm-256color '); assert.equal(sends({ TERM: 'screen', TERM_PROGRAM: 'iTerm.app', TMUX: 'x' }), '', 'tmux before 3.2');
+    // One that a project holds does not run.
+    program('tmux', 'echo "on 1 xterm-256color WezTerm"'); put(path.join(project, 'tmux'), '#!/bin/sh\necho "on 1 xterm-ghostty "\n'); fs.chmodSync(path.join(project, 'tmux'), 0o755);
+    assert.equal(sends({ TMUX: 'x', PATH: `.:${bin}` }), BELL, 'a tmux of the project');
     program('tmux', 'exit 1'); assert.equal(sends({ TMUX: 'x' }), '', 'tmux fails');
     fs.rmSync(path.join(bin, 'tmux')); assert.equal(sends({ TMUX: 'x' }), '', 'no tmux');
 
@@ -58,6 +65,7 @@ try {
     assert.equal(apple('<dict>\n\t<key>VisualBell</key>\n\t<false/>\n</dict>'), BELL);
     assert.equal(apple('<dict>\n\t<key>Bell</key>\n\t<true/>\n</dict>'), BELL);
     assert.equal(apple('<dict>\n\t<key>Bell</key>\n\t<true/>\n</dict><dict>\n\t<key>Bell</key>\n\t<false/>\n</dict>'), '');
+    program('defaults', `printf '<dict>'; exit 1`); assert.equal(sends({ TERM_PROGRAM: 'Apple_Terminal' }), '', 'cut short');
     fs.rmSync(path.join(bin, 'defaults')); assert.equal(sends({ TERM_PROGRAM: 'Apple_Terminal' }), '', 'not known');
   }
 
@@ -77,6 +85,22 @@ try {
   assert.ok(sends({ ...wezterm, CLAUDE_CONFIG_DIR: undefined }), 'that of another account');
   put(path.join(home, '.claude.json'), { preferredNotifChannel: 'notifications_disabled' }); assert.equal(sends({ ...wezterm, CLAUDE_CONFIG_DIR: undefined }), '', 'the one of the default account');
   for (const file of places) put(file, '{'); assert.ok(sends(wezterm), 'damaged files');
+
+  // settings.local.json is that of the root of the repository, or of the main checkout for a worktree, before one left where the session started.
+  const off = { preferredNotifChannel: 'notifications_disabled' }, main = path.join(root, 'main'), tree = path.join(root, 'tree'), sub = path.join('a', 'b');
+  put(path.join(main, '.git', 'HEAD'), 'x'); put(path.join(main, '.claude', 'settings.local.json'), off); put(path.join(main, sub, '.claude', 'settings.local.json'), { preferredNotifChannel: 'auto' });
+  assert.equal(sends({ ...wezterm, CLAUDE_PROJECT_DIR: path.join(main, sub) }), '', 'a subfolder');
+  for (const git of [path.join(main, '.git'), '../main/.git']) {
+    put(path.join(tree, '.git'), `gitdir: ${git}/worktrees/tree\n`); fs.mkdirSync(path.join(tree, sub), { recursive: true });
+    for (const at of [tree, path.join(tree, sub)]) assert.equal(sends({ ...wezterm, CLAUDE_PROJECT_DIR: at }), '', `a worktree: ${at}, ${git}`);
+  }
+  put(path.join(tree, '.git'), 'gitdir: ../main/.git/modules/tree\n'); assert.ok(sends({ ...wezterm, CLAUDE_PROJECT_DIR: tree }), 'a submodule');
+
+  // The file of the organization comes first. It is not ours to write: read from here instead.
+  put(path.join(root, 'managed.json'), off); put(places[3], { preferredNotifChannel: 'auto' });
+  put(path.join(root, 'managed.cjs'), `const fs = require('fs');
+    for (const name of ['statSync', 'readFileSync']) { const real = fs[name]; fs[name] = (f, ...rest) => real(/ClaudeCode.managed-settings.json$|^.etc.claude-code.managed-settings.json$/.test(f) ? ${JSON.stringify(path.join(root, 'managed.json'))} : f, ...rest); }`);
+  assert.equal(sends({ ...wezterm, NODE_OPTIONS: `--require ${JSON.stringify(path.join(root, 'managed.cjs'))}` }), '', 'managed settings');
 
   for (const input of ['', '{', 'null', '{}', '[]']) assert.equal(run(wezterm, input), '', input);
   console.log('notification hook ok');

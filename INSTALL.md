@@ -103,7 +103,7 @@ entries under `hooks` in `settings.json`. For `hooks.close-stdin`: a command tha
 instead of waiting for ever. It has one entry there. For `hooks.new-version`: at most once a day, a request to GitHub looks for a newer
 version of this setup, and they are told when Claude Code starts. `VOLCHAN_CODE_NO_VERSION_CHECK=1` under `env` turns it off. For `hooks.notify`: a notification
 or the bell of the terminal when Claude waits for them or has finished, where Claude Code sends none. `"preferredNotifChannel":
-"notifications_disabled"` turns both off.
+"notifications_disabled"` turns off this and those of Claude Code.
 
 **The question when a terminal opens**: a terminal can also ask, once a day at most, whether to update to a newer version. That needs one line
 in the startup file of their shell, which you never add without their yes. When an install ends with `note: to be asked about a new version when a

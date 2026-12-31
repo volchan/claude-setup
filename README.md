@@ -254,10 +254,10 @@ Claude Code tells you by itself that it waits for you or has finished, but only 
 | Ghostty, Kitty, iTerm2 (once you allow its alerts) | A desktop notification | Claude Code |
 | WezTerm, Warp, foot | A desktop notification | this hook |
 | The terminal of VS Code 1.110 or newer | A notification in the VS Code window | this hook |
-| Terminal of macOS | The bell | Claude Code when a profile has no audible bell, else this hook |
+| Terminal of macOS | The bell | Claude Code when the profile in use has no audible bell, this hook when all profiles have one |
 | Windows Terminal, Windows console, Git Bash, GNOME Terminal, Konsole, Alacritty, xterm, JetBrains, older VS Code | The bell: a sound, a mark or nothing, as you set that terminal | this hook |
-| tmux | The bell of the terminal around it, or Claude Code's own notification with `allow-passthrough` and one of its terminals | either one |
-| Over SSH, or a terminal that it does not know | Nothing from this hook, since Claude Code can be notifying there. VS Code, foot and tmux work | - |
+| tmux | The bell of the terminal around it, or Claude Code's own notification with `allow-passthrough` and one of its terminals (Claude Code 2.1.326 or newer) | either one |
+| Over SSH, or a terminal that it does not know | Nothing from this hook, since Claude Code can be notifying there. VS Code, foot, Alacritty and tmux work | - |
 
 - **It waits for you**: a permission, a question or a form is open and you have typed nothing for about 6 seconds.
 - **It has finished**: a minute after its answer, if you have typed nothing since and no agent still works in the background. So not for
@@ -273,7 +273,8 @@ notifications of Claude Code itself can show the start of an answer: `/config` t
 ```
 
 With any value but `auto`, Claude Code follows your choice and the hook stays silent: `terminal_bell` rings in every terminal, also over
-SSH. When you have a `Notification` hook of your own, this one is not added, and a `note:` says so.
+SSH. The hook does not see a value given with `claude --settings`, or by your organization other than in `managed-settings.json`: there, remove it.
+When you have a `Notification` hook of your own, this one is not added, and a `note:` says so.
 
 **To remove only the hook**, delete the entry with `volchan-notify.mjs` under `hooks` in `settings.json`: updates leave it that way.
 `./install.sh --take hooks.notify` brings it back.
