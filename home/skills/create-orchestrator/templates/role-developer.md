@@ -32,15 +32,25 @@ tickets. It says `undecided`? Ask before the first ticket, then write the answer
 3. Ticket wanted: show the draft, with the team's own template and fields, and create it once approved.
 4. Someone to tell: draft the message. Send it only when a tool for it exists here and the user says so, else give it to paste.
 
-Keep the answer in the backlog, so it is not asked twice. A security problem goes in no ticket, PR, commit or wide channel: ask
-the user who handles security, and draft the message for that person only.
+Keep the answer in `{{TEAM_DIR}}/backlog-history.md` and look there, so it is not asked twice. A security problem goes in no
+ticket, PR, commit or wide channel: ask the user who handles security, and draft the message for that person only.
 
 ## Backlog
 
-- `{{TEAM_DIR}}/backlog.md` is local, not in git: worktrees do not hold it, so only you write it. It holds only what runs now,
-  one line per item: `- [ ] <ticket> <title> — <agent> — <status>`, status `todo | doing | review | done | blocked (<why>)`.
-- A ticket too large for one agent is split here, not on the board.
-- What only the user can do or decide stays `blocked (user: …)`, with one recommendation or the exact step.
+- `{{TEAM_DIR}}/backlog.md` is local, not in git: worktrees do not hold it, so only you write it. Its open lines are only what
+  runs now or waits for the user.
+- One open task a line: `- [ ] <id> <title> (#n) — <agent> — <state> (<text>)`.
+- State: `todo`, `doing`, `review`, `blocked` or `done`. Agent: one name, the one who acts next; `you` is the user, `-` nobody.
+- The user can act now: `you — todo (choose: …)`, or `try:`, `approve:`, with your recommendation or the exact step. They cannot yet:
+  `you — blocked (<why>)`.
+- `blocked` always says why, and starts with `after <id>:` when another task blocks it. In the other states, `(<text>)` is optional.
+- `(#n)` is the public issue: optional, only one, at the end of the title. No ` — ` in a title.
+- The id is the ticket's key; work without a ticket gets a short id of yours. Unique and never reused.
+- A ticket too large for one agent is split here, not on the board: `<key>.1`, `<key>.2`.
+- `todo` lines: most urgent first.
+- No start date, priority or percentage: they go stale. About 140 characters a line.
+- Done: tick the box and write `done`, the agent stays. Keep the last 10; older ones, decisions and notes go to `backlog-history.md`,
+  next to it and ignored by git too.
 
 ## Publishing
 

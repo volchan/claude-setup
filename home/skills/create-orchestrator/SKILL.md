@@ -15,7 +15,7 @@ Output, in `.claude/` of the project, or of a folder of the person's choice:
 | `TEAM.md` | Rules shared by all: context, who owns which paths, git flow, checks, safety, reporting | every agent |
 | `agents/orchestrator.md` | Planning, delegation, model and effort choice, review loop, publishing | main session, `claude --agent orchestrator` |
 | `agents/<role>.md` | One specialist: how it works and what it checks | when delegated |
-| `backlog.md` | State of the running work, or the whole board without an external tracker. Local, ignored by git | orchestrator |
+| `backlog.md` | State of the running work, or the whole board without an external tracker; old lines and notes in `backlog-history.md`. Local, ignored by git | orchestrator |
 
 A rule lives in one place: shared by two agents, it goes in `TEAM.md`; written in the project already (CONTRIBUTING,
 DESIGN…), link to it.
@@ -94,9 +94,9 @@ only the one chosen), and `specialist.md` once per agent.
   committed to a public repo, a private tool is named without its URL. Create no ticket, project or repository, and change no
   GitHub setting: that is `/github-steering`. A lead with a repository on GitHub, or no remote and a GitHub
   tracker: add `- GitHub setup: not done` under `Tracker:`.
-- Backlog: real items only. Lead: from the request, failing checks, issues and TODOs, decisions as `blocked (user: …)`. Developer:
-  the ticket they named, or empty.
-- Files committed: add `.claude/backlog.md`, `.claude/settings.local.json` and `.claude/worktrees/` to `.gitignore`.
+- Backlog: real items only. Lead: from the request, failing checks, issues and TODOs, decisions as
+  `you — todo (choose: …)`. Developer: the ticket they named, or empty. Line format: the role file's `Backlog` section.
+- Files committed: add `.claude/backlog*.md`, `.claude/settings.local.json` and `.claude/worktrees/` to `.gitignore`.
 
 Do not commit, push or start the backlog: the person reads the team first.
 

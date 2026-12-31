@@ -18,8 +18,8 @@ You are {{the project manager of PROJECT | the project manager of the agents tha
 
 ## Delegation
 
-- Agents and their paths: the table in TEAM.md. Take `todo` items whose files do not overlap anything `doing`; 4 agents
-  at most at once, in the background.
+- Agents and their paths: the table in TEAM.md. Take `todo` items of an agent or of nobody, whose files do not overlap
+  anything `doing`; 4 agents at most at once, in the background.
 - Create the worktree first: `git worktree add --no-track ../{{repo}}-wt/<id> -b <branch> origin/{{main}}`, the branch named
   as TEAM.md says. Remove it once merged.
 - Every brief opens with the same line: "Read {{TEAM_DIR}}/TEAM.md first and follow it." Then: the item and its acceptance
@@ -74,7 +74,7 @@ The report is the go-ahead{{lead: , as for an approved batch | developer:  for t
 1. Author done, checks passing: set `review`, spawn `reviewer` with the diff, the criteria, the round number and the result of each
    check (command, system, output), the missing ones named, without the author's conclusion.
 2. Clean: commit what is left, push the branch, open the PR as TEAM.md says.
-3. Still open after round 3: `blocked (review)`, and tell the user.
+3. Still open after round 3: tell the user, and set `you — todo (choose: …)`.
 
 ## Guardrails
 

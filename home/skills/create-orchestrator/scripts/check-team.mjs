@@ -25,7 +25,7 @@ if (!agents.some(a => /^(.+-)?orchestrator$/.test(a))) errors.push('agents/orche
 // A team apart from the project: neither the root nor a worktree holds its files, only their absolute path works.
 const slash = s => s.replace(/\\/g, '/'), here = slash(claude) + '/';
 const checkPaths = (text, err) => {
-  const stray = apart && slash(text).split(here).join('').match(/[^\s`"']*\.claude\/(TEAM|backlog)\.md/)?.[0];
+  const stray = apart && slash(text).split(here).join('').match(/[^\s`"']*\.claude\/(TEAM|backlog(-history)?)\.md/)?.[0];
   if (stray) err(`${stray} is not in ${claude}, write the absolute path`);
 };
 checkPaths(team, m => errors.push(`TEAM.md: ${m}`));

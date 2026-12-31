@@ -2637,6 +2637,17 @@ steering_apart() {
   [ "$(sed -n '2,/^---$/p' home/skills/github-steering/SKILL.md | grep -cx 'disable-model-invocation: true')" = 1 ] &&
     ! grep -rnE 'create-orchestrator/|\.\./' home/skills/github-steering && ! grep -rn 'github-steering/' home/skills/create-orchestrator
 }
+# A team outside the project: a relative path to one of its files leads nowhere.
+team_apart() {
+  local d f; d=$(cygpath -m "$tmp" 2>/dev/null || echo "$tmp")/"my team"; mkdir -p "$d/.claude/agents" "$tmp/project"
+  printf '%s\n' '- Tracker: undecided' '## Who owns what' '| `orchestrator` | - |' > "$d/.claude/TEAM.md"
+  for f in TEAM backlog backlog-history; do
+    printf '%s\n' --- 'name: orchestrator' 'description: x' --- "$d/.claude/TEAM.md" "$d/.claude/$f.md" > "$d/.claude/agents/orchestrator.md"
+    node home/skills/create-orchestrator/scripts/check-team.mjs "$tmp/project" "$d" || return 1
+    echo "\`.claude/$f.md\`" >> "$d/.claude/agents/orchestrator.md"
+    ! node home/skills/create-orchestrator/scripts/check-team.mjs "$tmp/project" "$d" > "$tmp/out" && grep -qF ".claude/$f.md is not in" "$tmp/out" || { echo "$f"; return 1; }
+  done
+}
 documented_address() { local f; for f in README.md INSTALL.md CHANGELOG.md; do grep -qF "$(sed -n 's/^#   curl -fsSL \(.*\) | sh$/\1/p' get.sh)" $f && grep -qF "$(sed -n 's/^#   irm \(.*\) | iex$/\1/p' get.ps1)" $f || { echo "$f"; return 1; }; done
   grep -q 'git clone https://github.com/volchan/volchan-code.git' README.md && grep -q 'git clone https://github.com/volchan/volchan-code.git' INSTALL.md && ! grep -n '<url>' README.md INSTALL.md; }
 
@@ -2878,6 +2889,7 @@ check "question of a terminal tests" node home/hooks/volchan-terminal.test.mjs
 check "stdin hook tests" node home/hooks/close-stdin.test.mjs
 check "design hook tests" node home/hooks/herdr-design-gate.test.mjs
 check "agent team" node home/skills/create-orchestrator/scripts/check-team.mjs .
+check "agent team outside the project" team_apart
 check "github-steering stays apart" steering_apart
 check "the files of the agents' tokens" agent_tokens_parse
 if no_rights; then echo "skip  gh with the agents' tokens (Windows)"; else check "gh with the agents' tokens" agent_wrappers; fi

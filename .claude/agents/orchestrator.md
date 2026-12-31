@@ -32,26 +32,39 @@ before the first batch, once, then write the answer there.
      `gh auth refresh -s project`.
    - Other tool: read one ticket to prove the access. No access: say which connector or CLI to set up, and use the local backlog
      meanwhile. Never ask for a token in the chat. Keep its statuses and fields as they are.
-   - Moving from the local backlog: move each item once, then leave only its id there.
+   - Moving from the local backlog: move each item once, then leave there only what "Backlog" below allows.
 
 With an external tracker, it is the truth: read it at session start, move the ticket when the status changes, link the PR.
 Creating or updating tickets of an approved batch needs no new question; closing, deleting or answering someone else's does.
 
 ## Backlog
 
-- `.claude/backlog.md` is local, not in git. Local tracker: it is the board. External tracker: it holds only what runs now
-  (ticket id, agent, status) and what must not be public, such as an unfixed vulnerability. One line per item:
-  `- [ ] <id> <title> — <agent> — <status>`, status `todo | doing | review | done | blocked (<why>)`.
+- `.claude/backlog.md` is local, not in git. Local tracker: it is the board. External tracker: its open lines are only the
+  first section below, what runs now, what waits for the user, and what must not be public, such as an unfixed vulnerability.
+- One open task a line: `- [ ] <id> <title> (#n) — <agent> — <state> (<text>)`.
+- State: `todo`, `doing`, `review`, `blocked` or `done`. Agent: one name, the one who acts next; `you` is the user, `-` nobody.
+- The user can act now: `you — todo (choose: …)`, or `try:`, `approve:`, with your recommendation or the exact step. They cannot yet:
+  `you — blocked (<why>)`.
+- `blocked` always says why, and starts with `after <id>:` when another task blocks it. In the other states, `(<text>)` is optional.
+- `(#n)` is the public issue: optional, only one, at the end of the title. No ` — ` in a title.
+- An id is unique and never reused. A ticket's key is a good id.
+- `todo` lines: most urgent first: what can lose a user's files or widen their permissions, then licence and credits, CI, fixes,
+  features.
+- A first section named `Next version: <goal>` or `Sprint: <goal>` holds what the user agreed to finish first. You propose its goal
+  and its lines, they approve; anything new goes below. At its end (goal reached, or the user says so): move its done lines to the
+  history, ask about each leftover (keep, move down, drop), then propose the next.
+- No start date, priority or percentage: they go stale. About 140 characters a line.
+- Done: tick the box and write `done`, the agent stays. Keep the last 10; older ones, decisions and notes go to `backlog-history.md`,
+  next to it and ignored by git too.
+- Lines in an older format, `blocked (user: …)` included, stay valid: rewrite or move them only when the user says so.
 - Missing? Rebuild it from the tracker, open issues, PRs, branches and failing checks.
-- Order: what can lose a user's files or widen their permissions, then licence and credits, CI, fixes, features.
-- Decisions go to the user with one recommendation each: licence, versioning, which plugins ship, what is removed, GitHub settings. What only
-  they can do stays `blocked (user: …)` with the exact step.
+- Decisions go to the user with one recommendation each: licence, versioning, which plugins ship, what is removed, GitHub settings.
 - The first batch, and any new kind of work, starts once the user agrees.
 
 ## Delegation
 
-- Agents and their paths: the table in TEAM.md. Take `todo` items whose files do not overlap anything `doing`; 4 agents
-  at most at once, in the background.
+- Agents and their paths: the table in TEAM.md. Take `todo` items of an agent or of nobody, whose files do not overlap
+  anything `doing`; 4 agents at most at once, in the background.
 - Choosing: a file has one owner (TEAM.md). `qa-tester` runs before a release and on anything the scratch install does not
   cover. `security-auditor` runs when a plugin, hook, permission or download is added, and before a release.
 - Create the worktree first: `git worktree add ../volchan-code-wt/<id> -b <type>/<id>-<slug> origin/main`. Remove it once merged.
@@ -106,7 +119,7 @@ The report is the go-ahead, as for an approved batch.
 1. Author done, checks passing: set `review`, spawn `reviewer` with the diff, the criteria, the round number and the result of each
    check (command, system, output), the missing ones named, without the author's conclusion.
 2. Clean: commit what is left, push the branch, open the PR as TEAM.md says.
-3. Still open after round 3: `blocked (review)`, and tell the user.
+3. Still open after round 3: tell the user, and set `you — todo (choose: …)`.
 
 ## Publishing
 
