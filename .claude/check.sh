@@ -301,6 +301,23 @@ stops_on_ctrl_c() {
     plugin_claude; run > "$tmp/out" && plugin_state "$all_pinned" || { cat "$tmp/out"; return 1; }
   done
 }
+# What `claude` finishes just as Ctrl-C comes is in the record, whatever its exit code: an uninstall after the next run removes it.
+records_what_claude_finished() {
+  local code at; while read -r code at; do
+    rm -rf "$tmp/finished ${odd-home}"; new_home finished claude git; put settings.json '{"theme":"dark"}'
+    plugin_claude "case \"\$*\" in *\"$at\"*) trap '' TERM; node \"\$HOME/claude.js\" \"\$@\"; kill -INT \"\$PPID\"; sleep 0.3; exit $code ;; esac"
+    run --lang en > "$tmp/out" 2>&1; [ $? = 130 ] && if [ "$at" = 'install ponytail' ]; then manifest 'require("assert").deepEqual(m.plugins["ponytail@ponytail"], { added: true })'; else manifest 'require("assert")(m.marketplaces.includes("plannotator"))'; fi &&
+      plugin_claude && run > "$tmp/out" && run --uninstall > "$tmp/out" && plugin_state 'assert.deepEqual([s.enabledPlugins ?? {}, i, k], [{}, {}, {}])' || { echo "$at, exit $code"; cat "$tmp/out"; return 1; }
+  done <<'END'
+0 marketplace add backnotprop
+0 install ponytail
+143 install ponytail
+END
+  # What the person had before stays theirs.
+  new_home before claude git; plugin_claude "case \"\$*\" in *'install ponytail'*) trap '' TERM; node \"\$HOME/claude.js\" \"\$@\"; kill -INT \"\$PPID\"; sleep 0.3; exit 0 ;; esac"
+  echo '{"enabledPlugins":{"ponytail@ponytail":true}}' > "$c/settings.json"
+  run --lang en > "$tmp/out" 2>&1; [ $? = 130 ] && manifest 'require("assert").deepEqual(m.plugins["ponytail@ponytail"], {})' && plugin_claude && run > "$tmp/out" && run --uninstall > "$tmp/out" && settings 'assert.deepEqual(s.enabledPlugins, { "ponytail@ponytail": true })'
+}
 # What is killed can take a moment to go.
 has_ended() { local i; for i in 1 2 3 4 5; do kill -0 "$1" 2>/dev/null || return 0; sleep 0.2; done; return 1; }
 # A `claude` that writes what it read before, some ms after the signal: it is waited for, or ended when that is long or at a second signal
@@ -1278,7 +1295,7 @@ uninstall_gives_back() {
   # Nothing at first.
   new_home nothing claude git; tree start; run --lang en --skip-plugins && as_announced --uninstall && says "remove: settings.json, which this setup made" && same_tree start
 }
-# The band of ponytail starts hidden, but only for someone who never had ponytail here: /ponytail band shows it by removing the file.
+# The band of ponytail is hidden once: /ponytail band shows it by removing the file.
 hides_band() {
   local band="$tmp/band home/.claude/.ponytail-band"
   no_band() { [ ! -e "$c/.ponytail-band" ] || { echo "a band file: $1"; return 1; }; }
@@ -1298,14 +1315,26 @@ hides_band() {
   rm -rf "$h"; cp -R "$tmp/kept" "$h"; echo mine > "$band"; run --uninstall > "$tmp/out" && says "kept: .ponytail-band, which you changed" && [ "$(cat "$band")" = mine ] || return 1
 }
 # They had ponytail: installed, for a project only, or only turned on.
-leaves_band() {
+hides_their_band() {
+  no_band() { [ ! -e "$c/.ponytail-band" ] || { echo "a band file: $1, had: $had"; return 1; }; }
+  hidden() { [ "$(cat "$c/.ponytail-band")" = off ] || { echo "no band file: $1, had: $had"; return 1; }; }
   local had; for had in '{"scope":"user"}' '{"scope":"project"}' ''; do
-    rm -rf "$tmp/had home"; new_home had claude git; plugin_claude
-    if [ -n "$had" ]; then put plugins/installed_plugins.json "{\"version\":2,\"plugins\":{\"ponytail@ponytail\":[$had]}}"; else put settings.json '{"enabledPlugins":{"ponytail@ponytail":true}}'; fi
-    run --lang en --dry-run > "$tmp/out" && ! grep ponytail-band "$tmp/out" && run --lang en > "$tmp/out" && [ ! -e "$c/.ponytail-band" ] && run --replace && [ ! -e "$c/.ponytail-band" ] || { echo "had: $had"; return 1; }
+    rm -rf "$tmp/had ${odd-home}"; new_home had claude git; plugin_claude
+    if [ -n "$had" ]; then put plugins/installed_plugins.json "{\"version\":2,\"plugins\":{\"ponytail@ponytail\":[$had]}}"; else rm -f "$c/plugins/installed_plugins.json"; fi
+    [ "$had" = '{"scope":"project"}' ] || put settings.json '{"enabledPlugins":{"ponytail@ponytail":true}}'
+    run --lang en --skip-plugins && no_band skipped && run --dry-run > "$tmp/out" && says "add: .ponytail-band" && no_band announced && run > "$tmp/out" && hidden first || return 1
+    # Shown by the person, it stays shown, also after a restore.
+    files > "$tmp/first"; run && unchanged first && rm "$c/.ponytail-band" && run --dry-run > "$tmp/out" && ! grep ponytail-band "$tmp/out" && run && run --lang fr --replace && no_band shown && run --restore && run && no_band restored || return 1
   done
-  # Without ponytail, but with a file of their own.
-  new_home own claude git; plugin_claude; echo mine > "$c/.ponytail-band"; run --lang en && [ "$(cat "$c/.ponytail-band")" = mine ] && run --uninstall > "$tmp/out" && ! grep ponytail-band "$tmp/out" && [ "$(cat "$c/.ponytail-band")" = mine ]
+  # An update hides it too, and a restore, then an uninstall, takes the file away.
+  had=older; new_home older claude git; plugin_claude; put settings.json '{"enabledPlugins":{"ponytail@ponytail":true}}'; past 222aebc --lang en > "$tmp/out" && no_band older && run > "$tmp/out" && hidden updated &&
+    run --restore > "$tmp/out" && says "remove: .ponytail-band" && no_band undone && run --restore && hidden redone && run --uninstall > "$tmp/out" && says "remove: .ponytail-band" && no_band uninstalled || return 1
+  # Version 1.0.0 hid it, the person showed it, and another run of that version forgot it.
+  had=shown; new_home shown claude git; plugin_claude; past 222aebc --lang en > "$tmp/out" && hidden past && rm "$c/.ponytail-band" && past 222aebc --lang fr > "$tmp/out" && run > "$tmp/out" && no_band forgotten || return 1
+  # A file of their own stays, and once they show the band it stays shown. Turned off, ponytail gets none.
+  had=file; new_home own claude git; plugin_claude; put settings.json '{"enabledPlugins":{"ponytail@ponytail":true}}'; echo mine > "$c/.ponytail-band"; run --lang en && [ "$(cat "$c/.ponytail-band")" = mine ] && cp -R "$h" "$tmp/kept" &&
+    run --uninstall > "$tmp/out" && ! grep ponytail-band "$tmp/out" && [ "$(cat "$c/.ponytail-band")" = mine ] && rm -rf "$h" && cp -R "$tmp/kept" "$h" && rm "$c/.ponytail-band" && run && no_band file || return 1
+  had=off; new_home off claude git; plugin_claude; put settings.json '{"enabledPlugins":{"ponytail@ponytail":false}}'; run --lang en --dry-run > "$tmp/out" && ! grep ponytail-band "$tmp/out" && run --lang en && no_band off
 }
 # That version kept no trace of the hook copies of caveman that it took away.
 same_but_caveman() {
@@ -3066,7 +3095,7 @@ check "install saves what it replaces" saves_replaced_files
 check "install keeps a skill it does not ship here" keeps_other_showcase
 check "install finds claude" finds_claude
 check "install starts from another folder" starts_elsewhere
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, with sudo, install in WSL, Ctrl-C, no Node.js (Windows)"; check "install explains a missing drive" missing_drive; check "install finds a claude.exe without npm" finds_claude_exe; check "install says when Claude Code will not find node" node_off_path; check "the command of an account works in cmd" account_in_cmd ;; *) check "sudo is refused before any write" refuses_sudo; check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "a signal waits for the last writes of claude" waits_for_claude_on_a_signal; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights; check "uninstall with links and a second account" uninstalls_with_links; check "a second account refuses files shared through links" refuses_shared_files ;; esac
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, with sudo, install in WSL, Ctrl-C, no Node.js (Windows)"; check "install explains a missing drive" missing_drive; check "install finds a claude.exe without npm" finds_claude_exe; check "install says when Claude Code will not find node" node_off_path; check "the command of an account works in cmd" account_in_cmd ;; *) check "sudo is refused before any write" refuses_sudo; check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "what claude finished before Ctrl-C is recorded" records_what_claude_finished; check "a signal waits for the last writes of claude" waits_for_claude_on_a_signal; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights; check "uninstall with links and a second account" uninstalls_with_links; check "a second account refuses files shared through links" refuses_shared_files ;; esac
 check "every version before the manifest is known" known_files
 check "update recognises older installs" updates_older_installs
 check "update renames the team skill" renames_team_skill
@@ -3123,7 +3152,7 @@ check "what only herdr needs" only_with_herdr
 check "the settings of herdr-open-url follow it" open_url_follows_herdr
 check "restore goes back and forth" restores
 check "the band of ponytail starts hidden" hides_band
-check "the band of ponytail stays for who had it" leaves_band
+check "the band of ponytail is hidden once for who had it" hides_their_band
 check "restore goes back to an earlier install" restores_another_install
 check "restore reads the backups of older versions" restores_older_backups
 check "uninstall and restore finish after an error" goes_back_after_errors

@@ -359,6 +359,8 @@ function stageText(file, text) {
 }
 // Puts back what is taken out of Claude Code's files only while one of its commands runs.
 let undo = () => {};
+// Records what `claude` did for the plugin or the marketplace on its way.
+let recordNow = () => {};
 function cleanUp() {
   try { undo(); } catch {}
   for (const { tmp } of staged) try { fs.rmSync(tmp, { force: true }); } catch {}
@@ -382,8 +384,8 @@ for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]
     // Before the first change, nothing is written, whatever this run was about to do.
     else stoppedAt({ run: whole, ...((progress || (stopped && stopped !== UNCHANGED)) && { command, progress: isNew && progress, program: isAdding && programCommand }) });
     if (!child?.pid) process.exit(code);
-    // Before run() hears of it, which would start the next program.
-    child.on('close', () => process.exit(code));
+    // Before run() hears of it, which would start the next program. It can have finished its work, whatever its exit code.
+    child.on('close', () => { try { recordNow(); } catch {} process.exit(code); });
     stopChild();
     setTimeout(leaveNow, LAST_WRITES);
   });
@@ -547,13 +549,15 @@ async function installPlugin(name, isNew) {
 
 // Gives what failed, and whether the network looks down. What fails is tried again once at the end, but not when that would only make
 // the person wait: without network a single marketplace can take four minutes to give up.
-// done: called after each success.
+// done: called after each success, and when a signal stops this. It looks at what is there.
 async function installPlugins({ sources, moves, todo, updates }, done) {
   const failed = new Map(), finished = new Set();
   const attempt = async name => {
     progress?.begin(name, failed.has(name));
     const start = Date.now(), isNew = !moves.includes(name) && !updates.includes(name);
+    recordNow = () => done(name);
     const reason = await (sources[name] ? addMarketplace(name, sources[name], !isNew) : installPlugin(name, isNew));
+    recordNow = () => {};
     if (reason) {
       failed.set(name, { reason: isNew ? reason : `${reason} (the version you had stays)`, tried: true, slow: Date.now() - start > MINUTE });
       progress?.fail(name);
@@ -755,6 +759,7 @@ function manifestNow(past, dryRun) {
   const { installed, knows } = claudePlugins(claudeDir), theirs = readTheirs(theirsFile);
   files.clear();
   settings.clear();
+  delete manifest.band;
   for (const [p, was] of [...plugins]) if (!was?.added || !installed(p)) plugins.delete(p);
   manifest.marketplaces = manifest.marketplaces.filter(knows);
   if (dryRun) return manifest;
@@ -984,7 +989,7 @@ async function goBack({ restore, dryRun: only, skipPlugins, agreed = !onScreen }
   }
 
   // The record of what is there now. The plugins that are left can still be removed later on.
-  const now = claudePlugins(claudeDir), record = { pins: manifest.pins, speaks: manifest.speaks, plannotator: { ...manifest.plannotator }, ...(to
+  const now = claudePlugins(claudeDir), record = { pins: manifest.pins, band: to && manifest.band, speaks: manifest.speaks, plannotator: { ...manifest.plannotator }, ...(to
     ? { version: to.version, files: to.files, settings: to.settings, plugins: manifest.plugins, marketplaces: manifest.marketplaces }
     : { files: new Map(), settings: new Map(), plugins: new Map(leaving.plugins.filter(now.installed).map(p => [p, { added: true }])),
       marketplaces: [...leaving.marketplaces, ...leaving.needed].filter(now.knows) }) };
@@ -1414,8 +1419,9 @@ function prepare({ lang, claudeLang, speaks, take, replace, skipPlugins, dryRun 
   const record = { version: ownVersion, files, settings: settings.record, plugins: wanted.record, marketplaces: manifest.marketplaces.filter(was.knows), pins: wanted.pins, speaks: speaks ?? manifest.speaks, plannotator: { ...manifest.plannotator } };
   // Its skills come with its program, now or at the next run that finds it.
   if (wanted.todo.includes(PLANNOTATOR) && !manifest.plugins.has(PLANNOTATOR)) record.plannotator.noSkills = true;
-  // Only for someone who never had ponytail here: without the file, the others may have chosen to see the band.
-  const hidesBand = wanted.todo.includes(BAND.plugin) && !manifest.plugins.has(BAND.plugin) && !was.needs(marketplaceOf(BAND.plugin), []) && !fs.lstatSync(`${claudeDir}/${BAND.file}`, { throwIfNoEntry: false });
+  // Version 1.0.0 and older forgot the file once the person removed it: only the backups still name it then.
+  record.band = manifest.band || !!fs.lstatSync(`${claudeDir}/${BAND.file}`, { throwIfNoEntry: false }) || (!first && past.dated.some(id => readManifest(recordOf(id, 'manifest.json')).band)) || undefined;
+  const hidesBand = !record.band && !skipPlugins && (was.enabled(BAND.plugin) || wanted.todo.includes(BAND.plugin));
   for (const f of [...actions.map(a => a.f), ...(hidesBand ? [BAND.file] : [])]) mustBeWritable(`${claudeDir}/${f}`);
   const changing = first || actions.length > 0 || settings.changed || !!manifest.broken;
   return { changing, skipPlugins, lang, differ, noted, commands, newCommands, signedIn, revive, revivesGrok, manifest, first, theirs, updating, id, backup, actions, lines, folders, ownScript, keeps, take, settings, was, wanted, hidesBand, record };
@@ -1547,14 +1553,17 @@ async function install(options) {
       record.plugins.set(name, !was.installed(name) || manifest.plugins.get(name)?.added ? { added: true } : {});
     }
     if (!was.knows(name) && now.knows(name)) record.marketplaces = [...new Set([...record.marketplaces, name])];
-    const hides = hidesBand && name === BAND.plugin && now.enabled(name);
-    if (hides) record.files.set(BAND.file, hash(Buffer.from(BAND.text)));
     saveManifest();
-    if (hides) {
-      stage(`${claudeDir}/${BAND.file}`, BAND.text);
-      put(staged[staged.length - 1]);
-    }
   }), missing = linesOf(result, wanted);
+  const hasHidden = hidesBand && claudePlugins(claudeDir).enabled(BAND.plugin);
+  if (hasHidden) {
+    await saveLater();
+    record.band = true;
+    record.files.set(BAND.file, hash(Buffer.from(BAND.text)));
+    saveManifest();
+    stage(`${claudeDir}/${BAND.file}`, BAND.text);
+    put(staged[staged.length - 1]);
+  }
   // Without network, it would only make the person wait.
   const plannotator = { reason: addsProgram && (result.down ? t('networkDown') : await installProgram()) };
   plannotator.state = plannotator.reason ? 'missing' : programState(onPath);
@@ -1646,7 +1655,7 @@ async function install(options) {
   if (onScreen) {
     if (up) await sleep(900);
     closeStage();
-    const all = { ready, result, notes: takeNotes(), run: whole, lines: linesFor(addedTo) }, changed = changing || cleans || hasNewSkills, isOn = name => settings.enabled(`${name}@${name}`);
+    const all = { ready, result, notes: takeNotes(), run: whole, lines: linesFor(addedTo) }, changed = changing || cleans || hasNewSkills || hasHidden, isOn = name => settings.enabled(`${name}@${name}`);
     const isMissing = isOn('plannotator') && plannotator.state !== 'ready', program = { ...plannotator, isAdded: addsProgram && !plannotator.reason,
       command: isMissing && !plannotator.line && (plannotator.state === 'offPath' ? pathLine : programCommand) };
     if (!isNew) updated({ ...all, program, changed: changed || isAgreed || progress.installed() > 0, canUndo: changed, isAnswered: !!options.notice });

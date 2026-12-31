@@ -8,6 +8,16 @@ under Unreleased.
 
 ## [Unreleased]
 
+### Changed
+
+- The band of ponytail above the prompt is hidden for everyone, also if you had ponytail before this setup. The next install or update does it
+  once: `/ponytail band` shows it again, and it then stays. If you have a `.ponytail-band` file, it stays as it is.
+
+### Fixed
+
+- A plugin or a marketplace that `claude` finishes installing just as you press Ctrl-C counts as added by this setup: `--uninstall` removes it.
+- In a terminal, the log of an install does not show the start of a password when a command is stopped in the middle of an address.
+
 ## [1.0.0] - 2026-12-31
 
 The first stable version.
