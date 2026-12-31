@@ -63,8 +63,8 @@ export function liveLog() {
   const add = line => { lines.push(line); lines.splice(0, lines.length - KEPT); return line; };
   return {
     begin(text) { open = {}; last = Date.now(); run = { start: last }; add({ run, command: withoutSecrets(plainText(text)) }); },
-    // What stays open is whole then.
-    end(failed) { for (const from in open) this.print(from, '\n'); run.took = Date.now() - run.start; run.failed = failed; },
+    // What stays open is whole then, unless the program was cut.
+    end(failed) { if (!failed) for (const from in open) this.print(from, '\n'); run.took = Date.now() - run.start; run.failed = failed; },
     // How long nothing was printed, in ms.
     silence: () => Date.now() - last,
     // from: stdout or stderr. data comes in pieces, cut anywhere: a line is read again from its start until it ends.
