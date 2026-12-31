@@ -150,7 +150,7 @@ export async function languages({ asked, theirs, at = 0 }) {
 export function adds({ actions, settings, wanted: { todo } }) {
   const files = unitsOf(actions, 'add'), of = dir => files.filter(f => f.startsWith(`${dir}/`));
   const line = Number(settings.added.includes('statusLine'));
-  const n = { command_: of('commands').length, skill_: of('skills').length, hook_: of('hooks').length, line_: line, shortLine_: line, instructions_: of('rules').length,
+  const n = { command_: of('commands').length, skill_: of('skills').length, hook_: of('hooks').length, theme_: of('themes').length, line_: line, shortLine_: line, instructions_: of('rules').length,
     setting_: settings.added.length, rule_: Object.values(settings.rules).flat().length, plugin_: todo.length };
   return { of, words: (...keys) => keys.filter(key => n[key]).map(key => t(key, n[key])) };
 }
@@ -163,16 +163,17 @@ export function planOf(ready, { claudeLang, sources, all, program, skills, start
   return [
     lineFact(lang), [t('setting_', settings.added.length), [t('answersIn', bold(named(claudeLang))), ...some, '…'].join(', ')], [t('instructions'), t('instructionsFact')], [t('safety'), t('safetyFact')],
     [t('skill_', of('skills').length), of('skills').map(f => f.split('/')[1]).join('  ')],
+    [t('theme_', of('themes').length), t('themesFact')],
     ...(todo.length ? [[t('plugin_', todo.length), `${t('pluginsFact', t('source_', sources.length))}${all ? `. ${t('cost')}` : ''}`]] : []), ...(program === undefined ? [] : [['Plannotator', program ? t('programPlan', skills) : t('programNot')]]), ...(startup ? [['Plannotator', t('programAddsFact', startup)]] : []), ...(notice ? [[t('newVersions'), t('noticeAdds', notice.join(', '))]] : []),
   ];
 }
 // What only the person has, in words: from whatIsHere().
-export const yours = all => Object.entries(all).map(([what, n]) => ({ commands: t('command_', n), skills: t('skill_', n), hooks: t('hook_', n), settings: t('setting_', n), plugins: t('plugin_', n) })[what] ?? (what === 'CLAUDE.md' ? what : `${n} ${what}`));
+export const yours = all => Object.entries(all).map(([what, n]) => ({ commands: t('command_', n), skills: t('skill_', n), hooks: t('hook_', n), themes: t('theme_', n), settings: t('setting_', n), plugins: t('plugin_', n) })[what] ?? (what === 'CLAUDE.md' ? what : `${n} ${what}`));
 
 // Gives merge, choose, replace, separate, or the key. here: from whatIsHere(). canGoBack: there was a question before.
 export async function askMenu(ready, here, { folder, backup, canSeparate, canGoBack }) {
   const differ = [...here.files_differ, ...here.settings_differ], n = differ.length, only = yours(here.yours), plugins = ready.wanted.todo.length;
-  const { words } = adds(ready), added = [t('mergeAdds', words('command_', 'skill_', 'hook_', 'setting_', 'shortLine_', 'plugin_').join(', '))];
+  const { words } = adds(ready), added = [t('mergeAdds', words('command_', 'skill_', 'hook_', 'theme_', 'setting_', 'shortLine_', 'plugin_').join(', '))];
   const options = [
     ['merge', t('mergeText'), [...added, ...(n ? [t('mergeKeeps', n, listed(differ))] : [])]],
     n && ['choose', t('chooseText', n), [t('chooseAdds'), t('chooseSaves', backup)]],
@@ -255,7 +256,7 @@ export const askNotice = ({ files, ...answer }) => askYesOrNo(answer, 'newVersio
 
 // What an update changes, in one row: names when they fit in `room` columns, else how many of each kind. files: from unitsOf(). more: [[what,
 // names]]. counts: [[what, how many]], for what has no short name.
-const ROOM = 54, KINDS = { commands: 'command_', skills: 'skill_', hooks: 'hook_', rules: 'instructions_' };
+const ROOM = 54, KINDS = { commands: 'command_', skills: 'skill_', hooks: 'hook_', themes: 'theme_', rules: 'instructions_' };
 function inWords(room, files, more, counts = []) {
   const kindOf = f => (unit(f) === f ? KINDS[f.split('/')[0]] : undefined), counted = counts.filter(([, n]) => n).map(([what, n]) => t(what, n));
   const names = [...files, ...more.flatMap(([, all]) => all), ...counted].join(', ');

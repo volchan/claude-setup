@@ -20,6 +20,6 @@ You work on the status line of Volchan code.
    - `statusline-input.json` and `statusline-sessions/<id>.json` are read by `home/hooks/quota-check.mjs`, which also imports `lib.mjs`:
      a renamed field or export is a breaking change. Writes stay atomic, session ids stay validated.
    - Field names of Claude Code's status line input come from its docs, not from memory.
-4. Check: `node home/statusline/lib.test.mjs`, a render per width with `CLAUDE_CONFIG_DIR` set to a scratch folder, then
+4. Check: `node home/statusline/lib.test.mjs` and `palette.test.mjs`, a render per width with `CLAUDE_CONFIG_DIR` set to a scratch folder, then
    `.claude/check.sh`.
 5. The look changed: say that `docs/claude-code.svg` and its `-light` twin no longer match. Report as TEAM.md says.

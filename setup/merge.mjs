@@ -582,15 +582,16 @@ export function readTheirs(file) {
 
 // settings.json without what this setup wrote in it: each value that is still the one it wrote goes, or is the person's again.
 // theirs: the last theirs.json. before: the settings of the manifest. ourScript: whether a script is this setup's.
+// ourTheme: whether a theme is this setup's: chosen by the person, it hides the one they had before.
 // untracked: no version that keeps a record ran here. theirRtk: from hadRtk. plugins, marketplaces: those to take out as well.
-function without(dir, cur, { settings, hooks: left, wrote }, before, { ourScript, untracked, theirRtk, plugins = [], marketplaces = [] }) {
+function without(dir, cur, { settings, hooks: left, wrote }, before, { ourScript, ourTheme, untracked, theirRtk, plugins = [], marketplaces = [] }) {
   const out = structuredClone(cur), theirs = settings ?? {}, keys = [], given = [];
   let rules = 0;
   const written = (key, v) => v != null && (before.get(key)?.wrote === v || wrote?.[key] === v);
   const runsHere = (command, script) => ourScript(script) && scriptOf(dir, command) === `${dir}/${script}`;
   const back = (key, at, value) => { set(out, at, value); keys.push(key); if (value !== undefined) given.push(key); };
 
-  for (const [key, at] of [...everSet(), ['language', ['language']]]) if (written(key, get(cur, at))) back(key, at, get(theirs, at));
+  for (const [key, at] of [...everSet(), ['language', ['language']]]) if (written(key, get(cur, at)) || (key === 'theme' && ourTheme(cur.theme))) back(key, at, get(theirs, at));
 
   // Versions without a record wrote this line and these hooks too.
   const line = cur.statusLine?.command, older = !written('statusLine', line) && (runsHere(line, LINE) || (win && runsHere(nodeRun({ command: line })[0], DRAWS)));
@@ -680,7 +681,7 @@ export function removeSettings(claudeDir, theirs, before, how, original, { recor
     const old = fs.readFileSync(original, 'utf8');
     try { if (isDeepStrictEqual(parse(old), out)) text = old; } catch {}
   }
-  const settings = { ...change(source, text), keys, back, rules: dropped, unsure: [], oldLine: lostStatusLine(claudeDir, dir, cur, out) };
+  const settings = { ...change(source, text), keys, back, rules: dropped, unsure: [], lostTheme: how.ourTheme(cur.theme) && { was: cur.theme, now: out.theme }, oldLine: lostStatusLine(claudeDir, dir, cur, out) };
   if (recorded) return settings;
   let had = {};
   try { if (!older) had = parse(fs.readFileSync(original, 'utf8')); } catch {}

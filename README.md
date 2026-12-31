@@ -149,6 +149,7 @@ At the end of a first install, a short summary says what was added, how to undo 
 | `home/hooks/volchan-new-version*.mjs` | Says when a newer version of this setup is published: see [New versions](#new-versions) |
 | `home/hooks/volchan-terminal.mjs` | Asks about it when a terminal opens, if you accepted the line for it |
 | `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents and the quota hook can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line and the quota hook run it in the background, at most every 5 minutes and never with Haiku, for old measures, the weekly quota of one model (for example Fable) and the paid usage credits, which Claude Code does not send it. `hud/` holds the transcript parser of claude-hud (MIT), see [THIRD_PARTY.md](THIRD_PARTY.md) |
+| `home/themes/` | Five colour themes for `/theme`: see [Themes](#themes) |
 | `setup/settings.json` | Settings, permission rules, marketplaces and plugins, and the permission rules of older versions to remove |
 | `get.sh`, `get.ps1` | Download the last release, check it and run its installer |
 | `install.sh`, `install.ps1`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
@@ -173,6 +174,23 @@ flagged message (a `-p` run stops there). What you already set is kept, and the 
   this setup sets in it, and `all` takes every setting. Add `--dry-run` to look first.
 
 If you delete the whole `settings.json`, the next install starts again with everything.
+
+## Themes
+
+Type `/theme` in Claude Code: Synthwave, Synthwave Light, Gruvbox, Nord and Ink are at the end of the list, marked `custom`. The status line
+takes the colours of the one you choose. Nothing changes until then: the theme of this setup is `auto`, or the one you already had.
+
+<img src="docs/themes.svg" alt="The five themes, each with a message, a change in a file and the status line, sample data: Synthwave is violet with pink and cyan, Gruvbox brown with warm colours, Nord blue-grey, all three dark. Synthwave Light and Ink are for a white background, Ink nearly black and white">
+
+*Each on the background it is made for. A theme does not change the background of your terminal: take a dark one on a dark background, a
+light one on a light background.*
+
+The texts have a contrast of 4.5 or more on the usual backgrounds of their kind, with 256 colours too. Gruvbox and Nord are adapted for that
+from the palettes of Pavel Pertsev and Sven Greb: see [THIRD_PARTY.md](THIRD_PARTY.md).
+
+The files are `themes/volchan-*.json` in the Claude dir. Your own themes stay, also one with such a name. To change one of ours, copy it under
+another name: the status line then takes only its `base`. A file you edit in place stays as it is, without our updates. An uninstall removes
+ours. If one is chosen then, your theme from before comes back, or `dark` without one, and a `note:` says so.
 
 ## Plugins
 
@@ -373,11 +391,11 @@ on the original command, yours too, may no longer match. With rtk, list the comm
 - **Status line language**: English or French labels. `./install.sh --lang en|fr` sets it. Without the option
   the installer keeps the previous choice; when there is none, a first install asks on a terminal, and it is English
   elsewhere. It is stored in `statusline/lang` in the Claude dir.
-- **Status line colours**: they follow the theme of Claude Code, and the `daltonized` ones never set red against green. Your custom theme
-  counts as its `base`, one from a plugin as `dark`. A theme in managed settings, or given on the command line, is not seen. With `auto`,
-  Claude Code does not tell the status line what the terminal answered: only `COLORFGBG` does, which iTerm2 and Konsole set when they
-  open, so a background changed later is not seen. Without it the status line is dark. If the colours do not suit your background, pick
-  `light` or `dark` with `/theme`.
+- **Status line colours**: they follow the theme of Claude Code, and the `daltonized` ones never set red against green. The [themes of
+  this setup](#themes) give it their own colours. Your custom theme counts as its `base`, one from a plugin as `dark`. A theme in managed
+  settings, or given on the command line, is not seen. With `auto`, Claude Code does not tell the status line what the terminal answered:
+  only `COLORFGBG` does, which iTerm2 and Konsole set when they open, so a background changed later is not seen. Without it the status
+  line is dark. If the colours do not suit your background, pick `light` or `dark` with `/theme`.
 - **Language of the answers**: `./install.sh --claude-lang fr`, or any name such as `italian`, sets `language` in `settings.json`: Claude
   and its agents answer in it, and `/config` changes it. Files stay in English: code, comments, docs, commits. A first
   install asks on a terminal. Without a terminal or the option, your `language` stays as it is, set or not.

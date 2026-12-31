@@ -30,7 +30,7 @@ Paths do not overlap, but for `.claude/release.sh`: it goes with the workflows, 
 |-------|------|
 | `project-manager` | `.claude/`, `.gitignore` |
 | `installer-engineer` | `install.sh`, `install.ps1`, `get.sh`, `get.ps1`, `setup/*.mjs`, `setup/terminal.*`, `setup/known-files.json`, `INSTALL.md` |
-| `statusline-engineer` | `home/statusline/` |
+| `statusline-engineer` | `home/statusline/`, `home/themes/` |
 | `config-curator` | `setup/settings.json`, `home/rules/`, `home/skills/`, `home/hooks/` |
 | `release-engineer` | `.github/`, `.gitattributes`, `Taskfile.yml`, `LICENSE`, `THIRD_PARTY.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` |
 | `docs-writer` | `README.md`, `docs/` |
@@ -79,7 +79,7 @@ The agent that receives a bug reproduces it, finds the cause, then takes the fir
 
 On a machine that someone uses, `CHECK_JOBS=4 .claude/check.sh`: without it, one job per processor.
 `.claude/check.sh` runs everything (syntax, tests, render, team, personal data, a double install in a scratch HOME). Targeted while
-working: `node home/statusline/lib.test.mjs`, `node --check <file>`, `bash -n <file>`.
+working: `node home/statusline/lib.test.mjs` (colours: `palette.test.mjs`), `node --check <file>`, `bash -n <file>`.
 
 It stubs `claude`: a real plugin install, Linux and Windows are **not** covered. Say so in the report.
 A behaviour change comes with the smallest test that fails without it.

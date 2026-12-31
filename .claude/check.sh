@@ -721,6 +721,49 @@ keeps_their_files() {
   # Replaced later, their file stays in the original backup, and their CLAUDE.md is still theirs.
   run --skip-plugins --replace && same home/rules/volchan-code.md "$c/rules/volchan-code.md" && [ "$(cat "$c/volchan-code/backups/original/rules/volchan-code.md" "$c/CLAUDE.md")" = "$(printf 'mine\n@RTK.md')" ]
 }
+# Their themes and the one they chose stay, also under a name of ours.
+keeps_their_themes() {
+  new_home "their themes" claude git; put themes/mine.json '{"name":"Mine","base":"light"}'; put themes/volchan-nord.json mine; put settings.json '{"theme":"custom:mine"}'; tree start
+  local i; for i in 1 2; do
+    run --lang en --skip-plugins > "$tmp/out" && says "kept: themes/volchan-nord.json, yours or changed by you" && settings 'assert.equal(s.theme, "custom:mine")' && [ "$(cat "$c/themes/volchan-nord.json")" = mine ] &&
+      same home/themes/volchan-ink.json "$c/themes/volchan-ink.json" || return 1
+  done
+  as_announced --uninstall && ! grep 'your theme' "$tmp/out" && same_tree start || return 1
+  # Theirs under a name of ours, and chosen.
+  put settings.json '{"theme":"custom:volchan-nord"}'; tree start
+  run --lang en --skip-plugins && cp -R "$h" "$tmp/kept" && as_announced --uninstall && ! grep 'your theme' "$tmp/out" && same_tree start || return 1
+  # Ours in its place, then theirs comes back.
+  local how; for how in '--take themes/volchan-nord.json' --replace; do
+    rm -rf "$h"; cp -R "$tmp/kept" "$h"; run --skip-plugins $how && as_announced --uninstall && ! grep 'your theme' "$tmp/out" && same_tree start || return 1
+  done
+  # Through a link, ours stay, and so does the one they chose.
+  new_home "linked themes" claude git; mkdir "$h/dotfiles"; ln -s "$h/dotfiles" "$c/themes"; [ -L "$c/themes" ] || return 0
+  run --lang en --skip-plugins && edit_settings 's.theme = "custom:volchan-ink"' && as_announced --uninstall && ! grep 'your theme' "$tmp/out" && [ -e "$c/themes/volchan-ink.json" ] && settings 'assert.equal(s.theme, "custom:volchan-ink")'
+}
+# A theme of ours that they chose stays through the updates. It goes with the setup, unless they changed its file.
+leaves_our_theme() {
+  local was now; for now in dark light; do
+    was='{}'; [ $now = dark ] || was='{"theme":"light"}'
+    new_home "our theme $now" claude git; put settings.json "$was"; run --lang en --skip-plugins && edit_settings 's.theme = "custom:volchan-ink"' && run --skip-plugins --lang fr && run --skip-plugins --lang en &&
+      settings 'assert.equal(s.theme, "custom:volchan-ink")' || return 1
+    state chosen; as_announced --uninstall && says "note: your theme custom:volchan-ink goes with this setup. Claude Code now uses $now: /theme chooses another one" &&
+      [ ! -e "$c/themes" ] && WAS=$was settings 'assert.deepEqual(s, JSON.parse(process.env.WAS))' && run --restore && same_state chosen || return 1
+    # The screen does not say that it stays.
+    both=2 asked - --skip-plugins --uninstall > "$tmp/out" 2>&1 && grep -q '^  Removed: .* 5 themes' "$tmp/out" && ! grep '^  Kept: ' "$tmp/out" && run --restore && same_state chosen || return 1
+  done
+  echo ' ' >> "$c/themes/volchan-ink.json"; rm "$c/themes/volchan-gruvbox.json"
+  run --skip-plugins > "$tmp/out" && says "kept: themes/volchan-ink.json, which you changed" && says "note: themes/volchan-gruvbox.json stays deleted" || return 1
+  as_announced --uninstall && ! grep 'your theme' "$tmp/out" && settings 'assert.equal(s.theme, "custom:volchan-ink")' && [ "$(ls "$c/themes")" = volchan-ink.json ] || return 1
+  # Changed or deleted, then ours again or not: the theme from before comes back. One that this setup no longer has goes.
+  local how; for how in '' '--take themes/volchan-ink.json' --replace; do
+    new_home "theme ${#how}" claude git; put settings.json '{"theme":"light"}'; run --lang en --skip-plugins && edit_settings 's.theme = "custom:volchan-ink"' || return 1
+    if [ -n "$how" ]; then echo ' ' >> "$c/themes/volchan-ink.json"; else rm "$c/themes/volchan-ink.json"; fi
+    put themes/volchan-old.json old; manifest 'm.files["themes/volchan-old.json"] = hash("old\n")'; run --skip-plugins > "$tmp/out" && says "remove: themes/volchan-old.json" && run --skip-plugins $how &&
+      as_announced --uninstall && [ ! -e "$c/themes" ] && settings 'assert.deepEqual(s, { theme: "light" })' || return 1
+  done
+  # Chosen, with its file, before this setup came.
+  new_home "theme there" claude git; mkdir "$c/themes"; cp home/themes/volchan-ink.json "$c/themes/"; put settings.json '{"theme":"custom:volchan-ink"}'; run --lang en --skip-plugins && as_announced --uninstall && settings 'assert.deepEqual(s, {})'
+}
 # Changed, deleted and no longer shipped files, then --replace, then the backup copied back by hand.
 tracks_files() {
   new_home tracks claude git; run --lang en --skip-plugins || return 1
@@ -3059,6 +3102,7 @@ check "shell syntax" shell_syntax
 check "node syntax" node_syntax
 check "settings.json" settings_json
 check "status line tests" node home/statusline/lib.test.mjs
+check "status line colours and themes" node home/statusline/palette.test.mjs
 check "texts in two languages" node setup/texts.test.mjs
 check "picture of the first install" node setup/intro.test.mjs
 check "pictures and numbers of the README" node docs/installer-images.mjs --check
@@ -3144,6 +3188,8 @@ check "update moves the instructions at once" moves_rules_at_once
 check "install leaves their status line script alone" keeps_their_script
 check "update keeps a changed status line whole" keeps_changed_status_line
 check "install keeps the person's files" keeps_their_files
+check "install keeps the person's themes" keeps_their_themes
+check "a theme of this setup goes with it" leaves_our_theme
 check "install tracks changed, deleted and removed files" tracks_files
 check "install stays in the Claude dir" stays_in_claude_dir
 check "install survives a bad manifest" survives_bad_manifest
