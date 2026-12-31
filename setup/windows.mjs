@@ -1,4 +1,5 @@
-// What Windows needs in its own way: how to start a program that npm installed, commands in the words of PowerShell, whether Git Bash is there.
+// What Windows needs in its own way: how to start a program that npm installed and how to stop it, commands in the words of
+// PowerShell, whether Git Bash is there.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -42,9 +43,11 @@ export function runsShellHooks() {
 
 // Runs a line of PowerShell without the profile, and gives what it prints. Without a double quote in it: 5.1 and Node.js do not quote them alike.
 // The policy of -ExecutionPolicy is for one run, and the modules of another PowerShell hide those of this one: both come from the variables.
-function askPowerShell(program, script, more = {}) {
+// Nothing when it fails or passes limit, in ms: what it printed until then can end in the middle of a number.
+function askPowerShell(program, script, more = {}, limit) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(PSExecutionPolicyPreference|PSModulePath)$/i.test(name)));
-  return spawnSync(program, ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', input: '', windowsHide: true, env: { ...env, ...more } }).stdout?.trim() ?? '';
+  const { stdout, status } = spawnSync(program, ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', input: '', windowsHide: true, timeout: limit, env: { ...env, ...more } });
+  return status === 0 ? stdout.trim() : '';
 }
 // The profile of each PowerShell that is here, as that one names it: Documents can be anywhere. Not where the policy would refuse it: each window
 // would then show an error. A profile on the network counts as downloaded. Windows has its own PowerShell, also when PATH does not name it.
@@ -61,4 +64,31 @@ export function endsWithLine(program, data, line) {
     fs.writeFileSync(file, data);
     return askPowerShell(program, '$e = $null; $all = [Management.Automation.Language.Parser]::ParseFile($env:VOLCHAN_CODE_FILE, [ref]$null, [ref]$e); if (-not $e) { $all.EndBlock.Statements[-1].Extent.Text }', { VOLCHAN_CODE_FILE: file }) === line;
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+// The ids to stop for root: its own, then those of what it started, each parent before its children. all: [{ pid, parent, created }]. Windows
+// gives the id of an ended process to a new one, and children keep it as their parent: one older than its parent is a child of the ended one. One
+// from after now was started before the clock was set back, so its age says nothing. now: in the unit of the list, 100 ns since 1601.
+export function treeOf(root, all, self = process.pid, now = (Date.now() + 11644473600000) * 10000) {
+  const found = all.filter(p => p.pid === root && p.pid !== self);
+  for (const { pid, created } of found) found.push(...all.filter(p => p.parent === pid && p.created >= created && p.created <= now && p.pid !== self && !found.includes(p)));
+  return found.map(p => p.pid);
+}
+const LIST = "Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, CreationDate | Where-Object CreationDate | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, $_.CreationDate.ToFileTimeUtc() }";
+// Stops a program that spawn() started, with what it started. Without a list of the processes within limit, in ms, the program alone. Not
+// with taskkill /T: nothing says that it compares the times. The list took 1.7 s on a busy machine of GitHub. When the window is closed,
+// Windows gives 5 s, and the installer waits 2 s for the last writes.
+export function stopTree(child, limit = 2500) {
+  // Once is enough, and after its end its id can be that of another program.
+  if (!child.killed && child.exitCode === null && child.signalCode === null) {
+    let text = '';
+    // Windows can refuse to look for it.
+    try { const program = ownPowerShell(); if (program) text = askPowerShell(program, LIST, {}, limit); } catch {}
+    // A time that is missing would read as 0, before every other.
+    const all = [...text.matchAll(/^(\d+) (\d+) (\d+)$/gm)].map(row => { const [pid, parent, created] = row.slice(1).map(Number); return { pid, parent, created }; }), [, ...others] = treeOf(child.pid, all);
+    child.kill();
+    for (const pid of others) try { process.kill(pid); } catch {}
+  }
+  // What is left of it can hold them open, and `close` would not come.
+  for (const out of [child.stdout, child.stderr]) out?.destroy();
 }

@@ -21,7 +21,7 @@ import { liveLog, REASON, withoutSecrets } from './live.mjs';
 import { closeStage, coloured, openStage, plain, showBelow, up, useTerminal } from './stage.mjs';
 import { speak, spoken, stays, t } from './texts.mjs';
 import { isOlder, version as ownVersion } from './version.mjs';
-import { inPowerShell, launchOf, runsShellHooks } from './windows.mjs';
+import { inPowerShell, launchOf, runsShellHooks, stopTree } from './windows.mjs';
 
 const [firstDir, claude, inside, terminal, onPath, ...options] = process.argv.slice(2), given = [...options];
 // Read before the other options: all the rest is about its Claude dir.
@@ -471,7 +471,7 @@ const run = (program, args, { alone, limit, env, verbatim, shown = [path.basenam
 function stopChild(signal = 'SIGTERM') {
   if (!child?.pid) return;
   try {
-    if (process.platform === 'win32') spawnSync('taskkill', ['/T', '/F', '/PID', `${child.pid}`], { cwd: nodeDir });
+    if (process.platform === 'win32') stopTree(child);
     // What a shell starts with & ignores SIGINT.
     else process.kill(apart ? -child.pid : child.pid, signal);
   } catch {}
