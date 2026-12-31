@@ -51,8 +51,8 @@ try {
   if (!win) {
     // tmux gives the bell on. Around it, Claude Code only reaches its own terminals, and only with passthrough.
     const tmux = answer => { program('tmux', `[ "$1 $2" = 'display-message -p' ] && echo '${answer}'`); return sends({ TMUX: '/tmp/x,1,0', TERM: 'tmux-256color', TERM_PROGRAM: 'tmux' }); };
-    for (const answer of ['off 1 xterm-ghostty ghostty 1.3', ' 1 xterm-kitty ', 'on 1 xterm-256color WezTerm 2026', 'on 0 xterm-ghostty ghostty 1.3', 'all 1  ']) assert.equal(tmux(answer), BELL, answer);
-    for (const answer of ['on 1 xterm-ghostty ', 'all 0 xterm-256color iTerm2 3.6.1', 'on 1 xterm-256color kitty(0.45)']) assert.equal(tmux(answer), '', answer);
+    for (const answer of ['off 1 xterm-ghostty ghostty 1.3', ' 1 xterm-kitty ', 'on 1 xterm-256color WezTerm 2026', 'on 0 xterm-ghostty ghostty 1.3', '0 1 xterm-ghostty ghostty 1.3', '1 0 xterm-ghostty ghostty 1.3', 'all 1  ']) assert.equal(tmux(answer), BELL, answer);
+    for (const answer of ['on 1 xterm-ghostty ', '1 1 xterm-ghostty ghostty 1.3', 'all 0 xterm-256color iTerm2 3.6.1', 'on 1 xterm-256color kitty(0.45)']) assert.equal(tmux(answer), '', answer);
     tmux(' 1 xterm-256color '); assert.equal(sends({ TERM: 'screen', TERM_PROGRAM: 'iTerm.app', TMUX: 'x' }), '', 'tmux before 3.2');
     // One that a project holds does not run.
     program('tmux', 'echo "on 1 xterm-256color WezTerm"'); put(path.join(project, 'tmux'), '#!/bin/sh\necho "on 1 xterm-ghostty "\n'); fs.chmodSync(path.join(project, 'tmux'), 0o755);
@@ -86,21 +86,27 @@ try {
   put(path.join(home, '.claude.json'), { preferredNotifChannel: 'notifications_disabled' }); assert.equal(sends({ ...wezterm, CLAUDE_CONFIG_DIR: undefined }), '', 'the one of the default account');
   for (const file of places) put(file, '{'); assert.ok(sends(wezterm), 'damaged files');
 
-  // settings.local.json is that of the root of the repository, or of the main checkout for a worktree, before one left where the session started.
+  // settings.local.json is that of the root of the repository, or of the main checkout for a worktree, before one left where the session started. Not on Windows.
   const off = { preferredNotifChannel: 'notifications_disabled' }, main = path.join(root, 'main'), tree = path.join(root, 'tree'), sub = path.join('a', 'b');
   put(path.join(main, '.git', 'HEAD'), 'x'); put(path.join(main, '.claude', 'settings.local.json'), off); put(path.join(main, sub, '.claude', 'settings.local.json'), { preferredNotifChannel: 'auto' });
-  assert.equal(sends({ ...wezterm, CLAUDE_PROJECT_DIR: path.join(main, sub) }), '', 'a subfolder');
-  for (const git of [path.join(main, '.git'), '../main/.git']) {
-    put(path.join(tree, '.git'), `gitdir: ${git}/worktrees/tree\n`); fs.mkdirSync(path.join(tree, sub), { recursive: true });
-    for (const at of [tree, path.join(tree, sub)]) assert.equal(sends({ ...wezterm, CLAUDE_PROJECT_DIR: at }), '', `a worktree: ${at}, ${git}`);
+  const required = (name, code) => { put(path.join(root, name), code); return { NODE_OPTIONS: `--require ${JSON.stringify(path.join(root, name))}` }; };
+  const inSub = env => sends({ ...wezterm, CLAUDE_PROJECT_DIR: path.join(main, sub), ...env });
+  assert.ok(inSub(win ? {} : required('windows.cjs', "Object.defineProperty(process, 'platform', { value: 'win32' });")), 'the one of the subfolder on Windows');
+  if (!win) {
+    assert.equal(inSub(), '', 'a subfolder');
+    assert.ok(inSub({ HOME: main }), 'the home is a repository');
+    for (const git of [path.join(main, '.git'), '../main/.git']) {
+      put(path.join(tree, '.git'), `gitdir: ${git}/worktrees/tree\n`); fs.mkdirSync(path.join(tree, sub), { recursive: true });
+      for (const at of [tree, path.join(tree, sub)]) assert.equal(sends({ ...wezterm, CLAUDE_PROJECT_DIR: at }), '', `a worktree: ${at}, ${git}`);
+    }
+    put(path.join(tree, '.git'), 'gitdir: ../main/.git/modules/tree\n'); assert.ok(sends({ ...wezterm, CLAUDE_PROJECT_DIR: tree }), 'a submodule');
   }
-  put(path.join(tree, '.git'), 'gitdir: ../main/.git/modules/tree\n'); assert.ok(sends({ ...wezterm, CLAUDE_PROJECT_DIR: tree }), 'a submodule');
 
   // The file of the organization comes first. It is not ours to write: read from here instead.
   put(path.join(root, 'managed.json'), off); put(places[3], { preferredNotifChannel: 'auto' });
-  put(path.join(root, 'managed.cjs'), `const fs = require('fs');
+  const managed = required('managed.cjs', `const fs = require('fs');
     for (const name of ['statSync', 'readFileSync']) { const real = fs[name]; fs[name] = (f, ...rest) => real(/ClaudeCode.managed-settings.json$|^.etc.claude-code.managed-settings.json$/.test(f) ? ${JSON.stringify(path.join(root, 'managed.json'))} : f, ...rest); }`);
-  assert.equal(sends({ ...wezterm, NODE_OPTIONS: `--require ${JSON.stringify(path.join(root, 'managed.cjs'))}` }), '', 'managed settings');
+  assert.equal(sends({ ...wezterm, ...managed }), '', 'managed settings');
 
   for (const input of ['', '{', 'null', '{}', '[]']) assert.equal(run(wezterm, input), '', input);
   console.log('notification hook ok');

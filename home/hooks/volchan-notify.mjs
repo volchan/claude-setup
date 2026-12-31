@@ -21,20 +21,23 @@ const output = (program, ...args) => {
 };
 const MANAGED = { darwin: '/Library/Application Support/ClaudeCode', win32: 'C:\\Program Files\\ClaudeCode' }[process.platform] ?? '/etc/claude-code';
 
-// Where Claude Code keeps settings.local.json: the root of the repository, that of the main checkout for a worktree.
+// Where Claude Code keeps settings.local.json: the root of the repository, that of the main checkout for a worktree. The project itself on
+// Windows, and when that root is the home: https://code.claude.com/docs/en/settings#where-claude-code-keeps-the-local-file-in-a-git-repository
 function repository(project) {
+  if (process.platform === 'win32') return project;
   let root = project;
   while (!fs.existsSync(path.join(root, '.git'))) {
     if (path.dirname(root) === root) return project;
     root = path.dirname(root);
   }
   const git = path.join(root, '.git');
-  const main = fs.statSync(git).isFile() && /^gitdir: (.+)[\\/]\.git[\\/]worktrees[\\/]/.exec(fs.readFileSync(git, 'utf8'))?.[1];
-  return main ? path.resolve(root, main) : root;
+  const main = fs.statSync(git).isFile() && /^gitdir: (.+)\/\.git\/worktrees\//.exec(fs.readFileSync(git, 'utf8'))?.[1];
+  if (main) root = path.resolve(root, main);
+  return path.relative(os.homedir(), root) ? root : project;
 }
 
 // Any other value than "auto" is a choice that Claude Code follows by itself in every terminal.
-// shortcut: --settings and the other managed sources (server, MDM, managed-settings.d) are not read. Read them here if someone sets the channel there.
+// shortcut: --settings and the other managed sources (server, MDM, managed-settings.d) are not read, nor the project of a later /cd. Read them here if someone sets the channel there.
 function channel(dir, project) {
   const local = 'settings.local.json', ofProject = project ? [path.join(repository(project), '.claude', local), ...[local, 'settings.json'].map(name => path.join(project, '.claude', name))] : [];
   const files = [path.join(MANAGED, 'managed-settings.json'), ...ofProject, path.join(dir, 'settings.json')];
@@ -53,9 +56,10 @@ function sequence(text) {
   if (TMUX) {
     // An older tmux, or an editor opened from tmux: Claude Code still wraps for tmux all but the bell.
     if (TERM_PROGRAM && TERM_PROGRAM !== 'tmux') return BELL;
-    // With passthrough, Claude Code reaches the terminal around tmux, from any window with "all" and from the one in view with "on". The bell needs none.
+    // With passthrough, Claude Code reaches the terminal around tmux, from any window with "all" and from the one in view with "on", which tmux 3.3
+    // calls 1. The bell needs none.
     const [, passes, outer] = /^(\S* \S*) (.*)/.exec(output('tmux', 'display-message', '-p', '#{allow-passthrough} #{window_active} #{client_termname} #{client_termtype}')) ?? [];
-    return outer === undefined || (/^(on 1|all .)$/.test(passes) && NATIVE.test(outer)) ? '' : BELL;
+    return outer === undefined || (/^((on|1) 1|all .)$/.test(passes) && NATIVE.test(outer)) ? '' : BELL;
   }
   if (NATIVE.test(TERM)) return '';
   if (TERM_PROGRAM === 'Apple_Terminal') {
