@@ -19,6 +19,8 @@ export let coloured = false;
 export function useTerminal({ both, asLines }) {
   if (!both) return;
   out = process.stdout;
+  // A terminal that closed: a write can fail before the signal comes, and after it.
+  out.on('error', () => process.emit('SIGHUP'));
   // TERM=linux is the console of Linux, which has 16 colours.
   plain = asLines || !(out.isTTY && input.isTTY) || ['dumb', 'linux'].includes(env.TERM) || !!env.CI || out.columns < W || out.rows < 24;
   const bits = plain || env.NO_COLOR ? 1 : out.getColorDepth(env);
