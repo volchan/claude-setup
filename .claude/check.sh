@@ -436,6 +436,13 @@ done: restart running Claude Code sessions" ] || return 1
   new_home named claude git; failing_claude 'case "$*" in *error-debugging@*) echo "Installing plugin \"$3\"..."; echo "✘ Failed to install: broken"; exit 1 ;; esac'
   run --lang en > "$tmp/out"; says "  error-debugging@claude-code-workflows: Failed to install: broken"
 }
+# A program that stops in the middle of an address: the reason hides its start, and says how the program ended.
+cuts_open_addresses() {
+  new_home cut claude git
+  failing_claude 'case "$*" in *add*caveman*) printf "fatal: https://me:hunter2" >&2; kill -9 $$ ;; *add*ponytail*) printf "me:hunter2"; exit 7 ;; *add*plannotator*) printf "fatal: no route to https://host/x" >&2; exit 1 ;; *ayghri*) echo "fatal: no route to https://host" >&2; exit 1 ;; esac'
+  run --lang en > "$tmp/out" 2>&1; [ $? = 1 ] && ! grep hunter "$tmp/out" && grep -qE '^  caveman: fatal: https: \((signal SIGKILL|exit code [0-9]+)\)$' "$tmp/out" &&
+    says "  ponytail: no reason given (exit code 7)" && says "  plannotator: fatal: no route to https://host/x" && says "  i-have-adhd: fatal: no route to https://host" || { cat "$tmp/out"; return 1; }
+}
 # Without network, nothing is tried again.
 stops_plugins_offline() {
   new_home offline claude git; failing_claude 'echo "fatal: could not resolve host"; exit 1'
@@ -3065,6 +3072,7 @@ check "install adds the design gate only with herdr" gate_only_with_herdr
 check "an update moves the hooks and the status line to their new forms" moves_to_node
 check "a status line that runs without its wrapper" line_without_wrapper
 check "install tries a failed plugin again and lists it" retries_plugins
+check "a reason shows no start of a password" cuts_open_addresses
 check "install without network does not insist" stops_plugins_offline
 check "install removes caveman's old hooks at once" removes_caveman_copies
 check "install explains a missing or unreadable language" lang_errors

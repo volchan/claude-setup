@@ -465,7 +465,7 @@ const run = (program, args, { alone, limit, env, verbatim, shown = [path.basenam
   live.begin(shown.map(a => (/\s/.test(a) ? quoted(a) : a)).join(' '));
   const said = { stdout: '', stderr: '' }, timer = limit && setTimeout(() => { said.stderr = `it took more than ${limit / MINUTE} minutes`; stopChild(); }, limit);
   for (const name of ['stdout', 'stderr']) child[name].setEncoding('utf8').on('data', data => { live.print(name, data); if (said[name].length < 1e6) said[name] += data; });
-  child.on('error', e => { clearTimeout(timer); child = undefined; live.end(true); reject(e); }).on('close', code => { clearTimeout(timer); child = undefined; live.end(code !== 0); if (code === 0) resolve(); else reject(Object.assign(new Error(`exit code ${code}`), { code, ...said })); });
+  child.on('error', e => { clearTimeout(timer); child = undefined; live.end(true); reject(e); }).on('close', (code, signal) => { clearTimeout(timer); child = undefined; live.end(code !== 0); if (code === 0) resolve(); else reject(Object.assign(new Error(`exit code ${code}`), { code, signal, ...said })); });
 });
 function stopChild(signal = 'SIGTERM') {
   if (!child?.pid) return;
@@ -497,9 +497,12 @@ async function tryRun(...command) {
   try {
     await run(...command);
   } catch (e) {
-    const lines = stripVTControlCharacters(`${e.stderr ?? ''}\n${e.stdout ?? ''}`).split(/[\r\n]+/).filter(l => l.trim());
-    const line = lines.find(l => REASON.test(l)) ?? lines[0] ?? `no reason given (exit code ${e.code})`;
-    return withoutSecrets(line.replace(/^.*✘/, '')).replace(/[\x00-\x1f\x7f-\x9f]/g, '').trim().slice(0, 500);
+    const cutUp = (text = '') => stripVTControlCharacters(text).split(/[\r\n]+/).map((line, i, all) => ({ line, isOpen: i === all.length - 1 }));
+    const lines = [...cutUp(e.stderr), ...cutUp(e.stdout)].filter(({ line }) => line.trim());
+    const { line, isOpen } = lines.find(l => REASON.test(l.line)) ?? lines[0] ?? { line: '' }, text = line.replace(/^.*✘/, ''), safe = withoutSecrets(text, isOpen);
+    const reason = safe.replace(/[\x00-\x1f\x7f-\x9f]/g, '').trim().slice(0, 500);
+    // Cut, it can say too little.
+    return reason && safe === withoutSecrets(text) ? reason : `${reason || 'no reason given'} (${e.signal ? `signal ${e.signal}` : `exit code ${e.code}`})`;
   }
 }
 

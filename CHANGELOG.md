@@ -16,7 +16,8 @@ under Unreleased.
 ### Fixed
 
 - A plugin or a marketplace that `claude` finishes installing just as you press Ctrl-C counts as added by this setup: `--uninstall` removes it.
-- In a terminal, the log of an install does not show the start of a password when a command is stopped in the middle of an address.
+- When a command stops in the middle of an address, the log of an install and the reason of a failure leave out the end of that address. The
+  reason then says how the command ended.
 
 ## [1.0.0] - 2026-12-31
 
