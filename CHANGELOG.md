@@ -8,6 +8,8 @@ under Unreleased.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-31
+
 ### Changed
 
 - **The status line has a new design, of 5 rows instead of 7.** The colors stay the same.
