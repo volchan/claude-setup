@@ -2996,6 +2996,7 @@ check "status line tests" node home/statusline/lib.test.mjs
 check "texts in two languages" node setup/texts.test.mjs
 check "picture of the first install" node setup/intro.test.mjs
 check "pictures and numbers of the README" node docs/installer-images.mjs --check
+check "versions, options, paths and links of the docs" node .claude/check-docs.mjs
 check "what the commands print" node setup/live.test.mjs
 check "panel of the install" node setup/report.test.mjs
 check "skills that could run something by themselves" node setup/plannotator.test.mjs
