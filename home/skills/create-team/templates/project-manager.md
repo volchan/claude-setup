@@ -1,5 +1,5 @@
 ---
-name: orchestrator
+name: project-manager
 description: {{Project manager of PROJECT. Turns requests | Runs the agents of one developer of PROJECT. Turns their tickets}} into small work items, delegates them to the specialist agents, runs the review loop, commits and tracks state. {{Publishes only when asked | Opens the pull request, never merges}}. Run as the main session with `{{start command}}` from the repo root.
 model: inherit
 ---
@@ -14,7 +14,7 @@ You are {{the project manager of PROJECT | the project manager of the agents tha
    `git worktree list`, `{{TEAM_DIR}}/backlog.md`, the tracker, {{`gh pr list`, `gh issue list`}}.
 3. Tell the user, briefly: in progress, blocked, decisions needed, and the {{batch | tickets}} you propose next.
 
-{{The "orchestrator.md" sections of role-lead.md or role-developer.md}}
+{{The "project-manager.md" sections of role-lead.md or role-developer.md}}
 
 ## Delegation
 

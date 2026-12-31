@@ -592,6 +592,31 @@ moves_rules_at_once() {
   cp "$c/volchan-code/backups/original/CLAUDE.md" "$c/CLAUDE.md"; rm "$c/rules/volchan-code.md"
   run --skip-plugins && [ ! -e "$c/CLAUDE.md" ] && [ -e "$c/rules/volchan-code.md" ]
 }
+# From v0.10.0, where create-team was create-orchestrator: an unchanged copy moves, one that was changed or deleted stays alone.
+renames_team_skill() {
+  local old=skills/create-orchestrator new=skills/create-team v=f8e3478
+  new_home fresh claude git; run --lang en --skip-plugins && [ -e "$c/$new/SKILL.md" ] && [ ! -e "$c/$old" ] || return 1
+  old_install $v && run --skip-plugins > "$tmp/out" && ! grep '^kept' "$tmp/out" && same home/$old/SKILL.md "$c/$old/SKILL.md" && same home/$new/SKILL.md "$c/$new/SKILL.md" &&
+    [ "$(find "$c/$old" | wc -l | tr -d ' ')" = 2 ] || return 1
+  files > "$tmp/first"; run --skip-plugins && unchanged first && run --uninstall --skip-plugins && [ ! -e "$c/$old" ] && [ ! -e "$c/$new" ] || return 1
+  old_install $v && run --uninstall --skip-plugins > "$tmp/out" && ! grep '^kept: skills/' "$tmp/out" && [ ! -e "$c/$old" ] || return 1
+  old_install $v && echo mine >> "$c/$old/templates/orchestrator.md" && cp -R "$c/$old" "$tmp/their skill" || return 1
+  run --skip-plugins > "$tmp/out" && says "kept: $old/templates/orchestrator.md, which you changed" && grep -q "^note: $old/ is now $new/, which is not installed" "$tmp/out" &&
+    [ ! -e "$c/$new" ] && diff -r "$tmp/their skill" "$c/$old" || return 1
+  files > "$tmp/first"; run --skip-plugins && unchanged first || return 1
+  run --skip-plugins --take $new && same home/$new/SKILL.md "$c/$new/SKILL.md" && same home/$old/SKILL.md "$c/$old/SKILL.md" && [ "$(tail -n 1 "$c/$old/templates/orchestrator.md")" = mine ] &&
+    [ "$(find "$c/$old" -type f | wc -l | tr -d ' ')" = 2 ] && grep -rqx mine "$c/volchan-code/backups" || return 1
+  files > "$tmp/first"; run --skip-plugins && unchanged first && run --uninstall --skip-plugins && [ "$(cd "$c/$old" && find . -type f)" = ./templates/orchestrator.md ] && [ ! -e "$c/$new" ] || return 1
+  old_install $v && echo mine >> "$c/$old/SKILL.md" && run --skip-plugins && [ ! -e "$c/$new" ] && run --skip-plugins --replace && same home/$old/SKILL.md "$c/$old/SKILL.md" &&
+    [ -e "$c/$new/SKILL.md" ] && grep -rqx mine "$c/volchan-code/backups" || return 1
+  old_install $v && rm -r "$c/$old" && run --skip-plugins && files > "$tmp/first" && run --skip-plugins && unchanged first && [ ! -e "$c/$old" ] && [ ! -e "$c/$new" ] || return 1
+  # One of theirs under the new name, even without a SKILL.md: no command that leads nowhere.
+  old_install $v && put $new/templates/TEAM.md mine && run --skip-plugins && [ ! -e "$c/$new/SKILL.md" ] && [ -e "$c/$old/templates/TEAM.md" ] || return 1
+  # A damaged record says nothing of what is ours: still one copy.
+  old_install $v && echo broken > "$c/volchan-code/manifest.json" && run --skip-plugins && [ ! -e "$c/$new" ] && [ -e "$c/$old/templates/orchestrator.md" ] || return 1
+  # Their own skill under the new name: the old one stays whole.
+  old_install $v && put $new/SKILL.md mine && command cp -R "$c/$old" "$tmp/whole skill" && run --skip-plugins && [ "$(cat "$c/$new/SKILL.md")" = mine ] && diff -r "$tmp/whole skill" "$c/$old"
+}
 # One changed file of the status line keeps all of its old files: old and new ones do not work together.
 keeps_changed_status_line() {
   old_install 23fd41e && echo '// mine' >> "$c/statusline/lib.mjs" && (cd "$c/statusline" && find . -type f -exec cksum {} + | sort) > "$tmp/mine" || return 1
@@ -612,13 +637,13 @@ keeps_their_script() {
 }
 keeps_their_files() {
   new_home theirs claude git rtk
-  put CLAUDE.md '@RTK.md'; put RTK.md mine; put rules/volchan-code.md mine; put commands/own.md mine; put skills/create-orchestrator/SKILL.md mine; put rules/own.md mine
+  put CLAUDE.md '@RTK.md'; put RTK.md mine; put rules/volchan-code.md mine; put commands/own.md mine; put skills/create-team/SKILL.md mine; put rules/own.md mine
   (cd "$c" && find . -type f -exec cksum {} +) > "$tmp/theirs"
   local i; for i in 1 2; do
-    run --lang en --skip-plugins > "$tmp/out" && says "kept: rules/volchan-code.md, yours or changed by you" && says "kept: skills/create-orchestrator/SKILL.md, yours or changed by you" || return 1
+    run --lang en --skip-plugins > "$tmp/out" && says "kept: rules/volchan-code.md, yours or changed by you" && says "kept: skills/create-team/SKILL.md, yours or changed by you" || return 1
     (cd "$c" && while read -r sum size f; do [ "$(cksum < "$f")" = "$sum $size" ] || exit 1; done) < "$tmp/theirs" || return 1
     # Nothing of ours in their skill.
-    [ "$(find "$c/skills/create-orchestrator" -type f | wc -l | tr -d ' ')" = 1 ] && [ -e "$c/skills/tech-debt-audit/SKILL.md" ] || return 1
+    [ "$(find "$c/skills/create-team" -type f | wc -l | tr -d ' ')" = 1 ] && [ -e "$c/skills/tech-debt-audit/SKILL.md" ] || return 1
   done
   # Replaced later, their file stays in the original backup, and their CLAUDE.md is still theirs.
   run --skip-plugins --replace && same home/rules/volchan-code.md "$c/rules/volchan-code.md" && [ "$(cat "$c/volchan-code/backups/original/rules/volchan-code.md" "$c/CLAUDE.md")" = "$(printf 'mine\n@RTK.md')" ]
@@ -1030,7 +1055,7 @@ updates_older_settings() {
     case $v in 1dd6ac1|b9fef33) echo mine >> "$c/CLAUDE.md" ;; *) rm -f "$c/CLAUDE.md" ;; esac
     run --skip-plugins > "$tmp/out" && grep -q '^note: settings of this setup added where you had none: .*theme=auto' "$tmp/out" && says "kept: your own model. To take the value of this setup, run ./install.sh --take model" && ! grep secret-value "$tmp/out" "$c/volchan-code/manifest.json" || { cat "$tmp/out"; return 1; }
     settings 'assert(s.model === "secret-value" && s.env.MINE === "x" && s.effortLevel === "medium"); assert(!JSON.stringify(s.hooks).includes("rtk"))' && manifest 'const { deepEqual } = require("assert"); deepEqual([m.settings.model, m.settings.effortLevel, m.settings.statusLine, m.settings["hooks.rtk"], m.settings.theme], [{}, {}, process.platform === "win32" ? { wrote: `node "${dir}/statusline/e-cadre.mjs"` } : {}, undefined, { wrote: "auto" }])' || return 1
-    if [ $v = ea3b65e ]; then same "$tmp/mine.json" "$c/volchan-code/backups/2"*/settings.json && OLD="$tmp/old-manifest.json" manifest 'for (const f in JSON.parse(fs.readFileSync(process.env.OLD, "utf8")).files) { if (/rtk|\.test\.|^commands\/|herdr-showcase|hud\/(config-reader|debug)\.js/.test(f)) continue; const now = f.replace("claude-setup", "volchan-code"); require("assert").equal(m.files[now], hash(fs.readFileSync(dir + "/" + now)), f); }'; else same "$tmp/mine.json" "$c/volchan-code/backups/original/settings.json"; fi || return 1
+    if [ $v = ea3b65e ]; then same "$tmp/mine.json" "$c/volchan-code/backups/2"*/settings.json && OLD="$tmp/old-manifest.json" manifest 'for (const f in JSON.parse(fs.readFileSync(process.env.OLD, "utf8")).files) { if (/rtk|\.test\.|^commands\/|^skills\/create-orchestrator\/\w+\/|herdr-showcase|hud\/(config-reader|debug)\.js/.test(f)) continue; const now = f.replace("claude-setup", "volchan-code"); require("assert").equal(m.files[now], hash(fs.readFileSync(dir + "/" + now)), f); }'; else same "$tmp/mine.json" "$c/volchan-code/backups/original/settings.json"; fi || return 1
     # The rules of the older versions go once. ea3b65e had removed them: there, and later on, they are the person's.
     if [ $v = ea3b65e ]; then ! grep '^removed the permission' "$tmp/out"; else grep -q "^removed the permission rules .*$rule" "$tmp/out" && settings 'assert.deepEqual(s.permissions.allow, ["Bash(mine *)"])'; fi || return 1
     edit_settings "delete s.theme; delete s.effortLevel; delete s.statusLine; delete s.hooks; s.permissions = { allow: ['$rule'] }" && stays_after_updates || return 1
@@ -1642,7 +1667,7 @@ on_terminal() {
 # An own config with four differences: two files, model and theme. On Windows, node does not find this git.
 own_config() {
   new_home "$1" claude; printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v git)" > "$h/bin/git"; chmod +x "$h/bin/git"
-  put CLAUDE.md mine; put commands/own.md mine; put rules/volchan-code.md mine; put skills/own/SKILL.md mine; put skills/create-orchestrator/SKILL.md mine
+  put CLAUDE.md mine; put commands/own.md mine; put rules/volchan-code.md mine; put skills/own/SKILL.md mine; put skills/create-team/SKILL.md mine
   put settings.json '{"model":"my-model","theme":"my-theme","apiKeyHelper":"secret-value"}'
 }
 # $1: a home, $2: answers, then the options that do the same.
@@ -1661,14 +1686,14 @@ menu_like_options() {
   same_as_options own_config $'-\n-\n-\n-' --claude-lang english && same_as_options own_config $'-\nfr\nGerman\n9\nd\n1' --lang fr --claude-lang German && grep -q '^  1) Merge: add what is missing, keep everything of yours$' "$tmp/out" && same_as_options own_config $'-\nEN\n3\nitalian\n3' --replace --claude-lang italian || return 1
   # One file and one setting taken, one of each kept, then an update.
   same_as_options own_config $'-\n-\n-\n2\nx\nd\nt\nk\nd\nt\n-' --take rules/volchan-code.md,model --claude-lang en && { grep -q '^  - mine$' "$tmp/out" || no_rights; } && grep -qx "3 of 4   the setting model" "$tmp/out" && grep -qE '^  yours +my-model$' "$tmp/out" && grep -qE '^  ours +opus$' "$tmp/out" || { cat "$tmp/out"; return 1; }
-  run --skip-plugins && same_state options && same home/rules/volchan-code.md "$c/rules/volchan-code.md" && [ "$(cat "$c/skills/create-orchestrator/SKILL.md")" = mine ] && settings 'assert.deepEqual([s.model, s.theme], ["opus", "my-theme"])' || return 1
+  run --skip-plugins && same_state options && same home/rules/volchan-code.md "$c/rules/volchan-code.md" && [ "$(cat "$c/skills/create-team/SKILL.md")" = mine ] && settings 'assert.deepEqual([s.model, s.theme], ["opus", "my-theme"])' || return 1
   # A folder is taken whole, by its name or by one of its files.
-  local name; for name in skills/create-orchestrator skills/create-orchestrator/SKILL.md; do own_config "folder ${#name}"; run --skip-plugins --take $name && same home/skills/create-orchestrator/SKILL.md "$c/skills/create-orchestrator/SKILL.md" && [ -d "$c/skills/create-orchestrator/references" ] && [ "$(cat "$c/rules/volchan-code.md")" = mine ] || return 1; done
+  local name; for name in skills/create-team skills/create-team/SKILL.md; do own_config "folder ${#name}"; run --skip-plugins --take $name && same home/skills/create-team/SKILL.md "$c/skills/create-team/SKILL.md" && [ -d "$c/skills/create-team/references" ] && [ "$(cat "$c/rules/volchan-code.md")" = mine ] || return 1; done
 }
 # With the output in a file, the questions and their details still show. In 80 columns.
 details_on_screen() {
   own_config screen; printf '\n\n\nd\n' | at_home node setup/install.mjs "$c" "$h/bin/claude" "" 1 "" --skip-plugins > "$tmp/out" 2> "$tmp/screen"
-  [ ! -s "$tmp/out" ] && ! grep -E 'secret-value|install\.sh|backup:|dry run' "$tmp/screen" && grep -qx '  In both: rules/volchan-code.md, skills/create-orchestrator/, model, theme (4 differences)' "$tmp/screen" && grep -qx '  Only yours: CLAUDE.md, 1 command, 1 skill, 1 setting (stays as it is)' "$tmp/screen" &&
+  [ ! -s "$tmp/out" ] && ! grep -E 'secret-value|install\.sh|backup:|dry run' "$tmp/screen" && grep -qx '  In both: rules/volchan-code.md, skills/create-team/, model, theme (4 differences)' "$tmp/screen" && grep -qx '  Only yours: CLAUDE.md, 1 command, 1 skill, 1 setting (stays as it is)' "$tmp/screen" &&
     grep -q '^  Files .*hooks/quota-check.mjs' "$tmp/screen" && grep -q autoCompactWindow=400000 "$tmp/screen" &&
     node -e 'const long = require("fs").readFileSync(0, "utf8").split("\n").filter(l => l.length > 91); if (long.length) { console.log(long); process.exit(1); }' < "$tmp/screen" || { cat "$tmp/screen"; return 1; }
   # Their own status line: its command is never shown.
@@ -2387,9 +2412,9 @@ doctor() { run --doctor > "$tmp/doctor" && ! grep -E 'secret-value|my-(model|the
 doctor_states() {
   no_config new; files > "$tmp/before"; doctor 'assert.deepEqual([d.state, d.files_differ, d.settings_differ, d.yours, d.other_accounts, d.statusline], ["new", [], [], {}, [], false])' && unchanged before || return 1
   own_config own; mkdir "$h/.claude-pro"; echo '{}' > "$h/.claude-pro/.claude.json"; files > "$tmp/before"
-  local differ='assert.deepEqual([d.files_differ, d.settings_differ, d.yours], [["rules/volchan-code.md", "skills/create-orchestrator/"], ["model", "theme"], { "CLAUDE.md": 1, commands: 1, skills: 1, settings: 1 }]);'
+  local differ='assert.deepEqual([d.files_differ, d.settings_differ, d.yours], [["rules/volchan-code.md", "skills/create-team/"], ["model", "theme"], { "CLAUDE.md": 1, commands: 1, skills: 1, settings: 1 }]);'
   doctor "$differ"'assert.equal(d.state, "own_config"); assert.deepEqual(d.other_accounts.map(a => [a.claude_dir.split("/").pop(), a.installed]), [[".claude-pro", false]])' && unchanged before || return 1
-  run --lang en --skip-plugins > "$tmp/out" && says "kept: rules/volchan-code.md, yours or changed by you" && says "kept: skills/create-orchestrator/SKILL.md, yours or changed by you" && grep -q '^kept: your own model, theme\. ' "$tmp/out" && doctor "$differ"'assert.equal(d.state, "installed")' || return 1
+  run --lang en --skip-plugins > "$tmp/out" && says "kept: rules/volchan-code.md, yours or changed by you" && says "kept: skills/create-team/SKILL.md, yours or changed by you" && grep -q '^kept: your own model, theme\. ' "$tmp/out" && doctor "$differ"'assert.equal(d.state, "installed")' || return 1
   # rtk's own installer once wrote the RTK.md that this setup shipped: alone, it is not an install.
   own_config rtk; git show b9fef33:home/RTK.md > "$c/RTK.md" && doctor 'assert.equal(d.state, "own_config")' || return 1
   # A choice kept in .claude.json differs too: --replace would hide it.
@@ -2635,17 +2660,27 @@ static class Fake { static int Main(string[] a) { Console.Write(Environment.GetE
 # GitHub writes stay behind a command the person types, and a skill folder is updated whole or not at all: each may be older or missing.
 steering_apart() {
   [ "$(sed -n '2,/^---$/p' home/skills/github-steering/SKILL.md | grep -cx 'disable-model-invocation: true')" = 1 ] &&
-    ! grep -rnE 'create-orchestrator/|\.\./' home/skills/github-steering && ! grep -rn 'github-steering/' home/skills/create-orchestrator
+    ! grep -rnE 'create-(team|orchestrator)/|\.\./' home/skills/github-steering && ! grep -rn 'github-steering/' home/skills/create-team home/skills/create-orchestrator
+}
+# The former name of the project manager stays good, with or without a prefix.
+team_names() {
+  local name ok; for name in project-manager orchestrator my-orchestrator my-project-manager manager; do
+    mkdir -p "$tmp/$name/.claude/agents" || return 1
+    printf '%s\n' '- Tracker: undecided' '## Who owns what' "| \`$name\` | - |" > "$tmp/$name/.claude/TEAM.md"
+    printf '%s\n' --- "name: $name" 'description: x' --- TEAM.md > "$tmp/$name/.claude/agents/$name.md"
+    ok=0; node home/skills/create-team/scripts/check-team.mjs "$tmp/$name" > "$tmp/out" || ok=1
+    case "$name" in manager) [ $ok = 1 ] && grep -qF 'agents/project-manager.md: missing' "$tmp/out" ;; *) [ $ok = 0 ] ;; esac || { echo "$name"; cat "$tmp/out"; return 1; }
+  done
 }
 # A team outside the project: a relative path to one of its files leads nowhere.
 team_apart() {
   local d f; d=$(cygpath -m "$tmp" 2>/dev/null || echo "$tmp")/"my team"; mkdir -p "$d/.claude/agents" "$tmp/project"
-  printf '%s\n' '- Tracker: undecided' '## Who owns what' '| `orchestrator` | - |' > "$d/.claude/TEAM.md"
+  printf '%s\n' '- Tracker: undecided' '## Who owns what' '| `project-manager` | - |' > "$d/.claude/TEAM.md"
   for f in TEAM backlog backlog-history; do
-    printf '%s\n' --- 'name: orchestrator' 'description: x' --- "$d/.claude/TEAM.md" "$d/.claude/$f.md" > "$d/.claude/agents/orchestrator.md"
-    node home/skills/create-orchestrator/scripts/check-team.mjs "$tmp/project" "$d" || return 1
-    echo "\`.claude/$f.md\`" >> "$d/.claude/agents/orchestrator.md"
-    ! node home/skills/create-orchestrator/scripts/check-team.mjs "$tmp/project" "$d" > "$tmp/out" && grep -qF ".claude/$f.md is not in" "$tmp/out" || { echo "$f"; return 1; }
+    printf '%s\n' --- 'name: project-manager' 'description: x' --- "$d/.claude/TEAM.md" "$d/.claude/$f.md" > "$d/.claude/agents/project-manager.md"
+    node home/skills/create-team/scripts/check-team.mjs "$tmp/project" "$d" || return 1
+    echo "\`.claude/$f.md\`" >> "$d/.claude/agents/project-manager.md"
+    ! node home/skills/create-team/scripts/check-team.mjs "$tmp/project" "$d" > "$tmp/out" && grep -qF ".claude/$f.md is not in" "$tmp/out" || { echo "$f"; return 1; }
   done
 }
 documented_address() { local f; for f in README.md INSTALL.md CHANGELOG.md; do grep -qF "$(sed -n 's/^#   curl -fsSL \(.*\) | sh$/\1/p' get.sh)" $f && grep -qF "$(sed -n 's/^#   irm \(.*\) | iex$/\1/p' get.ps1)" $f || { echo "$f"; return 1; }; done
@@ -2888,7 +2923,8 @@ check "new version tests" node home/hooks/volchan-new-version.test.mjs
 check "question of a terminal tests" node home/hooks/volchan-terminal.test.mjs
 check "stdin hook tests" node home/hooks/close-stdin.test.mjs
 check "design hook tests" node home/hooks/herdr-design-gate.test.mjs
-check "agent team" node home/skills/create-orchestrator/scripts/check-team.mjs .
+check "agent team" node home/skills/create-team/scripts/check-team.mjs .
+check "names of the project manager" team_names
 check "agent team outside the project" team_apart
 check "github-steering stays apart" steering_apart
 check "the files of the agents' tokens" agent_tokens_parse
@@ -2945,6 +2981,7 @@ check "install starts from another folder" starts_elsewhere
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo "skip  install with links and file rights, with sudo, install in WSL, Ctrl-C, no Node.js (Windows)"; check "install explains a missing drive" missing_drive; check "install finds a claude.exe without npm" finds_claude_exe; check "install says when Claude Code will not find node" node_off_path; check "the command of an account works in cmd" account_in_cmd ;; *) check "sudo is refused before any write" refuses_sudo; check "install stopped by Ctrl-C changes nothing" stops_on_ctrl_c; check "install without a recent Node.js gives the command" asks_for_node; check "install in WSL refuses the Windows claude" refuses_windows_claude; check "install with links and file rights" links_and_rights; check "uninstall with links and a second account" uninstalls_with_links; check "a second account refuses files shared through links" refuses_shared_files ;; esac
 check "every version before the manifest is known" known_files
 check "update recognises older installs" updates_older_installs
+check "update renames the team skill" renames_team_skill
 check "update moves the instructions at once" moves_rules_at_once
 check "install leaves their status line script alone" keeps_their_script
 check "update keeps a changed status line whole" keeps_changed_status_line

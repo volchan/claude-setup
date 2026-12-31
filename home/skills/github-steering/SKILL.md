@@ -1,6 +1,6 @@
 ---
 name: github-steering
-description: "Set up on GitHub what a lead steers a repository with: board, branch protection, security settings, traffic history. Shows every change and asks before the first one. Works with or without a team made by /create-orchestrator."
+description: "Set up on GitHub what a lead steers a repository with: board, branch protection, security settings, traffic history. Shows every change and asks before the first one. Works with or without a team made by /create-team."
 argument-hint: "[owner/repo, or the folder of the team; optional]"
 disable-model-invocation: true
 ---
@@ -31,7 +31,7 @@ its owner (a new one: the repository's). Run from a clone of `R`: the look reads
 - No remote: ask whether to create the repository, showing its owner, name, and public or private (private when not said). No:
   write `- GitHub setup: declined` under `Tracker:` of `TEAM.md`, if any, and stop. Only after a yes to that question:
   `gh repo create <owner>/<name> --private --source . --remote origin` (`--public` if chosen), without `--push`. Public:
-  nothing personal in committed files, and say in the report that `/create-orchestrator` adds the open-source rules to a team.
+  nothing personal in committed files, and say in the report that `/create-team` adds the open-source rules to a team.
 - `GitHub setup:` is `done` or `declined`: look again, and propose only what is missing.
 
 ## 1. Look
@@ -172,7 +172,8 @@ Show the filled table, then ask, in the person's language.
 
 - Git section of `TEAM.md`: `B` changes only through a pull request, the user's too (someone in `bypass_actors`: say so, and that
   agents never use it); no agent edits the rule; renaming a required job blocks every merge until the user changes the rule.
-  Correct what says otherwise there and in the orchestrator's "Publishing".
+  Correct what says otherwise there and in the "Publishing" of the project manager (`project-manager` agent, or
+  `orchestrator` in an older team).
 
 ### Security
 
@@ -200,7 +201,7 @@ No `TEAM.md`: write nothing in a team or a backlog, the report holds it all.
   `partly: <what is left>` or `declined`. What only the person can do does not count.
 - New repository or project: fill its URL on the `Source of truth` and `Tracker:` lines; its name only, for a private project in a
   public repository.
-- Board set up, and the orchestrator lacks the `Backlog` rule: add it to its Tracker section:
+- Board set up, and the project manager lacks the `Backlog` rule: add it to its Tracker section:
 
   > A GitHub Project with a `Backlog` status: only `Todo` is work. `Backlog` is received, `Todo` accepted. The user's reports and
   > approved batches go to `Todo`; anyone else's ticket, and what you or an agent found, to `Backlog`, until the user moves it.
@@ -213,4 +214,4 @@ the link to its alerts.
 
 - Files changed in the repository are not committed. With the protection, they need a pull request.
 - Nothing pushed yet: give the commands that commit and push, then `/github-steering` again for the protection.
-- No team: `/create-orchestrator` makes one.
+- No team: `/create-team` makes one.

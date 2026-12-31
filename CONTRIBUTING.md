@@ -66,4 +66,4 @@ older files and tells nobody who already has it.
 ## The agent team (optional)
 
 `.claude/` holds the agents used to maintain this repo; `install.sh` does not install it. To use them, run
-`claude --agent orchestrator` at the root of your clone. Their shared rules are in [`.claude/TEAM.md`](.claude/TEAM.md).
+`claude --agent project-manager` at the root of your clone. Their shared rules are in [`.claude/TEAM.md`](.claude/TEAM.md).

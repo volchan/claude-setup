@@ -35,12 +35,11 @@ Object.defineProperty(process, 'platform', { value: 'darwin' });
 process.on('exit', () => fs.rmSync(home, { recursive: true, force: true }));
 
 const { END, look, LOOP, ROWS, W } = await import('../setup/intro.mjs');
-const { fileNames } = await import('../setup/files.mjs');
+const { countOf: count } = await import('../setup/files.mjs');
 const { marketplaceOf, plugins } = await import('../setup/merge.mjs');
 const { callable, skillNames } = await import('../setup/plannotator.mjs');
 const { marketplaces } = JSON.parse(fs.readFileSync(path.join(here, '../setup/settings.json'), 'utf8'));
 // As COUNTS in setup/install.mjs.
-const count = kind => fileNames().filter(name => name.startsWith(`${kind}/`)).length;
 const counts = { skills: count('skills'), commands: count('commands'), plugins: plugins.length };
 
 const CW = 8.4, CH = 18, PAD = 16;

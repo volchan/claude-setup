@@ -140,7 +140,7 @@ At the end of a first install, a short summary says what was added, how to undo 
 | Path | What |
 |------|------|
 | `home/rules/` | Global instructions (English in files, Conventional Commits, DRY/SRP). Claude Code loads them next to your own `CLAUDE.md` |
-| `home/skills/` | `create-orchestrator` (a team of agents for a project, new or under way, for its lead or for one developer of a team), `github-steering` (GitHub board, branch protection, security settings and traffic history of a repository you lead; only you start it, with `/github-steering`), `tech-debt-audit`, `herdr-showcase` (only on macOS with herdr) |
+| `home/skills/` | `create-team` (a team of agents for a project, new or under way, for its lead or for one developer of a team), `github-steering` (GitHub board, branch protection, security settings and traffic history of a repository you lead; only you start it, with `/github-steering`), `tech-debt-audit`, `herdr-showcase` (only on macOS with herdr) |
 | `home/hooks/herdr-design-gate.mjs` | Blocks agents asked for herdr UI work without reading herdr's `DESIGN.md` (only with herdr) |
 | `home/hooks/quota-check.mjs` | Warns when a quota or the context runs high: see [Quota warnings](#quota-warnings) (only with this status line) |
 | `home/hooks/close-stdin.mjs` | Commands that Claude runs no longer wait for ever for an answer: see [Commands that ask a question](#commands-that-ask-a-question) (not on Windows) |
@@ -392,7 +392,7 @@ Run [the one command](#install) again, with `--account work` for [a second accou
 - **Files you deleted stay deleted**, except in `statusline/` and `hooks/`, which `settings.json` runs.
 - **Your `CLAUDE.md` is never written.** Only the one an earlier version of this setup installed, unchanged, is removed.
 - **`./install.sh --take rules/volchan-code.md`** takes this setup's version of one file, or brings it back. A skill and the
-  status line are taken whole: `skills/create-orchestrator`, `statusline/`. Yours is saved first.
+  status line are taken whole: `skills/create-team`, `statusline/`. Yours is saved first.
 - **`./install.sh --replace`** takes this setup's version of all these files, and its settings as `--take all` does. Your
   `CLAUDE.md`, your permissions and your other settings stay.
 - **Backups** are in `volchan-code/backups/` in the Claude dir: `original/` is the state before the first install and always
@@ -422,8 +422,8 @@ can go.
 
 ## Development
 
-The repo has its own team of agents in `.claude/` (not installed by `install.sh`), made with the `create-orchestrator`
-skill: `claude --agent orchestrator` from the root of the clone, best with Opus at medium effort, high
+The repo has its own team of agents in `.claude/` (not installed by `install.sh`), made with the `create-team`
+skill: `claude --agent project-manager` from the root of the clone, best with Opus at medium effort, high
 for a large plan. Shared rules are in `.claude/TEAM.md`.
 
 `.claude/check.sh` runs every check. It installs only in a temporary HOME.

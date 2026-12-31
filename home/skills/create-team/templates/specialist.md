@@ -1,6 +1,6 @@
 ---
 name: {{role}}
-description: {{What it changes, in which paths, on which systems. One sentence the orchestrator can choose from}}
+description: {{What it changes, in which paths, on which systems. One sentence the project manager can choose from}}
 model: sonnet
 effort: medium
 disallowedTools: Agent

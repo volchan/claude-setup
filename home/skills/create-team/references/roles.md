@@ -1,14 +1,14 @@
 # Role catalog
 
 Take what the project needs, rename to its vocabulary, merge roles that would share files.
-Model and effort are defaults: the orchestrator overrides them per item. Never write Fable, alias or full ID, as a
-default in an agent or in the orchestrator's table, even if the person used it before: the orchestrator asks for each run.
+Model and effort are defaults: the project manager overrides them per item. Never write Fable, alias or full ID, as a
+default in an agent or in the project manager's table, even if the person used it before: the project manager asks for each run.
 
 ## Always
 
 | Role | Does | Default |
 |------|------|---------|
-| `orchestrator` | Plans, delegates, tracks, commits. Writes no product code | inherit |
+| `project-manager` | Plans, delegates, tracks, commits. Writes no product code | inherit |
 | `reviewer` | Reviews one change in bounded rounds and fixes what it finds: correctness, security, project conventions, DRY and SRP, ponytail (what to delete), caveman (what is wordy), docs. One line per finding | opus, high |
 
 ## Authors
@@ -30,10 +30,11 @@ default in an agent or in the orchestrator's table, even if the person used it b
 | `docs-writer` | Docs have their own readers or languages | Commands run as written, screenshots match, languages in sync |
 | `designer` | UI choices precede code | 2 to 4 options, recommendation first, code waits for the pick |
 
-## Verifiers (own no product file)
+## Planning and checking (own no product file)
 
 | Role | Take it when | Default |
 |------|--------------|---------|
+| `architect` | Optional, never in the first team proposed: a subject spans several authors and the split is not obvious. Before the code, a short plan: boundaries between agents, interfaces, order, risks. The project manager splits ordinary work itself | opus, high, read-only |
 | `qa-tester` | Checking spans machines, OSes or a running app | sonnet, medium |
 | `security-auditor` | Handles secrets, money, personal data, or runs on other people's machines | opus, high, read-only |
 | `performance-engineer` | A measured budget exists | sonnet, high |

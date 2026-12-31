@@ -15,6 +15,11 @@ const known = new Map(Object.entries(JSON.parse(fs.readFileSync(path.join(setup,
 for (const id of [ID, OLD_ID]) known.set(`rules/${id}-rtk.md`, known.get('RTK.md'));
 const LANG = 'statusline/lang', RULES = `rules/${ID}.md`, OLD_RULES = `rules/${OLD_ID}.md`;
 const oldName = f => (f === RULES ? OLD_RULES : undefined), renamed = new Map([[OLD_RULES, RULES]]);
+// The skill create-orchestrator is now create-team. Who had it keeps the old name, with a SKILL.md that leads to the new one.
+const SKILL = 'skills/create-team/', OLD_SKILL = 'skills/create-orchestrator/';
+// What it shipped under the old name, beside the files in known-files.json: without these names, an uninstall could only list them.
+const OLD_SKILL_FILES = ['references/custom-folder.md', 'references/task-runner.md', 'references/update-team.md', 'templates/role-developer.md',
+  'templates/role-lead.md'].map(f => OLD_SKILL + f);
 // While this file says off, ponytail hides its band. Its `/ponytail band` removes the file to show the band, so a missing one can be a
 // choice. install.mjs writes it with the plugin.
 export const BAND = { plugin: 'ponytail@ponytail', file: '.ponytail-band', text: 'off' };
@@ -35,7 +40,7 @@ const walk = (dir, at = '') => fs.readdirSync(dir, { withFileTypes: true }).flat
 const toInstall = walk(home).filter(f => !f.endsWith('.test.mjs'));
 
 // Every name this setup ever shipped, on any system.
-export const names = [...new Set([...toInstall, ...known.keys(), ...renamed.keys(), LANG, BAND.file])];
+export const names = [...new Set([...toInstall, ...known.keys(), ...renamed.keys(), ...OLD_SKILL_FILES, LANG, BAND.file])];
 // Uninstall and restore remove nothing else, whatever the manifest says. The skills of plannotator have the files that its repository
 // had, which only the manifest knows.
 const namesWith = before => [...names, ...[...before.keys()].filter(isSkill)];
@@ -119,6 +124,8 @@ const forHere = f => (f.startsWith('skills/herdr-showcase/') ? hasHerdr && proce
 // The names --take knows here for the files: a file, or a folder whose files work together, with its last slash.
 export const fileNames = () => [...new Set(toInstall.filter(forHere).map(unit))];
 export const fileName = name => fileNames().find(u => u === unit(name) || u === `${name}/`);
+// How many of a kind a first install brings: it has no old name.
+export const countOf = kind => fileNames().filter(u => u.startsWith(`${kind}/`) && u !== OLD_SKILL).length;
 
 // The folders that these actions make.
 const madeFor = (actions, exists) => [...new Set(actions.filter(a => a.next).flatMap(a => parents(a.f)).filter(d => !exists(d)))];
@@ -187,9 +194,23 @@ export function planFiles({ claudeDir, lang, replace, take = [], before, made })
   // rtk's own installer writes it too: it only goes with the CLAUDE.md of an older install, not when theirs imports it.
   const keepsRtk = importsRtk(theirRules) || !isInstalled(claudeDir, before);
 
-  const shipped = toInstall.filter(forHere);
+  // A file of the skill that the person changed under its old name, or has under the new one, leaves both names as they are: a second
+  // copy, or a SKILL.md that leads nowhere, would be worse. So does the skill they deleted. Not another file that is missing: a run
+  // killed while it moves the skill leaves the same. --take of either name, and --replace, move over.
+  const moving = [SKILL, OLD_SKILL].some(u => take.includes(u));
+  if (moving) take = [...take, SKILL, OLD_SKILL];
+  const oldFiles = names.filter(f => f.startsWith(OLD_SKILL)), bothFiles = [...names.filter(f => f.startsWith(SKILL)), ...oldFiles];
+  const changed = f => { const data = read(f); return !!data && !isOurs(before, f, data); };
+  const cameFromUs = f => before.has(f) || (!!read(f) && wasOurs(before, f, read(f)));
+  // The template tells the skill without a record too: of its versions since that record came, no hash is known.
+  const hadOld = oldFiles.some(cameFromUs) || exists(`${OLD_SKILL}templates/orchestrator.md`);
+  const held = hadOld && !replace && !moving && !before.has(`${SKILL}SKILL.md`)
+    && (!exists(`${OLD_SKILL}SKILL.md`) || bothFiles.some(changed));
+  const isHeld = f => held && (f.startsWith(SKILL) || f.startsWith(OLD_SKILL));
+
+  const shipped = toInstall.filter(f => forHere(f) && !isHeld(f) && (hadOld || f !== `${OLD_SKILL}SKILL.md`));
   const retired = [...new Set([...before.keys(), ...known.keys(), ...renamed.keys()])].filter(f =>
-    places.test(f) && !shipped.includes(f) && f !== LANG && !isSkill(f) && !(f === 'RTK.md' && keepsRtk) && (inside(f) || before.has(f) || f.startsWith('rules/')) && read(f));
+    places.test(f) && !isHeld(f) && !shipped.includes(f) && f !== LANG && !isSkill(f) && !(f === 'RTK.md' && keepsRtk) && (inside(f) || before.has(f) || f.startsWith('rules/')) && read(f));
 
   // Changed under its old name, a file stands for the new one: Claude Code would load both.
   const stands = new Map(shipped.filter(f => !exists(f)).map(f => [f, oldName(f)]).filter(([, old]) => old && read(old) && !wasOurs(before, old, read(old))));
@@ -200,6 +221,14 @@ export function planFiles({ claudeDir, lang, replace, take = [], before, made })
   };
   const { actions, lines, files, differ, hint } = planUnits([...shipped.map(f => look(f, true)), ...retired.filter(f => ![...stands.values()].includes(f)).map(f => look(f, false))], { before, inside, replace, take });
   if (hint) lines.push("note: to take this setup's version of these files, and all its settings, run ./install.sh --replace: yours are saved first");
+
+  if (held) {
+    for (const f of oldFiles) if (before.has(f)) files.set(f, before.get(f));
+    const theirs = bothFiles.filter(changed);
+    for (const f of theirs) lines.push(`kept: ${f}, ${before.has(f) ? 'which you changed' : 'yours or changed by you'}`);
+    if (theirs.length) differ.set(unit(theirs[0]), theirs);
+    lines.push(`note: ${OLD_SKILL} is now ${SKILL}, which is not installed: what you have, changed or deleted under either name stays. To take it: ./install.sh --take ${SKILL.slice(0, -1)}, yours is saved first`);
+  }
 
   // planSkills() has their next text.
   for (const [f, was] of before) if (isSkill(f)) files.set(f, was);

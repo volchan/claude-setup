@@ -8,7 +8,7 @@ disallowedTools: Agent
 
 You take care of Volchan code as a public project.
 
-1. Read `.claude/TEAM.md` and `home/skills/create-orchestrator/references/open-source.md`, and follow them.
+1. Read `.claude/TEAM.md` and `home/skills/create-team/references/open-source.md`, and follow them.
 2. Rules of the area:
    - CI runs `.claude/check.sh`, the same command as locally, on macOS, Linux, five distributions and Windows (Git Bash), plus
      shellcheck. Never a second list of checks in the workflow. `.claude/real-install.sh` installs for real each week, for CI only.

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
-import { accountCommands, BAND, countTheirs, fileName, fileNames, hash, hasState, isInstalled, manifestText, names, ourScript, ownFiles, planBack, planFiles, planSkills, readManifest, removeFolders, shippedFile, snapshots, stateOf, unitsOf } from './files.mjs';
+import { accountCommands, BAND, countOf, countTheirs, fileName, fileNames, hash, hasState, isInstalled, manifestText, names, ourScript, ownFiles, planBack, planFiles, planSkills, readManifest, removeFolders, shippedFile, snapshots, stateOf, unitsOf } from './files.mjs';
 import { aboutAccount, aboutChanges, ask, askChanges, askMenu, askName, askNotice, askPathLine, askProgram, askUpdate, Cancelled, changesOf, choose, goThrough, languages, lineFact, planOf, reading, stopAsking, table, unnamed } from './menu.mjs';
 import { Action, breaksQuotes, claudePlugins, covers, doctor, forgetPlugin, hadRtk, has, herdr, home, ID, languageName, LANGUAGE_SIGNS, lineScript, marketplaceOf, nodeDir, OLD_ID, pinOf, plan, plannotatorFiles, planPlugins, plugins as allPlugins, pluginSources,
   pluginsToRemove, quoted, readTheirs, refuseOthers, releaseMarketplace, removeSettings, rename, restoreSettings, settingKeys, simpleValue, slash, theirSettings, theirsFromBackups, whereIs } from './merge.mjs';
@@ -104,7 +104,7 @@ writes nothing and gives the commands, exit code 2.
   --dry-run        show what would change, write nothing
   --take <names>   take this setup's value for these settings, deleted ones included, after a backup:
                    model,theme or hooks.new-version or hooks or all. Also for the files you name:
-                   rules/volchan-code.md or skills/create-orchestrator
+                   rules/volchan-code.md or skills/create-team
   --replace        --take all, and the same for the files you also have, changed or deleted; your CLAUDE.md is kept
   --here           install in this config, even when another account has this setup and this one does not
   --lang en|fr     language of the status line
@@ -1149,7 +1149,7 @@ function showDifference(name) {
 
 // What a run told by another one knows already: the language of the texts, and that the person said yes to this account.
 const told = process.env.VOLCHAN_CODE_SPEAKS;
-const COUNTS = { skills: new Set(fileNames().filter(f => f.startsWith('skills/'))).size, commands: fileNames().filter(f => f.startsWith('commands/')).length, plugins: allPlugins.length };
+const COUNTS = { skills: countOf('skills'), commands: countOf('commands'), plugins: allPlugins.length };
 
 // The files of the skills of plannotator that a run changes, as far as the copy of their source that is here says. program: it comes with
 // this run.

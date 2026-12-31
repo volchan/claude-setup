@@ -18,8 +18,14 @@ under Unreleased.
   - `Volchan code v0.11.0 available` is a link to the page of the release: Cmd-click on macOS, Ctrl-click elsewhere.
   - Gone: running and finished tools, finished agents, duration, API share, lines changed, counts of configuration files, session name, vim
     mode and the version of Claude Code.
-- `/create-orchestrator`: the private backlog of a new team shows what waits for you (`you — todo (choose: …)`), and can start with a
-  sprint, `Sprint: <goal>`: the orchestrator proposes it, you approve. Finished tasks and notes go to `.claude/backlog-history.md`,
+- **`/create-orchestrator` is now `/create-team`, and the agent it makes is `project-manager`**: `claude --agent project-manager`.
+  - If you had the old command, it still works and leads to the new one.
+  - A team you already have keeps its `orchestrator` agent and command. `/create-team` offers the rename, and does it only with your yes.
+  - If you changed a file of the old skill, deleted the skill, or have your own skill `create-team`, the update leaves them as they are
+    and does not install the new one. `./install.sh --take skills/create-team` installs it, and saves yours first.
+- A team can have an `architect`, for work that several agents share and that is hard to split. It is never in the first team proposed.
+- `/create-team`: the private backlog of a new team shows what waits for you (`you — todo (choose: …)`), and can start with a
+  sprint, `Sprint: <goal>`: the project manager proposes it, you approve. Finished tasks and notes go to `.claude/backlog-history.md`,
   ignored by git too. A team you already have changes only if you accept it, when you run the skill again.
 
 ### Fixed

@@ -16,8 +16,8 @@ A `.claude/` or CLAUDE.md that the repository has stays untouched. Read them, an
 ## Writing the files
 
 - `{{TEAM_DIR}}` is the absolute path of `<folder>/.claude`, without `~`: neither the project root nor the worktrees hold it.
-- An agent of the repository has the same name (`orchestrator`, `reviewer`…)? Which one wins is not documented: name yours
-  `my-orchestrator`, `my-reviewer`, in the file name, `name:`, the table of `TEAM.md`, the orchestrator's text and the start command.
+- An agent of the repository has the same name (`project-manager`, `reviewer`…)? Which one wins is not documented: name yours
+  `my-project-manager`, `my-reviewer`, in the file name, `name:`, the table of `TEAM.md`, the project manager's text and the start command.
 - Agents of the repository may join the table of `TEAM.md`. Do not copy or edit them.
 
 ## Checking
@@ -29,7 +29,7 @@ A `.claude/` or CLAUDE.md that the repository has stays untouched. Read them, an
 From the project root, with the real path, quoted:
 
 ```sh
-claude --add-dir "<folder>" --agent orchestrator
+claude --add-dir "<folder>" --agent project-manager
 ```
 
 Tell the person:
@@ -38,4 +38,4 @@ Tell the person:
   `.claude/settings.local.json` also works, but leaves a file in the repository's folder.
 - Claude may ask before writing the backlog, depending on the permission mode: the folder is outside the project.
 - After an edit of an agent, restart the session.
-- To update the team later: `/create-orchestrator <folder>`. Nothing in the repository says where it is.
+- To update the team later: `/create-team <folder>`. Nothing in the repository says where it is.

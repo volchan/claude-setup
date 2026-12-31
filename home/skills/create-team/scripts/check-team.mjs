@@ -12,7 +12,7 @@ const read = f => { try { return fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n
 
 const MODELS = /^(inherit|haiku|sonnet|opus|fable|claude-[\w.-]+)$/, EFFORTS = /^(low|medium|high|xhigh|max)$/;
 const team = read(path.join(claude, 'TEAM.md'));
-if (team && !/^- Tracker: \S/m.test(team)) warns.push('TEAM.md: no "- Tracker:" line, the orchestrator will ask');
+if (team && !/^- Tracker: \S/m.test(team)) warns.push('TEAM.md: no "- Tracker:" line, the project manager will ask');
 const role = team.match(/^- Role:[ \t]*(.*)$/m)?.[1].trim();
 if (role !== undefined && !/^(lead|developer)$/.test(role)) errors.push(`TEAM.md: role "${role}" is not lead or developer`);
 if (/\{\{/.test(team)) errors.push('TEAM.md: {{placeholder}} left');
@@ -20,7 +20,8 @@ if (/\{\{/.test(team)) errors.push('TEAM.md: {{placeholder}} left');
 const list = dir => fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith('.md')).map(f => f.slice(0, -3)) : [];
 const agents = list(agentsDir), projectDir = path.join(root, '.claude', 'agents');
 const theirs = apart ? list(projectDir).map(f => read(path.join(projectDir, f + '.md')).match(/^name:[ \t]*["']?([\w-]+)/m)?.[1] ?? f) : [];
-if (!agents.some(a => /^(.+-)?orchestrator$/.test(a))) errors.push('agents/orchestrator.md: missing');
+// orchestrator: the former name of the project manager, which teams keep.
+if (!agents.some(a => /^(.+-)?(project-manager|orchestrator)$/.test(a))) errors.push('agents/project-manager.md: missing');
 
 // A team apart from the project: neither the root nor a worktree holds its files, only their absolute path works.
 const slash = s => s.replace(/\\/g, '/'), here = slash(claude) + '/';
@@ -40,7 +41,7 @@ for (const a of agents) {
   if (!description) err('no description');
   else if (!/^["'>|]/.test(description) && /: /.test(description)) err('description contains ": ", quote it');
   if (model && !MODELS.test(model)) err(`unknown model "${model}"`);
-  else if (/fable/i.test(model ?? '')) warns.push(`agents/${a}.md: model is Fable, set another: the orchestrator asks before each run on Fable`);
+  else if (/fable/i.test(model ?? '')) warns.push(`agents/${a}.md: model is Fable, set another: the project manager asks before each run on Fable`);
   if (effort && !EFFORTS.test(effort)) err(`unknown effort "${effort}"`);
   if (/\{\{/.test(text)) err('{{placeholder}} left');
   if (!slash(text).includes(apart ? here + 'TEAM.md' : 'TEAM.md')) err(`does not read ${apart ? path.join(claude, 'TEAM.md') : 'TEAM.md'}`);

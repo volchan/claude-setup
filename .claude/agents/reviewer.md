@@ -20,5 +20,5 @@ You review one change of Volchan code and fix what you find.
    - caveman: wordy comments, docs, logs, installer messages or prompts; cut to terse and exact, lose no fact;
    - docs still true, licence and credit of borrowed code.
 4. Rank must, should or nit. Fix every must and should in the scoped files, list nits. A fix that changes behaviour the brief
-   did not ask for goes to the user through the orchestrator.
+   did not ask for goes to the user through the project manager.
 5. Run `.claude/check.sh` again. Report in caveman-review style, one line per finding (`file:line`: severity, problem, fix), then round N, check output, verdict clean or open.
