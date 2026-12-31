@@ -8,6 +8,8 @@ under Unreleased.
 
 ## [Unreleased]
 
+## [1.1.0] - 2027-01-01
+
 ### Added
 
 - Claude tells you that it waits for you, or that it has finished, in more terminals: a notification in WezTerm, Warp, foot and the terminal of
