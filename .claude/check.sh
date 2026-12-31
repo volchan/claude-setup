@@ -1341,7 +1341,7 @@ hides_their_band() {
   # Version 1.0.0 hid it, the person showed it, and another run of that version forgot it.
   had=shown; new_home shown claude git; plugin_claude; past 222aebc --lang en > "$tmp/out" && hidden past && rm "$c/.ponytail-band" && past 222aebc --lang fr > "$tmp/out" && run > "$tmp/out" && no_band forgotten || return 1
   # A file of their own stays, and once they show the band it stays shown. Turned off, ponytail gets none.
-  had=file; new_home own claude git; plugin_claude; put settings.json '{"enabledPlugins":{"ponytail@ponytail":true}}'; echo mine > "$c/.ponytail-band"; run --lang en && [ "$(cat "$c/.ponytail-band")" = mine ] && cp -R "$h" "$tmp/kept" &&
+  had='file'; new_home own claude git; plugin_claude; put settings.json '{"enabledPlugins":{"ponytail@ponytail":true}}'; echo mine > "$c/.ponytail-band"; run --lang en && [ "$(cat "$c/.ponytail-band")" = mine ] && cp -R "$h" "$tmp/kept" &&
     run --uninstall > "$tmp/out" && ! grep ponytail-band "$tmp/out" && [ "$(cat "$c/.ponytail-band")" = mine ] && rm -rf "$h" && cp -R "$tmp/kept" "$h" && rm "$c/.ponytail-band" && run && no_band file || return 1
   # So does one that comes while the plugins install.
   had=late; new_home late claude git; plugin_claude 'case "$*" in *"install ponytail@"*) echo mine > "$HOME/.claude/.ponytail-band" ;; esac'; run --lang en && [ "$(cat "$c/.ponytail-band")" = mine ] || { echo "changed, had: $had"; return 1; }
