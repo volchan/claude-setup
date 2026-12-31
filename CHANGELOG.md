@@ -10,6 +10,12 @@ under Unreleased.
 
 ### Fixed
 
+- `/create-team` works for a project without a git remote: the project manager branches from the local main branch and merges there once
+  you agree, and a local backlog is recommended. To correct a team you already have, run `/create-team` again and ask for an update.
+- `/create-team` tells a new project from one under way when it has a single commit, and says that a visibility it does not know counts as
+  public: nothing private in the files.
+- `/github-steering`, the agents' own tokens: the check of your git rules also finds a `pushInsteadOf` for the start of GitHub's SSH
+  address, such as `git@` or `ssh://`, with which a push would not use the token.
 - On Windows, when the installer stops a program that it started (Ctrl-C, a time limit), it stops that program and only what this one
   started. Before, it used `taskkill /T`, which finds them by the id of their parent: Windows gives these ids again, so an older program
   could count as one of them. Without the list of the processes, it stops that program alone.
