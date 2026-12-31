@@ -8,6 +8,13 @@ under Unreleased.
 
 ## [Unreleased]
 
+### Added
+
+- The status line follows the theme of Claude Code. With `light`, its texts read on a white or pale background, with 256 colours too.
+  The `daltonized` themes tell the levels of the gauges apart without red against green. With `dark`, nothing changes. With `auto`, which
+  this setup adds, it is light only where the terminal gives its background in `COLORFGBG`, as iTerm2 and Konsole do. Elsewhere it stays
+  dark: on a light background, pick a light theme with `/theme`.
+
 ## [1.0.1] - 2026-12-31
 
 ### Changed
