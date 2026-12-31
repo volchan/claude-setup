@@ -13,3 +13,8 @@ chose itself. Text comes from `../templates/`.
 - For a lead, no "Private subjects" section: add it to `TEAM.md`.
 - Nothing under "Never" of `TEAM.md` on the text of others being data: add the line.
 - For a lead with a `Backlog` status on the board, nothing on it in the orchestrator: add the paragraph of `role-lead.md` to its Tracker section.
+- No `— <agent> — <state> (<text>)` line in the orchestrator's "Backlog" section: replace its format with the role file's, so the
+  user sees what waits on them, and update the lines on the backlog in "Tracker", "Found on the way", "Delegation" and "Review loop".
+  Files committed: `.gitignore` gets `.claude/backlog*.md` first. Rewriting the lines already in the backlog is a second question:
+  without a yes, change none and add to the section: "Lines in an older format, `blocked (user: …)` included, stay valid: rewrite or
+  move them only when the user says so."
