@@ -192,7 +192,7 @@ waits for that too. `claude-plugins-official` cannot have a commit: it follows A
 - **ponytail** records each session on your machine, in `~/.config/ponytail/band/`: its title or the first 60 characters of your first
   prompt, the project, the cost and the tokens. Nothing is sent unless you set a webhook. Its `ledger` option turns this off.
   An uninstall leaves the folder, and small files of caveman and ponytail in your Claude dir (`.caveman-*`, `.ponytail-active`,
-  `ponytail-modes/`). Its band above the prompt starts hidden: `/ponytail band` shows it.
+  `ponytail-modes/`). An install or update hides its band above the prompt once: `/ponytail band` shows it.
 - **plannotator** needs its own CLI. On a terminal, a first install offers it: Enter runs plannotator's official installer, at the
   release that goes with the plugin, and checks the program against the hash in [`setup/settings.json`](setup/settings.json). It is 70 to
   110 MB to download, 200 to 225 MB on disk. In any other case, a `note:` gives the command. If the CLI came later, `./install.sh` adds

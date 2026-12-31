@@ -8,8 +8,16 @@ under Unreleased.
 
 ## [Unreleased]
 
+### Changed
+
+- The band of ponytail above the prompt is hidden for everyone, also if you had ponytail before this setup. The next install or update does it
+  once: `/ponytail band` shows it again, and it then stays. If you have a `.ponytail-band` file, it stays as it is.
+
 ### Fixed
 
+- A plugin or a marketplace that `claude` finishes installing just as you press Ctrl-C counts as added by this setup: `--uninstall` removes it.
+- When a command stops in the middle of an address, the log of an install and the reason of a failure leave out the end of that address. The
+  reason then says how the command ended.
 - `/create-team` works for a project without a git remote: the project manager branches from the local main branch and merges there once
   you agree, and a local backlog is recommended. To correct a team you already have, run `/create-team` again and ask for an update.
 - `/create-team` tells a new project from one under way when it has a single commit, and says that a visibility it does not know counts as

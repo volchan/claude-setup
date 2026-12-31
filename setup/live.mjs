@@ -5,11 +5,11 @@ import { alive, bold, cut, ends, hue, wrap } from './stage.mjs';
 const LONGEST = 2000, KEPT = 40;
 // A name and a password, up to their @. Only from the start of a word: from each letter, a long line takes seconds.
 const NAMED = /(?<![^\s/'"])[^\s/'"][^\s/'":]*:[^\s/'"]+/.source, NAMED_AT = new RegExp(`${NAMED}@`, 'g');
-// git's configuration and the proxy address may hold a password or a token.
-export const withoutSecrets = text => text.replace(/\/\/[^/\s]*@/g, '//').replace(NAMED_AT, '')
-  .replace(/authorization: *(\w+ +)?\S+|\b(gh[a-z]_|github_pat_|glpat-|sk-)[\w-]+|(?<=[?&][^=\s]*=)[^&\s'"]+/gi, '***');
 // The end of a line that is still open, when it can be the start of an address with a name and a password: only the @ would tell.
 const OPEN_ADDRESS = new RegExp(`(?://[^/\\s]*|${NAMED})$`);
+// git's configuration and the proxy address may hold a password or a token. isOpen: the text has no end of line, so it can be cut anywhere.
+export const withoutSecrets = (text, isOpen) => (isOpen ? text.replace(OPEN_ADDRESS, '') : text).replace(/\/\/[^/\s]*@/g, '//').replace(NAMED_AT, '')
+  .replace(/authorization: *(\w+ +)?\S+|\b(gh[a-z]_|github_pat_|glpat-|sk-)[\w-]+|(?<=[?&][^=\s]*=)[^&\s'"]+/gi, '***');
 
 // The numbers of a colour code that the theme of the terminal decides: the 16 colours of a text, bold, and their ends.
 // Faint text is hard to read in most themes.
@@ -35,7 +35,7 @@ const plainText = text => text.replace(/(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|\x1b[ -
 function clean(line, isOpen) {
   const text = line.replace(/\x1b[\]PX^_].*?(?:\x07|\x1b\\|$)/gs, '').replace(/\x1b(?:\[[0-?]*[ -/]*)?$/, '').trim();
   const pieces = text.split(/(\x1b\[[\d;]*m)/).map((piece, i) => (i % 2 ? themed(piece.slice(2, -1)) : signed(plainText(piece))));
-  const bare = pieces.filter((_, i) => i % 2 === 0).join(''), safe = withoutSecrets(isOpen ? bare.replace(OPEN_ADDRESS, '') : bare);
+  const bare = pieces.filter((_, i) => i % 2 === 0).join(''), safe = withoutSecrets(bare, isOpen);
   // A colour in the middle of a secret would hide it.
   return safe === bare ? pieces.join('') : safe;
 }
@@ -63,8 +63,8 @@ export function liveLog() {
   const add = line => { lines.push(line); lines.splice(0, lines.length - KEPT); return line; };
   return {
     begin(text) { open = {}; last = Date.now(); run = { start: last }; add({ run, command: withoutSecrets(plainText(text)) }); },
-    // What stays open is whole then.
-    end(failed) { for (const from in open) this.print(from, '\n'); run.took = Date.now() - run.start; run.failed = failed; },
+    // What stays open is whole then, unless the program was cut.
+    end(failed) { if (!failed) for (const from in open) this.print(from, '\n'); run.took = Date.now() - run.start; run.failed = failed; },
     // How long nothing was printed, in ms.
     silence: () => Date.now() - last,
     // from: stdout or stderr. data comes in pieces, cut anywhere: a line is read again from its start until it ends.
@@ -77,7 +77,7 @@ export function liveLog() {
         if (i) line = undefined;
         const text = lastOf(part, i === parts.length - 1);
         if (text && !lines.includes(line)) line = add({ run, text });
-        else if (text) line.text = text;
+        else if (line) line.text = text;
       }
       raw = parts.pop();
       open[from] = { raw: raw.slice(raw.lastIndexOf('\r', raw.length - 2) + 1).slice(0, LONGEST), line };

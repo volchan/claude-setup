@@ -21,7 +21,7 @@ const SKILL = 'skills/create-team/', OLD_SKILL = 'skills/create-orchestrator/';
 const OLD_SKILL_FILES = ['references/custom-folder.md', 'references/task-runner.md', 'references/update-team.md', 'templates/role-developer.md',
   'templates/role-lead.md'].map(f => OLD_SKILL + f);
 // While this file says off, ponytail hides its band. Its `/ponytail band` removes the file to show the band, so a missing one can be a
-// choice. install.mjs writes it with the plugin.
+// choice. install.mjs writes it once.
 export const BAND = { plugin: 'ponytail@ponytail', file: '.ponytail-band', text: 'off' };
 // The installer that wrote format 1 or 2 would not keep theirs.json up to date, so it must refuse this one.
 const FORMAT = 3;
@@ -109,6 +109,7 @@ export function stateOf(dir) {
 //   plugins: { "<plugin>": { added: true }, or {} when it was there or the person removed it },
 //   marketplaces: [<those this setup added>],
 //   pins: { "<marketplace>": "<the commit this setup put it at>" },
+//   band: true once .ponytail-band was there: from then on, a missing one is the choice of the person,
 //   speaks: <the language of the installer on a terminal, en or fr, once the person chose it>,
 //   plannotator: { added: true when this setup put its program there, noSkills: true until its skills come,
 //     path: { file: the startup file that got our line, size: see withLine(), made: true when the file is ours } } }
@@ -123,11 +124,11 @@ export function readManifest(file) {
       broken = `note: ${file} is damaged and is made again. What you deleted of this setup comes back this time`;
     }
   }
-  return { files: entries(m.files), settings: entries(m.settings), plugins: entries(m.plugins), marketplaces: Array.isArray(m.marketplaces) ? m.marketplaces : [], pins: entries(m.pins), speaks: m.speaks, plannotator: { ...m.plannotator }, version: m.version, broken };
+  return { files: entries(m.files), settings: entries(m.settings), plugins: entries(m.plugins), marketplaces: Array.isArray(m.marketplaces) ? m.marketplaces : [], pins: entries(m.pins), band: m.band || Object.hasOwn(m.files ?? {}, BAND.file) || undefined, speaks: m.speaks, plannotator: { ...m.plannotator }, version: m.version, broken };
 }
-export function manifestText({ version, files, settings, plugins, marketplaces, pins, speaks, plannotator = {} }) {
+export function manifestText({ version, files, settings, plugins, marketplaces, pins, band, speaks, plannotator = {} }) {
   const sorted = map => Object.fromEntries([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
-  return JSON.stringify({ format: FORMAT, version, files: sorted(files), settings: sorted(settings), plugins: sorted(plugins), marketplaces, pins: sorted(pins), speaks, plannotator: Object.keys(plannotator).length ? plannotator : undefined }, null, 2) + '\n';
+  return JSON.stringify({ format: FORMAT, version, files: sorted(files), settings: sorted(settings), plugins: sorted(plugins), marketplaces, pins: sorted(pins), band, speaks, plannotator: Object.keys(plannotator).length ? plannotator : undefined }, null, 2) + '\n';
 }
 
 // herdr-showcase drives herdr and the macOS window capture. merge.mjs says why Windows has no close-stdin.
