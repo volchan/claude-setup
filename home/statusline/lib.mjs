@@ -196,7 +196,7 @@ function pluginEnabled(name, proj) {
 // The palette for the theme of Claude Code, the dark one in doubt. An older version kept the theme in .claude.json.
 // `auto`: Claude Code asks the terminal and tells nobody. It starts from COLORFGBG ("text;background"), and so does this.
 // shortcut: the theme of a plugin (custom:<plugin>:<slug>) counts as dark, read its file when such light themes are in use.
-export function paletteFor(proj) {
+function paletteFor(proj) {
   const isText = v => typeof v === 'string', old = () => readJson(path.join(process.env.CLAUDE_CONFIG_DIR || os.homedir(), '.claude.json'))?.theme;
   let theme = settingsOf(proj).map(s => s?.theme).filter(isText).at(-1) ?? old();
   if (theme === 'auto') theme = /;(7|15)$/.test(process.env.COLORFGBG) ? 'light' : 'dark';
@@ -373,7 +373,8 @@ export const P = {
 // ── Entry point ──
 // Reads stdin, exposes it to agents (atomic write: tmp + rename), renders, prints.
 // STATUSLINE_STATE overrides the target file (tests only).
-export const readJson = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { return null; } };
+// Regular files only: a project can hold a link to a device, whose read never ends.
+export const readJson = f => { try { return fs.statSync(f).isFile() ? JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')) : null; } catch { return null; } };
 // Best effort: some file systems refuse chmod. Windows ignores these modes.
 const chmod = (p, mode) => { try { fs.chmodSync(p, mode); } catch {} };
 // chmod too: `mode` only applies to a new file.

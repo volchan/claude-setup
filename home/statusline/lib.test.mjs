@@ -237,7 +237,7 @@ try {
   assert.equal(pony(one), '[PONYTAIL:ULTRA]', 'the mode of this project');
   environment.CLAUDE_PROJECT_DIR = one;
   assert.equal(pony(path.join(dir, 'two')), '[PONYTAIL:ULTRA]', 'after /cd, ponytail keeps the project of the start');
-  delete environment.CLAUDE_PROJECT_DIR; delete environment.COLORFGBG;
+  delete environment.CLAUDE_PROJECT_DIR;
   // Shown only while the plugin is enabled: ponytail leaves its files behind. User, project, then local settings.
   for (const [user, shared, local, badge] of [[null, null, null, false], ['{}', null, null, false], [enabled(false), null, null, false],
     [enabled(true), null, null, true], [enabled(true), enabled(false), null, false], [enabled(true), '{}', null, true], [null, enabled(true), null, true],
@@ -732,8 +732,9 @@ try {
     output_style: { name: 'Learning' }, permission_mode: 'bypassPermissions', context_window: { used_percentage: 60, current_usage: { input_tokens: 9 } },
     rate_limits: { five_hour: { used_percentage: 20, resets_at: soon(3600) }, seven_day: { used_percentage: 75, resets_at: soon(86400) } } };
   const draw = (extra = {}) => {
-    const r = spawnSync(process.execPath, [fileURLToPath(new URL('./e-cadre.mjs', import.meta.url))], { encoding: 'utf8', input: JSON.stringify(input), env: { ...env, ...extra } });
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('./e-cadre.mjs', import.meta.url))], { encoding: 'utf8', timeout: 10000, input: JSON.stringify(input), env: { ...env, ...extra } });
     assert.equal(r.stderr, '');
+    assert.ok(r.stdout, 'something is drawn');
     const used = new Set(Array.from(r.stdout.matchAll(/\x1b\[38;2;(\d+);(\d+);(\d+)m/g), ([, ...c]) => `#${c.map(v => Number(v).toString(16).padStart(2, '0')).join('')}`));
     const names = Object.keys(PALETTES).filter(name => [...used].every(c => Object.values(PALETTES[name]).includes(c)));
     return { name: names[0] ?? `none: ${[...used]}`, layout: strip(r.stdout) };
@@ -750,6 +751,11 @@ try {
   for (const [theme, expected] of [[{ base: 'light' }, 'light'], [{ base: 'light-daltonized', overrides: { text: '#000000' } }, 'light-daltonized'], [{ name: 'x' }, 'dark'], [{ base: 'x' }, 'dark'], [{ base: { toString: 1 } }, 'dark'], ['{', 'dark'], ['null', 'dark']]) {
     put('.claude/settings.json', { theme: 'custom:mine' }); put('.claude/themes/mine.json', theme); follows(expected, `custom: ${JSON.stringify(theme)}`);
   }
+  if (process.platform !== 'win32') {
+    assert.equal(spawnSync('mkfifo', [path.join(cfg, 'themes', 'pipe.json')]).status, 0);
+    put('.claude/settings.json', { theme: 'custom:pipe' }); follows('dark', 'a file that never ends does not block the render');
+  }
+  put('work/settings.json', { theme: 'custom:mine' }); put('work/themes/mine.json', { base: 'light' }); follows('light', 'the theme of another account', { CLAUDE_CONFIG_DIR: path.join(themed, 'work') });
   // Only COLORFGBG tells the background to `auto`, and `auto` alone reads it.
   put('.claude/settings.json', { theme: 'auto' });
   for (const [COLORFGBG, expected] of [['0;15', 'light'], ['0;default;15', 'light'], ['0;7', 'light'], ['15;0', 'dark'], ['7;8', 'dark'], ['12;8', 'dark'], ['0;default', 'dark'], ['15', 'dark'], ['x', 'dark'], ['', 'dark']]) follows(expected, `auto, ${COLORFGBG}`, { COLORFGBG });
