@@ -8,6 +8,12 @@ under Unreleased.
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows, when the installer stops a program that it started (Ctrl-C, a time limit), it stops that program and only what this one
+  started. Before, it used `taskkill /T`, which finds them by the id of their parent: Windows gives these ids again, so an older program
+  could count as one of them. Without the list of the processes, it stops that program alone.
+
 ## [1.0.0] - 2026-12-31
 
 The first stable version.
