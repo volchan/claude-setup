@@ -112,17 +112,22 @@ async function testPage(chrome) {
   await checkMode('first visit on a light system', 'light');
   await prefer('dark');
   await sleep(700);
-  await checkMode('the system changes, without a choice yet', 'dark');
+  await checkMode('the browser changes', 'dark');
   await press('#mode', 'Enter');
   await sleep(700);
   await checkMode('the mode changes with Enter', 'light');
   await send('Page.addScriptToEvaluateOnNewDocument', { source: 'requestAnimationFrame(() => { window.firstFrame = document.documentElement.dataset.mode; })' });
   await load();
-  await checkMode('the choice stays after a reload', 'light');
-  check('the first frame has the mode already', await run('firstFrame') === 'light');
+  await checkMode('a reload takes the mode of the browser again', 'dark');
+  check('the first frame has the mode already', await run('firstFrame') === 'dark');
   await press('#mode', ' ');
   await sleep(700);
-  await checkMode('the mode changes with Space', 'dark');
+  await checkMode('the mode changes with Space', 'light');
+  await prefer('light');
+  await sleep(700);
+  await prefer('dark');
+  await sleep(700);
+  await checkMode('the browser changes after a click', 'dark');
   await click('#theme-nord');
   await click('#mode');
   await checkMode('the mode leaves the theme alone', 'light', 'nord');
@@ -197,7 +202,6 @@ async function testPage(chrome) {
   await click('#motion');
   await moves('the intro plays again', true);
   await checkEdge('the intro melts into the light page', 'light');
-  await run('localStorage.clear()');
   await prefer('dark', 'reduce');
   await load();
   const isStill = await run('!document.querySelector("#motion").offsetParent && document.querySelector(".intro img").currentSrc.endsWith("-still.svg")');
@@ -253,7 +257,6 @@ async function testPage(chrome) {
 
   // The layout and the texts, in both modes.
   for (const mode of ['dark', 'light']) {
-    await run('localStorage.clear()');
     await prefer(mode, 'reduce');
     for (const width of [1440, 1024, 1000, 999, 768, 720, 719, 600, 390, 360]) {
       await resize(width);
