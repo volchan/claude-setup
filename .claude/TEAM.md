@@ -33,7 +33,7 @@ Paths do not overlap, but for `.claude/release.sh`: it goes with the workflows, 
 | `statusline-engineer` | `home/statusline/`, `home/themes/` |
 | `config-curator` | `setup/settings.json`, `home/rules/`, `home/skills/`, `home/hooks/` |
 | `release-engineer` | `.github/`, `.gitattributes`, `Taskfile.yml`, `LICENSE`, `THIRD_PARTY.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` |
-| `docs-writer` | `README.md`, `docs/` |
+| `docs-writer` | `README.md`, `docs/`, `site/` |
 | `qa-tester` | - |
 | `security-auditor` | - |
 | `reviewer` | - |
@@ -86,7 +86,7 @@ A behaviour change comes with the smallest test that fails without it.
 
 ## Code
 
-- No dependency: bash and Node standard library only, Node 18 minimum. No build step.
+- No dependency: bash and Node standard library only, Node 18 minimum. No build step, except for the web page (`site/`).
 - macOS ships bash 3.2 and BSD tools: no associative arrays, `mapfile`, `${x,,}`, `sed -i` without suffix, `grep -P`,
   `readlink -f`. Hooks are Node, and a failing hook never blocks. Quote every path, HOME may hold spaces.
 - Windows is PowerShell 5.1 and 7 (`install.ps1`, ASCII only) and Git Bash: there, paths given to node go through `cygpath -m`. Output may carry `\r`.

@@ -23,9 +23,11 @@ one_check() {
 
 shell_syntax() { local f rc=0; for f in install.sh .claude/*.sh home/statusline/statusline.sh; do bash -n "$f" || rc=1; done
   for f in get.sh setup/terminal.sh home/skills/*/scripts/*.sh; do sh -n "$f" || rc=1; done; return $rc; }
-node_syntax() { find setup home \( -name '*.mjs' -o -name '*.js' \) -print0 | xargs -0 -n1 node --check; }
+node_syntax() { find setup home site \( -name '*.mjs' -o -name '*.js' \) -print0 | xargs -0 -n1 node --check; }
 # PowerShell 5.1 reads other signs wrong.
 powershell_ascii() { ! LC_ALL=C grep -n '[^ -~]' install.ps1 get.ps1 setup/terminal.ps1; }
+# No browser: pages.yml has one. Twice: the page has no time and no path of the machine.
+web_page() { node site/build.mjs "$tmp/one" && node site/build.mjs "$tmp/two" && same "$tmp/one/index.html" "$tmp/two/index.html"; }
 settings_json() { node -e 'JSON.parse(require("fs").readFileSync("setup/settings.json", "utf8"))'; }
 # Tracked and new files. Fixtures use ~ or $HOME, never a real-looking home path. .claude/private-terms of the main worktree, not in git,
 # holds the maintainer's own words to keep out, one regular expression per line.
@@ -3139,6 +3141,7 @@ check "texts in two languages" node setup/texts.test.mjs
 check "picture of the first install" node setup/intro.test.mjs
 check "pictures and numbers of the README" node docs/installer-images.mjs --check
 check "versions, options, paths and links of the docs" node .claude/check-docs.mjs
+check "web page" web_page
 check "what the commands print" node setup/live.test.mjs
 check "panel of the install" node setup/report.test.mjs
 check "skills that could run something by themselves" node setup/plannotator.test.mjs

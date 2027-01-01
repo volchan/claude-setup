@@ -8,6 +8,11 @@ under Unreleased.
 
 ## [Unreleased]
 
+### Added
+
+- A [web page](https://volchan.github.io/volchan-code/) shows this setup: a session in each theme, the commands with a button to copy them, and
+  what happens to your config. Nothing changes in what is installed.
+
 ## [1.3.0] - 2027-01-01
 
 ### Added

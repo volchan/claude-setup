@@ -23,7 +23,10 @@ The checks install past versions of this setup, so they need the full git histor
 
 With [Task](https://taskfile.dev), `task` lists shortcuts for the usual commands, such as `task checks`.
 
-No dependencies and no build step. Scripts must work with macOS bash 3.2 and BSD tools; hooks run on Node.js. Code
+The [web page](https://volchan.github.io/volchan-code/) is in `site/`. `node site/build.mjs <folder>` builds it, `node site/test.mjs <folder>` tests it in Chrome,
+without a window (Node 22+). `.github/workflows/pages.yml` publishes it after each release, and when `site/` changes on `main`.
+
+No dependencies, and no build step but that one. Scripts must work with macOS bash 3.2 and BSD tools; hooks run on Node.js. Code
 copied or adapted from elsewhere keeps its licence and gets an entry in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## Pull requests

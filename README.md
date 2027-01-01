@@ -13,6 +13,8 @@ status line, colour themes, settings and the list of plugins. One of the hooks
 marketplaces and installs them from their own sources. The repo holds no personal data: every machine-specific path is
 resolved at install time.
 
+**[The web page](https://volchan.github.io/volchan-code/)** shows it in short, with a session in each of its themes.
+
 *Above, the picture of the installer in a terminal. It builds up in a few seconds on a first install, and any key skips that. Here it
 builds up once, then only the laptop moves.*
 
