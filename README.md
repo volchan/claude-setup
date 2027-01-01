@@ -316,17 +316,18 @@ Only you can say yes, in every permission mode, also with a rule that allows `gi
 committed. With `claude -p`, where nobody can answer, the commit is refused.
 
 It knows private keys and the keys of GitHub, GitLab, AWS (the access key ID), Anthropic, OpenAI, Stripe (live mode), Slack, npm, PyPI and Hugging Face, by
-their fixed start.
+their fixed start. It skips what stands for a key in documentation: `ghp_xxxxxxxx`, or an AWS key ID that ends in `EXAMPLE`.
 
 **It is a net, not a guarantee.** It does not see:
 
 - passwords, and keys in any other form: Google API keys, the secret access key of AWS, a key that is encoded or cut in pieces;
-- commits made outside Claude, by a script, a git alias or `bash -c`, by git started through its path or another program, by `git merge`, `rebase`,
-  `cherry-pick` and the like, or in Claude Code's PowerShell tool on macOS or Linux;
+- commits made outside Claude, by a script, a git alias or `bash -c`, by git started through its path, as `git.exe` or by another program,
+  by `git merge`, `rebase`, `cherry-pick` and the like, or in Claude Code's PowerShell tool on macOS or Linux;
 - a key already in the history, in the message of the commit or in the name of a file;
-- a file that the same command writes before it commits, or whose name only the shell can work out, such as `{a,b}.js` or `$(...)`;
-- binary files, UTF-16 text included, a new file over 10 MB that is added and committed in one command, and what it cannot read in 4 seconds or
-  64 MB of changes.
+- a file that the same command writes before it commits, or whose name only the shell or `--pathspec-from-file` gives, such as `{a,b}.js` or `$(...)`;
+- on Windows, a repository that the command names by a network path (`\\server\share`);
+- binary files, UTF-16 text and what `.gitattributes` marks `-diff` or `binary` included;
+- a new file over 10 MB that is added and committed in one command, and what it cannot read in 4 seconds or 64 MB of changes.
 
 If git or the hook fails, the commit goes on. A key that left your machine must be replaced at its issuer, also when you delete it.
 

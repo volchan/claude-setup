@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'secret guard '))), home = path.join(root, 'home'), dir = path.join(root, 'claude');
 const win = process.platform === 'win32', hook = path.join(dir, 'hooks', 'volchan-secret-guard.mjs');
@@ -59,7 +59,8 @@ try {
     const some = keys.slice(i, i + 10); put(path.join(at, 'keys.txt'), some.map(([, key]) => `KEY=${key}\n`).join('')); git(at, 'add', 'keys.txt');
     assert.deepEqual(ask('git commit -m x', { cwd: at }), some.map(([kind], n) => `keys.txt:${n + 1} (${kind})`));
   }
-  put(path.join(at, 'keys.txt'), [glue('gh', 'p_your_token'), glue('x', KEY), glue('AK', 'IA'), glue('sk', '_test_', long(24)), glue('AI', 'za', long(35)), glue('-----BEGIN ', 'PUBLIC KEY-----'), glue('-----BEGIN ', 'CERTIFICATE-----'), long(60)].join('\n')); git(at, 'add', 'keys.txt');
+  put(path.join(at, 'keys.txt'), [glue('gh', 'p_your_token'), glue('x', KEY), glue('AK', 'IA'), glue('sk', '_test_', long(24)), glue('AI', 'za', long(35)), glue('-----BEGIN ', 'PUBLIC KEY-----'), glue('-----BEGIN ', 'CERTIFICATE-----'), long(60),
+    glue('AK', 'IAIOSFODNN7EXAMPLE'), glue('gh', 'p_', 'x'.repeat(36)), glue('if (pem.includes("-----BEGIN ', 'PRIVATE KEY-----"))')].join('\n')); git(at, 'add', 'keys.txt');
   assert.deepEqual(ask('git commit -m x', { cwd: at }), [], 'not one of these formats');
 
   // Only what the commit adds.
@@ -84,6 +85,10 @@ try {
   ]) { dirty(); commits(at, command, expected); }
   // bash 3.2 itself stumbles over this one.
   dirty(); commits(at, `git commit -q ${heredoc.replace('(of it)', "(isn't it")} && git commit -qam y`, A, { real: false });
+  // The message from a heredoc on stdin, and a space that ends a line.
+  for (const command of [`git commit -qa -F - <<'EOF'\nit's (one\nEOF`, 'git commit -qam x \ngit status', 'git add "$PWD/a.txt" && git commit -qm x', 'cd sub && git add "$PWD/../a.txt" && git commit -qm x', 'git -C "$(git rev-parse --show-toplevel)" commit -qam x']) { dirty(); commits(at, command, A); }
+  // Staged with the key, then taken out of the commit.
+  for (const [out, expected] of [['git restore --staged a.txt', []], ['git reset -q a.txt', []], ['git reset -q; git add sub', []], ['git rm -q --cached a.txt', []], ['git reset -q --soft HEAD', A], ['git rm -q a.txt', A], ['git restore a.txt', A], ['git reset -q a.txt; git add a.txt', A]]) { dirty('a.txt'); commits(at, `${out}; git commit -qm x`, expected); }
   // Staged with the key, then corrected and added again.
   for (const add of ['a.txt', '.', '-A', '-u', ':/']) { dirty('a.txt'); commits(at, 'git commit -m x', A, { real: false }); put(path.join(at, 'a.txt'), 'one\nclean\n'); commits(at, `git add ${add} && git commit -qm x`, []); }
   dirty(); commits(at, 'git commit -qam x', A, { cwd: path.join(at, 'sub') });
@@ -92,6 +97,12 @@ try {
   dirty(); assert.deepEqual(ask("git commit -am @'\nIt's \"x\"\n'@", { cwd: at, word: 'powershell' }), ['a.txt:3 (GitHub key)'], 'PowerShell');
   assert.deepEqual(ask(`Set-Location "${at}"; git commit -a -m "say \`"x\`" it's"`, { cwd: root, word: 'powershell' }), ['a.txt:3 (GitHub key)']);
   assert.deepEqual(ask('Set-Location $env:AT; git commit -am x', { cwd: root, word: 'powershell', more: { AT: at } }), ['a.txt:3 (GitHub key)']);
+  assert.deepEqual(ask('git add a.txt; if ($?) { git commit -m x }', { cwd: at, word: 'powershell' }), ['a.txt:3 (GitHub key)']);
+  // Windows would send the credentials of the person there.
+  if (win) assert.deepEqual(ask(`git -C '${at.replace(/^(\w):/, '//localhost/$1$').replaceAll('\\', '/')}' commit -am x`, { cwd: root }), [], 'a network path');
+  // What goes in another repository is not in this commit.
+  const other = at; at = repo(); assert.deepEqual(ask(`git -C '${other}' add a.txt && git commit -m x`, { cwd: at }), []);
+  assert.deepEqual(ask(`git -C '${other}' add a.txt && git -C '${path.join(other, 'sub')}' commit -m x`, { cwd: at }), ['a.txt:3 (GitHub key)'], 'two folders of one repository');
 
   // Files that git does not know yet.
   const untracked = () => { at = repo({ 'a.txt': 'one\n', '.gitignore': '.env\n' }); put(path.join(at, 'new/n.txt'), `\r\n${KEY}\r\n`); put(path.join(at, '.env'), KEY); put(path.join(at, 'bin'), `\0${KEY}`); put(path.join(at, 'a.txt'), 'two\n'); return at; };
@@ -104,7 +115,7 @@ try {
   assert.deepEqual(ask('git add -A && git commit -m x', { cwd: at }).map(l => l.replace(' (GitHub key)', '')).sort(), shown);
   git(at, 'add', '-A'); assert.deepEqual(ask('git commit -m x', { cwd: at }).map(l => l.replace(' (GitHub key)', '')).sort(), shown);
 
-  at = repo(); put(path.join(at, `${KEY}.txt`), KEY); git(at, 'add', '-A'); assert.deepEqual(ask('git commit -m x', { cwd: at }), ['....txt:1 (GitHub key)'], 'a key as a name');
+  at = repo(); put(path.join(at, `${KEY}.txt`), KEY); put(path.join(at, `old_${KEY}.txt`), KEY); git(at, 'add', '-A'); assert.deepEqual(ask('git commit -m x', { cwd: at }), ['....txt:1 (GitHub key)', 'old_....txt:1 (GitHub key)'], 'a key in a name');
 
   // Before the first commit.
   for (const command of ['git commit -qm x', 'git commit -qam x']) { at = repo({}); put(path.join(at, 'a.txt'), KEY); git(at, 'add', 'a.txt'); commits(at, command, ['a.txt:1']); }
@@ -124,10 +135,15 @@ try {
   const ran = path.join(root, 'ran'), program = path.join(root, 'program.sh').replaceAll('\\', '/'); put(program, `#!/bin/sh\necho "$0 $*" >> '${ran.replaceAll('\\', '/')}'\ncat\n`); fs.chmodSync(program, 0o755);
   for (const [key, value] of Object.entries({ 'filter.f.clean': 0, 'filter.f.process': 0, 'filter.f.smudge': 0, 'filter.f.required': 'true', 'diff.external': 0, 'diff.d.command': 0, 'diff.d.textconv': 0, 'core.fsmonitor': 0, 'core.pager': 0, 'pager.diff-index': 0,
     'color.ui': 'always', 'diff.noprefix': 'true', 'diff.mnemonicPrefix': 'true', 'diff.relative': 'true', 'diff.context': '9', 'diff.interHunkContext': '9', 'core.quotePath': 'true' })) git(at, 'config', key, value || `"${program}"`);
-  const said = (command, cwd) => ask(command, { cwd, more: { GIT_EXTERNAL_DIFF: program } });
+  const said = (command, cwd) => ask(command, { cwd, more: { GIT_EXTERNAL_DIFF: program, GIT_DIFF_OPTS: '-u5', GIT_LITERAL_PATHSPECS: '1' } });
   fs.rmSync(ran, { force: true });
   for (const command of ['git commit -m x', 'git commit -am x', 'git add ../a.txt && git commit -m x']) assert.deepEqual(said(command, path.join(at, 'sub')), ['a.txt:3 (GitHub key)'], command);
   assert.deepEqual(said('git add -A && git commit -m x', at), ['a.txt:3 (GitHub key)', 'x.new:1 (GitHub key)']); assert.ok(!fs.existsSync(ran), 'a program ran');
+  // Nor one of another repository, one whose name holds a =, or one that fetches what a partial clone lacks.
+  const clean = repo(); for (const command of [`git --git-dir='${at}/.git' --work-tree='${at}' commit -am x`, `cd '${clean}' && git -C '${at}' add a.txt && git -C '${at}' commit -m x`]) assert.deepEqual(said(command, clean), ['a.txt:3 (GitHub key)'], command);
+  put(path.join(at, '.gitattributes'), '*.txt filter=f=g\n'); git(at, 'config', 'filter.f=g.clean', `"${program}"`); assert.deepEqual(said('git commit -am x', at), ['a.txt:3 (GitHub key)']); assert.ok(!fs.existsSync(ran), 'a filter ran');
+  const from = repo(), partial = path.join(root, 'partial'); git(from, 'config', 'uploadpack.allowFilter', 'true'); git(root, 'clone', '-q', '--no-checkout', '--filter=blob:none', pathToFileURL(from).href, partial);
+  git(partial, 'config', 'remote.origin.uploadpack', `"${program}"`); git(partial, 'read-tree', 'HEAD'); put(path.join(partial, 'a.txt'), 'two\n'); said('git commit -am x', partial); assert.ok(!fs.existsSync(ran), 'a fetch ran');
 
   git(path.join(parent, 'sub'), 'config', 'core.fsmonitor', `"${program}"`); put(path.join(parent, 'sub', 's.txt'), 'changed\n'); fs.rmSync(ran, { force: true });
   ask('git commit -am x', { cwd: parent }); assert.ok(!fs.existsSync(ran), 'a program of a submodule ran');

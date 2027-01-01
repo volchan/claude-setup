@@ -1050,7 +1050,7 @@ secret_guard() {
   if [ -z "$win_home" ]; then
     local command input; input=$(node -p 'JSON.stringify({ cwd: process.argv[1], tool_input: { command: "git commit -m x" } })' "$tmp/repo"); git init -q "$tmp/repo"; node -p '["gh", "p_"].join("") + "a1".repeat(18)' > "$tmp/repo/k.txt"; git -C "$tmp/repo" add k.txt
     command=$(settings 'process.stdout.write(s.hooks.PreToolUse.find(m => m.hooks[0].if).hooks[0].command)') || return 1
-    HOME="$h" PATH=/none /bin/sh -c "PATH=/usr/bin:/bin; $command" <<<"$input" > "$tmp/said" && ran_node && grep -q '"ask".*Ce commit.*k\.txt:1 (clé GitHub)' "$tmp/said" && ! grep a1a1 "$tmp/said" || { cat "$tmp/said"; return 1; }
+    HOME="$h" PATH=/none /bin/sh -c "PATH=\"\$HOME/.local/bin:/usr/bin:/bin\"; $command" <<<"$input" > "$tmp/said" && ran_node && grep -q '"ask".*Ce commit.*k\.txt:1 (clé GitHub)' "$tmp/said" && ! grep a1a1 "$tmp/said" || { cat "$tmp/said"; return 1; }
     HOME="$h" PATH=/none /bin/sh -c "${command/ node / no-such-node }" <<<"$input" > "$tmp/said" 2>/dev/null && [ ! -s "$tmp/said" ] || return 1
   fi
   as_announced --uninstall && grep -q '^settings: removed.* hooks.secret-guard.bash' "$tmp/out" && same_tree start || return 1
