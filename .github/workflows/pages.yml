@@ -1,0 +1,62 @@
+name: pages
+
+on:
+  pull_request:
+    paths: ['site/**', 'docs/**', 'home/**', 'setup/**', .github/workflows/pages.yml]
+  push:
+    branches: [main]
+    paths: ['site/**']
+  # After a release, whose numbers and themes the page shows. Made with the token of a workflow, it starts no `release` event.
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    # Not after a release that failed, nor after a test version, whose tag has a dash.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      startsWith(github.event.workflow_run.head_branch, 'v') && !contains(github.event.workflow_run.head_branch, '-'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Empty: the merge commit of the pull request. Anything else publishes main, never the ref of the event.
+          ref: ${{ github.event_name != 'pull_request' && 'refs/heads/main' || '' }}
+      # site/test.mjs needs 22. The build alone runs on 18, in check.yml.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: node site/build.mjs "$RUNNER_TEMP/page"
+      - run: node site/test.mjs "$RUNNER_TEMP/page"
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/page
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write # proves to Pages which workflow publishes
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

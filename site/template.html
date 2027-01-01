@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Volchan code, a Claude Code setup</title>
+<meta name="description" content="A Claude Code setup for macOS, Linux and Windows: global instructions, skills, hooks, a framed status line, settings, themes and plugins.">
+<link rel="canonical" href="https://volchan.github.io/volchan-code/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Volchan code">
+<meta property="og:title" content="Volchan code, a Claude Code setup">
+<meta property="og:description" content="Instructions, skills, hooks, a framed status line, themes, settings and plugins for Claude Code, on macOS, Linux and Windows.">
+<meta property="og:url" content="https://volchan.github.io/volchan-code/">
+<meta property="og:image" content="https://volchan.github.io/volchan-code/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Pixel art: in a room at night, a screen shows the name Volchan code while code is written on a laptop. Beside it: a Claude Code setup for macOS, Linux and Windows">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%23110930' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23ffe08a' d='M1 1h2v2H1zM5 1h2v2H5z'/%3E%3Cpath fill='%23ff7a50' d='M1 3h2v1H1zM5 3h2v1H5z'/%3E%3Cpath fill='%23ff68b5' d='M2 4h4v2H2zM3 6h2v1H3z'/%3E%3C/svg%3E">
+<script>
+  // Before the first paint: the choice made here, else the system.
+  const root = document.documentElement, system = matchMedia('(prefers-color-scheme: light)');
+  const stored = () => { try { return localStorage.getItem('volchan-mode') } catch { return null } };
+  const modeNow = () => ['light', 'dark'].includes(stored()) ? stored() : system.matches ? 'light' : 'dark';
+  root.dataset.mode = modeNow();
+</script>
+<style>
+:root {
+  color-scheme: light dark;
+  /* Synthwave Light, Synthwave */
+  --page: light-dark(#ffffff, #110930);
+  --raised: light-dark(#f8f5fe, #1c1040);
+  --pressed: light-dark(#e4d8fa, #33206a);
+  --ink: light-dark(#191433, #f3ebff);
+  --soft: light-dark(#4c4672, #c9b8f0);
+  --line: light-dark(#7a4cce, #7d5fd4);
+  --pink: light-dark(#a8197f, #ff68b5);
+  --cyan: light-dark(#004c66, #35d6ff);
+  --gold: light-dark(#4c4200, #ffe08a);
+  --mono: 'JetBrains Mono', 'Cascadia Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+  --gap: clamp(1.25rem, 4vw, 3rem);
+}
+[data-mode=dark] { color-scheme: dark }
+[data-mode=light] { color-scheme: light }
+:root:not([data-mode=light]) .on-light, [data-mode=light] .on-dark { display: none }
+
+* { box-sizing: border-box }
+html { scroll-padding-top: 5rem; -webkit-text-size-adjust: 100% }
+body { margin: 0; background: var(--page); color: var(--ink); font: 1.0625rem/1.6 system-ui, 'Segoe UI', sans-serif }
+.wrap { max-width: 1128px; margin-inline: auto; padding-inline: clamp(1.25rem, 3vw, 2.5rem) }
+h1, h2, h3, p, ul, ol, dl, dd, figure, fieldset, pre { margin: 0; padding: 0 }
+h1, h2, h3, dt, legend, button, code, pre, .mono { font-family: var(--mono) }
+h1 { font-size: clamp(1.5rem, 1.1rem + 1.4vw, 2rem); line-height: 1.25; letter-spacing: -.02em; text-wrap: balance }
+h2 { font-size: clamp(1.5rem, 1.1rem + 1.7vw, 2.25rem); line-height: 1.2; letter-spacing: -.03em; text-wrap: balance }
+h3, dt { font-size: 1.0625rem; font-weight: 700; line-height: 1.6 }
+code { font-size: .9em; overflow-wrap: anywhere }
+a { color: var(--cyan); text-underline-offset: .2em; text-decoration-thickness: 1px }
+a:hover { color: var(--pink) }
+:focus-visible { outline: 3px solid var(--pink); outline-offset: 3px }
+img, svg { display: block }
+img { width: 100%; height: auto }
+section { padding-block: clamp(3.5rem, 8vw, 6.5rem) 0 }
+.lead { max-width: 62ch; margin-top: .75rem; color: var(--soft) }
+.note { max-width: 70ch; color: var(--soft); font-size: .9375rem }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+
+/* Header: the one of the installer, its name over a rule. */
+header { position: sticky; top: 0; z-index: 2; background: var(--page) }
+header .wrap { display: flex; align-items: center; gap: 1.5rem; min-height: 4rem }
+header .wrap::after { content: ''; position: absolute; inset: auto 0 0; height: 2px; background: var(--line) }
+.name { margin-right: auto; font: 700 1.0625rem var(--mono); text-decoration: none; white-space: nowrap }
+.name i { font-style: normal }
+.name i:nth-child(1) { color: light-dark(#654b04, #ffe08a) }
+.name i:nth-child(2) { color: light-dark(#823a00, #ffb43a) }
+.name i:nth-child(3) { color: light-dark(#9b1800, #ff7a50) }
+.name i:nth-child(4) { color: light-dark(#9b035b, #ff68b5) }
+.name i:nth-child(5) { color: light-dark(#920280, #fb60d2) }
+button { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--line); border-radius: 4px; background: var(--raised); color: var(--ink); font-size: .9375rem; font-weight: 700; cursor: pointer; white-space: nowrap }
+button:hover { background: var(--pressed) }
+#mode svg { width: 18px; height: 18px; fill: var(--gold) }
+
+/* Hero */
+.hero { padding-top: clamp(1rem, 2.5vw, 2rem) }
+.hero .top { display: grid; grid-template-columns: minmax(0, 672px) minmax(0, 1fr); gap: var(--gap); align-items: center }
+.intro { position: relative }
+.intro picture { display: block }
+:root:not([data-mode=light]) .intro .on-light, [data-mode=light] .intro .on-dark { display: none }
+#motion { position: absolute; left: .5rem; bottom: .5rem; width: 2.75rem; padding: 0 }
+#motion svg { width: 18px; height: 18px; fill: var(--gold) }
+#motion:not(.paused) .play, #motion.paused .pause { display: none }
+@media (prefers-reduced-motion: reduce) { #motion { display: none } }
+.hero p { margin-top: 1rem; color: var(--soft) }
+
+/* A frame with its question in the border, as in the installer. */
+.frame { min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem 1.25rem }
+.frame legend { padding-inline: .6rem; margin-left: -.1rem; font-weight: 700 }
+#install { margin-top: clamp(1.25rem, 2.5vw, 2rem) }
+.choices { display: flex; flex-wrap: wrap; gap: .5rem }
+.choice { position: relative; display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; padding: .25rem .9rem; border-radius: 4px; cursor: pointer }
+.choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
+.choice:has(:focus-visible) { outline: 3px solid var(--pink); outline-offset: 3px }
+.os .choice { color: var(--soft) }
+.os .choice::before { content: ''; width: 10px; height: 10px; box-shadow: inset 0 0 0 2px var(--line) }
+.os .choice:hover { background: var(--raised) }
+.os .choice:has(:checked) { background: var(--pressed); color: var(--ink) }
+.os .choice:has(:checked)::before { box-shadow: none; background: var(--pink) }
+.command { display: flex; align-items: center; gap: 1rem; padding: .6rem .6rem .6rem 1.1rem; border-radius: 4px; background: var(--raised) }
+.command pre { flex: 1; min-width: 0; font-size: .875rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere }
+.command code { font-size: inherit }
+.flag { white-space: nowrap }
+.command button { background: var(--page); min-width: 6.5rem }
+.frame .command { margin-top: .9rem }
+.frame + .note { margin-top: .9rem }
+:root:has(#os-ps:checked) .sh, :root:not(:has(#os-ps:checked)) .ps { display: none }
+
+/* Session */
+.themes { margin-top: 1.75rem; border: 0; min-width: 0 }
+.themes legend { padding: 0; margin-bottom: .75rem; font-weight: 700 }
+.kind { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); gap: .5rem 1rem; align-items: start }
+.kind + .kind { margin-top: 1rem }
+.kind > span { font: 700 .9375rem/2.75rem var(--mono); color: var(--soft) }
+.themes .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)) }
+.themes .choice { background: var(--ground); color: var(--text); border: 1px solid var(--frame); font: 700 .875rem/1.2 var(--mono); padding-inline: .7rem .4rem }
+.themes .choice:has(:checked) { box-shadow: 0 0 0 2px var(--page), 0 0 0 5px var(--pink) }
+.themes .choice:has(:focus-visible) { outline-offset: 7px }
+.dots { flex: none; display: grid; grid-template-columns: 8px 8px; }
+.dots b { height: 8px }
+.terminal { margin-top: 1.5rem; padding: clamp(0px, .5vw, 6px); border: 1px solid var(--frame); border-radius: 8px; background: var(--ground) }
+.terminal svg { width: 100%; height: auto; font-family: var(--mono) }
+.terminal .narrow { display: none }
+.session { display: grid; gap: 1.5rem var(--gap) }
+.rows { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.25rem var(--gap); list-style: none }
+.rows strong { display: block; font: 700 .9375rem/1.6 var(--mono); color: var(--cyan) }
+.rows li { font-size: .9375rem; line-height: 1.5; color: var(--soft) }
+
+/* Facts, laid out as the summaries of the installer: the name, then what it is. */
+.facts { margin-top: 2rem; display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 1.1rem var(--gap) }
+.facts dt { color: var(--cyan) }
+.facts dd { max-width: 68ch }
+.facts dd + dd { grid-column: 2; margin-top: -.6rem }
+.split { margin-top: 2.5rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem var(--gap) }
+.split h3 { margin-bottom: .75rem; font-size: 1.1875rem }
+.split ul { display: grid; gap: .7rem; list-style: none }
+.split li { padding-left: 1.5rem; text-indent: -1.5rem }
+.split li::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 1rem; background: var(--pink) }
+.split li > * { text-indent: 0 }
+.picture { margin-top: 2.5rem; overflow-x: auto }
+.picture + .note { margin-top: .75rem }
+.steps { margin-top: 2rem; display: grid; gap: 1.75rem }
+.steps .command { margin-top: .6rem }
+.steps p { max-width: 70ch }
+
+footer { margin-top: clamp(4rem, 9vw, 7rem); padding-block: 2rem; border-top: 2px solid var(--line) }
+footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 2rem }
+footer a { padding-block: .4rem }
+
+{{THEME_STYLES}}
+
+@media (max-width: 999px) {
+  .hero .top { grid-template-columns: minmax(0, 1fr) }
+  .intro { max-width: 672px }
+  .terminal .wide { display: none }
+  .terminal .narrow { display: block }
+  .session { grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); align-items: start }
+  .rows { grid-template-columns: minmax(0, 1fr); margin-top: 1.5rem }
+}
+@media (max-width: 719px) {
+  header .wrap { gap: 1rem }
+  header .link { display: none }
+  .session, .split, .facts { grid-template-columns: minmax(0, 1fr) }
+  .rows { margin-top: 0 }
+  .kind { grid-template-columns: minmax(0, 1fr); gap: 0 }
+  .themes .choices { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)) }
+  .themes .choice { gap: .45rem; padding-inline: .5rem .3rem; font-size: .8125rem }
+  .facts { gap: .15rem }
+  .facts dd { margin-bottom: 1rem }
+  .facts dd + dd { grid-column: auto; margin-top: 0 }
+  .command { flex-direction: column; align-items: stretch; padding: .9rem }
+  .frame { padding-inline: .9rem }
+  .picture img { width: 720px; max-width: none }
+}
+
+/* The switch: the other light comes down in blocks. */
+::view-transition-old(root) { animation: none }
+::view-transition-new(root) { animation: lamp .35s steps(9) }
+@keyframes lamp { from { clip-path: inset(0 0 100% 0) } to { clip-path: inset(0) } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="name" href="#top" aria-label="Volchan code"><i>VOL</i><i>CH</i><i>AN</i> <i>CO</i><i>DE</i></a>
+    <a class="link" href="https://github.com/volchan/volchan-code">GitHub</a>
+    <a class="link" href="https://github.com/volchan/volchan-code/releases">Releases</a>
+    <button id="mode" type="button">
+      <svg class="on-dark" viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true"><path d="M3 2h3v1h1v3H6v1H3V6H2V3h1zM4 0h1v1H4zM4 8h1v1H4zM0 4h1v1H0zM8 4h1v1H8zM1 1h1v1H1zM7 1h1v1H7zM1 7h1v1H1zM7 7h1v1H7z"/></svg>
+      <svg class="on-light" viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true"><path d="M3 0h2v1H4v1H3v3h1v1h3V5h1v2H7v1H6v1H3V8H2V7H1V6H0V3h1V2h1V1h1z"/></svg>
+      <span class="on-dark">Light mode</span><span class="on-light">Dark mode</span>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero wrap">
+    <div class="top">
+      <div class="intro">
+        <picture class="on-dark">
+          <source media="(prefers-reduced-motion: reduce)" srcset="img/installer-intro-still.svg">
+          <img src="img/installer-intro.svg" width="704" height="428" alt="Pixel art of the installer: in a room at night, a screen shows the name Volchan code while code is written on a laptop">
+        </picture>
+        <picture class="on-light">
+          <source media="(prefers-reduced-motion: reduce)" srcset="img/installer-intro-light-still.svg">
+          <img src="img/installer-intro-light.svg" width="704" height="428" alt="Pixel art of the installer: in a room at night, a screen shows the name Volchan code while code is written on a laptop">
+        </picture>
+        <button id="motion" type="button" aria-label="Pause the animation" title="Pause the animation">
+          <svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true"><path class="pause" d="M1 1h3v7H1zM5 1h3v7H5z"/><path class="play" d="M2 0h2v1h1v1h1v1h1v1h1v1H7v1H6v1H5v1H4v1H2z"/></svg>
+        </button>
+      </div>
+      <div>
+        <h1>A Claude Code setup for macOS, Linux and Windows</h1>
+        <p>Instructions, skills, hooks, a framed status line, themes, settings and plugins, added next to what you already have.</p>
+      </div>
+    </div>
+
+    <fieldset class="frame" id="install">
+      <legend>Install on</legend>
+      <div class="choices os">
+        <label class="choice"><input type="radio" name="os" id="os-sh" autocomplete="off" checked>macOS, Linux, WSL, Git Bash</label>
+        <label class="choice"><input type="radio" name="os" id="os-ps" autocomplete="off">Windows PowerShell</label>
+      </div>
+      <div class="command">
+        <pre class="sh"><code>curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | sh</code></pre>
+        <pre class="ps"><code>irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1 | iex</code></pre>
+        <button type="button" data-copy="the install command">Copy</button>
+      </div>
+    </fieldset>
+    <p class="note">Needs git, Claude Code and Node.js 18 or newer. If one is missing, it tells you before it writes anything. You can <a href="https://github.com/volchan/volchan-code#check-a-release-before-you-run-it">check a release before you run it</a>.</p>
+  </section>
+
+  <section class="wrap" id="session">
+    <h2>A session, in {{allThemes}} themes</h2>
+    <p class="lead">Default is what you get after the install, unless you already had a theme: yours stays. Pick one of the {{themes}} others with <code>/theme</code>, and the status line under the prompt takes its colours.</p>
+    <fieldset class="themes">
+      <legend>Show this session in</legend>
+      <div class="kind" role="group" aria-labelledby="kind-dark"><span id="kind-dark">Dark</span><div class="choices">{{DARK_THEMES}}</div></div>
+      <div class="kind" role="group" aria-labelledby="kind-light"><span id="kind-light">Light</span><div class="choices">{{LIGHT_THEMES}}</div></div>
+    </fieldset>
+    <div class="session">
+      <figure class="terminal">
+        <span class="sr" id="session-alt">A Claude Code session with this setup, sample data: a request, a change in a file, its tests, then the framed status line under the prompt</span>
+        {{WIDE_SESSION}}
+        {{NARROW_SESSION}}
+      </figure>
+      <ul class="rows">
+        <li><strong>Top border</strong>Account, model, agent, permission mode, effort, thinking, folder and branch.</li>
+        <li><strong>Gauges</strong>Context, then the quotas of 5 hours, of the week and of a model that has its own.</li>
+        <li><strong>Work</strong>Agents that run, tasks done, and when the prompt cache expires.</li>
+        <li><strong>Bottom border</strong>Badges of caveman and ponytail, and an alert when a quota is full or will be before its reset.</li>
+      </ul>
+    </div>
+    <p class="note" style="margin-top:1.5rem">Sample data. A theme does not change the background of your terminal: take a dark one on a dark background, a light one on a light background. Those that come from editors are adapted to stay easy to read: see <a href="https://github.com/volchan/volchan-code/blob/main/THIRD_PARTY.md">their authors and licences</a>.</p>
+  </section>
+
+  <section class="wrap" id="contents">
+    <h2>What it adds</h2>
+    <dl class="facts">
+      <dt>Status line</dt><dd>Always five rows, with labels in English or French.</dd>
+      <dt>{{skills}} skills</dt>
+      <dd><code>create-team</code> makes a team of agents for your project, new or under way.</dd>
+      <dd><code>github-steering</code> sets up the board, branch protection, security settings and traffic history of a repository you lead. Only you can start it.</dd>
+      <dd><code>tech-debt-audit</code> writes a report on the technical debt of your code, with the files it found it in. Only you can start it.</dd>
+      <dt>Hooks</dt><dd>Claude warns you when a quota reaches 85% or the context 80%, tells you that it waits or has finished, and says when a new version is out.</dd>
+      <dd>Claude Code asks you before Claude commits a key or a token that it knows, such as one of GitHub or AWS. It is a net, not a guarantee.</dd>
+      <dt>{{themes}} themes</dt><dd>In <code>/theme</code>, next to those of Claude Code. Your own stay.</dd>
+      <dt>Rules</dt><dd>Global instructions, loaded next to your own <code>CLAUDE.md</code>: files in English, Conventional Commits, no duplicated code.</dd>
+      <dt>{{plugins}} plugins</dt><dd>From {{sources}} sources. They are code from others: each third-party source stays at a commit that this setup reviewed. Two of them, caveman and ponytail, add writing and coding rules to each session.</dd>
+      <dt>Settings</dt><dd>Opus, medium effort, full screen, automatic theme, compaction at 400k tokens. What you already set is kept.</dd>
+      <dt>Permissions</dt><dd>Claude asks before a force push, <code>git reset --hard</code>, <code>git clean</code> and <code>sudo</code>. It is refused the usual ways of reading your keys and logins, such as <code>~/.ssh</code> and <code>~/.aws</code>. This is not a security boundary.</dd>
+    </dl>
+  </section>
+
+  <section class="wrap" id="config">
+    <h2>What happens to your config</h2>
+    <p class="lead">The installer shows what goes in, and writes nothing before you accept the last step. The plugins then take 2 to 5 minutes.</p>
+    <div class="picture" tabindex="0" role="region" aria-label="Picture of the installer at work">
+      <img src="img/installer-progress.svg" width="976" height="540" loading="lazy" alt="The installer at work, sample data: 16 of {{plugins}} plugins are installed, with the steps done, running and waiting, and a log of each claude command">
+    </div>
+    <div class="split">
+      <div>
+        <h3>What it never touches</h3>
+        <ul>
+          <li>Your <code>CLAUDE.md</code> is never written. Only an unchanged one from an earlier version of this setup is removed.</li>
+          <li>A file that was yours, or that you changed, is kept.</li>
+          <li>A plugin you turned off or removed is not installed again.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>What it saves first</h3>
+        <ul>
+          <li>The state before the first install is saved, and that backup always stays.</li>
+          <li>Each run that changes something makes its own backup. The 5 newest are kept.</li>
+          <li>They are in <code>volchan-code/backups/</code> in your Claude folder.</li>
+        </ul>
+      </div>
+    </div>
+    <h3 style="margin-top:2.5rem;font-size:1.1875rem">If you already have a config, you choose</h3>
+    <dl class="facts" style="margin-top:.9rem">
+      <dt>Merge</dt><dd>Adds what is missing and keeps everything of yours. This is what Enter does.</dd>
+      <dt>Choose</dt><dd>Yours or this setup’s, one difference at a time.</dd>
+      <dt>Replace</dt><dd>Takes this setup’s version of what differs, after a backup.</dd>
+      <dt>Separate</dt><dd>Leaves this config alone and installs in a second account.</dd>
+    </dl>
+  </section>
+
+  <section class="wrap" id="update">
+    <h2>Update, undo, uninstall</h2>
+    <p class="lead">In a terminal, each one shows what will change, then asks.
+      <span class="sh">These commands are for macOS, Linux, WSL and Git Bash.</span><span class="ps">These commands are for Windows PowerShell.</span>
+      <a href="#install">Change system</a></p>
+    <div class="steps">
+      <div>
+        <h3>Update</h3>
+        <p>The install command again. Files you changed stay yours.</p>
+        <div class="command">
+          <pre class="sh"><code>curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | sh</code></pre>
+          <pre class="ps"><code>irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1 | iex</code></pre>
+          <button type="button" data-copy="the update command">Copy</button>
+        </div>
+      </div>
+      <div>
+        <h3>Undo the last change</h3>
+        <p>Brings back the files and settings from before it. Plugins stay as they are.</p>
+        <div class="command">
+          <pre class="sh"><code>curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | <span class="flag">sh -s -- --restore</span></code></pre>
+          <pre class="ps"><code>&amp; ([scriptblock]::Create((irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1))) <span class="flag">--restore</span></code></pre>
+          <button type="button" data-copy="the undo command">Copy</button>
+        </div>
+      </div>
+      <div>
+        <h3>Uninstall</h3>
+        <p>Removes what this setup added and puts back what it replaced. What you changed since stays, and so do the backups.</p>
+        <div class="command">
+          <pre class="sh"><code>curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | <span class="flag">sh -s -- --uninstall</span></code></pre>
+          <pre class="ps"><code>&amp; ([scriptblock]::Create((irm https://raw.githubusercontent.com/volchan/volchan-code/main/get.ps1))) <span class="flag">--uninstall</span></code></pre>
+          <button type="button" data-copy="the uninstall command">Copy</button>
+        </div>
+      </div>
+    </div>
+    <div class="picture" tabindex="0" role="region" aria-label="Picture of the screen before an update" style="max-width:808px">
+      <img src="img/installer-update.svg" width="808" height="360" loading="lazy" alt="The installer before an update, sample data: the installed and the new version, what is added, updated, removed and kept, and the choice to update or to quit">
+    </div>
+    <p class="note">The screen before an update, sample data.</p>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a href="https://github.com/volchan/volchan-code">GitHub</a>
+    <a href="https://github.com/volchan/volchan-code/releases">Releases</a>
+    <a href="https://github.com/volchan/volchan-code/blob/main/CHANGELOG.md">Changelog</a>
+    <a href="https://github.com/volchan/volchan-code/blob/main/LICENSE">MIT licence</a>
+    <a href="https://github.com/volchan/volchan-code/blob/main/THIRD_PARTY.md">Code from others</a>
+  </div>
+</footer>
+<div class="sr" role="status" id="said"></div>
+
+<script>
+  const show = mode => {
+    const apply = () => { root.dataset.mode = mode };
+    if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(apply);
+    else apply();
+  };
+  document.getElementById('mode').addEventListener('click', () => {
+    const mode = root.dataset.mode === 'light' ? 'dark' : 'light';
+    try { localStorage.setItem('volchan-mode', mode) } catch {}
+    show(mode);
+  });
+  const motion = document.getElementById('motion');
+  motion.addEventListener('click', () => {
+    const paused = motion.classList.toggle('paused');
+    for (const img of document.querySelectorAll('.intro img')) img.src = img.src.replace(/(-still)?\.svg$/, paused ? '-still.svg' : '.svg');
+    motion.title = `${paused ? 'Play' : 'Pause'} the animation`;
+    motion.setAttribute('aria-label', motion.title);
+  });
+  system.addEventListener('change', () => { if (modeNow() !== root.dataset.mode) show(modeNow()) });
+
+  if (/Windows/.test(navigator.userAgent)) document.getElementById('os-ps').checked = true;
+
+  const said = document.getElementById('said');
+  for (const button of document.querySelectorAll('[data-copy]')) {
+    let back;
+    button.addEventListener('click', async () => {
+      const code = [...button.parentElement.querySelectorAll('code')].find(c => c.offsetParent);
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        button.textContent = 'Copied';
+        said.textContent = `Copied ${button.dataset.copy}`;
+      } catch {
+        getSelection().selectAllChildren(code);
+        button.textContent = 'Selected';
+        said.textContent = 'The browser refused to copy. The command is selected: copy it with the keyboard.';
+      }
+      clearTimeout(back);
+      back = setTimeout(() => { button.textContent = 'Copy'; said.textContent = '' }, 2500);
+    });
+  }
+</script>
+</body>
+</html>
