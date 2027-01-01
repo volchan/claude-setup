@@ -27,6 +27,7 @@ export async function withChrome(use) {
     { stdio: ['ignore', 'ignore', 'pipe'] });
   const ended = new Promise(done => { chrome.once('exit', done); chrome.once('error', done); });
   const kill = () => chrome.kill('SIGKILL'), interrupt = () => process.exit(130);
+  let page;
   process.once('exit', kill);
   process.once('SIGINT', interrupt);
   process.once('SIGTERM', interrupt);
@@ -41,12 +42,20 @@ export async function withChrome(use) {
       ended.then(() => fail(new Error(`Chrome did not start: ${text.slice(-500)}`)));
       setTimeout(() => fail(new Error('Chrome did not start in 30 seconds')), 30000).unref();
     });
-    return await use(await connect(address, ended));
+    page = await connect(address, ended);
+    return await use(page);
   } finally {
-    kill();
+    // Closed, not killed: its children would still write in the profile.
+    const limit = setTimeout(kill, page ? 5000 : 0);
+    page?.ask('Browser.close').catch(() => {});
     await ended;
+    clearTimeout(limit);
     process.off('exit', kill).off('SIGINT', interrupt).off('SIGTERM', interrupt);
-    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    try {
+      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch (error) {
+      console.error(`${profile} is left: ${error.message}`);
+    }
   }
 }
 
@@ -57,7 +66,7 @@ async function connect(address, ended) {
   socket.onmessage = ({ data }) => {
     const message = JSON.parse(data), answer = waiting.get(message.id);
     waiting.delete(message.id);
-    if (answer) answer(message); else events.push(message);
+    if (typeof answer === 'function') answer(message); else events.push(message);
   };
   async function ask(method, params = {}, sessionId = undefined) {
     const id = ++last, answer = new Promise(done => waiting.set(id, done));

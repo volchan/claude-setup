@@ -127,6 +127,7 @@ button:hover { background: var(--pressed) }
 .dots { flex: none; display: grid; grid-template-columns: 8px 8px; }
 .dots b { height: 8px }
 .terminal { margin-top: 1.5rem; padding: clamp(0px, .5vw, 6px); border: 1px solid var(--frame); border-radius: 8px; background: var(--ground) }
+.terminal, .themes .choice, .choice:has(:checked) { forced-color-adjust: none }
 .terminal svg { width: 100%; height: auto; font-family: var(--mono) }
 .terminal .narrow { display: none }
 .session { display: grid; gap: 1.5rem var(--gap) }
@@ -270,7 +271,7 @@ footer a { padding-block: .4rem }
       <dd><code>create-team</code> makes a team of agents for your project, new or under way.</dd>
       <dd><code>github-steering</code> sets up the board, branch protection, security settings and traffic history of a repository you lead. Only you can start it.</dd>
       <dd><code>tech-debt-audit</code> writes a report on the technical debt of your code, with the files it found it in. Only you can start it.</dd>
-      <dt>Hooks</dt><dd>Claude warns you when a quota reaches 85% or the context 80%, tells you that it waits or has finished, and says when a new version is out.</dd>
+      <dt>Hooks</dt><dd>Claude warns you when a quota reaches 85% or the context 80%. Claude Code tells you when it waits for you or has finished, and when a new version is out.</dd>
       <dd>Claude Code asks you before Claude commits a key or a token that it knows, such as one of GitHub or AWS. It is a net, not a guarantee.</dd>
       <dt>{{themes}} themes</dt><dd>In <code>/theme</code>, next to those of Claude Code. Your own stay.</dd>
       <dt>Rules</dt><dd>Global instructions, loaded next to your own <code>CLAUDE.md</code>: files in English, Conventional Commits, no duplicated code.</dd>
@@ -291,7 +292,7 @@ footer a { padding-block: .4rem }
         <h3>What it never touches</h3>
         <ul>
           <li>Your <code>CLAUDE.md</code> is never written. Only an unchanged one from an earlier version of this setup is removed.</li>
-          <li>A file that was yours, or that you changed, is kept.</li>
+          <li>A file that was yours, or that you changed, is kept, unless you ask for this setup’s version.</li>
           <li>A plugin you turned off or removed is not installed again.</li>
         </ul>
       </div>
@@ -390,6 +391,7 @@ footer a { padding-block: .4rem }
   const said = document.getElementById('said');
   for (const button of document.querySelectorAll('[data-copy]')) {
     let back;
+    button.ariaLabel = `Copy ${button.dataset.copy}`;
     button.addEventListener('click', async () => {
       const code = [...button.parentElement.querySelectorAll('code')].find(c => c.offsetParent);
       try {

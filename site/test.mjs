@@ -34,12 +34,7 @@ check('nothing loads from outside', ![html, ...pictures.map(file => fs.readFileS
 
 check('no link from the root, which is another site on GitHub Pages', !/(src|srcset|href)="\//.test(html));
 
-const readme = read('README.md').replace(/\s+/g, ' '), said = html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
-for (const [here, there] of [
-  ['Node.js 18 or newer', 'Node.js 18 or newer'], ['2 to 5 minutes', 'The plugins take 2 to 5 minutes'], ['Always five rows', 'always has 5 rows'],
-  ['a quota reaches 85%', 'A quota at 85%'], ['the context 80%', 'The context at 80%'], ['compaction at 400k tokens', 'compaction at 400k tokens'],
-  ['The 5 newest are kept', 'The 5 newest are kept'], ['a net, not a guarantee', 'a net, not a guarantee'], ['traffic history', 'traffic history'],
-]) check(`the README says it too: ${here}`, said.includes(here) && readme.includes(there));
+const readme = read('README.md').replace(/\s+/g, ' ');
 
 // ── Colours ──
 const numbersOf = colour => colour.match(/[\d.]+/g).map(Number);
@@ -80,7 +75,11 @@ async function testPage(chrome) {
   const prefer = (mode, motion = 'no-preference') => send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-color-scheme', value: mode }, { name: 'prefers-reduced-motion', value: motion }],
   });
-  const load = async () => { await send('Page.navigate', { url: origin + BASE }); await sleep(600); };
+  const load = async () => {
+    await send('Page.navigate', { url: origin + BASE });
+    while (await run('document.readyState') !== 'complete') await sleep(50);
+    await sleep(600);
+  };
   const click = async selector => { await run(`document.querySelector('${selector}').click()`); await sleep(700); };
   const KEYS = { Enter: [13, '\r'], ' ': [32, ' '], ArrowRight: [39] };
   async function press(selector, key) {
@@ -129,8 +128,16 @@ async function testPage(chrome) {
   await checkMode('the mode leaves the theme alone', 'light', 'nord');
   await click('#mode');
 
-  // The list of themes.
+  // The facts.
   await load();
+  const said = (await run('document.querySelector("main").textContent')).replace(/\s+/g, ' ');
+  for (const [here, there] of [
+    ['Node.js 18 or newer', 'Node.js 18 or newer'], ['2 to 5 minutes', 'The plugins take 2 to 5 minutes'], ['Always five rows', 'always has 5 rows'],
+    ['a quota reaches 85%', 'A quota at 85%'], ['the context 80%', 'The context at 80%'], ['compaction at 400k tokens', 'compaction at 400k tokens'],
+    ['The 5 newest are kept', 'The 5 newest are kept'], ['a net, not a guarantee', 'a net, not a guarantee'], ['traffic history', 'traffic history'],
+  ]) check(`the README says it too: ${here}`, said.includes(here) && readme.includes(there));
+
+  // The list of themes.
   const listed = await run(`[...document.querySelectorAll('.kind')].flatMap(kind => [...kind.querySelectorAll('input')].map(input =>
     [input.id.slice(6), input.parentElement.textContent.trim(), kind.querySelector('span').textContent.toLowerCase()].join()))`);
   const expected = Object.entries(themes).map(([slug, { name, base }]) => [slug, name, base].join());
@@ -164,7 +171,7 @@ async function testPage(chrome) {
     })()`);
   }
   const moves = async (name, expected, others = true) => { const n = await movement(); check(name, n > 100 === expected && others, `${n} pixels`); };
-  // Each colour on the edge of the picture. The outline of a button that has the focus can be there.
+  // Each colour on the edge of the picture. The outline of a button that has the focus can be there. Without a GPU, a colour can be one unit off.
   async function checkEdge(name, mode) {
     await run('document.activeElement.blur()');
     const edge = await run(`(async () => {
@@ -174,7 +181,8 @@ async function testPage(chrome) {
       }
       return [...found];
     })()`);
-    check(name, edge.length === 1 && edge[0] === PAGE[mode], edge.slice(0, 5).join(' '));
+    const page = numbersOf(PAGE[mode]), isPage = colour => numbersOf(colour).every((v, i) => Math.abs(v - page[i]) <= 2);
+    check(name, edge.length && edge.every(isPage), edge.slice(0, 5).join(' '));
   }
   const label = () => run('document.querySelector("#motion").getAttribute("aria-label")');
   await moves('the intro moves', true, await label() === 'Pause the animation');
@@ -215,6 +223,7 @@ async function testPage(chrome) {
     }
     for (const option of ['', '--uninstall']) check(`the README has the command ${option}`, readme.includes(commandOf(option)));
   }
+  check('each copy button has its own name', await run('new Set([...document.querySelectorAll("[data-copy]")].map(button => button.ariaLabel)).size') === 4);
   check('a copy is announced', await run('document.querySelector("#said").textContent') === 'Copied the uninstall command');
   await sleep(2700);
   check('the copy buttons come back', await run('[...document.querySelectorAll("[data-copy]")].every(button => button.textContent === "Copy")'));

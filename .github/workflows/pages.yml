@@ -2,7 +2,7 @@ name: pages
 
 on:
   pull_request:
-    paths: ['site/**', 'docs/**', 'home/**', 'setup/**', .github/workflows/pages.yml]
+    paths: ['site/**', 'docs/**', 'home/**', 'setup/**', README.md, .github/workflows/pages.yml]
   push:
     branches: [main]
     paths: ['site/**']
@@ -15,9 +15,10 @@ on:
 permissions:
   contents: read
 
+# One at a time, and all of them: by default, a run that waits is cancelled by the next one, even when that one publishes nothing.
 concurrency:
-  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: pages-${{ github.ref }}
+  queue: max
 
 jobs:
   build:
