@@ -8,6 +8,12 @@ under Unreleased.
 
 ## [Unreleased]
 
+### Fixed
+
+- `/create-team` can keep the team in the `.claude/` of your project, ignored by git: you start it with `claude --agent project-manager`, and
+  a team in another folder can move there. For a folder outside the repository, the question shows its path.
+  ([#157](https://github.com/volchan/volchan-code/issues/157))
+
 ## [1.1.0] - 2027-01-01
 
 ### Added
