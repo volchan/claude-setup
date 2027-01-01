@@ -18,7 +18,7 @@ the Windows ones are not used.
 ## 1. The command
 
 Without a clone, which is the default: in every command below, put this in place of `./install.sh`, with the same options. It runs the
-installer of the last release, or of the one you name with `--version 1.2.0`, and leaves no copy of it.
+installer of the last release, or of the one you name with `--version 1.3.0`, and leaves no copy of it.
 
 - macOS, Linux, WSL, Git Bash: `curl -fsSL https://raw.githubusercontent.com/volchan/volchan-code/main/get.sh | sh -s -- <options>`. It
   asks nothing when its output is not a terminal: if yours could be one, send the output to a file (`| cat` would hide the exit
@@ -68,8 +68,9 @@ first.
 Then, by `state`:
 
 - `installed`: ask nothing, it is an update. Go on with `./install.sh`.
-- `new`: say what it adds (global instructions, skills, a status line, a hook that warns about high quotas, one that keeps
-  commands from waiting for an answer, one that says when a newer version is published (it asks GitHub at most once a day),
+- `new`: say what it adds (global instructions, skills, colour themes, a status line, a hook that warns about high quotas, one that keeps
+  commands from waiting for an answer, one that tells them that Claude waits for them or has finished, one that asks them before
+  Claude commits a key, one that says when a newer version is published (it asks GitHub at most once a day),
   `missing_plugins`, and the settings, as below), then ask whether to install it and the two languages, as below.
 - `own_config`: say what is only theirs, name what differs, the plugins and the settings it adds, as below. Ask for the two
   languages, and which of these they want:
