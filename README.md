@@ -324,7 +324,8 @@ their fixed start. It skips what stands for a key in documentation: `ghp_xxxxxxx
 - commits made outside Claude, by a script, a git alias or `bash -c`, by git started through its path, as `git.exe` or by another program,
   by `git merge`, `rebase`, `cherry-pick` and the like, or in Claude Code's PowerShell tool on macOS or Linux;
 - a key already in the history, in the message of the commit or in the name of a file;
-- a file that the same command writes before it commits, or whose name only the shell or `--pathspec-from-file` gives, such as `{a,b}.js` or `$(...)`;
+- a file that the same command writes before it commits, or whose name only the shell can work out, such as `{a,b}.js` or `$(...)`, or comes
+  from `git add --pathspec-from-file`;
 - on Windows, a repository that the command names by a network path (`\\server\share`);
 - binary files, UTF-16 text and what `.gitattributes` marks `-diff` or `binary` included;
 - a new file over 10 MB that is added and committed in one command, and what it cannot read in 4 seconds or 64 MB of changes.
