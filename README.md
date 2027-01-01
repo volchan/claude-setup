@@ -144,6 +144,7 @@ At the end of a first install, a short summary says what was added, how to undo 
 | `home/hooks/quota-check.mjs` | Warns when a quota or the context runs high: see [Quota warnings](#quota-warnings) (only with this status line) |
 | `home/hooks/close-stdin.mjs` | Commands that Claude runs no longer wait for ever for an answer: see [Commands that ask a question](#commands-that-ask-a-question) (not on Windows) |
 | `home/hooks/volchan-notify.mjs` | Tells you that Claude waits for you or has finished: see [Notifications](#notifications) |
+| `home/hooks/volchan-secret-guard.mjs` | Asks you before Claude commits a key: see [Commits that hold a key](#commits-that-hold-a-key) |
 | `home/hooks/volchan-new-version*.mjs` | Says when a newer version of this setup is published: see [New versions](#new-versions) |
 | `home/hooks/volchan-terminal.mjs` | Asks about it when a terminal opens, if you accepted the line for it |
 | `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents and the quota hook can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line and the quota hook run it in the background, at most every 5 minutes and never with Haiku, for old measures, the weekly quota of one model (for example Fable) and the paid usage credits, which Claude Code does not send it. `hud/` holds the transcript parser of claude-hud (MIT), see [THIRD_PARTY.md](THIRD_PARTY.md) |
@@ -299,6 +300,44 @@ When you have a `Notification` hook of your own, this one is not added, and a `n
 
 **To remove only the hook**, delete the entry with `volchan-notify.mjs` under `hooks` in `settings.json`: updates leave it that way.
 `./install.sh --take hooks.notify` brings it back.
+
+## Commits that hold a key
+
+Before Claude runs `git commit`, a hook reads the lines that the commit adds. If one holds a known kind of key, Claude Code asks you, with the
+file, the line and the kind, never the key:
+
+```text
+This commit would hold what looks like a secret:
+- src/config.js:12 (GitHub key)
+Say yes only for a false alarm. If not, take the secret out of the commit first.
+```
+
+Only you can say yes, in every permission mode, also with a rule that allows `git commit`. The same line is not asked about again once it is
+committed. With `claude -p`, where nobody can answer, the commit is refused.
+
+It knows private keys and the keys of GitHub, GitLab, AWS (the access key ID), Anthropic, OpenAI, Stripe (live mode), Slack, npm, PyPI and Hugging Face, by
+their fixed start. It skips what stands for a key in documentation: `ghp_xxxxxxxx`, or an AWS key ID that ends in `EXAMPLE`.
+
+**It is a net, not a guarantee.** It does not see:
+
+- passwords, and keys in any other form: Google API keys, the secret access key of AWS, a key that is encoded or cut in pieces;
+- commits made outside Claude, by a script, a git alias or `bash -c`, by git started through its path, as `git.exe` or by another program,
+  by `git merge`, `rebase`, `cherry-pick` and the like, or in Claude Code's PowerShell tool on macOS or Linux;
+- a key already in the history, in the message of the commit or in the name of a file;
+- what the same command writes before it commits;
+- a file whose name only the shell can work out, such as `{a,b}.js`, `$(...)` or the `$f` of a loop, or that comes from `git add --pathspec-from-file`;
+- a staged key, when a `git add` or an unstaging earlier in the same command does not run or fails;
+- on Windows, a repository that the command names by a network path (`\\server\share`);
+- binary files, UTF-16 text and what `.gitattributes` marks `-diff` or `binary` included;
+- a new file over 10 MB that is added and committed in one command, and what it cannot read in 4 seconds or 64 MB of changes.
+
+In doubt, it asks. That can be a false alarm: code that only looks for the header of a private key, a file that git-crypt would encrypt, or one that
+the same command takes out of the commit in another way than `git restore --staged <file>` or `git reset <file>`.
+
+If git or the hook fails, the commit goes on. A key that left your machine must be replaced at its issuer, also when you delete it.
+
+**To remove it**, delete its entry under `hooks` in `settings.json`, the one with `volchan-secret-guard.mjs` (two on Windows, one for each shell): updates leave it that way.
+`./install.sh --take hooks.secret-guard` brings it back.
 
 ## New versions
 

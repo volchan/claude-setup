@@ -8,6 +8,14 @@ under Unreleased.
 
 ## [Unreleased]
 
+### Added
+
+- Before Claude commits a private key, or a key of GitHub, AWS, Anthropic and seven others, Claude Code asks you, with the file, the line and the kind of
+  key, never its value. Only you can let it through, in every permission mode, and `claude -p` refuses. An update adds it next to your own hooks. It
+  is a net, not a guarantee: it does not see passwords, other kinds of keys, a key already in the history, or commits made outside Claude.
+  [The README](README.md#commits-that-hold-a-key) lists the limits and how to remove it.
+  ([#146](https://github.com/volchan/volchan-code/issues/146))
+
 ## [1.2.0] - 2027-01-01
 
 ### Added
