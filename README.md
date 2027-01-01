@@ -58,7 +58,7 @@ missing. Without curl, start it with `wget -qO-` in place of `curl -fsSL`.
 
 To have an agent do it, give it this repo and say "install this setup": it follows `INSTALL.md`.
 
-`--version 1.2.0` takes that version instead of the last one. `--help` lists the options. `--doctor` changes nothing: it prints, as JSON, what
+`--version 1.3.0` takes that version instead of the last one. `--help` lists the options. `--doctor` changes nothing: it prints, as JSON, what
 the installer finds on your machine and what is installed. **In the rest of this page, `./install.sh` stands for this command.**
 
 ### Check a release before you run it
@@ -66,21 +66,21 @@ the installer finds on your machine and what is installed. **In the rest of this
 The checksum protects you from a damaged download, not from someone who can write to this repo: they can change the script, or publish another
 archive with its checksum. The attestation of GitHub proves that `release.yml`, as it was at that tag, made this archive from that tag. It does
 not prove that the code is harmless, or that the release was not withdrawn since. To check it, and read the code before it runs, put the
-[version you want](https://github.com/volchan/volchan-code/releases) in place of `1.2.0`. This needs
+[version you want](https://github.com/volchan/volchan-code/releases) in place of `1.3.0`. This needs
 [GitHub CLI](https://cli.github.com) (`gh`), signed in:
 
 ```sh
 mkdir volchan-code-check && cd volchan-code-check
-gh release download v1.2.0 --repo volchan/volchan-code --pattern '*.tar.gz'
-gh attestation verify volchan-code-1.2.0.tar.gz --repo volchan/volchan-code \
-  --signer-workflow volchan/volchan-code/.github/workflows/release.yml --source-ref refs/tags/v1.2.0 --deny-self-hosted-runners &&
-  tar -xzf volchan-code-1.2.0.tar.gz
+gh release download v1.3.0 --repo volchan/volchan-code --pattern '*.tar.gz'
+gh attestation verify volchan-code-1.3.0.tar.gz --repo volchan/volchan-code \
+  --signer-workflow volchan/volchan-code/.github/workflows/release.yml --source-ref refs/tags/v1.3.0 --deny-self-hosted-runners &&
+  tar -xzf volchan-code-1.3.0.tar.gz
 ```
 
 It unpacks the files only when the check passes. Read them, then:
 
 ```sh
-bash volchan-code-1.2.0/install.sh
+bash volchan-code-1.3.0/install.sh
 ```
 
 ### From a clone
@@ -344,7 +344,7 @@ If git or the hook fails, the commit goes on. A key that left your machine must 
 
 ## New versions
 
-When a newer version is published, the status line shows `Volchan code v1.2.0 available`, or `update Volchan code` when it is narrow, and Claude Code says
+When a newer version is published, the status line shows `Volchan code v1.3.0 available`, or `update Volchan code` when it is narrow, and Claude Code says
 so when it starts, with the command that updates this account. That message is for you: Claude does not get it. Nothing updates by
 itself. Test versions are not announced.
 
@@ -354,7 +354,7 @@ in a terminal that opens links. The click does not update anything.
 **When a terminal opens**, it can also ask, once a day at most for all your windows and accounts:
 
 ```
-Volchan code v1.2.0 is available (you have v0.11.0). Update? [y/N]
+Volchan code v1.3.0 is available (you have v0.11.0). Update? [y/N]
 ```
 
 `y` runs the [one command](#install) for the accounts that are not up to date, and you still see its summary before any change. Enter, `n`

@@ -8,6 +8,8 @@ under Unreleased.
 
 ## [Unreleased]
 
+## [1.3.0] - 2027-01-01
+
 ### Added
 
 - Before Claude commits a private key, or a key of GitHub, AWS, Anthropic and seven others, Claude Code asks you, with the file, the line and the kind of
