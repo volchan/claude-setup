@@ -8,6 +8,8 @@ under Unreleased.
 
 ## [Unreleased]
 
+## [1.2.0] - 2027-01-01
+
 ### Added
 
 - Nine more themes in `/theme`, adapted from well known editor themes: Catppuccin Mocha, Catppuccin Latte, One Dark, One Light, Atom Dark,
