@@ -8,6 +8,12 @@ under Unreleased.
 
 ## [Unreleased]
 
+### Added
+
+- Nine more themes in `/theme`, adapted from well known editor themes: Catppuccin Mocha, Catppuccin Latte, One Dark, One Light, Atom Dark,
+  Dracula, Tokyo Night, Solarized Dark and Solarized Light. The status line takes their colours too. The theme you have does not change.
+  ([#162](https://github.com/volchan/volchan-code/issues/162))
+
 ### Fixed
 
 - `/create-team` can keep the team in the `.claude/` of your project, ignored by git: you start it with `claude --agent project-manager`, and
