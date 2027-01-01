@@ -177,7 +177,7 @@ async function testPage(chrome) {
     const edge = await run(`(async () => {
       const { data, width, height } = await (${pixels})(${JSON.stringify(await capture(await introArea()))}), found = new Set();
       for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
-        if (Math.min(x, y, width - 1 - x, height - 1 - y) < 5) found.add('rgb(' + data.slice(4 * (y * width + x)).slice(0, 3).join(', ') + ')');
+        if (Math.min(x, y, width - 1 - x, height - 1 - y) < 5) found.add('rgb(' + data.subarray(4 * (y * width + x)).slice(0, 3).join(', ') + ')');
       }
       return [...found];
     })()`);

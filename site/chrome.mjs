@@ -36,8 +36,8 @@ export async function withChrome(use) {
       let text = '';
       chrome.stderr.on('data', data => {
         text += data;
-        const match = /ws:\/\/\S+/.exec(text);
-        if (match) found(match[0]);
+        const match = /(ws:\/\/\S+)\s/.exec(text);
+        if (match) found(match[1]);
       });
       ended.then(() => fail(new Error(`Chrome did not start: ${text.slice(-500)}`)));
       setTimeout(() => fail(new Error('Chrome did not start in 30 seconds')), 30000).unref();
