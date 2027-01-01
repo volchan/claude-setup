@@ -1,4 +1,4 @@
-// Draws the three pictures of the installer in README.md, dark and light, from the code of the installer: node docs/installer-images.mjs
+// Draws the three pictures of the installer in README.md from its code, the opening one dark and light: node docs/installer-images.mjs
 // With --check it writes nothing, and fails when a picture or a number of README.md is not what that code gives.
 // Sample data only: the clock and what `claude` prints are made up. Nothing is installed, and the only program started is this one, again.
 import { spawnSync } from 'node:child_process';
@@ -174,7 +174,8 @@ function svg(file, columns, rows, title, body) {
   if (!check) fs.writeFileSync(target, drawn);
   else if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== drawn) stale.push(`docs/${name}`);
 }
-const still = (file, rows, columns, title) => svg(file, columns, rows.length, title, whole(picture(rows, columns)));
+// Dark only.
+const still = (file, rows, columns, title) => suffix || svg(file, columns, rows.length, title, whole(picture(rows, columns)));
 
 // The opening picture: its opening once, then the loop of the laptop without end. In CSS, which an <img> runs. Under it all, and alone
 // without animations or for a person who wants none: its last image, with the agent at work.
@@ -309,7 +310,7 @@ function wrongNumbers() {
   });
 }
 
-if (!check) process.stderr.write(`docs/installer-{intro,progress,update}${suffix}.svg: ${Object.entries(counts).filter(([, n]) => n).map(([kind, n]) => `${n} ${kind}`).join(', ')}\n`);
+if (!check) process.stderr.write(`docs/installer-${suffix ? 'intro' : '{intro,progress,update}'}${suffix}.svg: ${Object.entries(counts).filter(([, n]) => n).map(([kind, n]) => `${n} ${kind}`).join(', ')}\n`);
 else {
   const wrong = stale.length ? [`out of date: ${stale.join(', ')}. Run: node docs/installer-images.mjs`] : [];
   // Once, not for each tone.
