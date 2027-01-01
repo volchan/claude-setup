@@ -126,7 +126,7 @@ try {
   // Before the first commit.
   for (const command of ['git commit -qm x', 'git commit -qam x']) { at = repo({}); put(path.join(at, 'a.txt'), KEY); git(at, 'add', 'a.txt'); commits(at, command, ['a.txt:1']); }
   // Renamed, in a linked worktree, in a submodule.
-  at = repo({ 'a.txt': KEY }); commits(at, 'git mv a.txt b.txt; git commit -qm x', []); git(at, 'mv', 'b.txt', 'c.txt'); commits(at, 'git commit -qm x', []);
+  at = repo({ 'a.txt': KEY }); commits(at, 'git mv a.txt b.txt; git commit -qm x', []); at = repo({ 'a.txt': KEY }); git(at, 'mv', 'a.txt', 'b.txt'); commits(at, 'git commit -qm x', []);
   const tree = path.join(root, 'tree'); git(at, 'worktree', 'add', '-q', tree); put(path.join(tree, 't.txt'), KEY); commits(tree, 'git add t.txt && git commit -qm x', ['t.txt:1']);
   const parent = repo(); git(parent, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', at, 'sub'); commits(parent, 'git commit -qm sub', []);
   put(path.join(parent, 'sub', 's.txt'), KEY); git(path.join(parent, 'sub'), 'add', 's.txt'); commits(parent, 'git add -A; git commit -qm x --allow-empty', []); assert.deepEqual(ask('cd sub && git commit -m x', { cwd: parent }), ['s.txt:1 (GitHub key)']);
