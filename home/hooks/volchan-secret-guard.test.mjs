@@ -50,7 +50,7 @@ try {
 
   // Each format, at its line, and no other text.
   let at = repo();
-  const keys = [['private key', glue('-----BEGIN ', 'PRIVATE KEY-----')], ['private key', glue('x = "-----BEGIN RSA ', 'PRIVATE KEY-----\\n')], ['private key', glue('-----BEGIN PGP ', 'PRIVATE KEY BLOCK-----')],
+  const keys = [['private key', glue('-----BEGIN ', 'PRIVATE KEY-----')], ['private key', glue('x = "-----BEGIN RSA ', 'PRIVATE KEY-----\\n')], ['private key', glue('-----BEGIN PGP ', 'PRIVATE KEY BLOCK-----')], ['private key', glue('["-----BEGIN ', 'PRIVATE KEY-----", "MII"].join("\\n")')],
     ...['p', 'o', 'u', 's', 'r'].map(c => ['GitHub key', glue('gh', c, '_', long(36))]), ['GitHub key', glue('github', '_pat_', long(22), '_', long(59))], ['GitHub key', glue('gh', 's_1234_eyJ', long(40), '.', long(30))],
     ['GitLab key', glue('gl', 'pat-', long(20))], ['AWS key', glue('AK', 'IA', long(16).toUpperCase())], ['AWS key', glue('AS', 'IA', long(16).toUpperCase())], ['Anthropic key', glue('sk-', 'ant-api03-', long(90))],
     ['OpenAI key', glue('sk-', 'proj-', long(48))], ['Stripe key', glue('sk', '_live_', long(24))], ['Stripe key', glue('rk', '_live_', long(24))], ['Slack key', glue('xo', 'xb-123456789012-', long(24))], ['Slack key', glue('xa', 'pp-1-A1-', long(24))],
@@ -60,7 +60,7 @@ try {
     assert.deepEqual(ask('git commit -m x', { cwd: at }), some.map(([kind], n) => `keys.txt:${n + 1} (${kind})`));
   }
   put(path.join(at, 'keys.txt'), [glue('gh', 'p_your_token'), glue('x', KEY), glue('AK', 'IA'), glue('sk', '_test_', long(24)), glue('AI', 'za', long(35)), glue('-----BEGIN ', 'PUBLIC KEY-----'), glue('-----BEGIN ', 'CERTIFICATE-----'), long(60),
-    glue('AK', 'IAIOSFODNN7EXAMPLE'), glue('gh', 'p_', 'x'.repeat(36)), glue('if (pem.includes("-----BEGIN ', 'PRIVATE KEY-----"))')].join('\n')); git(at, 'add', 'keys.txt');
+    glue('AK', 'IAIOSFODNN7EXAMPLE'), glue('gh', 'p_', 'x'.repeat(36))].join('\n')); git(at, 'add', 'keys.txt');
   assert.deepEqual(ask('git commit -m x', { cwd: at }), [], 'not one of these formats');
 
   // Only what the commit adds.
@@ -86,11 +86,17 @@ try {
   // bash 3.2 itself stumbles over this one.
   dirty(); commits(at, `git commit -q ${heredoc.replace('(of it)', "(isn't it")} && git commit -qam y`, A, { real: false });
   // The message from a heredoc on stdin, and a space that ends a line.
-  for (const command of [`git commit -qa -F - <<'EOF'\nit's (one\nEOF`, 'git commit -qam x \ngit status', 'git add "$PWD/a.txt" && git commit -qm x', 'cd sub && git add "$PWD/../a.txt" && git commit -qm x', 'git -C "$(git rev-parse --show-toplevel)" commit -qam x']) { dirty(); commits(at, command, A); }
+  for (const command of [`git commit -qa -F - <<'EOF'\nit's (one\nEOF`, 'git commit -qam x \ngit status', 'git add "$PWD/a.txt" && git commit -qm x', '(cd sub); git add "$PWD/a.txt"; git commit -qm x', 'cd sub && git add "$PWD/../a.txt" && git commit -qm x', 'git -C "$(git rev-parse --show-toplevel)" commit -qam x']) { dirty(); commits(at, command, A); }
   // Staged with the key, then taken out of the commit.
-  for (const [out, expected] of [['git restore --staged a.txt', []], ['git reset -q a.txt', []], ['git reset -q; git add sub', []], ['git rm -q --cached a.txt', []], ['git reset -q --soft HEAD', A], ['git rm -q a.txt', A], ['git restore a.txt', A], ['git reset -q a.txt; git add a.txt', A]]) { dirty('a.txt'); commits(at, `${out}; git commit -qm x`, expected); }
+  for (const [out, expected] of [['git restore --staged a.txt', []], ['git reset -q a.txt', []], ['git reset HEAD -- a.txt', []], ['git restore --staged sub', A], ['git restore --staged a.txt none', A], ['echo git reset a.txt', A], ['git reset -q --soft HEAD', A], ['git rm -q a.txt', A], ['git restore a.txt', A], ['git reset -q a.txt; git add a.txt', A]]) { dirty('a.txt'); commits(at, `${out}; git commit -qm x`, expected); }
   // Staged with the key, then corrected and added again.
-  for (const add of ['a.txt', '.', '-A', '-u', ':/']) { dirty('a.txt'); commits(at, 'git commit -m x', A, { real: false }); put(path.join(at, 'a.txt'), 'one\nclean\n'); commits(at, `git add ${add} && git commit -qm x`, []); }
+  for (const add of ['a.txt', '"$PWD/a.txt"', '.', '-A', '-u', '-- a.txt']) { dirty('a.txt'); commits(at, 'git commit -m x', A, { real: false }); put(path.join(at, 'a.txt'), 'one\nclean\n'); commits(at, `git add ${add} && git commit -qm x`, []); }
+  // These can leave the staged key in the commit, though the file on the disk is clean.
+  for (const command of ['git rm --cached a.txt', 'git add --refresh a.txt', "git add . ':!a.txt'", 'git add a.txt none', 'rm a.txt; git add --ignore-removal .', 'rm a.txt; git add --no-all .']) { dirty('a.txt'); put(path.join(at, 'a.txt'), 'one\nclean\n'); commits(at, `${command}; git commit -qm x`, A); }
+  for (const command of ['git restore --staged --source=topic a.txt', 'git reset -q topic -- a.txt']) { dirty(); git(at, 'checkout', '-qb', 'topic'); git(at, 'commit', '-qam', 'key'); git(at, 'checkout', '-q', 'main'); put(path.join(at, 'a.txt'), `one\ntwo\n${KEY}\n`); git(at, 'add', 'a.txt'); commits(at, `${command}; git commit -qm x`, A); }
+  // A * of the shell stops at the folder and at hidden files, that of git does not. And [id] can be the name of a folder.
+  for (const command of ['git reset -q *.txt', 'git add *.txt']) { dirty(); put(path.join(at, 'sub/b.txt'), KEY); git(at, 'add', 'sub'); put(path.join(at, 'sub/b.txt'), 'clean\n'); put(path.join(at, 'a.txt'), 'two\n'); git(at, 'add', 'a.txt'); commits(at, `${command}; git commit -qm x --allow-empty`, ['sub/b.txt:1']); }
+  at = repo({ '[id]/p.js': 'one\n' }); put(path.join(at, '[id]/p.js'), KEY); git(at, 'add', '-A'); put(path.join(at, '[id]/p.js'), 'clean\n'); commits(at, "git add '[id]/p.js' && git commit -qm x", []);
   dirty(); commits(at, 'git commit -qam x', A, { cwd: path.join(at, 'sub') });
   dirty(); assert.deepEqual(ask(`cd '${at}' && git commit -am x`, { cwd: root }), ['a.txt:3 (GitHub key)'], 'another folder');
   if (win) assert.deepEqual(ask(`cd '/${at[0].toLowerCase()}${at.slice(2).replaceAll('\\', '/')}' && git commit -am x`, { cwd: root }), ['a.txt:3 (GitHub key)'], 'a path of Git Bash');
@@ -139,9 +145,12 @@ try {
   fs.rmSync(ran, { force: true });
   for (const command of ['git commit -m x', 'git commit -am x', 'git add ../a.txt && git commit -m x']) assert.deepEqual(said(command, path.join(at, 'sub')), ['a.txt:3 (GitHub key)'], command);
   assert.deepEqual(said('git add -A && git commit -m x', at), ['a.txt:3 (GitHub key)', 'x.new:1 (GitHub key)']); assert.ok(!fs.existsSync(ran), 'a program ran');
-  // Nor one of another repository, one whose name holds a =, or one that fetches what a partial clone lacks.
+  // Nor one of another repository, one with an odd name, or one that fetches what a partial clone lacks.
   const clean = repo(); for (const command of [`git --git-dir='${at}/.git' --work-tree='${at}' commit -am x`, `cd '${clean}' && git -C '${at}' add a.txt && git -C '${at}' commit -m x`]) assert.deepEqual(said(command, clean), ['a.txt:3 (GitHub key)'], command);
-  put(path.join(at, '.gitattributes'), '*.txt filter=f=g\n'); git(at, 'config', 'filter.f=g.clean', `"${program}"`); assert.deepEqual(said('git commit -am x', at), ['a.txt:3 (GitHub key)']); assert.ok(!fs.existsSync(ran), 'a filter ran');
+  for (const [name, expected] of [['f\u2028g', ['a.txt:3 (GitHub key)']], ['f=g', []], ...(win ? [] : [[Buffer.from('f\xff', 'latin1'), []]])]) {
+    fs.appendFileSync(path.join(at, '.git/config'), Buffer.concat(['[filter "', name, `"]\n\tclean = "'${program}'"\n`].map(part => Buffer.from(part)))); put(path.join(at, '.gitattributes'), Buffer.concat(['*.txt filter=', name, '\n'].map(part => Buffer.from(part))));
+    assert.deepEqual(said('git commit -am x', at), expected); assert.ok(!fs.existsSync(ran), `the filter ${name} ran`);
+  }
   const from = repo(), partial = path.join(root, 'partial'); git(from, 'config', 'uploadpack.allowFilter', 'true'); git(root, 'clone', '-q', '--no-checkout', '--filter=blob:none', pathToFileURL(from).href, partial);
   git(partial, 'config', 'remote.origin.uploadpack', `"${program}"`); git(partial, 'read-tree', 'HEAD'); put(path.join(partial, 'a.txt'), 'two\n'); said('git commit -am x', partial); assert.ok(!fs.existsSync(ran), 'a fetch ran');
 

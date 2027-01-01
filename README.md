@@ -324,11 +324,14 @@ their fixed start. It skips what stands for a key in documentation: `ghp_xxxxxxx
 - commits made outside Claude, by a script, a git alias or `bash -c`, by git started through its path, as `git.exe` or by another program,
   by `git merge`, `rebase`, `cherry-pick` and the like, or in Claude Code's PowerShell tool on macOS or Linux;
 - a key already in the history, in the message of the commit or in the name of a file;
-- a file that the same command writes before it commits, or whose name only the shell can work out, such as `{a,b}.js` or `$(...)`, or comes
+- a file that the same command writes before it commits, or whose staged key stays because its `git add` was skipped, or whose name only the shell can work out, such as `{a,b}.js` or `$(...)`, or comes
   from `git add --pathspec-from-file`;
 - on Windows, a repository that the command names by a network path (`\\server\share`);
 - binary files, UTF-16 text and what `.gitattributes` marks `-diff` or `binary` included;
 - a new file over 10 MB that is added and committed in one command, and what it cannot read in 4 seconds or 64 MB of changes.
+
+In doubt, it asks. That can be for nothing: code that only looks for the header of a private key, a file that git-crypt would encrypt, or one that
+the same command takes out of the commit, unless with `git restore --staged <file>` or `git reset <file>`.
 
 If git or the hook fails, the commit goes on. A key that left your machine must be replaced at its issuer, also when you delete it.
 

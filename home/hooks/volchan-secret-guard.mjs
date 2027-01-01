@@ -9,8 +9,7 @@ import { textFor } from './volchan-new-version-notice.mjs';
 
 // Only formats with a fixed start that their issuer publishes. Not the keys of Google (AIza): those of Firebase are made to be public.
 const KEYS = Object.entries({
-  // With a quote just after it, this is code that looks for the header.
-  '': '-----BEGIN (?:[A-Z0-9]+ ){0,2}PRIVATE KEY(?: BLOCK)?-----(?!["\'`])',
+  '': '-----BEGIN (?:[A-Z0-9]+ ){0,2}PRIVATE KEY(?: BLOCK)?-----',
   GitHub: String.raw`\b(?:gh[pousr]|github_pat)_\w{30}`,
   GitLab: String.raw`\bgl(?:pat|oas|dt|rtr?|ptt|agent|soat)-[\w-]{20}`,
   AWS: String.raw`\bA[KS]IA[A-Z0-9]{16}\b`,
@@ -60,7 +59,7 @@ function* commandsOf(text, inPowerShell, vars) {
   }
 }
 
-// The options of `git add` or `git commit`, and the paths after them.
+// The options of a git command, and the paths after them.
 function argsOf(words) {
   const has = new Set(), paths = [];
   for (let i = 0; i < words.length; i++) {
@@ -88,14 +87,18 @@ const git = (dir, ...args) => {
     cwd: path.dirname(process.execPath), encoding: 'utf8', input: '', timeout, maxBuffer: MAX_DIFF, windowsHide: true,
     // A partial clone fetches what it lacks, through programs that its settings name: git before 2.44 only obeys GIT_ALLOW_PROTOCOL.
     // GIT_DIFF_OPTS would win over -U0, and GIT_LITERAL_PATHSPECS makes :/ the name of a file.
-    env: { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none', GIT_DIFF_OPTS: '', GIT_LITERAL_PATHSPECS: '0', VOLCHAN_EMPTY: '' },
+    env: { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none', GIT_DIFF_OPTS: '', GIT_LITERAL_PATHSPECS: '0' },
   }).stdout ?? '';
 };
 const kindOf = line => { for (const m of line.matchAll(ANY)) if (!FAKE.test(m[0])) return KEYS[m.slice(1).findIndex(Boolean)][0]; return null; };
 
-// git cleans the files that it reads through programs that the settings name: none runs here. -c takes no name that holds a =.
-const noFilters = repo => [...new Set(git(...repo, 'config', '--name-only', '--get-regexp', String.raw`^filter\..*\.(clean|process)$`).split(/\r?\n/).filter(Boolean).map(key => key.replace(/\.\w+$/, '')))]
-  .flatMap(name => ['clean', 'process', 'required'].flatMap(key => (name.includes('=') ? [`--config-env=${name}.${key}=VOLCHAN_EMPTY`] : ['-c', `${name}.${key}=`])));
+// git cleans the files that it reads through programs that the settings name: none runs here.
+function noFilters(repo) {
+  const keys = git(...repo, 'config', '--name-only', '--list').split(/\r?\n/).filter(key => /^filter\.[^]*\.(clean|process)$/.test(key));
+  // -c takes no name that holds a = or is not UTF-8: better no look than its program.
+  if (/[=\uFFFD]/.test(keys)) throw new Error('unusable name');
+  return keys.flatMap(key => ['clean', 'process', 'required'].flatMap(end => ['-c', `${key.replace(/\w+$/, end)}=`]));
+}
 
 // The added lines of a diff that hold a key. What a merge brings is in the history already: there, a line is new when it is in no parent.
 function addedKeys(at, staged, ...paths) {
@@ -141,15 +144,18 @@ function untrackedKeys({ repo, paths, force }, among) {
   });
 }
 
+// Before its paths, a command that replaces what was staged, for sure: by the file on the disk, or by that of HEAD.
+const REPLACES = /^git (add( -A| --all| -u)?|restore --staged|reset( -q)?( HEAD)?)( --)?$/;
+
 function* keysOf(command, cwd, inPowerShell) {
-  const vars = Object.assign(Object.create(null), { HOME: os.homedir() }, process.env, { PWD: cwd }), before = [], added = [], unstaged = [];
+  const vars = Object.assign(Object.create(null), { HOME: os.homedir() }, process.env, { PWD: cwd }), before = [], added = [], replaced = [];
   let dir = cwd;
   const win = process.platform === 'win32', gitDir = repo => git(...repo, 'rev-parse', '--absolute-git-dir');
   // A folder that only running the command tells, or that it creates: the last known one is the best guess.
   const at = (from, to) => { const there = path.resolve(from, to.replace(/^~(?=[\\/]|$)/, os.homedir()).replace(win ? /^\/([a-z])(?=\/)/i : /$^/, '$1:')); return fs.existsSync(there) ? there : from; };
   for (const words of commandsOf(command, inPowerShell, vars)) {
     if (words === '(') before.push(dir);
-    else if (words === ')') dir = before.pop() ?? dir;
+    else if (words === ')') vars.PWD = dir = before.pop() ?? dir;
     else if (words.every(w => /^(export$|\w+=)/.test(w))) for (const w of words) { const [, name, value] = /^(\w+)=(.*)$/s.exec(w) ?? []; if (name) vars[name] = value; }
     // Windows sends the credentials of the person to the computer that such a path names, and nobody has accepted the command yet.
     else if (!win || !words.some(w => /^(--[\w-]+=)?[\\/]{2}/.test(w))) {
@@ -163,30 +169,30 @@ function* keysOf(command, cwd, inPowerShell) {
       if (!i) continue;
       for (; words[i]?.startsWith('-'); i++) {
         if (words[i] === '-C') repo[0] = at(repo[0], words[++i] ?? '.');
-        else if (/^--(git-dir|work-tree)=/.test(words[i])) repo.push(words[i]);
-        else if (/^--(git-dir|work-tree)$/.test(words[i])) repo.push(`${words[i]}=${words[++i]}`);
+        else if (/^--(git-dir|work-tree)/.test(words[i])) repo.push(words[i].includes('=') ? words[i] : `${words[i]}=${words[++i]}`);
         else if (/^(-c|--namespace|--config-env|--attr-source)$/.test(words[i])) i++;
       }
       const does = words[i];
-      if (!/^(add|stage|commit|reset|restore|rm)$/.test(does)) continue;
+      if (!/^(add|stage|commit|reset|restore)$/.test(does)) continue;
       const { has, paths } = argsOf(words.slice(i + 1));
       if (does !== 'commit') {
-        const adds = /^(add|stage)$/.test(does), tracked = has('u', 'update'), whole = !paths.length && (adds ? tracked || has('A', 'all') : does === 'reset');
-        if (has('n', 'dry-run', 'N', 'intent-to-add', 'p', 'patch', 'i', 'interactive', 'e', 'edit', 'soft') || (does === 'restore' && !has('S', 'staged')) || (does === 'rm' && !has('cached', 'f', 'force'))) continue;
-        if (whole || paths.length) (adds ? added : unstaged).push({ repo, paths: whole ? [':/'] : paths, tracked, force: has('f', 'force') });
+        const adds = /^(add|stage)$/.test(does), tracked = has('u', 'update'), whole = adds && !paths.length && (tracked || has('A', 'all'));
+        if (adds && (whole || paths.length)) added.push({ repo, paths: whole ? [':/'] : paths, tracked, force: has('f', 'force') });
+        const files = paths[0] === 'HEAD' ? paths.slice(1) : paths, start = [words[0], ...words.slice(i, words.length - files.length)].join(' ');
+        // One name that is no file, and git can refuse them all.
+        if (REPLACES.test(start) && (whole || (files.length && files.every(p => fs.existsSync(path.resolve(repo[0], p)))))) replaced.push({ repo, paths: whole ? [':(exclude,top)'] : files.map(p => `:(exclude,literal)${p}`) });
         continue;
       }
-      const all = has('a', 'all'), only = paths.length > 0 && !has('i', 'include'), same = a => String(a.repo) === String(repo), here = added.filter(a => same(a) || gitDir(a.repo) === gitDir(repo));
+      const all = has('a', 'all'), some = paths.length > 0 && !has('i', 'include'), same = a => String(a.repo) === String(repo), here = added.filter(a => same(a) || gitDir(a.repo) === gitDir(repo));
       if (all) yield* addedKeys(repo, false);
-      else if (only) yield* addedKeys(repo, false, ...paths);
+      else if (some) yield* addedKeys(repo, false, ...paths);
       else {
         // What is added again or unstaged just before the commit does not count as it was staged.
-        const again = [...added, ...unstaged].filter(same).flatMap(a => a.paths).filter(p => !/^:(?!\/)/.test(p)).map(p => (p.startsWith(':/') ? `:(exclude,top)${p.slice(2)}` : `:(exclude)${p}`));
-        yield* addedKeys(repo, true, ':/', ...again);
+        yield* addedKeys(repo, true, ':/', ...replaced.filter(same).flatMap(r => r.paths));
         if (paths.length) yield* addedKeys(repo, false, ...paths);
         for (const a of here) yield* addedKeys(a.repo, false, ...a.paths);
       }
-      for (const a of here) if (!a.tracked) yield* untrackedKeys(a, only && [repo, paths]);
+      for (const a of here) if (!a.tracked) yield* untrackedKeys(a, some && [repo, paths]);
     }
   }
 }
