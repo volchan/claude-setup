@@ -8,9 +8,10 @@ until a script of GitHub runs, and it may not. -->
 # Volchan code
 
 A Claude Code setup for macOS, Linux and Windows: global instructions, skills, hooks, a framed
-status line, settings and the list of plugins. Plugins are not shipped here: the installer adds their marketplaces
-and installs them from their own sources. The repo holds no personal data: every machine-specific path is resolved
-at install time.
+status line, colour themes, settings and the list of plugins. One of the hooks
+[asks you before Claude commits a key](#commits-that-hold-a-key). Plugins are not shipped here: the installer adds their
+marketplaces and installs them from their own sources. The repo holds no personal data: every machine-specific path is
+resolved at install time.
 
 *Above, the picture of the installer in a terminal. It builds up in a few seconds on a first install, and any key skips that. Here it
 builds up once, then only the laptop moves.*
@@ -154,6 +155,7 @@ At the end of a first install, a short summary says what was added, how to undo 
 | `install.sh`, `install.ps1`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
 | `setup/menu.mjs`, `setup/report.mjs` | The questions and the summaries, and what a person reads during and after a run |
 | `setup/texts.mjs` | Those texts, in English and French |
+| `setup/download.mjs`, `setup/version.mjs`, `setup/windows.mjs` | What changes when `get.sh` or `get.ps1` started the installer, the version of this copy, and what Windows needs in its own way |
 | `setup/stage.mjs`, `setup/intro.mjs`, `setup/live.mjs` | The window of the installer (keys, colours), its picture, and the commands that run, with what they print |
 | `setup/files.mjs`, `setup/known-files.json` | Decides which files are added, updated, kept or removed; the list recognises installs older than `manifest.json`, and the rules under their old name |
 | `setup/startup.mjs`, `setup/terminal.*` | The lines for the startup file of your shell, and what the one about [new versions](#new-versions) runs |
@@ -216,8 +218,8 @@ waits for that too. `claude-plugins-official` cannot have a commit: it follows A
   prompt, the project, the cost and the tokens. Nothing is sent unless you set a webhook. Its `ledger` option turns this off.
   An uninstall leaves the folder, and small files of caveman and ponytail in your Claude dir (`.caveman-*`, `.ponytail-active`,
   `ponytail-modes/`). An install or update hides its band above the prompt once: `/ponytail band` shows it.
-- **plannotator** needs its own CLI. On a terminal, a first install offers it: Enter runs plannotator's official installer, at the
-  release that goes with the plugin, and checks the program against the hash in [`setup/settings.json`](setup/settings.json). It is 70 to
+- **plannotator** shows you the plans and diffs of Claude to review them. It needs its own CLI. On a terminal, a first install offers
+  it: Enter runs plannotator's official installer, at the release that goes with the plugin, and checks the program against the hash in [`setup/settings.json`](setup/settings.json). It is 70 to
   110 MB to download, 200 to 225 MB on disk. In any other case, a `note:` gives the command. If the CLI came later, `./install.sh` adds
   its skills. An uninstall leaves the CLI, `plannotator uninstall` removes it.
   - On macOS and Linux the CLI goes in `~/.local/bin`. When that folder is not on your `PATH`, the question names the startup file of your
@@ -303,8 +305,8 @@ When you have a `Notification` hook of your own, this one is not added, and a `n
 
 ## Commits that hold a key
 
-Before Claude runs `git commit`, a hook reads the lines that the commit adds. If one holds a known kind of key, Claude Code asks you, with the
-file, the line and the kind, never the key:
+Before Claude runs `git commit`, a hook reads the lines that the commit adds. If one holds a known kind of key, Claude Code asks you. It
+names the file, the line and the kind of key, never its value:
 
 ```text
 This commit would hold what looks like a secret:
@@ -312,27 +314,28 @@ This commit would hold what looks like a secret:
 Say yes only for a false alarm. If not, take the secret out of the commit first.
 ```
 
-Only you can say yes, in every permission mode, also with a rule that allows `git commit`. The same line is not asked about again once it is
-committed. With `claude -p`, where nobody can answer, the commit is refused.
+Only you can say yes, in every permission mode, also when a rule allows `git commit`. With `claude -p`, where nobody can answer, the commit is
+refused. Once a line is committed, it is not asked about again.
 
-It knows private keys and the keys of GitHub, GitLab, AWS (the access key ID), Anthropic, OpenAI, Stripe (live mode), Slack, npm, PyPI and Hugging Face, by
-their fixed start. It skips what stands for a key in documentation: `ghp_xxxxxxxx`, or an AWS key ID that ends in `EXAMPLE`.
+It knows private keys, and the keys of GitHub, GitLab, AWS (the access key ID), Anthropic, OpenAI, Stripe (live mode), Slack, npm, PyPI and
+Hugging Face, by their fixed start. It skips examples of documentation: `ghp_xxxxxxxx`, or an AWS key ID that ends in `EXAMPLE`.
 
 **It is a net, not a guarantee.** It does not see:
 
-- passwords, and keys in any other form: Google API keys, the secret access key of AWS, a key that is encoded or cut in pieces;
-- commits made outside Claude, by a script, a git alias or `bash -c`, by git started through its path, as `git.exe` or by another program,
-  by `git merge`, `rebase`, `cherry-pick` and the like, or in Claude Code's PowerShell tool on macOS or Linux;
-- a key already in the history, in the message of the commit or in the name of a file;
-- what the same command writes before it commits;
-- a file whose name only the shell can work out, such as `{a,b}.js`, `$(...)` or the `$f` of a loop, or that comes from `git add --pathspec-from-file`;
-- a staged key, when a `git add` or an unstaging earlier in the same command does not run or fails;
-- on Windows, a repository that the command names by a network path (`\\server\share`);
-- binary files, UTF-16 text and what `.gitattributes` marks `-diff` or `binary` included;
-- a new file over 10 MB that is added and committed in one command, and what it cannot read in 4 seconds or 64 MB of changes.
+- **Other secrets:** passwords, and other keys, such as Google API keys or the secret access key of AWS. A key that is encoded or cut in
+  pieces.
+- **Other ways to commit:** outside Claude; by a script, a git alias or `bash -c`; by git started through its path, as `git.exe` or by
+  another program; by `git merge`, `rebase`, `cherry-pick` and the like; in Claude Code's PowerShell tool on macOS or Linux.
+- **Other places:** a key already in the history, in the message of the commit or in the name of a file.
+- **What is known only once the command runs:** what the same command writes before it commits; a file name that only the shell can work out,
+  such as `{a,b}.js`, `$(...)` or the `$f` of a loop, or that comes from `git add --pathspec-from-file`; a staged key, when a `git add` or an
+  unstaging earlier in the same command does not run or fails.
+- **Some files:** binary files, which include UTF-16 text and what `.gitattributes` marks `-diff` or `binary`; a new file over 10 MB that is
+  added and committed in one command; on Windows, a repository that the command names by a network path (`\\server\share`).
+- **Too much to read:** what it cannot read in 4 seconds or 64 MB of changes.
 
-In doubt, it asks. That can be a false alarm: code that only looks for the header of a private key, a file that git-crypt would encrypt, or one that
-the same command takes out of the commit in another way than `git restore --staged <file>` or `git reset <file>`.
+In doubt, it asks, and that can be a false alarm: code that only looks for the header of a private key, a file that git-crypt would encrypt,
+or a file that the same command takes out of the commit in another way than `git restore --staged <file>` or `git reset <file>`.
 
 If git or the hook fails, the commit goes on. A key that left your machine must be replaced at its issuer, also when you delete it.
 
