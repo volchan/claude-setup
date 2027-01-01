@@ -60,16 +60,16 @@ The [LICENSE](LICENSE) of this repository does not replace the licences below.
 
 - Files: `home/themes/volchan-catppuccin-mocha.json`, `home/themes/volchan-catppuccin-latte.json`
 - Origin: <https://github.com/catppuccin/palette>
-- Version: colours of commit `07d02aa110`, adapted: colours too weak for the contrast are changed, some backgrounds are mixed from two of them, and the roles in
-  Claude Code are chosen here
+- Version: colours of commit `07d02aa110`, adapted: colours too weak for the contrast are changed, some backgrounds are mixed
+  from two of them, and the roles in Claude Code are chosen here
 - Licence: MIT, `Copyright (c) 2021 Catppuccin`. Its text is the one of [Nord](#nord), from "Permission is hereby granted"
 
 ## One Dark, One Light and Atom Dark
 
 - Files: `home/themes/volchan-one-dark.json`, `home/themes/volchan-one-light.json`, `home/themes/volchan-atom-dark.json`
 - Origin: <https://github.com/atom/atom>, its packages `one-dark-syntax`, `one-light-syntax` and `atom-dark-syntax`
-- Version: colours of commit `1c3bd35ce2`, adapted: colours too weak for the contrast are changed, some backgrounds are mixed from two of them, and the roles in
-  Claude Code are chosen here
+- Version: colours of commit `1c3bd35ce2`, adapted: colours too weak for the contrast are changed, some backgrounds are mixed
+  from two of them, and the roles in Claude Code are chosen here
 - Licence: MIT, one per package: `Copyright (c) 2016 GitHub Inc.` for One Dark and One Light, `Copyright (c) 2014 GitHub Inc.` for
   Atom Dark. Its text is the one of [Nord](#nord), from "Permission is hereby granted"
 
@@ -77,8 +77,8 @@ The [LICENSE](LICENSE) of this repository does not replace the licences below.
 
 - Files: `home/themes/volchan-dracula.json`
 - Origin: <https://github.com/dracula/dracula-theme>
-- Version: colours of commit `6f5397eae0`, adapted: colours too weak for the contrast are changed, some backgrounds are mixed from two of them, and the roles in
-  Claude Code are chosen here
+- Version: colours of commit `6f5397eae0`, adapted: colours too weak for the contrast are changed, some backgrounds are mixed
+  from two of them, and the roles in Claude Code are chosen here
 - Licence: MIT, `Copyright (c) 2023 Dracula Theme`. Its text is the one of [Nord](#nord), from "Permission is hereby granted"
 
 ## Tokyo Night
@@ -86,18 +86,19 @@ The [LICENSE](LICENSE) of this repository does not replace the licences below.
 - Files: `home/themes/volchan-tokyo-night.json`
 - Origin: <https://github.com/folke/tokyonight.nvim>, by folke, ported from <https://github.com/enkia/tokyo-night-vscode-theme>, by
   enkia
-- Version: colours of commit `590951094a` of tokyonight.nvim (theme of enkia: commit `7c0f11eaef`), adapted: colours too weak for the contrast are changed, some backgrounds are mixed from two of them, and the roles in
-  Claude Code are chosen here
+- Version: colours of commit `590951094a` of tokyonight.nvim (theme of enkia: commit `7c0f11eaef`), adapted: colours too weak for
+  the contrast are changed, some backgrounds are mixed from two of them, and the roles in Claude Code are chosen here
 - Licence of tokyonight.nvim: Apache-2.0, full text [below](#apache-license-20). Upstream publishes no `NOTICE` file and no
-  copyright line. The file above is changed from its colours, as said under Version.
-- Licence of the theme of enkia: MIT, `Copyright (c) 2018-present Enkia`. Its text is the one of [Nord](#nord), from "Permission is hereby granted"
+  copyright line. The `notice` in the file above says that it is changed, as this licence asks.
+- Licence of the theme of enkia: MIT, `Copyright (c) 2018-present Enkia`. Its text is the one of [Nord](#nord), from "Permission is
+  hereby granted"
 
 ## Solarized
 
 - Files: `home/themes/volchan-solarized-dark.json`, `home/themes/volchan-solarized-light.json`
 - Origin: <https://github.com/altercation/solarized>, by Ethan Schoonover
-- Version: colours of commit `62f656a02f`, adapted: colours too weak for the contrast are changed, some backgrounds are mixed from two of them, and the roles in
-  Claude Code are chosen here
+- Version: colours of commit `62f656a02f`, adapted: colours too weak for the contrast are changed, some backgrounds are mixed
+  from two of them, and the roles in Claude Code are chosen here
 - Licence: MIT, `Copyright (c) 2011 Ethan Schoonover`. Its text is the one of [Nord](#nord), from "Permission is hereby granted"
 
 ## Apache License 2.0

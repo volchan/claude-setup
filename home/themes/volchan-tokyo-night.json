@@ -1,5 +1,6 @@
 {
   "name": "Tokyo Night",
+  "notice": "Changed from the colours of folke/tokyonight.nvim (Apache-2.0) and enkia/tokyo-night-vscode-theme (MIT). Licences: https://github.com/volchan/volchan-code/blob/main/THIRD_PARTY.md",
   "base": "dark",
   "overrides": {
     "text": "#c0caf5",

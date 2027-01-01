@@ -44,7 +44,9 @@ for (const name of ['HC_TERMINAL_ID', 'STATUSLINE_STATE', 'CLAUDE_PROJECT_DIR', 
   assert.deepEqual(Object.values(THEMES).map(t => t.name).sort(), ['Atom Dark', 'Catppuccin Latte', 'Catppuccin Mocha', 'Dracula', 'Gruvbox', 'Ink', 'Nord', 'One Dark', 'One Light', 'Solarized Dark', 'Solarized Light',
     'Synthwave', 'Synthwave Light', 'Tokyo Night']);
   for (const [name, { base, overrides, palette, ...more }] of Object.entries(own)) {
-    assert.deepEqual([Object.keys(more), ['dark', 'light'].includes(base), !!palette], [['name'], true, true], name);
+    // Apache-2.0 wants a changed file to say so, and JSON has no comment. Claude Code 2.1.358 ignores this key.
+    const keys = name === 'volchan-tokyo-night' ? ['name', 'notice'] : ['name'];
+    assert.deepEqual([Object.keys(more), ['dark', 'light'].includes(base), !!palette], [keys, true, true], name);
     assert.deepEqual(['ok', 'warn', 'alert'].map(level => palette[level]), ['success', 'warning', 'error'].map(token => overrides[token]), name);
     // The colour of its background is that of what is written on a coloured one.
     const all = [overrides.inverseText, ...groundsOf[base]];
