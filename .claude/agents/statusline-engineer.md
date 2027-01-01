@@ -22,4 +22,4 @@ You work on the status line of Volchan code.
    - Field names of Claude Code's status line input come from its docs, not from memory.
 4. Check: `node home/statusline/lib.test.mjs` and `palette.test.mjs`, a render per width with `CLAUDE_CONFIG_DIR` set to a scratch folder, then
    `.claude/check.sh`.
-5. The look changed: say that `docs/claude-code.svg` and its `-light` twin no longer match. Report as TEAM.md says.
+5. The look changed: say that `docs/claude-code.svg` no longer matches. Report as TEAM.md says.

@@ -15,8 +15,7 @@ at install time.
 *Above, the picture of the installer in a terminal. It builds up in a few seconds on a first install, and any key skips that. Here it
 builds up once, then only the laptop moves.*
 
-<a href="docs/claude-code.svg#gh-dark-mode-only"><img src="docs/claude-code.svg" alt="A Claude Code session with this setup, sample data"></a>
-<a href="docs/claude-code-light.svg#gh-light-mode-only"><img src="docs/claude-code-light.svg" alt="A Claude Code session with this setup, sample data"></a>
+<img src="docs/claude-code.svg" alt="A Claude Code session with this setup, sample data">
 
 *A Claude Code session with this setup (sample data). The framed status line under the prompt always has 5 rows. From top to bottom: the account, model, agent of the session, permission mode, effort, thinking and fast mode, then the folder and branch; the context and the quotas of 5 hours, of the week and of a model that has its own, colored by value, with tokens and reset times; the agents that run, the tasks done and the time the prompt cache expires; the caveman and ponytail badges, and an alert when a quota will be full before its reset, is full, or paid usage credits are in use.*
 

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-// The colours of docs/claude-code.svg and docs/claude-code-light.svg, also for the 16 of a terminal.
+// The colours of the pictures, the dark ones as in docs/claude-code.svg, also for the 16 of a terminal.
 const TONES = {
   dark: {
     suffix: '', ground: '#0d1117', text: '#e7e9ef',
