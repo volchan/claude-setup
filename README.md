@@ -130,8 +130,7 @@ by itself in a window under 80 columns or 24 rows. `NO_COLOR` removes the pictur
 
 At the end of a first install, a short summary says what was added, how to undo it and what to do next.
 
-<a href="docs/installer-progress.svg#gh-dark-mode-only"><img src="docs/installer-progress.svg" alt="The installer at work, sample data: all 6 sources are downloaded and 16 of 31 plugins are installed. A list marks what is done, running and waiting, and a log shows each claude command with what it prints"></a>
-<a href="docs/installer-progress-light.svg#gh-light-mode-only"><img src="docs/installer-progress-light.svg" alt="The installer at work, sample data: all 6 sources are downloaded and 16 of 31 plugins are installed. A list marks what is done, running and waiting, and a log shows each claude command with what it prints"></a>
+<img src="docs/installer-progress.svg" alt="The installer at work, sample data: all 6 sources are downloaded and 16 of 31 plugins are installed. A list marks what is done, running and waiting, and a log shows each claude command with what it prints">
 
 *The plugins step of a first install (sample data).*
 
@@ -436,8 +435,7 @@ is nothing to change, the run says so and asks nothing.
 `./install.sh --dry-run > plan.txt`. These screens never show when the output goes to a file or a pipe, nor without a terminal. In
 a script, send the output of [the one command](#install) to a file. In a clone, `./install.sh </dev/null` does it too.
 
-<a href="docs/installer-update.svg#gh-dark-mode-only"><img src="docs/installer-update.svg" alt="The installer before an update, sample data: the installed and the new version, what is added, updated and removed, what is kept, and the choice to update or to quit"></a>
-<a href="docs/installer-update-light.svg#gh-light-mode-only"><img src="docs/installer-update-light.svg" alt="The installer before an update, sample data: the installed and the new version, what is added, updated and removed, what is kept, and the choice to update or to quit"></a>
+<img src="docs/installer-update.svg" alt="The installer before an update, sample data: the installed and the new version, what is added, updated and removed, what is kept, and the choice to update or to quit">
 
 *The screen before an update (sample data).*
 
@@ -487,7 +485,7 @@ for a large plan. Shared rules are in `.claude/TEAM.md`.
 
 `.claude/check.sh` runs every check. It installs only in a temporary HOME.
 
-`node docs/installer-images.mjs` draws the three pictures of the installer again, dark and light, from its code. Run it when
+`node docs/installer-images.mjs` draws the three pictures of the installer again from its code, the opening one dark and light. Run it when
 its screens, or the number of plugins or skills, change.
 `.claude/check.sh` fails when one of them, or a number in this page about what the setup holds, is out of date. It also fails when a
 version, an option, a path or a link in the docs is wrong.
