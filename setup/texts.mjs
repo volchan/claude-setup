@@ -42,7 +42,7 @@ export const TEXT = {
   answersIn: ['Claude answers in {0}', 'Claude te répond en {0}'],
   fullScreen: ['full screen', 'plein écran'],
   safety: ['Safety', 'Sécurité'],
-  themesFact: ['choose with /theme: Synthwave, Gruvbox, Nord, Ink', 'au choix avec /theme : Synthwave, Gruvbox, Nord, Ink'],
+  themesFact: ['choose with /theme: Catppuccin, Dracula, Nord…', 'au choix avec /theme : Catppuccin, Dracula, Nord…'],
   safetyFact: ['asks before a force push, a hard reset, git clean, sudo', 'demande avant push --force, reset --hard, clean, sudo'],
   pluginsFact: ['from {0}, made by others', "de {0}, faits par d'autres"],
   cost: ['0.5 GB, 2 to 5 minutes', '0,5 Go, 2 à 5 minutes'],

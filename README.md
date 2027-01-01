@@ -147,7 +147,7 @@ At the end of a first install, a short summary says what was added, how to undo 
 | `home/hooks/volchan-new-version*.mjs` | Says when a newer version of this setup is published: see [New versions](#new-versions) |
 | `home/hooks/volchan-terminal.mjs` | Asks about it when a terminal opens, if you accepted the line for it |
 | `home/statusline/` | Framed status line; also writes `statusline-input.json` (with timestamps) so agents and the quota hook can read the quotas; `statusline-sessions/<id>.json` keeps one snapshot per session (context is per session); `refresh-usage.mjs` refreshes the quotas and reports the session context: it asks Claude Code, without calling a model, and sends one tiny Haiku request only if that fails. The status line and the quota hook run it in the background, at most every 5 minutes and never with Haiku, for old measures, the weekly quota of one model (for example Fable) and the paid usage credits, which Claude Code does not send it. `hud/` holds the transcript parser of claude-hud (MIT), see [THIRD_PARTY.md](THIRD_PARTY.md) |
-| `home/themes/` | Five colour themes for `/theme`: see [Themes](#themes) |
+| `home/themes/` | Fourteen colour themes for `/theme`: see [Themes](#themes) |
 | `setup/settings.json` | Settings, permission rules, marketplaces and plugins, and the permission rules of older versions to remove |
 | `get.sh`, `get.ps1` | Download the last release, check it and run its installer |
 | `install.sh`, `install.ps1`, `setup/install.mjs` | Finds Node.js and `claude`, then installs |
@@ -175,16 +175,21 @@ If you delete the whole `settings.json`, the next install starts again with ever
 
 ## Themes
 
-Type `/theme` in Claude Code: Synthwave, Synthwave Light, Gruvbox, Nord and Ink are at the end of the list, marked `custom`. The status line
-takes the colours of the one you choose. Nothing changes until then: the theme of this setup is `auto`, or the one you already had.
+Type `/theme` in Claude Code: fourteen more are at the end of the list, marked `custom`.
 
-<img src="docs/themes.svg" alt="The five themes, each with a message, a change in a file and the status line, sample data: Synthwave is violet with pink and cyan, Gruvbox brown with warm colours, Nord blue-grey, all three dark. Synthwave Light and Ink are for a white background, Ink nearly black and white">
+- **Of this setup:** Synthwave, Synthwave Light and Ink.
+- **Adapted from editor themes:** Atom Dark, Catppuccin Latte and Mocha, Dracula, Gruvbox, Nord, One Dark and Light, Solarized Dark and
+  Light, Tokyo Night.
+
+The status line takes the colours of the one you choose. Nothing changes until then: the theme of this setup is `auto`, or the one you already had.
+
+<img src="docs/themes.svg" alt="The fourteen themes, each with a message, a change in a file and the status line, sample data, two a row: Synthwave and Synthwave Light, Gruvbox and Nord, Ink and Dracula, Catppuccin Mocha and Latte, One Dark and One Light, Atom Dark and Tokyo Night, Solarized Dark and Light. Synthwave Light, Ink, Catppuccin Latte, One Light and Solarized Light are for a light background">
 
 *Each on the background it is made for. A theme does not change the background of your terminal: take a dark one on a dark background, a
 light one on a light background.*
 
-The texts have a contrast of 4.5 or more on the usual backgrounds of their kind, with 256 colours too. Gruvbox and Nord are adapted for that
-from the palettes of Pavel Pertsev and Sven Greb: see [THIRD_PARTY.md](THIRD_PARTY.md).
+The texts have a contrast of 4.5 or more on the usual backgrounds of their kind, with 256 colours too. For that, the colours of the editor
+themes are adapted, the light ones the most. Their authors and licences are in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 The files are `themes/volchan-*.json` in the Claude dir. Your own themes stay, also one with such a name. To change one of ours, copy it under
 another name: the status line then takes only its `base`. A file you edit in place stays as it is, without our updates. An uninstall removes

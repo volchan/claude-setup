@@ -749,7 +749,7 @@ leaves_our_theme() {
     state chosen; as_announced --uninstall && says "note: your theme custom:volchan-ink goes with this setup. Claude Code now uses $now: /theme chooses another one" &&
       [ ! -e "$c/themes" ] && WAS=$was settings 'assert.deepEqual(s, JSON.parse(process.env.WAS))' && run --restore && same_state chosen || return 1
     # The screen does not say that it stays.
-    both=2 asked - --skip-plugins --uninstall > "$tmp/out" 2>&1 && grep -q '^  Removed: .* 5 themes' "$tmp/out" && ! grep '^  Kept: ' "$tmp/out" && run --restore && same_state chosen || return 1
+    both=2 asked - --skip-plugins --uninstall > "$tmp/out" 2>&1 && grep -q '^  Removed: .* 14 themes' "$tmp/out" && ! grep '^  Kept: ' "$tmp/out" && run --restore && same_state chosen || return 1
   done
   echo ' ' >> "$c/themes/volchan-ink.json"; rm "$c/themes/volchan-gruvbox.json"
   run --skip-plugins > "$tmp/out" && says "kept: themes/volchan-ink.json, which you changed" && says "note: themes/volchan-gruvbox.json stays deleted" || return 1
