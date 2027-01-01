@@ -326,7 +326,7 @@ their fixed start. It skips what stands for a key in documentation: `ghp_xxxxxxx
 - a key already in the history, in the message of the commit or in the name of a file;
 - what the same command writes before it commits;
 - a file whose name only the shell can work out, such as `{a,b}.js`, `$(...)` or the `$f` of a loop, or that comes from `git add --pathspec-from-file`;
-- a staged key that is no longer in the file, when the command has a `git add` of that file that does not run or fails;
+- a staged key, when a `git add` or an unstaging earlier in the same command does not run or fails;
 - on Windows, a repository that the command names by a network path (`\\server\share`);
 - binary files, UTF-16 text and what `.gitattributes` marks `-diff` or `binary` included;
 - a new file over 10 MB that is added and committed in one command, and what it cannot read in 4 seconds or 64 MB of changes.
