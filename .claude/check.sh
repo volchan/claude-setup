@@ -72,13 +72,13 @@ unpack() { git -c core.autocrlf=false archive -o "$tmp/$1.tar" "$1" install.sh s
 run() { run_with_path "$h/bin:/usr/bin:/bin" "$@"; }
 # The hook that closes stdin is not for Windows.
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) stdin='' ;; *) stdin=', hooks.close-stdin' ;; esac
-# The hooks of the new version message and of the notifications, which come after it.
-newer=', hooks.new-version, hooks.notify'
+# The hooks of the new version message, of the notifications and of the secrets, which come after it.
+newer=', hooks.new-version, hooks.notify, hooks.secret-guard.bash'; [ -n "$stdin" ] || newer+=', hooks.secret-guard.powershell'
 # Checks on settings.json, as `s`, and the Claude dir, as `dir`. others(event): its hooks without those of this setup that have
 # their own checks. line(hook): what it runs. gate, quota(when), bar: that of ours for herdr, for the quotas, and the status line. denied: the deny rules that this
 # system gets.
 settings() { node -e 'const assert = require("assert"), fs = require("fs"), dir = process.argv[1], s = JSON.parse(fs.readFileSync(dir + "/settings.json", "utf8")),
-  others = ev => (s.hooks?.[ev] ?? []).filter(m => !m.hooks.some(h => /\/hooks\/(quota-check|close-stdin|volchan-new-version-notice|volchan-notify)\.mjs/.test(line(h)))),
+  others = ev => (s.hooks?.[ev] ?? []).filter(m => !m.hooks.some(h => /\/hooks\/(quota-check|close-stdin|volchan-new-version-notice|volchan-notify|volchan-secret-guard)\.mjs/.test(line(h)))),
   win = process.platform === "win32", shipped = () => JSON.parse(fs.readFileSync("setup/settings.json", "utf8")), denied = () => [...shipped().settings.permissions.deny, ...(win ? shipped().windows.deny : [])], line = h => [h.command, ...(h.args ?? [])].join(" "), withNode = script => win ? `node ${dir}/${script}` : `PATH="\${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin" node "${dir}/${script}"`,
   gate = withNode("hooks/herdr-design-gate.mjs"), quota = when => `${withNode("hooks/quota-check.mjs")} ${when}${win ? "" : " || exit 0"}`, bar = win ? `node "${dir}/statusline/e-cadre.mjs"` : `bash "${dir}/statusline/statusline.sh"`; eval(process.argv[2])' "$(cygpath -m "$c" 2>/dev/null || echo "$c")" "$1"; }
 # diff and cmp are missing on some minimal systems.
@@ -381,7 +381,7 @@ moves_to_node() {
   settings 'assert.match(s.statusLine.command, /^bash "/); assert.equal(others("PreToolUse")[1].hooks[0].command, `sh "${dir}/hooks/herdr-design-gate.sh"`)' || return 1
   run --skip-plugins > "$tmp/out" && says "remove: hooks/herdr-design-gate.sh" && [ ! -e "$c/hooks/herdr-design-gate.sh" ] && ! grep '^kept' "$tmp/out" || { cat "$tmp/out"; return 1; }
   [ -z "$win_home" ] || { grep -q '^note: settings updated.*hooks.quota-check.prompt' "$tmp/out" && grep -q '/mine:' "$c/volchan-code/backups/2"*/settings.json; } || { cat "$tmp/out"; return 1; }
-  settings 'assert.equal(s.statusLine.command, bar); const { PreToolUse: pre, PostToolUse: post, UserPromptSubmit: prompt } = s.hooks, path = dir.replace(/\.claude$/, ".config/herdr-app/bin/herdr-open-url");
+  settings 'assert.equal(s.statusLine.command, bar); const { PostToolUse: post, UserPromptSubmit: prompt } = s.hooks, pre = s.hooks.PreToolUse.filter(m => !m.hooks[0].if), path = dir.replace(/\.claude$/, ".config/herdr-app/bin/herdr-open-url");
     assert.deepEqual(pre.map(m => m.hooks.map(line)), [["node /srv/mine.mjs"], [gate], [quota("agent")]]); assert.deepEqual(prompt.map(m => m.hooks.map(line)), [[quota("prompt")]]);
     assert.equal(pre[0].hooks[0].onFailure, "block"); assert.deepEqual(post.map(m => m.hooks.map(line)), [["mine"], [win ? `node ${path} --hook` : `"${path}" --hook`]]);
     const ours = [...pre.slice(1), ...prompt, post[1]].flatMap(m => m.hooks); assert(ours.every(h => win === "args" in h && !("onFailure" in h))); assert.deepEqual(ours.map(h => h.timeout), [undefined, 5, 5, 5])' || return 1
@@ -401,7 +401,7 @@ moves_to_node() {
   edit_settings 's.statusLine.command = win ? "bash \"/gone/.claude/statusline/statusline.sh\"" : "node \"C:/a b/.claude/statusline/e-cadre.mjs\"";
     const old = (script, ...words) => win ? { type: "command", command: [`PATH="/x" node "/gone/.claude/${script}"`, ...words].join(" ") } : { type: "command", command: "node", args: [`C:/a b/.claude/${script}`, ...words] };
     s.hooks = { PreToolUse: [{ matcher: "Agent", hooks: [old("hooks/herdr-design-gate.mjs"), old("hooks/quota-check.mjs", "agent")] }], UserPromptSubmit: [{ hooks: [old("hooks/quota-check.mjs", "prompt")] }] }'
-  run --skip-plugins && settings 'assert.equal(s.statusLine.command, bar); assert.deepEqual(["PreToolUse", "UserPromptSubmit"].map(ev => s.hooks[ev].flatMap(m => m.hooks.map(line))), [[gate, quota("agent")], [quota("prompt")]]); assert(Object.values(s.hooks).flat().flatMap(m => m.hooks).every(h => win === "args" in h))'
+  run --skip-plugins && settings 'assert.equal(s.statusLine.command, bar); assert.deepEqual(["PreToolUse", "UserPromptSubmit"].map(ev => s.hooks[ev].filter(m => !m.hooks[0].if).flatMap(m => m.hooks.map(line))), [[gate, quota("agent")], [quota("prompt")]]); assert(Object.values(s.hooks).flat().flatMap(m => m.hooks).every(h => win === "args" in h))'
 }
 # On Windows, Claude Code finds node by the PATH alone: install.sh does better.
 node_off_path() {
@@ -880,7 +880,7 @@ takes_settings() {
   run --take > "$tmp/out" 2>&1; [ $? = 1 ] && unchanged before || return 1
   run --lang en --skip-plugins > "$tmp/out" && settings 'const before = JSON.parse(fs.readFileSync(process.argv[1] + "/../../mine.json", "utf8"));
     const { env, autoCompactWindow, switchModelsOnFlag, ...rest } = s, { env: theirs, ...wanted } = before, { ask } = JSON.parse(fs.readFileSync("setup/settings.json", "utf8")).settings.permissions;
-    for (const ev of ["SessionStart", "Notification"]) if (!others(ev).length && s.hooks[ev]) wanted.hooks[ev] = s.hooks[ev];
+    for (const ev of ["SessionStart", "Notification", "PreToolUse"]) if (!others(ev).length && s.hooks[ev]) wanted.hooks[ev] = s.hooks[ev];
     wanted.permissions.deny.push(...denied()); wanted.permissions.ask.push(...ask); assert.deepEqual(rest, wanted); assert.equal(JSON.stringify(rest), JSON.stringify(wanted)); assert.deepEqual(env, theirs)' || return 1
   cp "$c/settings.json" "$tmp/mine.json"; files > "$tmp/first"
   run --skip-plugins --take model --dry-run > "$tmp/out" && unchanged first && says "settings: model" && says "note: settings updated to the value of this setup: model=opus" || return 1
@@ -917,7 +917,7 @@ sh /gone/run.sh /gone/hooks/herdr-design-gate.sh
 echo x; herdr-open-url --hook
 CASES
   node -e 'console.log(JSON.stringify({ hooks: { PreToolUse: require("fs").readFileSync(0, "utf8").trim().split("\n").map(command => ({ matcher: "Agent", hooks: [{ type: "command", command }] })) } }))' < "$tmp/text" > "$c/settings.json"
-  rm -rf "$c/volchan-code"; run --skip-plugins && run --skip-plugins --take all && settings 'const mine = fs.readFileSync(dir + "/../../text", "utf8").trim().split("\n"), all = Object.values(s.hooks).flat().flatMap(m => m.hooks.map(line)); assert.equal(all.filter(c => !/close-stdin|volchan-new-version-notice|volchan-notify/.test(c)).length, 11, all.join("\n")); assert.deepEqual(all.slice(0, 7), mine)' || return 1
+  rm -rf "$c/volchan-code"; run --skip-plugins && run --skip-plugins --take all && settings 'const mine = fs.readFileSync(dir + "/../../text", "utf8").trim().split("\n"), all = Object.values(s.hooks).flat().flatMap(m => m.hooks.map(line)); assert.equal(all.filter(c => !/close-stdin|volchan-new-version-notice|volchan-notify|volchan-secret-guard/.test(c)).length, 11, all.join("\n")); assert.deepEqual(all.slice(0, 7), mine)' || return 1
   # Dropping a double leaves the rest of the list, an empty group included.
   echo '{"hooks":{"PreToolUse":[{"matcher":"X","hooks":[]},{"matcher":"Agent","hooks":[{"type":"command","command":"sh ~/.claude/hooks/herdr-design-gate.sh"},{"type":"command","command":"sh ~/.claude/hooks/herdr-design-gate.sh"},{"type":"command","command":"mine"}]}]}}' > "$c/settings.json"
   run --skip-plugins && settings 'assert.deepEqual(s.hooks.PreToolUse.slice(0, 2).map(m => [m.matcher, m.hooks.map(line)]), [["X", []], ["Agent", [gate, "mine"]]])'
@@ -953,7 +953,7 @@ quota_hook() {
   past 0b70be9 --lang en --skip-plugins && state before && run --skip-plugins > "$tmp/out" && grep -q '^note: settings of this setup added where you had none: hooks.quota-check.prompt, hooks.quota-check.agent'"$stdin$newer"'\. ' "$tmp/out" || { cat "$tmp/out"; return 1; }
   # After theirs, in the order they gave them.
   settings 'const { UserPromptSubmit: prompt, PreToolUse: agent } = s.hooks;
-    assert.deepEqual([...prompt, ...agent].map(m => [m.matcher, m.hooks.map(line)]), [[undefined, ["mine"]], [undefined, [quota("prompt")]], ["Agent", ["mine 2"]], ["Bash", ["mine 3"]], ["Agent", [quota("agent")]]])' || return 1
+    assert.deepEqual([...prompt, ...agent.filter(m => !m.hooks[0].if)].map(m => [m.matcher, m.hooks.map(line)]), [[undefined, ["mine"]], [undefined, [quota("prompt")]], ["Agent", ["mine 2"]], ["Bash", ["mine 3"]], ["Agent", [quota("agent")]]])' || return 1
   files > "$tmp/first"; run --skip-plugins > "$tmp/out" && unchanged first && ! grep -i setting "$tmp/out" && grep -q '"quota_hook": true' <<<"$(run --doctor)" && ! grep '"hooks\.' <<<"$(run --doctor)" || return 1
   cp -R "$h" "$tmp/quota kept"; state after && run --restore && same_state before && run --restore && same_state after && as_announced --uninstall && grep -q '^settings: removed.* hooks.quota-check.prompt, hooks.quota-check.agent' "$tmp/out" && same_tree start || return 1
   rm -rf "$h"; cp -R "$tmp/quota kept" "$h"
@@ -978,15 +978,15 @@ quota_hook() {
   edit_settings "const h = s.hooks.UserPromptSubmit[1].hooks[0]; $edit" && stays_after_updates && run --uninstall && same_tree start || return 1
   rm -rf "$h"; mv "$tmp/quota kept" "$h"
   # One they delete does not come back, unless they ask.
-  edit_settings 's.hooks.UserPromptSubmit.pop()' && stays_after_updates && settings 'assert.equal(s.hooks.PreToolUse.length, 3)' && run --skip-plugins --take hooks.quota-check && settings 'assert.equal(s.hooks.UserPromptSubmit.length, 2)'
+  edit_settings 's.hooks.UserPromptSubmit.pop()' && stays_after_updates && settings 'assert.equal(s.hooks.PreToolUse.filter(m => !m.hooks[0].if).length, 3)' && run --skip-plugins --take hooks.quota-check && settings 'assert.equal(s.hooks.UserPromptSubmit.length, 2)'
 }
 # With a status line of theirs there is nothing to read: the hook is not added, or stays silent. The same for a script of theirs with its name.
 quota_hook_needs_line() {
-  new_home noline claude git; echo '{"statusLine":{"type":"command","command":"mine"}}' > "$c/settings.json"; run --lang en --skip-plugins > "$tmp/out" && ! grep quota "$tmp/out" && settings 'assert(!others("SessionStart").length && !s.hooks?.PreToolUse)' && files > "$tmp/first" && run --skip-plugins && unchanged first || return 1
+  new_home noline claude git; echo '{"statusLine":{"type":"command","command":"mine"}}' > "$c/settings.json"; run --lang en --skip-plugins > "$tmp/out" && ! grep quota "$tmp/out" && settings 'assert(!others("SessionStart").length && !/quota-check/.test(JSON.stringify(s.hooks)))' && files > "$tmp/first" && run --skip-plugins && unchanged first || return 1
   run --skip-plugins --take hooks.quota-check > "$tmp/out" && grep -q '^note: the quota hook only comes with the status line' "$tmp/out" && unchanged first || return 1
-  run --skip-plugins --take statusLine && settings 'assert(s.hooks.UserPromptSubmit && s.hooks.PreToolUse)' && edit_settings 's.statusLine.command = "mine"' && stays_after_updates && settings 'assert(s.hooks.UserPromptSubmit && s.hooks.PreToolUse)' || return 1
+  run --skip-plugins --take statusLine && settings 'assert(s.hooks.UserPromptSubmit && /quota-check.*agent/.test(JSON.stringify(s.hooks.PreToolUse)))' && edit_settings 's.statusLine.command = "mine"' && stays_after_updates && settings 'assert(s.hooks.UserPromptSubmit && s.hooks.PreToolUse)' || return 1
   local when; local_node; for when in prompt agent; do quota_says sh $when > "$tmp/said" 2>&1 && [ ! -s "$tmp/said" ] || { cat "$tmp/said"; return 1; }; done
-  new_home noscript claude git; put hooks/quota-check.mjs mine; run --lang en --skip-plugins && settings 'assert(s.statusLine && !s.hooks?.UserPromptSubmit && !s.hooks?.PreToolUse)' && run --skip-plugins --take hooks/quota-check.mjs && settings 'assert(s.hooks.UserPromptSubmit)' && run --uninstall && [ "$(cat "$c/hooks/quota-check.mjs")" = mine ] || return 1
+  new_home noscript claude git; put hooks/quota-check.mjs mine; run --lang en --skip-plugins && settings 'assert(s.statusLine && !s.hooks?.UserPromptSubmit && !/quota-check/.test(JSON.stringify(s.hooks.PreToolUse)))' && run --skip-plugins --take hooks/quota-check.mjs && settings 'assert(s.hooks.UserPromptSubmit)' && run --uninstall && [ "$(cat "$c/hooks/quota-check.mjs")" = mine ] || return 1
   # The files of an old status line that they changed: nothing breaks.
   old_install 23fd41e && local_node && echo '// mine' >> "$c/statusline/lib.mjs" && run --skip-plugins && for when in prompt agent; do quota_says sh $when > "$tmp/said" 2>&1 && [ ! -s "$tmp/said" ] || { cat "$tmp/said"; return 1; }; done
 }
@@ -1041,13 +1041,29 @@ notify_hook() {
   files > "$tmp/first"; run --skip-plugins > "$tmp/out" && unchanged first && ! grep 'hook of your own' "$tmp/out" || return 1
   run --skip-plugins --take hooks.notify && settings 'assert.deepEqual(s.hooks.Notification.map(m => m.hooks.length), [1, 1]); assert.equal(line(s.hooks.Notification[0].hooks[0]), "mine")' && run --uninstall && same_tree start
 }
+# An update adds it next to theirs, it asks before a commit with a key and lets a commit go without node, and an uninstall takes only it.
+secret_guard() {
+  new_home guard claude git; local_node; echo '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"mine"}]}]}}' > "$c/settings.json"; tree start
+  past 0b70be9 --lang fr --skip-plugins && run --skip-plugins > "$tmp/out" && grep -q 'hooks\.secret-guard\.bash' "$tmp/out" && files > "$tmp/first" && run --skip-plugins && unchanged first || return 1
+  settings 'const ours = s.hooks.PreToolUse.filter(m => /secret-guard/.test(JSON.stringify(m))); assert.deepEqual(s.hooks.PreToolUse[0], { matcher: "Bash", hooks: [{ type: "command", command: "mine" }] });
+    assert.deepEqual(ours.map(m => [m.matcher, m.hooks.length, m.hooks[0].if, m.hooks[0].timeout, line(m.hooks[0])]), [["bash", "Bash"], ...(win ? [["powershell", "PowerShell"]] : [])].map(([word, tool]) => [tool, 1, `${tool}(git *)`, 5, `${withNode("hooks/volchan-secret-guard.mjs")} ${word}${win ? "" : " || exit 0"}`]))' || return 1
+  if [ -z "$win_home" ]; then
+    local command input; input=$(node -p 'JSON.stringify({ cwd: process.argv[1], tool_input: { command: "git commit -m x" } })' "$tmp/repo"); git init -q "$tmp/repo"; node -p '["gh", "p_"].join("") + "a1".repeat(18)' > "$tmp/repo/k.txt"; git -C "$tmp/repo" add k.txt
+    command=$(settings 'process.stdout.write(s.hooks.PreToolUse.find(m => m.hooks[0].if).hooks[0].command)') || return 1
+    HOME="$h" PATH=/none /bin/sh -c "PATH=/usr/bin:/bin; $command" <<<"$input" > "$tmp/said" && ran_node && grep -q '"ask".*Ce commit.*k\.txt:1 (clé GitHub)' "$tmp/said" && ! grep a1a1 "$tmp/said" || { cat "$tmp/said"; return 1; }
+    HOME="$h" PATH=/none /bin/sh -c "${command/ node / no-such-node }" <<<"$input" > "$tmp/said" 2>/dev/null && [ ! -s "$tmp/said" ] || return 1
+  fi
+  as_announced --uninstall && grep -q '^settings: removed.* hooks.secret-guard.bash' "$tmp/out" && same_tree start || return 1
+  # Deleted by the person: it stays away until they ask.
+  run --lang en --skip-plugins && edit_settings 's.hooks.PreToolUse = s.hooks.PreToolUse.filter(m => !m.hooks[0].if)' && stays_after_updates && run --skip-plugins --take hooks.secret-guard && settings 'assert.equal(s.hooks.PreToolUse.filter(m => m.hooks[0].if).length, win ? 2 : 1)'
+}
 # However it is written, also from a Claude dir that was moved or copied. One of this Claude dir stays as it is written.
 one_quota_hook() {
   new_home onequota claude git; mkdir -p "$h/work/hooks" "$h/work/statusline" "$h/mine/hooks"; touch "$h/work/hooks/quota-check.mjs" "$h/work/statusline/e-cadre.mjs" "$h/mine/hooks/quota-check.mjs"
   node -e 'const hooks = (...all) => all.map(command => ({ hooks: [{ type: "command", command }] }));
     console.log(JSON.stringify({ hooks: { UserPromptSubmit: hooks("node ~/mine/hooks/quota-check.mjs prompt", "true; node ~/.claude/hooks/quota-check.mjs prompt", "node ~/.claude/hooks/quota-check.mjs prompt", "node \"$HOME/work/hooks/quota-check.mjs\" prompt || exit 0"),
       PreToolUse: hooks("PATH=\"/x\" node \"/gone/.claude/hooks/quota-check.mjs\" agent || exit 0") } }))' > "$c/settings.json"
-  run --lang en --skip-plugins && settings 'const all = ev => s.hooks[ev].flatMap(m => m.hooks.map(line));
+  run --lang en --skip-plugins && settings 'const all = ev => s.hooks[ev].filter(m => !m.hooks[0].if).flatMap(m => m.hooks.map(line));
     assert.deepEqual([all("UserPromptSubmit"), all("PreToolUse")], [["node ~/mine/hooks/quota-check.mjs prompt", "true; node ~/.claude/hooks/quota-check.mjs prompt", "node ~/.claude/hooks/quota-check.mjs prompt"], [quota("agent")]])'
 }
 # An update takes out the test that earlier versions installed, unless the person changed it: that does not stop the other files.
@@ -1834,7 +1850,7 @@ same_as_options() {
 no_config() { new_home "$1" claude git; }
 # The three languages come first. An answer that is not one is asked again, and the first language is that of the questions.
 menu_like_options() {
-  local count=13; [ -n "$stdin" ] || count=12
+  local count=14
   same_as_options no_config $'francais\nfr\n-\n-\n-' --lang fr --claude-lang fr && [ "$(grep -c '^Language of this installation (1 of 3)$' "$tmp/out")" = 1 ] && grep -q "^  $count réglages: Claude te répond en français, Opus, plein écran, …$" "$tmp/out" && grep -q "Barre d'état: .* en français$" "$tmp/out" || { cat "$tmp/out"; return 1; }
   same_as_options own_config $'-\n-\n-\n-' --claude-lang english && same_as_options own_config $'-\nfr\nGerman\n9\nd\n1' --lang fr --claude-lang German && grep -q '^  1) Merge: add what is missing, keep everything of yours$' "$tmp/out" && same_as_options own_config $'-\nEN\n3\nitalian\n3' --replace --claude-lang italian || return 1
   # One file and one setting taken, one of each kept, then an update.
@@ -3136,6 +3152,7 @@ check "new version tests" node home/hooks/volchan-new-version.test.mjs
 check "question of a terminal tests" node home/hooks/volchan-terminal.test.mjs
 check "stdin hook tests" node home/hooks/close-stdin.test.mjs
 check "notification hook tests" node home/hooks/volchan-notify.test.mjs
+check "secret guard tests" node home/hooks/volchan-secret-guard.test.mjs
 check "design hook tests" node home/hooks/herdr-design-gate.test.mjs
 check "agent team" node home/skills/create-team/scripts/check-team.mjs .
 check "names of the project manager" team_names
@@ -3228,6 +3245,7 @@ check "install has one quota hook per event" one_quota_hook
 check "update adds the hook that closes stdin" stdin_hook
 check "install says what the new version hook asks" new_version_hook
 check "update adds the notifications, unless the person has their own" notify_hook
+check "update adds the guard of the secrets" secret_guard
 check "install refuses a folder that a shell would change" refuses_shell_characters
 check "install leaves the tests in the repo" installs_no_test
 check "install adds nothing of rtk" adds_no_rtk

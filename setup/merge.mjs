@@ -223,7 +223,7 @@ export function doctor(claudeDir, claude) {
 }
 
 // Versions before the Node one wrote OLD_GATE, which needs sh.
-const GATE = 'hooks/herdr-design-gate.mjs', OLD_GATE = 'hooks/herdr-design-gate.sh', QUOTA = 'hooks/quota-check.mjs', STDIN = 'hooks/close-stdin.mjs', NEWER = 'hooks/volchan-new-version-notice.mjs', NOTIFY = 'hooks/volchan-notify.mjs';
+const GATE = 'hooks/herdr-design-gate.mjs', OLD_GATE = 'hooks/herdr-design-gate.sh', QUOTA = 'hooks/quota-check.mjs', STDIN = 'hooks/close-stdin.mjs', NEWER = 'hooks/volchan-new-version-notice.mjs', NOTIFY = 'hooks/volchan-notify.mjs', GUARD = 'hooks/volchan-secret-guard.mjs';
 // The status line runs DRAWS. LINE finds node first, with bash, which not every Windows has.
 const LINE = 'statusline/statusline.sh', DRAWS = 'statusline/e-cadre.mjs';
 export const lineScript = win ? DRAWS : LINE;
@@ -260,7 +260,7 @@ function setForm(h, from) {
   for (const k of ['command', 'args']) if (from[k] === undefined) delete h[k]; else h[k] = structuredClone(from[k]);
 }
 // The script that a hook runs with node, as written there, and the word after it.
-const nodeRun = h => /^(?:PATH="[^"]*" )?node (.+?)(?: (prompt|agent))?(?: \|\| exit 0)?$/.exec(lineOf(h))?.slice(1) ?? [];
+const nodeRun = h => /^(?:PATH="[^"]*" )?node (.+?)(?: (prompt|agent|bash|powershell))?(?: \|\| exit 0)?$/.exec(lineOf(h))?.slice(1) ?? [];
 
 // What this setup sets on this machine: [path in settings.json, value].
 const leaves = (o, at = []) => Object.entries(o).flatMap(([k, v]) => (isObject(v) ? leaves(v, [...at, k]) : [[[...at, k], v]]));
@@ -299,6 +299,10 @@ const ourHooks = (dir, all) => [
   { name: 'notify', script: NOTIFY, event: 'Notification', matcher: 'permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input|quota_auto_resume_stale|idle_prompt',
     hook: { ...withNode(`${dir}/${NOTIFY}`, [], ' || exit 0'), timeout: 5 },
     ran: h => { const [script, word] = nodeRun(h); return word ? [] : [[script, NOTIFY]]; } },
+  // One for each shell tool: `if`, which keeps it from starting for a command without git, names one tool.
+  ...[['bash', 'Bash'], ...(all || win ? [['powershell', 'PowerShell']] : [])].map(([shell, tool]) => ({ name: `secret-guard.${shell}`, script: GUARD, event: 'PreToolUse', matcher: tool,
+    hook: { ...withNode(`${dir}/${GUARD}`, [shell], ' || exit 0'), if: `${tool}(git *)`, timeout: 5 },
+    ran: h => { const [script, word] = nodeRun(h); return word === shell ? [[script, GUARD]] : []; } })),
 ].filter(Boolean).map(o => ({ is: h => o.ran(h).some(([command, script]) => runs(dir, command, script)), ...o }));
 
 // Takes hooks out of the lists of settings.json. Gives the events it changed, or nothing.
@@ -465,7 +469,7 @@ export function plan(claudeDir, { ourScript, keeps, take, before, first, wrote: 
   // The quota hook reads what the status line of this setup writes: it only comes with it.
   const measures = ourScript(LINE) && ourScript(QUOTA) && runsLine(dir, out.statusLine?.command);
   if (!measures && take.some(name => name.startsWith('hooks.quota-check'))) said.push('note: the quota hook only comes with the status line of this setup, which writes what it reads: take statusLine too');
-  for (const { name, script, ran, event, matcher, hook, is } of ourHooks(dir).filter(({ script }) => (script === QUOTA ? measures : ![STDIN, NEWER, NOTIFY].includes(script) || ourScript(script)))) {
+  for (const { name, script, ran, event, matcher, hook, is } of ourHooks(dir).filter(({ script }) => (script === QUOTA ? measures : ![STDIN, NEWER, NOTIFY, GUARD].includes(script) || ourScript(script)))) {
     const seen = new Set();
     // Older installs could leave several that only differ in how the command is written: the first one stays.
     drop((h, m, ev) => {
